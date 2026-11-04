@@ -1,0 +1,25 @@
+# Switchyard Claude Code Operational Manual (claude.txt)
+# Authority: Binding instructions for Claude Code CLI working on Switchyard.
+# Project root: C:\Users\daile\Projects\switchyard
+
+1. CORE INSTRUCTION REFERENCE
+- Claude Code CLI must adhere to all governance, architecture, path ownership, and verification rules defined in agents.txt and manifest.txt.
+- Global Planner owns all architectural boundaries, roadmap milestones, and task scope definitions.
+- Do not modify global Claude Code configurations (~/.claude, settings, or authentication).
+
+2. EXECUTION CONSTRAINTS
+- Silent execution: Run all commands silently on Windows without launching visible terminal, PowerShell, Explorer, or browser windows.
+- Non-interactive mode: When invoked programmatically or in test harnesses, use non-interactive flags (-p / --print) and structured output modes where supported.
+- Subprocess creation: Ensure child processes use Windows creation flags (CREATE_NO_WINDOW / detached) to maintain VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
+- No direct model API substitution: Switchyard uses installed Claude Code and Codex CLI executables; do not substitute direct Anthropic/OpenAI API requests.
+
+3. PATH CONTRACTS & ARTIFACT HYGIENE
+- File edits must strictly respect component path contracts in manifest.txt.
+- All newly generated files, logs, caches, and test artifacts must stay within PROJECT_ROOT (C:\Users\daile\Projects\switchyard).
+- Never write to external directories, Z:\, or temp folders outside PROJECT_ROOT.
+- Exclude local state directories (.my-dev-kit-*, .switchyard-dev/, .switchyard-data/) from Git commits.
+
+4. VERIFICATION & REPORTING
+- Validate all changes against required contracts and verification gates.
+- Never report unperformed checks as PASS; use PASS, BLOCKED, or NOT_VERIFIED with verifiable evidence.
+- Write concluding evidence reports to .switchyard-dev/reports/ according to the required task schema.

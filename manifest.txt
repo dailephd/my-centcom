@@ -1,0 +1,121 @@
+# Switchyard Repository Manifest
+# Authority: Binding repository structure and path ownership specification.
+# Revision: 2026-11-04 (v0.1.0 baseline)
+# Project root: C:\Users\daile\Projects\switchyard
+
+======================================================================
+1. REPOSITORY METADATA & PRINCIPLES
+======================================================================
+
+Project Name: Switchyard
+Status: Planning baseline (v0.1.0 / M00; no application source implemented)
+Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
+Authority Order:
+  1. software-component-decomposition-workflow-reviewed.txt (Process authority)
+  2. project-description.txt (Product requirements authority)
+  3. ARCHITECTURE.md (Component & connection authority)
+  4. ROADMAP.md (Execution order & versioned delivery authority)
+  5. manifest.txt (Binding structural and placement authority)
+
+Structural Rules:
+  - Do not create directories merely to populate this manifest.
+  - Planned source and test directories must only be created in authorized implementation batches (M02/M03+).
+  - Authoritative planning documents remain at the repository root; do not relocate to docs/ or subdirectories.
+  - All project-generated files, caches, reports, and local tools must remain under designated project-local directories.
+  - Tracked source files must never contain credentials, machine-specific paths, or generated caches.
+
+======================================================================
+2. EXISTING TRACKED ROOT FILES & SPECIFICATIONS
+======================================================================
+
+Path                                                    Classification          Purpose
+------------------------------------------------------------------------------------------------------------------------------------
+START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
+software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
+project-description.txt                                 Authoritative Document  Product requirements (REQ-001–REQ-017)
+ARCHITECTURE.md                                         Authoritative Document  Logical components (C01–C11) & connections (K01–K12)
+ROADMAP.md                                              Authoritative Document  Milestones (M00–M16) & version delivery plan
+milestones.txt                                          Authoritative Document  Milestone catalog and traceability
+switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
+manifest.txt                                            Governance Contract     Binding repository structure & path ownership
+README.md                                               Public Documentation    Project overview and planned baseline status
+.gitignore                                              Git Configuration       Tracking policy and local artifact exclusions
+AGENTS.md                                               Agent Instructions      Adapter to agents.txt
+CLAUDE.md                                               Agent Instructions      Adapter to claude.txt
+agents.txt                                              Agent Manual            Comprehensive Switchyard coding-agent rules
+claude.txt                                              Agent Manual            Claude Code CLI operational manual
+
+======================================================================
+3. BINDING COMPONENT PATH OWNERSHIP
+======================================================================
+
+Component ID  Component Name                    Approved Future Path                                Status
+------------------------------------------------------------------------------------------------------------------------------------
+C01           Chrome Integration (MV3)          apps/extension/                                     PLANNED (M03/M10)
+C02           Transport Adapters (HTTP Loopback)apps/daemon/src/transports/http/                    PLANNED (M03/M05)
+C03           Project Registry & Auth Policy    apps/daemon/src/projects/                           PLANNED (M03/M05)
+                                                security/
+C04           Plugin Registry & Capabilities    apps/daemon/src/plugins/registry/                   PLANNED (M06)
+C05           Execution Coordinator & Lifecycle apps/daemon/src/runs/                               PLANNED (M03/M05)
+C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    PLANNED (M03/M06/M08/M09)
+                                                apps/daemon/src/runtime/
+C07           Project Context & Git Service     apps/daemon/src/context/                            PLANNED (M07)
+C08           Artifact Registry & Shipment      apps/daemon/src/artifacts/                          PLANNED (M07/M11)
+C09           Durable Storage & Audit (SQLite)  apps/daemon/src/storage/                            PLANNED (M05)
+C10           Optional Native MCP Gateway       apps/daemon/src/transports/mcp/                     PLANNED (M12 conditional)
+C11           Local Presentation (Side Panel)   apps/extension/src/sidepanel/                       PLANNED (M10/M11)
+                                                (No separate dashboard application)
+Shared Types  Shared Contracts & Schemas        packages/contracts/                                 PLANNED (M02)
+
+Note: packages/contracts/ is the single authoritative owner of cross-component schemas,
+versioned payload types, event models, and plugin manifest interfaces.
+
+======================================================================
+4. APPROVED FUTURE SOURCE LAYOUT (PLANNED — NOT YET CREATED)
+======================================================================
+
+[PLANNED] apps/daemon/
+  apps/daemon/src/bootstrap/             - Daemon startup, Fastify composition root, signal handling
+  apps/daemon/src/transports/http/       - Loopback HTTP endpoints, pairing tokens, request validation (C02)
+  apps/daemon/src/transports/mcp/        - Optional remote MCP protocol gateway (C10 / M12)
+  apps/daemon/src/projects/              - Project root containment, grant verification, traversal defense (C03)
+  apps/daemon/src/plugins/registry/      - Plugin manifest validation, capability catalog, tool discovery (C04)
+  apps/daemon/src/plugins/drivers/       - Agent drivers (Codex, Claude Code, custom CLI adapters) (C06)
+  apps/daemon/src/runtime/               - Child process host, Windows execution flags, stream normalization (C06)
+  apps/daemon/src/runs/                  - Run lifecycle coordinator, worktree locking, cancellation (C05)
+  apps/daemon/src/context/               - Project file search, range reader, Git status/diff observation (C07)
+  apps/daemon/src/artifacts/             - Report discovery, SHA-256 snapshots, return cargo assembly (C08)
+  apps/daemon/src/storage/               - SQLite schema, migrations, single-writer ledger (C09)
+
+[PLANNED] apps/extension/
+  apps/extension/src/content/            - Manifest V3 content script, assistant message extraction (C01)
+  apps/extension/src/background/         - Service worker, loopback HTTP client, tab fingerprinting (C01)
+  apps/extension/src/sidepanel/          - Chrome side panel UI, departure approvals, cargo selection (C11)
+
+[PLANNED] packages/contracts/            - Cross-component types, Zod schemas, event definitions, plugin specs
+
+[PLANNED] security/                      - Security policies, path check validators, pairing token proofs
+
+[PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4)
+[PLANNED] tests/vertical/                - Vertical slice connection tests K01–K12 (G3/G5)
+[PLANNED] tests/security/                - Path traversal, token replay, process escape tests
+[PLANNED] tests/real-cli/                - Real installed Codex CLI and Claude Code CLI tests (G7)
+[PLANNED] tests/chrome/                  - Chrome MV3 extension automated integration tests
+
+======================================================================
+5. PROJECT-LOCAL GENERATED DESTINATIONS (UNTRACKED LOCAL STATE)
+======================================================================
+
+Path                        Type                  Purpose
+------------------------------------------------------------------------------------------------------------------------------------
+.my-dev-kit-orchestrator/   Orchestrator State    Greenfield/feature workflow runs, stage prompts, native artifacts
+.my-dev-kit-workflow/       Workflow State        Stage context packets and workflow state
+.my-dev-kit-context/        Context Cache         Graph-guided bounded retrieval indexes and context records
+.my-dev-kit/                Tool State            Project-local my-dev-kit tool cache and logs
+.switchyard-dev/reports/    Project Evidence      Authoritative task evidence reports (SW-xxx-*.txt)
+.switchyard-dev/tools/      Local Tools           Project-local pinned tools (e.g. orchestrator v1.7.0)
+.switchyard-dev/cache/      Local Cache           Project-local package manager and build caches
+.switchyard-data/           Runtime Data          Local development SQLite databases, logs, run cargo
+
+All directories listed in Section 5 must be excluded from Git tracking via .gitignore.
+They must remain strictly inside PROJECT_ROOT (C:\Users\daile\Projects\switchyard).

@@ -1,0 +1,293 @@
+SWITCHYARD
+PROJECT DESCRIPTION
+
+Document: project-description.txt
+Revision: 2026-11-04
+Status: PLANNED; implementation and real-account acceptance NOT_VERIFIED
+Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
+Product class: Local-first, plugin-based bridge between ChatGPT Web and installed CLI tools
+Initial platform: Windows with Google Chrome
+Initial CLI agent plugins: Claude Code CLI and Codex CLI
+
+1. PRODUCT THESIS
+
+Switchyard connects an existing ChatGPT Web conversation to the user's local software
+projects and installed command-line tools. Its primary value is a shared, refreshable
+project context: ChatGPT can receive relevant local repository evidence, and the user
+can dispatch ChatGPT-authored instructions to local coding agents without manually
+copying text or locating generated files.
+
+Switchyard is not itself a coding model, coding agent, or replacement ChatGPT client.
+It is a local control plane for tool discovery, safe dispatch, execution observation,
+project retrieval, artifact collection, and traceable exchanges between endpoints.
+
+The design must preserve the user's current ChatGPT account, subscription, and
+conversation. It must use installed CLI executables (including Claude Code and Codex),
+not substitute API requests to their underlying models.
+
+2. PROBLEM AND MOTIVATION
+
+The current workflow is fragmented:
+- ChatGPT produces an implementation instruction.
+- The user copies it into a separately running coding-agent CLI.
+- The coding agent edits the local project and creates files or reports at varying paths.
+- The user searches the terminal output and file explorer for relevant files.
+- The user manually pastes results or uploads reports back into ChatGPT.
+- ChatGPT's picture of the implementation can become stale or disconnected.
+
+The desired workflow is:
+- The user works in an existing chatgpt.com conversation in Chrome.
+- ChatGPT's explicit planning decisions and instructions can be sent through Switchyard.
+- Switchyard dispatches to a selected local project and approved CLI plugin.
+- Switchyard records execution outcomes, repository changes, and reports.
+- Relevant evidence can be found by project and topic, without knowing its path.
+- The user selects what results and files to return to the active ChatGPT conversation.
+- ChatGPT can directly call scoped retrieval tools only if the current account and
+  configured integration actually support them.
+
+3. USERS AND OPERATING ENVIRONMENT
+
+Primary user: An individual developer using ChatGPT Web to plan/review software work
+and local CLI coding agents to implement it.
+
+Initial environment:
+- Windows host and Chrome (Manifest V3).
+- Projects under a user-selected, verified directory on C:; no assumed repository root.
+- Installed Claude Code CLI and Codex CLI.
+- Additional user-installed, trusted CLI executables registered as plugins.
+- Project-owned development artifacts and reports kept within the approved project
+  directory; execution outside that boundary is not claimed to be OS-sandboxed.
+
+Switchyard must operate without spawning unwanted visible terminals or other GUI
+windows during unattended CLI execution.
+
+4. CORE USER JOURNEYS
+
+J01 - ChatGPT instruction to coding agent:
+User selects a ChatGPT assistant message, chooses a project and CLI agent in the
+Chrome extension, confirms dispatch, and receives a durable run receipt. The
+installed CLI receives exactly the approved task text. Duplicate requests must not
+silently launch duplicate mutating runs.
+
+J02 - Local project context into ChatGPT:
+User asks what changed or requests the latest report. Switchyard can search approved
+project files, inspect Git changes, retrieve exact bounded content, and produce
+evidence with relative paths, file hashes, and freshness markers. With eligible
+native ChatGPT tools, the model may request the evidence; otherwise, the extension
+provides user-assisted retrieval and insertion into the conversation.
+
+J03 - Coding agent completion and return:
+Switchyard collects the final response and searches native agent events, Git,
+filesystem changes, and referenced paths for relevant artifacts. The user previews
+and selects evidence to return to ChatGPT. Unselected files are not included.
+
+J04 - Plugin registration and execution:
+The user registers an already installed CLI with a declarative manifest, verifies
+the executable and operation contract, enables it, and invokes an approved
+operation. Registering a plugin must not require editing Switchyard Core or
+automatically publish arbitrary commands as ChatGPT-callable tools.
+
+J05 - Shared planning context:
+An explicit, selected ChatGPT architecture decision or task packet can be published
+to a project-scoped context record with provenance. The coding agent receives only
+relevant explicit material; Switchyard never claims to copy hidden model context.
+
+J06 - Native tool invocation when supported:
+A configured, authenticated ChatGPT MCP connection may invoke bounded project
+search/read tools and, where account and workspace permissions allow, approved CLI
+actions. MCP feasibility must be independently proved with the real account.
+Browser clicks are not mislabeled as native model-initiated tool calls.
+
+5. REQUIRED CAPABILITIES
+
+REQ-001 Preserve existing ChatGPT account and current conversation.
+REQ-002 Browser-assisted dispatch from selected ChatGPT responses.
+REQ-003 Project-root-scoped file and folder search, preview and reading.
+REQ-004 Git-aware change observation and evidence freshness.
+REQ-005 Real Claude Code CLI and Codex CLI drivers behind a shared plugin contract.
+REQ-006 Register, verify, enable and disable custom installed CLI tools.
+REQ-007 Normalized run identity, status, events, final response and provenance.
+REQ-008 Discover reports generated both by agents and their child processes.
+REQ-009 User-approved selection of return cargo to ChatGPT.
+REQ-010 Versioned explicit project planning-context handoff.
+REQ-011 Stable external artifact roles and paths, independent of agent naming choices.
+REQ-012 Persisted history with recovery and truthful failure/unknown states.
+REQ-013 Least-privilege operations, validated arguments and per-project grants.
+REQ-014 Browser-to-local transport that does not expose unrestricted shell access.
+REQ-015 Optional native ChatGPT retrieval/actions gated by real-account capability.
+REQ-016 Quiet Windows operation and project-local output hygiene.
+REQ-017 Deterministic validation and packaging around nondeterministic agent code.
+
+Requirement IDs are product requirements, not claims of implemented behavior.
+Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
+
+6. SYSTEM BOUNDARY AND COMPONENTS
+
+Chrome Integration
+- Content script: captures user-selected assistant messages and prepares return
+  material in the active conversation.
+- Extension service worker: communicates authenticated requests to Switchyard.
+- Side panel: station selection, approvals, run progress and return cargo.
+- The extension is NOT, by itself, a model-callable local tool interface.
+
+Local Switchyard Service
+- HTTP transport: loopback-only API for paired Chrome extension.
+- Optional MCP gateway: a separately authenticated, capability-gated interface.
+- Project Registry: approved repository roots and project identities.
+- Authorization Policy: grants, effect classification and dispatch approval.
+- Plugin Registry: manifests, capabilities, lifecycle and tool exposure review.
+- Execution Coordinator: run state, writer locks, idempotency and cancellation.
+- Plugin Drivers: command drivers and stateful agent drivers.
+- Project Context Service: bounded search/read, file metadata and Git observations.
+- Artifact Registry: report discovery, immutable snapshots and selected shipments.
+- Durable Store: SQLite metadata, events and content-addressed artifact copies.
+
+External Systems
+- Existing ChatGPT Web account and conversation.
+- Installed Claude Code CLI and Codex CLI processes.
+- Other approved CLI binaries and associated project repositories.
+- Optional supported remote MCP transport; no presumed direct localhost access
+  from the cloud-hosted ChatGPT model.
+
+7. PLUGIN MODEL
+
+Two plugin kinds are supported:
+COMMAND plugin: bounded, declared, finite CLI operation with validated inputs,
+fixed argument construction, effect class, output type and limits.
+AGENT plugin: long-running or session-capable CLI with prompt submission,
+structured events, approval handling, completion and cancellation when supported.
+
+Each registered plugin advertises its actual capabilities. Unsupported operations
+must return CAPABILITY_UNSUPPORTED; they must not be simulated silently.
+
+Initial driver strategy:
+- Codex: probe installed Codex app-server structured protocol; use it when suitable,
+  with verified noninteractive CLI fallback for bounded jobs.
+- Claude Code: probe installed structured print/stream mode; use native hooks to
+  observe existing interactive sessions where supported.
+- General CLI: Node.js process spawn with validated argv, shell disabled, and
+  bounded output capture.
+
+An observed session is not automatically an injectable/managed session.
+All native interfaces and versions must be verified on the host before freezing
+their concrete implementations.
+
+8. DETERMINISM AND CONTEXT ECONOMY
+
+Switchyard normalizes machine-observable behavior, not the literal generated code.
+
+Deterministic responsibilities:
+- Project, plugin, run and artifact identifiers.
+- Run storage, manifest structure, data validation and event schemas.
+- Git baseline/end observations, timestamps, hashes and error classification.
+- Result packages, artifact roles, report retrieval and acceptance criteria.
+- Test execution evidence and PASS/NEEDS_CORRECTION/BLOCKED/NOT_VERIFIED labels.
+
+Non-deterministic responsibilities:
+- Agent reasoning, code structure and choices within the implementation contract.
+
+Do not prepend large generic instruction blocks to every agent task. Use short
+project/agent instructions; enforce paths, schemas, provenance, permissions,
+and file discovery mechanically wherever practical.
+
+9. TECHNOLOGY DIRECTION
+
+Primary implementation language: TypeScript.
+Local runtime: pinned compatible Node.js LTS version after preflight.
+Local API: Fastify on 127.0.0.1 only.
+Chrome integration: Manifest V3 extension, built with TypeScript; WXT optional.
+Persistence: SQLite with explicit migrations, single authoritative writer and
+durable run/event records.
+Validation: Zod for runtime inputs and versioned JSON Schema for public contracts.
+CLI processes: Node.js child_process; Windows ConPTY only where native structured
+interfaces are insufficient for a supported interactive operation.
+Initial interface: Chrome extension side panel; optional React/Vite dashboard later.
+Optional ChatGPT-native integration: official MCP SDK through an approved, secure
+connection path, with no assumed action permissions.
+Tests: contract/component tests, real Windows CLI probes, and real Chrome journeys.
+
+No Next.js, Vercel, Electron, Docker, vector database or general cloud backend is
+required for the initial implementation. Technology choices may change only
+through an explicit evidence-backed architecture correction.
+
+10. SECURITY, PRIVACY AND TRUST
+
+- No cookie/session credential scraping or unauthorized ChatGPT private API use.
+- No general ChatGPT-exposed shell executor.
+- Registering a plugin does not automatically grant execution rights.
+- All CLI invocations require validated executable identity, operation ID,
+  argument schema, effect class and project authorization.
+- Use process argv arrays with shell disabled for normal command plugins.
+- Canonicalize/verify paths, including symbolic link and Windows junction cases.
+- Treat CLI output and repository files as untrusted data.
+- Sensitive files and secrets must not be exported in return shipments.
+- Mutating operations use idempotency receipts and per-worktree coordination.
+- A lost subprocess acknowledgement must not become a fictitious success or
+  an automatically repeated side effect.
+- Context snapshots and artifacts are project-scoped and source-attributed.
+- Runtime confinement of subprocess file writes is NOT guaranteed by cwd or
+  validation alone. Any strict OS enforcement requires a separate tested design.
+- Exact current-account MCP permissions are NOT_VERIFIED.
+
+11. NON-GOALS
+
+- Replacing ChatGPT, Claude Code, Codex, or their subscription-based clients.
+- Building a new model-facing chat UI or using direct model APIs for ordinary
+  coding-agent work.
+- Reading ChatGPT hidden reasoning or silently synchronizing all conversation state.
+- Unsupervised multi-agent orchestration or automatic forwarding without consent.
+- Arbitrary shell execution exposed to a web page or an LLM.
+- Guaranteeing byte-identical code from multiple models.
+- Automatically downloading/installing untrusted executable binaries in V1.
+- Claiming strict filesystem sandboxing without runtime proof.
+- Claiming browser extension capabilities equal native MCP model tool calls.
+
+12. PRODUCT-LEVEL ACCEPTANCE
+
+The initial operational release requires evidence that:
+- A real Chrome ChatGPT message can be sent via an explicit action to a verified
+  installed Codex CLI and a verified installed Claude Code CLI.
+- One user-installed command plugin can be registered without core code changes.
+- Switchyard can discover a report without the user supplying its exact path,
+  retrieve it safely, and show a user-selectable return packet.
+- The selected return material reaches the active ChatGPT Web conversation via
+  a confirmed supported browser action.
+- Every real CLI run retains normalized outcome, evidence, artifacts and
+  correct Git provenance; errors and unsupported features are visible.
+- Invalid grants, out-of-root paths, rogue origin requests, and duplicate
+  mutating dispatches fail closed.
+- No manual file-explorer search is needed for the supported return workflow.
+
+Native ChatGPT model-initiated local file lookup and dispatch are separate
+account-gated acceptance claims. If unsupported, they remain BLOCKED or
+NOT_VERIFIED; a browser-assisted substitute must not be called equivalent.
+
+13. CURRENT STATE AND OPEN DECISIONS
+
+Current state: DESIGN ONLY. No Switchyard implementation, CLI compatibility
+testing, Chrome end-to-end test, or real-account native MCP acceptance is evidenced
+by this document.
+
+Open evidence:
+- Verify/create the Switchyard repository and inspect its actual worktree.
+- Verify installed Node.js, Chrome, Claude Code and Codex versions/interfaces.
+- Verify native ChatGPT MCP read and action eligibility using the current account.
+- Test Chrome-to-loopback pairing, message extraction and return composition.
+- Decide the required level of Windows process/file isolation from actual risk.
+- Decide numeric data limits and retention settings from bounded measurements.
+- Verify actual browser file-attachment behavior; keep text preparation fallback.
+
+14. SOURCE AND DOCUMENTATION RELATIONSHIP
+
+This description follows the organization and responsibility discipline of
+my-dev-kit-orchestrator's docs/PROJECT_OVERVIEW.md and its greenfield project
+document generator. The repository does not contain this exact filename.
+
+Reference:
+https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/PROJECT_OVERVIEW.md
+https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/src/greenfield/bootstrap/populateCanonicalProjectDocumentsFromBrief.ts
+
+Planning authority:
+software-component-decomposition-workflow-reviewed.txt, revision 2026-10-12
+Existing related Switchyard design:
+switchyard-v3-implementation-plan.txt (design-only; not implementation evidence)

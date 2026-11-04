@@ -1,0 +1,685 @@
+SOFTWARE COMPONENT DECOMPOSITION AND INCREMENTAL DELIVERY WORKFLOW
+Revision: 2026-10-12
+Audience: ChatGPT Global Planner and coding agents executing planner-authored tasks
+Document status: Reviewed reusable workflow guidance
+
+======================================================================
+0. INTERPRETATION, SCOPE, AND AUTHORITY
+======================================================================
+
+0.1. Normative language
+
+MUST: mandatory for work to which the rule applies.
+MUST NOT: prohibited for work to which the rule applies.
+SHOULD: default; an evidenced exception is permitted and recorded.
+MAY: optional; use only when it serves a stated requirement.
+PASS: the specified gate has supporting evidence.
+NEEDS_CORRECTION: attempted work is deficient; fix within the authorized scope.
+BLOCKED: a prerequisite, authority, or external decision is unavailable.
+NOT_VERIFIED: the check was not performed or cannot be substantiated; never
+              present NOT_VERIFIED as PASS.
+
+An example in this document is illustrative, not an instruction to add that
+technology, component, file, command, or feature to another project.
+
+0.2. Applicability decision (made by the planner)
+
+Mode A — NEW_SYSTEM_OR_MAJOR_CHANGE:
+  Use the complete architecture-to-acceptance workflow when building a new
+  multi-component system, replacing a major subsystem, or changing cross-
+  subsystem contracts whose ownership and integration require new design.
+
+Mode B — BOUNDED_EXISTING_CHANGE:
+  Reuse the verified existing architecture, composition root, and tests.
+  Define only the affected contract and integration changes. Do NOT recreate
+  the full scaffold, write placeholder versions of existing components, or
+  repeat unrelated stage work.
+
+The planner MUST choose the mode and record the reason before issuing an
+implementation task. The coding agent MUST NOT silently change modes.
+
+0.3. Responsibility split
+
+The ChatGPT Global Planner owns:
+  product requirements and non-goals; stakeholder concerns and architecture;
+  component boundaries; contracts; data/control flows; dependencies; risk and
+  quality requirements; task order; validation/acceptance criteria; roadmap;
+  public/private boundaries; correction decisions; implementation authorization.
+
+The coding agent owns:
+  safe repository inspection; verifying existing owners; implementation within
+  the approved contract; test implementation; running checks; evidence reports;
+  and flagging mismatches or blockers. The coding agent MUST NOT invent product
+  policy, broaden scope, redesign frozen boundaries, or claim unverified success.
+
+0.4. Evidence and precedence
+
+For implemented behavior, rely on source code, executed tests, reproducible
+command output, and production evidence. For planned work, use the most recent
+explicitly approved plan. For published/deployed status, verify the actual
+release/deployment record. A prior handoff is useful context, not overriding
+proof. Later explicit approved decisions supersede earlier conflicting plans.
+
+If authoritative sources disagree, identify the exact conflict, inspect the
+smallest relevant evidence, and report unresolved cases. Do not choose by guess.
+Do not overwrite unrelated work or publish, deploy, merge, tag, or push without
+explicit authorization for the particular action.
+
+0.5. Project-local and silent execution
+
+Use the verified project root and repository policies. Keep task-owned
+working artifacts inside the project when required by the project's workflow.
+Do not open extra GUI windows, terminals, browsers, or editors unless the
+approved task requires them. Run commands non-interactively where supported.
+Do not confuse a user-visible application's required UI with development-tool
+popups; the latter are not needed for unattended implementation.
+
+======================================================================
+1. REQUIRED INPUTS AND PRE-IMPLEMENTATION VERIFICATION
+======================================================================
+
+Before substantial work, the planner MUST establish:
+
+1.1. Project identity: repository root, branch, HEAD, worktree condition,
+     runtime/build commands, and current milestone. Unknown values MUST be
+     marked UNKNOWN rather than invented.
+
+1.2. Product outcome: user action, preconditions, meaningful intermediate
+     states, output or side effects, and directly observable completion.
+
+1.3. Scope: required functionality, preserved functionality, explicit
+     exclusions, deferred work, external dependencies, and release boundaries.
+
+1.4. Quality attributes: applicable security, privacy, performance, resource,
+     reliability, availability, maintainability, accessibility, portability,
+     and compatibility concerns. Establish measurable thresholds only where
+     grounded in approved requirements; otherwise record how they will be
+     selected rather than fabricating numbers.
+
+1.5. Risks: unknown APIs/platform restrictions, authentication/permissions,
+     external systems, data migration, concurrency, durability, and critical
+     failure modes.
+
+1.6. Existing implementation: known component owners, contracts, tests,
+     adapters, and the latest verified passing state. Do not restart work
+     demonstrated complete unless a required change affects it.
+
+1.7. Acceptance trace: give each important requirement an identifier (for
+     example, REQ-001) and at least one validation or acceptance responsibility
+     (for example, TEST-001). Trace preservation requirements as well.
+
+Gate G0: REQUIREMENTS_BASELINED
+PASS only when the affected behavior and its acceptance obligations are clear.
+A truly unresolved product decision is BLOCKED for dependent work; safe,
+independent investigative work MAY proceed and MUST be labeled as such.
+
+======================================================================
+2. ARCHITECTURE AND COMPONENT BOUNDARIES
+======================================================================
+
+2.1. Architecture first, but not speculative perfection
+
+In Mode A, define the whole system's relevant responsibilities and critical
+execution paths before substantial component implementation. Use bounded
+technical spikes or prototypes when feasibility cannot be established from
+known platform contracts. A spike MUST have a specific question, an evidence
+output, and no claim of production completeness. Incorporate its findings
+before freezing an affected architecture decision.
+
+2.2. Component selection tests
+
+A component SHOULD exist separately when it owns a cohesive responsibility,
+exposes a meaningful contract, has an independently testable failure boundary,
+and reduces harmful coupling. Do not maximize component count or introduce a
+separate file/class/service for every trivial function.
+
+Separate, where meaningful:
+  input validation from eligibility policy;
+  scheduling from execution;
+  execution from classification;
+  domain representation from presentation/export formatting;
+  commit/persistence from user-interface permission acquisition;
+  application control from platform-specific mechanism.
+
+Reuse an existing canonical owner or extension point when possible. Before
+adding a new module, check for duplicate types, validators, identity schemes,
+repositories, artifacts, and equivalent implementations. Record what is reused
+and why any genuinely new owner is required.
+
+2.3. Required architecture record
+
+Produce the following items in a document or structured plan:
+
+  A. System boundary and external actors/dependencies.
+  B. Main user journeys and failure journeys.
+  C. Component inventory and responsibility owner for each behavior.
+  D. Dependency graph and critical implementation path.
+  E. Every critical data connection and control relationship.
+  F. Trust, permission, process, and persistence boundaries.
+  G. Composition approach and production/test adapter strategy.
+  H. State ownership and lifecycle ownership.
+  I. Architectural decisions, assumptions, open risks, and rejected choices.
+  J. Acceptance responsibility map back to requirements.
+
+Use tables, uniquely identified connection records, or deterministic
+text-defined diagrams. Diagrams are supplementary. A diagram alone MUST NOT
+be the only source of executable instructions or contract semantics.
+
+2.4. Per-component contract template
+
+COMPONENT_ID: stable identifier
+NAME: descriptive name
+PURPOSE: one cohesive responsibility
+OWNS: behaviors, decisions, and state controlled here
+DOES_NOT_OWN: neighboring responsibilities expressly excluded
+INPUT: schema/type, required/optional fields, units, invariants, limits
+OUTPUT: success schema/type and postconditions
+ERRORS: typed failures, retriable/terminal distinction, propagation rules
+DEPENDENCIES: required contracts, not assumed concrete implementations
+SIDE_EFFECTS: external operations and allowed resources
+STATE: ephemeral/session/durable state and authoritative writer
+CONCURRENCY: single/multiple caller assumptions and synchronization if relevant
+SECURITY: validation, trust boundaries, permissions, sensitive-data restrictions
+TESTS: relevant independent behavior, boundary, and regression obligations
+ACCEPTANCE: objective evidence required for PASS
+
+For an existing owner, identify its current public contract and precisely
+state additive versus breaking changes. 'Freeze' means 'change through an
+explicitly approved, tested compatibility process', not 'never change'.
+
+2.5. Per-connection contract template
+
+CONNECTION_ID: stable identifier
+PRODUCER: exact component/operation
+CONSUMER: exact component/operation
+TRIGGER: invocation, event, response, scheduled action, or state change
+PAYLOAD: schema/type, required fields, optional fields, version if applicable
+IDENTITY: request/correlation/idempotency keys when required
+SCHEMA_EVOLUTION: compatibility and migration handling when versioned
+MECHANISM: direct call, callback, message, queue, stream, storage, etc.
+OWNERSHIP: who creates, validates, consumes, and retains the data
+ORDERING: ordered/unordered and the scope of any guarantee
+DELIVERY: semantics actually supported by the transport; NEVER claim
+          exactly-once without evidence and enforcement
+TIMEOUT: owner and bounded behavior, if applicable
+RETRY: conditions, backoff, maximums, idempotence/deduplication strategy
+CANCELLATION: propagation and race semantics, if applicable
+FAILURE: contract rejection, transport failure, missing response, partial data
+STATE_EFFECT: persistence/checkpoint/transaction changes, if any
+TESTS: exact contract and failure responsibilities
+
+For a synchronous in-process call, mark transport-only fields NOT_APPLICABLE
+rather than constructing artificial messaging semantics.
+
+2.6. Data flow and control flow are separate
+
+For each critical execution path, specify:
+  entry condition; ordered operations; inputs consumed; outputs produced;
+  guard/branch conditions; state transitions; terminal outcomes; and who
+  owns error handling and cancellation. Avoid simple component arrow notation
+  as the only description: it does not specify invocation, ownership,
+  payload, sequencing, failure, or transactional semantics.
+
+2.7. Shared state, persistence, and security
+
+Identify source-of-truth state separately from caches, session handles, and
+recomputable values. Specify commit ordering and recovery invariants for
+multi-step persistence. Do not report a record as committed before required
+writes succeed. A later checkpoint MUST NOT erase a newer cancellation/Stop
+intent. Treat replay-safe at-least-once processing and idempotent effects as
+different properties. Avoid claiming exactly-once side effects unless proven.
+
+Require authorization checks at appropriate entry points; keep sensitive
+credentials out of logs, reports, and exported diagnostics. Explicitly limit
+untrusted input handling, resource access, and network permissions.
+
+2.8. Dependency graph and cycles
+
+Classify dependencies as interfaces, production adapters, test doubles, or
+external services. Identify what must exist before each component can be
+implemented/tested. Resolve harmful implementation dependency cycles by
+refining boundaries or introducing justified interfaces, not by silently
+building duplicate modules.
+
+Gate G1: ARCHITECTURE_CONTRACTS_READY
+PASS when critical ownership, connection semantics, state responsibilities,
+dependencies, known risks, and applicable acceptance obligations are defined
+well enough to construct a representative executable system path. No requirement
+to exhaustively predict all later implementation details.
+
+======================================================================
+3. EXECUTABLE WHOLE-SYSTEM SCAFFOLD (WALKING SKELETON)
+======================================================================
+
+3.1. Timing and meaning
+
+In Mode A, construct an executable system scaffold immediately after G1.
+Do this BEFORE implementing the full behavior of most new components. The
+scaffold is a minimal working vertical slice through the approved composition
+mechanism, not a complete fake implementation of every eventual feature.
+
+If an existing application already provides a verified composition root and
+vertical tests, extend that foundation rather than creating a parallel one.
+
+3.2. Required scaffold outputs
+
+  - Approved shared contracts and required module boundaries.
+  - One production-intended composition mechanism (composition root) where
+    dependency wiring is actually owned; use an existing root if present.
+  - A runnable entry point or production-equivalent deterministic entry.
+  - A representative critical-path dependency graph.
+  - Small, explicit test doubles/placeholders for not-yet-real dependencies.
+  - A way to observe input/output, error propagation, and terminal outcome.
+  - A repeatable test command exercising the initial vertical slice.
+
+Placeholders MUST follow approved interfaces; return deterministic sentinel
+values; be restricted to test/development composition unless explicitly
+approved as a user-visible stub; and be labeled unimplemented. A placeholder
+MUST NOT silently operate on the production path as a completed feature.
+
+3.3. Scaffold implementation order
+
+SCAFFOLD-01. Create or reuse shared contract definitions and types.
+SCAFFOLD-02. Establish the production-intended dependency composition owner.
+SCAFFOLD-03. Wire the actual entry boundary and terminal output/status boundary.
+SCAFFOLD-04. Supply real trivial components or conforming deterministic fakes
+             for missing components along ONE representative critical path.
+SCAFFOLD-05. Verify normal control invocation and typed failure propagation.
+SCAFFOLD-06. Build/execute the slice using repository-supported commands.
+SCAFFOLD-07. Record which modules are real, fake, or not yet connected.
+
+Do NOT require every component and all possible paths to be scaffolded before
+the first useful vertical test. Expand path coverage by risk and dependency.
+
+Gate G2: WALKING_SKELETON_EXECUTES
+PASS when a known input reaches an observable terminal result through the
+approved composition mechanism, with no unexplained bypass. This proves
+structural connectivity only; it does NOT prove business behavior or real
+platform functionality.
+
+======================================================================
+4. INTERCOMPONENT COMMUNICATION AND VERTICAL CONTRACT TESTS
+======================================================================
+
+4.1. Timing
+
+Implement and test critical intercomponent connections as part of the
+scaffold BEFORE substantial full-feature work. Continue adding connection
+tests as new feature paths become relevant. Re-run them whenever a real
+implementation replaces a placeholder or a contract changes.
+
+4.2. Test design and coverage
+
+For each critical connection, verify the relevant parts of its declared
+CONNECTION_ID contract:
+  producer invocation; consumer selection; payload validation; exact fields;
+  intended ordering; failure propagation; cancellation; state effects; and
+  transport serialization if the connection crosses a boundary.
+
+At least one meaningful normal vertical path and one meaningful negative path
+MUST execute using the approved composition root. Fake dependencies MAY
+simulate external effects, but assertions MUST verify that real production
+wiring or adapters have not been bypassed where that wiring is in scope.
+
+4.3. Sentinel example (not a component prescription)
+
+  Test input: REQ-001 with marker "sentinel-37".
+  Connection C01: the entry handler invokes Processor.process(request).
+  Connection C02: Processor's result is passed as the exact required
+                  payload to Storage.commit(result).
+  Connection C03: Storage's commit result is returned by the handler and
+                  projected into terminal status.
+  Assertion A01: the Storage fake records the expected marker and schema.
+  Assertion A02: a typed Storage failure reaches the terminal error result.
+  Assertion A03: a missing Storage invocation causes the test to fail.
+
+This example shows why naming arrows alone is insufficient. Actual project
+connection records MUST define the true mechanism and relevant semantics.
+
+4.4. Gate and limitation
+
+Gate G3: CRITICAL_VERTICAL_CONNECTIONS_VERIFIED
+PASS when the selected critical path and failure path have passing contract
+and vertical tests, with explicit mapping from tested connections to untested
+ones. G3 does not require every future feature connection to exist. G3 proves
+communication and flow, NOT complete component behavior, durability under
+real interruption, or production user success.
+
+======================================================================
+5. REAL COMPONENT IMPLEMENTATION AND INCREMENTAL INTEGRATION
+======================================================================
+
+5.1. Iterative execution, not a rigid two-pass sequence
+
+After G3, perform LOOP L1 for the next dependency-ready, highest-risk or
+highest-value component or small cohesive group. Component work and bounded
+integration MUST be interleaved when the dependency graph permits it.
+Do NOT implement all components first and integrate them only at the end.
+
+L1-01. Verify exact prior gate results, inherited contracts, branch, HEAD,
+       worktree safety, and allowed change surface.
+L1-02. Use focused indexed/source retrieval where the project workflow
+       requires it. Identify the established behavior owner, nearest tests,
+       canonical types, and minimal edit surface before modifying code.
+L1-03. Implement the real behavior behind the approved contract.
+L1-04. Test materially distinct normal, boundary, invalid, error, state,
+       concurrency, and historical regression classes as applicable.
+L1-05. Replace only the selected test placeholder in the integration under
+       test; preserve test isolation elsewhere.
+L1-06. Run affected contract tests and the permanent vertical tests.
+L1-07. Run the relevant bounded integration using REAL participating
+       components. Identify any external dependencies still faked.
+L1-08. Run grounded project checks once at the appropriate checkpoint;
+       avoid repeatedly executing unrelated expensive suites.
+L1-09. Review code diff, behavior preserved, errors, security boundaries,
+       results, and unexpected changed files.
+L1-10. Report PASS, NEEDS_CORRECTION, or BLOCKED and exact next eligible work.
+
+5.2. Eligibility
+
+A real-component integration is eligible when every participating component
+required by that integration has passed the relevant independent tests and
+its connection contracts are defined. Other unrelated components may remain
+placeholders or unfinished. Such an integration MUST NOT be labeled a fully
+assembled production system.
+
+5.3. Correctness and failure principles
+
+Do not weaken tests to fit incorrect behavior. Do not swallow exceptions and
+return success or an unexplained empty result. Keep policy in its designated
+owner, mechanism in adapters, and orchestration in the Coordinator. Use
+bounded timeouts/retries, observed state rather than guessed state, and
+idempotence where repeated execution is expected.
+
+If implementation reveals a flaw in an approved contract, return to the
+planner with the exact contradiction and affected consumers; revise the
+contract explicitly and re-run impacted tests. A frozen contract is not
+permission to preserve an invalid design.
+
+Gate G4(component): COMPONENT_BEHAVIOR_PASS
+Requires behavior and failure tests against the component's real implementation.
+
+Gate G5(integration): BOUNDED_REAL_INTEGRATION_PASS
+Requires participating real components to exchange correct data and state
+through the approved path. Do not claim G5 from a mock-only integration.
+
+Repeat L1 until all components and bounded integrations required for the
+milestone satisfy their gates. Defer future-version components explicitly.
+
+======================================================================
+6. COMPLETE COMPOSITION, STATE, AND RUNTIME ACCEPTANCE
+======================================================================
+
+6.1. Complete system assembly
+
+When the milestone's required real components and bounded integrations are
+ready, compose the actual production application using the approved mechanism.
+Audit that no REQUIRED production function uses a placeholder. A test-only
+fake may remain in tests; it MUST NOT be silently installed in production.
+
+Verify: complete critical data and control paths; lifecycle; cancellation;
+concurrency assumptions; error propagation; required writes and transaction
+ordering; recovery/idempotence; and user-visible aggregate status semantics.
+
+Gate G6: REQUIRED_SYSTEM_COMPOSITION_PASS
+All in-scope required real components are connected; relevant full-composition
+tests pass. G6 does not prove real permissions/browser/filesystem/network paths.
+
+6.2. Production adapter and platform tests
+
+Exercise real adapters and supported target environments wherever feasible:
+  actual process/runtime APIs, browser limitations, database/filesystem/network
+  behavior, authentication/permissions, messaging, lifecycle interruption,
+  resource limits, and cleanup.
+
+For each test double replacing a production dependency, disclose:
+  what was simulated; what actual behavior is untested; whether the bypass
+  affects the user journey; and the further acceptance evidence required.
+
+A unit-test DOM, fake file handle, stubbed login, or programmatically injected
+permission cannot prove a genuine production browser or native picker flow.
+
+Gate G7: REQUIRED_PLATFORM_BOUNDARIES_PASS
+PASS only when every required platform boundary has appropriate evidence.
+Optional boundaries MAY remain NOT_VERIFIED with documented limitations.
+If a required boundary cannot be exercised or otherwise verified adequately,
+G7 is NOT_VERIFIED/BLOCKED for downstream readiness, not PASS. Do not invent
+proof for an environment inaccessible to the test harness.
+
+6.3. User journey and outcome-based oracles
+
+Exercise the actual supported user entry point, first-use prerequisites,
+permission and configuration steps, execution, progress, output, terminal
+status, failure, cancellation, and recovery, as applicable.
+
+Assert the real intended effect, not just a function return:
+  artifact content and location; committed data; count/ordering; no duplicate
+  effects; accurate success/partial/failed/blocked status; and appropriate
+  user-visible completion feedback.
+
+The following are INVALID standalone success oracles:
+  no exception; ok=true; unchanged IDLE; fake destination injected;
+  processing loop finished; no console errors; housekeeping event succeeded;
+  internal success without required output.
+
+Distinguish a component operation result from an aggregate task result.
+Housekeeping success MUST NOT erase a substantive earlier error. A START
+blocked by a missing prerequisite MUST NOT be projected as a successful crawl.
+
+Gate G8: REQUIRED_USER_JOURNEYS_PASS
+Every approved required scenario has a passing observable outcome. If a
+critical real-world step is manually tested, record the manual evidence and
+its reproducibility limits. Do not label unperformed checks PASS.
+
+======================================================================
+7. REAL-WORLD DEFECT HANDLING AND VALIDATION LEVELS
+======================================================================
+
+7.1. Real-world exercise
+
+Choose representative external scenarios by actual product risk (different
+inputs, sites, load sizes, permissions, platforms, or failure conditions).
+Live external validation is a separate evidence class from controlled fixture
+validation. If it cannot be performed, record NOT_VERIFIED and the effect
+on readiness; do not claim a broader guarantee.
+
+For any defect:
+  record observation and reproduction;
+  find the earliest failing ownership/connection boundary;
+  construct a minimal local fixture;
+  add the smallest effective regression test;
+  repair that owner/interface;
+  rerun component, bounded integration, full composition, and user journey
+  checks affected by the repair;
+  rerun the original external scenario when possible.
+
+A genuine invalid platform assumption MAY require bounded architecture
+revision; do not force repeated local patches to preserve a false premise.
+
+7.2. Validation levels (select by actual risk and milestone)
+
+V1. Unit/component behavior.
+V2. Contract tests at producer/consumer boundaries.
+V3. Walking-skeleton vertical wiring using controlled doubles.
+V4. Real-component bounded integration.
+V5. Full system composition/integration.
+V6. Real platform/adapter behavior.
+V7. Observable user-journey acceptance.
+V8. Representative external/real-world regression.
+
+These levels prove different claims. They are not eight mandatory suites for
+every code change. The planner MUST specify which levels apply to the current
+task and which levels must pass before the milestone/release can advance.
+
+======================================================================
+8. STAGE SEQUENCE, GATES, AND CORRECTION ROUTING
+======================================================================
+
+In Mode A, the default milestones are:
+
+  M0  Requirements and current-state verification ................. G0
+  M1  Architecture, contracts, dependencies, and risks ............ G1
+  M2  Minimal executable whole-system walking skeleton ........... G2
+  M3  Critical data/control connections and vertical tests ........ G3
+  M4  Iterative real component work + bounded integrations ....... G4/G5
+  M5  Complete in-scope production composition .................... G6
+  M6  Required platform/adapter acceptance ....................... G7
+  M7  Required observable user journeys .......................... G8
+  M8  Representative real-world checks and risk-driven hardening
+  M9  Documentation/implementation consistency (separate workflow)
+  M10 Pre-release readiness (separate workflow)
+  M11 Release preparation and publication (explicit authorization)
+
+M4 contains repeated L1 iterations; it is NOT a mandate to finish all real
+components before integrating any of them. Feasibility spikes may occur
+before G1 and should not be confused with product implementation.
+
+When a check fails:
+  COMPONENT_FAILURE: correct owning component.
+  CONTRACT_MISMATCH: correct contract implementation, or return to architecture.
+  WIRING_FAILURE: correct connection/composition owner.
+  CONTROL_FLOW_FAILURE: correct lifecycle/Coordinator owner.
+  PLATFORM_FAILURE: correct adapter or revisit false platform assumption.
+  PERSISTENCE_FAILURE: correct transaction/recovery owner.
+  TEST_ORACLE_FAILURE: correct acceptance assertion, not real behavior to fit it.
+  UNKNOWN_OWNER: perform focused ownership retrieval; avoid speculative edits.
+  EXTERNAL_BLOCKER: report missing permission/access/authorization and preserve
+                    completed independent work.
+
+Only mark the specific affected gate PASS after its own evidence is rerun.
+Do not promote evidence from one level to another. A failed prerequisite
+blocks dependent stages but not unrelated authorized investigations.
+
+======================================================================
+9. PLANNER OUTPUT CONTRACT AND CODING-AGENT TASK FORMAT
+======================================================================
+
+9.1. Planner's architecture deliverables
+
+For Mode A, produce:
+  - product contract and requirement IDs;
+  - user journeys, quality attributes, and acceptance criteria;
+  - architecture decisions and component responsibility matrix;
+  - existing-owner/precedent reuse record;
+  - component contract inventory;
+  - connection contract inventory and control-flow/state model;
+  - dependency graph and risk/critical path;
+  - walking-skeleton scope and sentinel/failure tests;
+  - implementation/integration batch plan with G4/G5 responsibilities;
+  - complete-system, platform, and user-journey acceptance plan;
+  - explicit deferred work, compatibility, and stop conditions;
+  - exact FIRST executable task.
+
+For Mode B, produce only the affected subset while citing inherited contracts
+and proof that the existing composition remains valid.
+
+9.2. Required coding-agent task packet (self-contained)
+
+TASK_ID:
+PROJECT_AND_REPOSITORY_ROOT:
+WORKFLOW_MODE_AND_MILESTONE:
+EXPECTED_BRANCH_AND_HEAD_OR_VERIFICATION_POLICY:
+CURRENT_VERIFIED_STATE:
+INHERITED_PASS_EVIDENCE:
+TASK_GOAL_AND_RELEVANT_REQUIREMENT_IDS:
+ALLOWED_FILES_OR_EDIT_AREAS:
+FORBIDDEN_FILES_OR_EDIT_AREAS:
+COMPONENT_OWNERS_AND_REUSE_CONSTRAINTS:
+INPUT_OUTPUT_ERROR_STATE_AND_CONNECTION_CONTRACTS:
+IMPLEMENTATION_ACTIONS_IN_EXPLICIT_NUMBERED_ORDER:
+REQUIRED_TEST_RESPONSIBILITIES_AND_CHECK_COMMANDS:
+ACCEPTANCE_GATE_AND_EVIDENCE:
+STOP_AND_ESCALATION_CONDITIONS:
+COMMIT_PUSH_MERGE_RELEASE_AUTHORIZATION:
+LOCAL_ARTIFACT_PATHS_AND_HYGIENE:
+FINAL_REPORT_FIELDS:
+
+The planner MUST provide exact commands only after verifying that those
+commands exist and suit the repository. Do not include unresolved command tokens or executable placeholders
+in the final coding-agent prompt. Paths/symbols unknown
+until retrieval MUST be identified as discovery targets, not asserted facts.
+
+9.3. Required coding-agent final report
+
+Return:
+  1. PASS / NEEDS_CORRECTION / BLOCKED / NOT_VERIFIED (as applicable).
+  2. Starting and ending repository state; branch, commit, worktree status.
+  3. Approved scope accomplished and explicitly unimplemented scope.
+  4. Component/connection owners used and files changed.
+  5. Tests executed with exact commands, outcomes, and skipped reasons.
+  6. Gate evidence and requirement/test coverage.
+  7. Real dependencies versus placeholders/fakes used in tests.
+  8. Known limitations, residual risks, and unverified assumptions.
+  9. Documentation impacts requiring separate reconciliation.
+ 10. Exact next eligible task; no automatic stage advancement.
+
+9.4. Version and publication discipline
+
+Implementation stages are not documentation-reconciliation, security audit,
+pre-release readiness, release preparation, or publication stages. Apply the
+project's separate authorized workflows for those tasks. Do not equate a
+committed implementation with a tagged, merged, deployed, or published release.
+
+======================================================================
+10. MASTER CONSISTENCY CHECKLIST
+======================================================================
+
+Before handing the plan to a coding agent, the planner MUST confirm:
+
+[ ] The task selects Mode A or Mode B, with a concrete reason.
+[ ] The user outcome, in/out scope, and source-of-truth state are explicit.
+[ ] Each required behavior has one owner and a measurable acceptance duty.
+[ ] No established owner, type, storage model, or bridge is duplicated.
+[ ] Components are cohesive; trivial functions are not artificially split.
+[ ] Critical connections identify producer, consumer, mechanism, payload,
+    control owner, error handling, and state effects.
+[ ] Required concurrency, retry, idempotence, and commit guarantees are
+    realistic and explicitly limited.
+[ ] Platform feasibility and trust/permission boundaries are addressed.
+[ ] Mode A includes a SMALL production-intended walking skeleton before
+    substantial behavior implementation, not a complete fake system.
+[ ] Placeholder code and real production code cannot be confused.
+[ ] Initial critical vertical communication is verified before full work.
+[ ] Real components and bounded integrations are developed iteratively.
+[ ] A passing unit test is not used as proof of real production behavior.
+[ ] Production acceptance uses truthful outcome-based test oracles.
+[ ] Unknown/unavailable checks are NOT_VERIFIED, never reported as PASS.
+[ ] Tests and tasks are proportionate to risk; irrelevant ceremony is omitted.
+[ ] All task instructions are explicit, numbered, bounded, and self-contained.
+[ ] Git, artifact hygiene, public/private, and release permissions are clear.
+[ ] Every gate has evidence and the next eligible stage is grounded.
+
+======================================================================
+11. REFERENCE STANDARDS AND CONFORMANCE BOUNDARY
+======================================================================
+
+The workflow is informed by standard engineering concerns, but applying this
+workflow does NOT itself establish formal compliance or certification:
+
+- ISO/IEC/IEEE 29148:2018 — Requirements engineering: requirements and related
+  information across the life cycle.
+  https://www.iso.org/standard/72089.html
+
+- ISO/IEC/IEEE 42010:2022 — Architecture description: structured expression of
+  architecture and related viewpoints/concerns.
+  https://www.iso.org/standard/74393.html
+
+- ISO/IEC 25010:2023 — Product quality model: reference for specifying and
+  evaluating software quality characteristics.
+  https://www.iso.org/standard/78176.html
+
+These standards do not prescribe the exact stage order, walking-skeleton
+method, directory layout, or toolchain in this workflow. Do not claim they do.
+
+======================================================================
+12. CENTRAL RULE
+======================================================================
+
+First design the relevant system and define critical component contracts.
+Next build the smallest executable, production-intended vertical scaffold.
+Verify its critical data and control connections with deterministic doubles.
+Then replace those doubles with real components in dependency- and risk-driven
+order, integrating adjacent components as soon as they are ready.
+Finally verify full composition, real platform boundaries, and the actual
+user-requested output. At every stage, state exactly what was proved and
+what remains unverified. Never present a lower-level PASS as a higher-level PASS.

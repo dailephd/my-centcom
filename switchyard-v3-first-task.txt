@@ -1,0 +1,40 @@
+SWITCHYARD — FIRST CODING-AGENT TASK (V3)
+TASK_ID: SW-000-PREFLIGHT-V3
+PLANNING_MODE: Mode A / M0 / G0
+
+Objective: Inspect the actual authorized Switchyard repository and installed toolchain without modifying source, configuration, authentication, browser state, or other projects. Establish the exact next bounded technical spike. The architecture is proposed, not proven implemented.
+
+Project root: discovery target. Proposed new location only C:\Users\daile\Projects\switchyard; do not create it without authorization. Do not use Z:.
+Expected branch/HEAD: UNKNOWN. Discover, preserve, never reset/clean/checkout/stash.
+
+Exact execution order:
+1. Verify current working directory and expected Switchyard project identity. Stop if not an authorized existing repository.
+2. Record Git root, remote identity (redact secrets), branch, HEAD and porcelain status.
+3. Using Get-Command, inspect availability of node, npm, pnpm, git, Chrome, claude and codex. Only probe version/help for found programs.
+4. Inspect installed Codex app-server capabilities and Claude -p structured modes via help; do not login, change accounts, run an actual coding job, or read auth tokens.
+5. Inspect existing Switchyard source files and scripts through focused targeted retrieval. Record existing component owners and any inherited verified tests. Explain any full-file reads.
+6. Mark ChatGPT custom MCP read/tool action capability NOT_VERIFIED unless actual current-account evidence already exists. Record the separate real-account proof required.
+7. Identify path/OS containment unknowns and Windows GUI popup risks; no sandbox or registry changes yet.
+8. Write only .switchyard-dev/reports/SW-000-readiness.txt under the VERIFIED project root. Include exact known and unknown values, commands run, results, affected gate G0, blocker status, and the next S01 spike. No automatic implementation batch advancement.
+
+Allowed modification: the single readiness text report after repository verification.
+Forbidden: other repositories, source changes, lockfiles, secrets, login/config, global CLI settings, browser/registry changes, installations, release, push, merge, tags.
+
+Read-only commands permitted if installed/appropriate:
+  git rev-parse --show-toplevel
+  git branch --show-current
+  git rev-parse HEAD
+  git status --porcelain=v1
+  git remote -v
+  Get-Command git,node,npm,pnpm,chrome,claude,codex -ErrorAction SilentlyContinue
+  node --version
+  npm --version
+  pnpm --version
+  claude --version
+  claude --help
+  codex --version
+  codex app-server --help
+
+Acceptance: precisely observed G0 evidence, no unapproved edits, explicit UNKNOWN/NOT_VERIFIED/BLOCKED rather than invented PASS. Report VISIBLE_WINDOW_OR_GUI_POPUP_COUNT=0 or actual observed count. STOP on repository mismatch, auth/settings changes, or missing permission.
+
+This task ends after the report. Do not initiate S01 or later stages on your own.

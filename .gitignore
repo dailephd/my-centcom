@@ -1,0 +1,54 @@
+# Switchyard Git Tracking Exclusions (.gitignore)
+
+# Project-local generated state and toolchains
+.my-dev-kit-orchestrator/
+.my-dev-kit-workflow/
+.my-dev-kit-context/
+.my-dev-kit/
+.switchyard-dev/
+.switchyard-data/
+
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Logs and runtime diagnostics
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Archive and handoff packages
+*.zip
+*.tar.gz
+*.tgz
+
+# Environment configurations and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.pfx
+
+# Local databases and SQLite files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

@@ -1,0 +1,656 @@
+# Architecture
+
+## Purpose and planning status
+
+Switchyard is a local-first, plugin-based control plane between the user's existing
+ChatGPT Web conversation in Chrome and installed command-line tools, initially
+Claude Code CLI and Codex CLI. It enables explicit instruction dispatch,
+refreshable repository evidence, discovery of generated reports, selective return
+of results, and an auditable history of work across agents.
+
+- **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
+- **Document revision:** 2026-11-04.
+- **Implementation status:** design only; no Switchyard source code or platform
+  acceptance has been verified.
+- **Initial host:** Windows; projects are registered under verified local roots.
+- **Authority:** `project-description.txt`, `milestones.txt`, and
+  `software-component-decomposition-workflow-reviewed.txt` (2026-10-12).
+- **Execution schedule:** `ROADMAP.md` is the milestone and evidence record.
+
+This is a planned target architecture, not a description of functioning
+software. The preflight milestone must inspect any existing repository and
+reuse verified owners rather than create a parallel implementation.
+
+## Product boundary
+
+Switchyard does not replace the ChatGPT Web client, Claude Code, or Codex.
+It runs the installed CLI programs using their supported local interfaces;
+it does not call the vendors' model APIs as substitutes. The user keeps their
+existing ChatGPT account and active conversation.
+
+Switchyard's authoritative responsibilities are:
+
+- Register projects, CLI plugins, supported operations, and explicit grants.
+- Accept user-approved instructions from the ChatGPT Chrome extension.
+- Dispatch work to managed CLI processes and observe structured outcomes.
+- Retrieve bounded local files and Git observations for project review.
+- Collect final responses and generated reports without manual path hunting.
+- Maintain durable runs, events, evidence references, and selected shipments.
+- Expose only reviewed, eligible operations to an optional ChatGPT MCP gateway.
+
+ChatGPT retains responsibility for planning and analysis. CLI agents retain
+responsibility for reasoning and coding. Git and the filesystem retain authority
+for actual repository and file contents. Switchyard must distinguish observed
+facts from model-produced statements and test verdicts.
+
+### Required distinction: two ChatGPT integration lanes
+
+**Lane A — Chrome-assisted user actions (required).** A Chrome Manifest V3
+extension selects a message from the signed-in `chatgpt.com` page. After a
+local confirmation it delivers the text to Switchyard. The extension can also
+prepare a user-selected return packet for the same tab's composer. This lane
+does **not** make arbitrary Switchyard operations callable by ChatGPT's model.
+
+**Lane B — native ChatGPT tools (optional, account-gated).** An authenticated
+MCP endpoint exposes bounded, reviewed project search/read operations. CLI
+dispatch tools are exposed only if the actual account/workspace permits action
+tools, and if local user authorization is satisfied. A cloud ChatGPT tool
+cannot be assumed to connect directly to `127.0.0.1`; a supported secure remote
+transport and its own principal authentication are required. Native read and
+native action must each be tested using the current account.
+
+Neither lane grants access to hidden ChatGPT reasoning, undisclosed context, or
+private browser session credentials. Only explicitly selected conversation text
+and retrievable project data can form Switchyard's project context.
+
+## System overview
+
+```mermaid
+flowchart TB
+    U[User in existing ChatGPT conversation]
+    W[ChatGPT Web at chatgpt.com]
+    E[Chrome MV3 extension\ncontent script, worker, side panel]
+    G[Optional account-gated\nremote MCP connection]
+    H[Loopback HTTP / MCP transport adapters]
+    A[Authorization and project grants]
+    C[Execution coordinator and run ledger]
+    P[Plugin registry and capability catalog]
+    X[CLI driver host]
+    CL[Claude Code CLI]
+    CO[Codex CLI]
+    CU[Custom installed CLI]
+    F[Project context, Git, and file retrieval]
+    R[Artifact registry and selected shipments]
+    S[(SQLite metadata and immutable artifacts)]
+    FS[(Approved local project roots)]
+
+    U --> W
+    W <--> E
+    W <-. eligible native tools .-> G
+    E <--> H
+    G <--> H
+    H --> A
+    A --> C
+    C <--> P
+    C <--> X
+    X <--> CL
+    X <--> CO
+    X <--> CU
+    C <--> F
+    X --> R
+    F <--> FS
+    R <--> FS
+    C <--> R
+    C <--> S
+    P <--> S
+    R <--> S
+    F --> H
+    R --> H
+```
+
+Solid edges denote intended product interactions; the dotted MCP edge is a
+separate optional capability, not an assumed feature. This diagram does not
+replace the connection contracts below.
+
+## Architecture decisions
+
+| ID | Decision | Rationale and boundary |
+| --- | --- | --- |
+| ADR-001 | TypeScript across service, contracts, and Chrome extension | One typed ecosystem; runtime validation is still mandatory. |
+| ADR-002 | Node.js LTS, selected and pinned after actual host preflight | CLI process management and mature browser/HTTP tooling. |
+| ADR-003 | Fastify bound to `127.0.0.1` | Small, testable HTTP adapter; not the CLI plugin registry. |
+| ADR-004 | SQLite with migrations and a single service writer | Project-local durable registry, run state, and audit history. |
+| ADR-005 | Chrome Manifest V3 extension using a content script, service worker, and side panel | Existing ChatGPT Web account remains the user's UI. |
+| ADR-006 | Versioned plugin manifests plus capability-aware drivers | New trusted CLIs can be registered without core source edits. |
+| ADR-007 | Prefer structured native CLI interfaces | Avoid treating interactive terminal drawing as semantic stdout. |
+| ADR-008 | Independent project context and artifact discovery | Reports written by child processes must be found without agent text. |
+| ADR-009 | Context and outputs are evidence snapshots, not automatic conversation mirroring | Avoid stale claims and unauthorized context leakage. |
+| ADR-010 | Deterministic external contracts around nondeterministic code generation | Stable statuses and paths are achievable; identical agent code is not. |
+| ADR-011 | User-approved browser dispatch and return; independent MCP grants | Installing a tool must never confer broad command execution authority. |
+| ADR-012 | No Next.js, Electron, Vercel, Docker, or vector DB in the initial critical path | Local daemon and browser integration suffice for first use. |
+
+The production source layout, exact Node.js version, Chrome integration limits,
+Codex/Claude CLI features, and remote MCP path remain subject to M00/M01 evidence.
+
+## Runtime components and owners
+
+The following are logical owners; paths are **proposed**, not existing files.
+Each component owns its data and policy rather than duplicating neighbors.
+
+### C01 — Chrome integration
+
+- **Proposed owner:** `apps/extension/`.
+- **Owns:** exact selected-message extraction; sender tab/selection binding;
+  side-panel project and agent picker; user approval for dispatch, return, and
+  publishing an explicit planning decision; composer preparation.
+- **Does not own:** local file authorization, executable invocation, durable run
+  status, model-side tool registration.
+- **Inputs:** actual user gesture, active signed-in ChatGPT tab, selected
+  assistant text, request type, project/target selection, confirmation.
+- **Outputs:** versioned `BrowserRequest`, immutable selection fingerprint,
+  success/failure UI receipt, selected return material.
+- **Failures:** `DOM_UNSUPPORTED`, `SELECTION_STALE`, `TAB_CHANGED`,
+  `DAEMON_OFFLINE`, `PAIRING_INVALID`, `COMPOSER_UNAVAILABLE`.
+- **Security:** narrow `chatgpt.com` match scope and loopback host permission;
+  service worker verifies sender and approval. Page content is untrusted.
+- **Tests:** exact multiline/code-fence extraction; forged sender denied;
+  changed tab invalidates dispatch; actual Chrome journey required for G7.
+
+### C02 — Transport adapters
+
+- **Proposed owner:** `apps/daemon/src/transports/`.
+- **Owns:** paired loopback HTTP endpoints, request parsing, health, bounded
+  responses, typed transport failures, and optional separate MCP endpoint.
+- **Does not own:** plugin operation permission, tool execution, project data.
+- **Inputs:** versioned browser envelope or authenticated MCP tool input.
+- **Outputs:** normalized request to C03, response or durable run receipt.
+- **Failures:** `UNAUTHENTICATED`, `BAD_REQUEST`, `RATE_LIMITED`,
+  `PAYLOAD_TOO_LARGE`, `TRANSPORT_UNAVAILABLE`.
+- **Security:** bind loopback only; verify origin and pairing proof; do not
+  trust CORS or the extension alone; remote MCP identity has distinct grants.
+- **Tests:** malformed input, rejected origin, expired pairing, offline daemon,
+  request replay, truncated/oversize input and remote-principal separation.
+
+### C03 — Project registry and authorization policy
+
+- **Proposed owner:** `apps/daemon/src/projects/` and `security/`.
+- **Owns:** canonical project IDs and root identities, project grants,
+  per-operation effect classes and approvals, executable exposure authorization.
+- **Does not own:** process creation or HTML UI approval widgets.
+- **Inputs:** authenticated principal, project and tool IDs, operation ID,
+  requested effect, current grant version, validated path scope.
+- **Outputs:** `AuthorizedInvocation` with immutable target and grant reference;
+  or typed denial, including the exact violated boundary.
+- **Failures:** `PROJECT_UNKNOWN`, `GRANT_DENIED`, `OUTSIDE_PROJECT_ROOT`,
+  `STALE_APPROVAL`, `OPERATION_UNREVIEWED`.
+- **Security:** canonicalized Windows roots; junction/symlink-safe path checks;
+  authorization rechecked at use time; deny exports of sensitive files.
+- **Tests:** wrong project, path traversal, junction escape, changed grant,
+  cross-principal permission, revoked plugin and unauthorized write.
+
+### C04 — Plugin registry and capability catalog
+
+- **Proposed owner:** `apps/daemon/src/plugins/registry/`.
+- **Owns:** validated manifest lifecycle, installed executable identity,
+  verify/enable/disable, capabilities and reviewed operation definitions.
+- **Does not own:** executing a plugin, granting project permission, publishing
+  arbitrary tools directly to ChatGPT.
+- **Inputs:** `PluginManifestV1`, target executable, verification request.
+- **Outputs:** verified plugin record, capabilities, immutable manifest digest,
+  stable operation catalog.
+- **Failures:** `MANIFEST_INVALID`, `CLI_NOT_FOUND`, `VERSION_UNSUPPORTED`,
+  `EXECUTABLE_CHANGED`, `CAPABILITY_UNSUPPORTED`.
+- **Security:** registration does not execute contributed code; user-provided
+  commands are not automatically exposed as model-callable tools; executable
+  identity is revalidated under the execution policy.
+- **Tests:** no-core-edit registration, disabled operation denial, changed
+  binary, schema mismatch, capability downgrade and catalog visibility.
+
+### C05 — Execution coordinator and lifecycle
+
+- **Proposed owner:** `apps/daemon/src/runs/`.
+- **Owns:** request deduplication, per-worktree mutation lock, run/session/turn
+  identity, run state machine, dispatch intent, cancellation and reconciliation.
+- **Does not own:** agent-specific protocol details, Git facts, artifact
+  classification, persistent storage implementation.
+- **Inputs:** authorized invocation, chosen driver capability, prompt reference.
+- **Outputs:** durable run receipt, normalized lifecycle transitions,
+  terminal run outcome and validation state.
+- **Failures:** `WORKTREE_BUSY`, `IDEMPOTENCY_CONFLICT`, `LAUNCH_FAILED`,
+  `CANCELLATION_UNCERTAIN`, `RUN_UNKNOWN`.
+- **State:** one authoritative serialized transition writer, backed by C09;
+  process handles remain ephemeral.
+- **Tests:** crash between intent and spawn; duplicate request; grant revoked
+  before launch; cancel/progress race; writer-lock release and UNKNOWN recovery.
+
+### C06 — CLI execution host and drivers
+
+- **Proposed owner:** `apps/daemon/src/plugins/drivers/` and `runtime/`.
+- **Owns:** verified executable invocation, structured event transport, input
+  and cancellation drivers, native-session correlation and bounded outputs.
+- **Does not own:** policy, project selection, final validation verdicts.
+- **Inputs:** `AuthorizedInvocation`, bounded prompt, known environment,
+  plugin/agent-specific operation, cancellation signal.
+- **Outputs:** normalized events, final-message reference, exit/protocol result,
+  native diagnostic references.
+- **Failures:** `AUTH_REQUIRED`, `CLI_NOT_FOUND`, `PROCESS_EXIT`,
+  `PROTOCOL_ERROR`, `TIMEOUT`, `CAPABILITY_UNSUPPORTED`.
+- **Drivers:** generic finite CLI via `spawn()` and `shell: false`;
+  Codex through verified app-server or structured CLI mode;
+  Claude Code through verified structured print mode and optional native hooks
+  for observing independently launched interactive sessions.
+- **Security:** verified command/argv; no ambient unrestricted command strings;
+  no dangerous permission-bypass flags; bounded output and process-tree cleanup.
+- **Tests:** CLI conformance on real Windows binaries, invalid frames,
+  unapproved tool permission requests, crash, cancellation and timeout.
+
+A session **observed** via hooks is not automatically a session that Switchyard
+can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
+
+### C07 — Project context and Git service
+
+- **Proposed owner:** `apps/daemon/src/context/`.
+- **Owns:** bounded directory listing, literal file search, exact line-range
+  reads, Git baseline/current state, freshness markers, and approved planning
+  decisions selected from ChatGPT.
+- **Does not own:** the user's hidden chat state, agent implementation decisions,
+  browser UI, immutable artifact packaging.
+- **Inputs:** authorized project, search query or path/range, optional known
+  content digest and planning-decision submission.
+- **Outputs:** evidence pages with project ID, relative path, digest, Git state,
+  timestamp, truncation metadata and bounded source content.
+- **Failures:** `FILE_NOT_FOUND`, `STALE_SNAPSHOT`, `TOO_LARGE`,
+  `BINARY_UNSUPPORTED`, `SCAN_LIMIT`, `READ_DENIED`.
+- **Security:** exact path revalidation before reads; ignore `.git` internals,
+  Switchyard state and secrets by default; untrusted file content is data.
+- **Tests:** find new report without known path; detect dirty/untracked/renamed
+  files; script-generated output; stale hash; out-of-root denial.
+
+### C08 — Artifact registry and shipment service
+
+- **Proposed owner:** `apps/daemon/src/artifacts/`.
+- **Owns:** candidate discovery and deduplication, stable file snapshots,
+  artifact roles, content hashes, manifests, and user-selected return packets.
+- **Does not own:** code file layout policy or permissions granted to plugins.
+- **Inputs:** native tool/path evidence, Git change data, filesystem scan,
+  final assistant response references, selected artifact IDs and versions.
+- **Outputs:** immutable `ArtifactRef`, run manifest, selected `ReturnPacket`.
+- **Failures:** `ARTIFACT_MISSING`, `ARTIFACT_UNSTABLE`, `SENSITIVE_CONTENT`,
+  `ARTIFACT_CHANGED`, `EXPORT_DENIED`.
+- **Security:** source files are not silently moved; approved snapshots only;
+  bounded size and redacted return/export surface.
+- **Tests:** colliding filenames, delayed writes, changed/deleted originals,
+  shell-script-created reports and exclusion of unselected debug logs.
+
+### C09 — Durable storage and audit
+
+- **Proposed owner:** `apps/daemon/src/storage/`.
+- **Owns:** SQLite schema/migrations, durable registry/grants, run/event ledger,
+  immutable artifact content store, atomic references and recovery.
+- **Does not own:** policy decisions, agent interpretation, browser presentation.
+- **Inputs:** validated metadata mutations, content blobs, event append.
+- **Outputs:** committed records, durable receipts or typed persistence failure.
+- **Failures:** `DB_CORRUPT`, `MIGRATION_REQUIRED`, `DISK_FULL`, `WRITE_FAILED`.
+- **State:** one authoritative writer; event IDs and request keys unique;
+  database references only committed after required blob is durable.
+- **Tests:** crash at each persistence boundary, duplicate events, restart,
+  missing blob, migration rollback and UNKNOWN process state.
+
+### C10 — Optional native MCP gateway
+
+- **Proposed owner:** `apps/daemon/src/transports/mcp/`.
+- **Owns:** stable reviewed tool schemas, remote tool responses, principal
+  authentication, account feature and action-eligibility negotiation.
+- **Does not own:** blanket plugin access or local CLI execution policy.
+- **Inputs:** authenticated model tool calls via a supported secure remote path.
+- **Outputs:** bounded project/run/artifact evidence; run receipts for allowed
+  actions only.
+- **Failures:** `ACCOUNT_UNSUPPORTED`, `MCP_UNAVAILABLE`,
+  `ACTION_UNSUPPORTED`, `TOOL_UNREVIEWED`, permission errors.
+- **Security:** explicit static tool list, distinct grants and principal;
+  never expose `execute_any_shell_command` or unreviewed plugin operations.
+- **Tests:** real-account read and action probes independently; protocol
+  fixtures alone do not establish ChatGPT account capability.
+
+### C11 — Local presentation
+
+- **Proposed owner:** Chrome side panel first; optional `apps/dashboard/` later.
+- **Owns:** departures, approvals, arrivals, progress, plugin status and
+  artifact previews; displays process outcome separately from validation.
+- **Does not own:** durable truth, file policy, run transitions, CLI semantics.
+- **Outputs:** explicit user selection or approval, never a forged proof of
+  successful ChatGPT submission.
+- **Tests:** denied operation visible, return exclusion honored, missing service
+  visible, process exit code zero not shown as verified implementation PASS.
+
+## Common plugin contract
+
+Two kinds of plugins share a common execution interface:
+
+- `command`: a finite declared operation with validated fields and a fixed
+  argument-vector template. Arbitrary shell-string passthrough is forbidden.
+- `agent`: a stateful coding-agent driver with prompt dispatch and structured
+  event collection, plus optional managed session/resume/approval operations.
+
+A plugin is **registered** when a manifest is stored; **verified** when its
+installed executable and capabilities are checked; **enabled** when it may be
+selected; and **authorized** only when a specific principal and project grant
+permits an operation. Those are independent states.
+
+Illustrative contract, subject to G1 version probes:
+
+```typescript
+type EffectClass = "read" | "write_project" | "external_network" | "destructive";
+type PluginKind = "command" | "agent";
+
+interface PluginManifestV1 {
+  schemaVersion: 1;
+  id: string;
+  version: string;
+  kind: PluginKind;
+  executable: { absolutePath: string; sha256?: string };
+  operations: Array<{
+    id: string;
+    description: string;
+    inputSchema: Record<string, unknown>;
+    argvTemplate?: string[];
+    effectClass: EffectClass;
+    cwdPolicy: "project_root";
+    timeoutMs: number;
+    maxOutputBytes: number;
+    exposedToModel: false;
+  }>;
+}
+
+interface AuthorizedInvocation {
+  schemaVersion: 1;
+  runId: string;
+  requestId: string;
+  idempotencyKey: string;
+  projectId: string;
+  pluginId: string;
+  operationId: string;
+  manifestSha256: string;
+  authorizationId: string;
+  input: Readonly<Record<string, unknown>>;
+}
+
+interface PluginDriver {
+  probe(): Promise<CapabilityReport>;
+  invoke(request: AuthorizedInvocation): Promise<RunReceipt>;
+  observe(runId: string): AsyncIterable<NormalizedEvent>;
+  cancel(runId: string, reason: string): Promise<CancelReceipt>;
+  collect(runId: string): Promise<NormalizedResult>;
+}
+```
+
+`CapabilityReport`, `RunReceipt`, `NormalizedEvent`, `CancelReceipt`, and
+`NormalizedResult` are versioned contracts to be concretized during G1. An
+`AgentDriver` adds only advertised session/turn/approval operations. The
+interface is the *target*, not a guarantee that all CLIs support every method.
+
+### Standard externally visible records
+
+The normalized event envelope contains `schemaVersion`, `eventId`, `runId`,
+`projectId`, `pluginId`, `timestamp`, `kind`, `payload`, and optional native
+identifiers. A result record separates:
+
+- **Process outcome:** whether a CLI finished, exited nonzero, was canceled, or
+  became unobservable.
+- **Implementation validation:** `PASS`, `NEEDS_CORRECTION`, `BLOCKED`, or
+  `NOT_VERIFIED`, grounded only in actual tests/reports.
+- **Evidence:** immutable response reference, artifact IDs/digests, observed
+  Git baseline/current state, exact executed commands where applicable.
+
+An exit code of zero or a native agent `Stop` event never alone proves that a
+software implementation passed its acceptance tests.
+
+## Critical connection contracts
+
+Every connection below has one producer and consumer. All cross-process inputs
+must be versioned and validated. At-least-once delivery is assumed possible;
+deduplication prevents duplicate *recording* and request retries, but no
+exactly-once subprocess effect is claimed.
+
+| ID | Producer → consumer | Trigger / mechanism | Identity and payload | Failure handling / verification |
+| --- | --- | --- | --- | --- |
+| K01 | ChatGPT page → C01 content script | Explicit click/selected message | Tab binding, source locator, exact text, fingerprint | Stale selection and unsupported DOM fail closed; actual Chrome selection test. |
+| K02 | Content script → extension worker | `chrome.runtime.sendMessage` | `BrowserRequestV1`, request ID, user action binding | Reject page-forged/invalid sender; no unreviewed message dispatch. |
+| K03 | Worker → C02 loopback HTTP | Authenticated fetch to `127.0.0.1` | Protocol version, idempotency key, operation, pairing proof | Offline/timeout returns truthful result; retries reuse key. |
+| K04 | Optional ChatGPT tool → C10 | MCP over authenticated secure remote transport | MCP principal, tool ID, typed parameters | Account/tool action unsupported is BLOCKED, not silently replaced by click. |
+| K05 | C02/C10 → C03 → C05 | Validated operation intent | Principal, project, target, current grant and input | Revalidate before effects; denied request invokes no driver. |
+| K06 | C05 → C09 | Transactional run-intent reservation | Run ID, request key, manifest digest, writer lock | Intent and approval durable before launch; conflict rejects. |
+| K07 | C05 → C06 → installed CLI | Driver invocation / structured local protocol | Authorized run, prompt ref, native session mapping | Bounded output/timeout, no duplicate unsafe spawn after uncertainty. |
+| K08 | C06 → C05/C09 | Structured events | Native ID, normalized event ID and run correlation | Reject/record malformed or duplicate frames; ordering scoped per run. |
+| K09 | C06/C07/Git → C08 | Tool event, file change or run end | Candidate path, project root, source evidence | Recheck path, classify, dedup and snapshot; untrusted prose alone insufficient. |
+| K10 | C08 → C09 | Stable artifact candidate | Blob bytes, hash, metadata | Durable blob first, then DB reference; partial failure not complete. |
+| K11 | C07/C08 → C01/C10 | Approved search/read or selected return | Exact evidence version, hashes, bounds, exclusions | Denied/stale/large content fails or is labeled truncated; never leak excluded cargo. |
+| K12 | C01 → ChatGPT composer | User-approved import | Selected text/files, current tab/selection fingerprint | Preparing draft ≠ message sent; attachment success requires real browser proof. |
+
+Connection implementation notes:
+
+- **Ordering:** per-run state transitions and event sequence are ordered by C05;
+  independent filesystem events and Git observations have no global order.
+- **Timeouts:** C02 owns network request deadlines; C05 owns dispatch/approval
+  deadlines; C06 owns plugin process timeouts; C07 owns search/read bounds.
+- **Retries:** read-only operations may retry within bounded policy. Mutating
+  requests reuse idempotency keys and never relaunch after uncertain launch.
+- **Cancellation:** C05 persists intent before C06 sends interrupt. Completion
+  racing with cancel is recorded explicitly, not overwritten by stale status.
+- **Schema evolution:** incoming version mismatches yield a typed error;
+  compatible additions can be optional; migrations precede new writes.
+- **Ownership:** only C09 commits persistent records; C05 decides lifecycle;
+  C03 decides grants; C08 decides which content snapshot a shipment references.
+
+## Run state and recovery
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED
+    CREATED --> AWAITING_USER_APPROVAL
+    AWAITING_USER_APPROVAL --> QUEUED: approved
+    AWAITING_USER_APPROVAL --> CANCELLED: declined
+    QUEUED --> STARTING: intent committed and worktree lock held
+    QUEUED --> CANCELLED
+    STARTING --> RUNNING: agent acknowledged
+    STARTING --> FAILED: definite prelaunch failure
+    STARTING --> UNKNOWN: uncertain launch
+    RUNNING --> WAITING_AGENT_APPROVAL
+    WAITING_AGENT_APPROVAL --> RUNNING: approved
+    WAITING_AGENT_APPROVAL --> FAILED: denied or unrecoverable
+    RUNNING --> CANCEL_REQUESTED
+    CANCEL_REQUESTED --> CANCELLED: confirmed stopped
+    CANCEL_REQUESTED --> UNKNOWN: result cannot be established
+    CANCEL_REQUESTED --> COMPLETED: completion raced with cancel, flagged
+    RUNNING --> COMPLETED: process finished
+    RUNNING --> FAILED: known failure
+    RUNNING --> UNKNOWN: lost observation
+    COMPLETED --> [*]
+    FAILED --> [*]
+    CANCELLED --> [*]
+    UNKNOWN --> [*]
+```
+
+`UNKNOWN` is a durable reconciliation state, not a successful end state. The
+ledger records a run ID before any mutating process launch. One active mutating
+run is allowed per canonical Git worktree, while independently authorized
+read-only operations can overlap. Recovery must reconcile known process state,
+artifact presence and stored events; it must never silently retry an uncertain
+mutation or reset a user's dirty worktree.
+
+### Persistence and provenance rules
+
+- C09 maintains project/plugin/run/session/turn/event/artifact/shipment records.
+- A selected prompt becomes an immutable prompt snapshot with provenance; it
+  is not reconstructed from later changed page text.
+- Git observations record branch, HEAD and dirty/untracked/renamed/deleted
+  state at explicit observation times. An unchanged HEAD does not mean no edits.
+- Artifact content is copied by hash into the project-local artifact store
+  only after the file is stable and passes policy; original source paths remain.
+- Blob durability precedes metadata commit; incomplete writes are recoverable.
+- A shipment stores selected artifact versions, not mutable pathname pointers.
+- Context reads include retrieval timestamp and file digest; they are not
+  represented as permanently synchronized model memory.
+- Secrets and credentials must not appear in exported logs or remote evidence.
+
+## Project context and artifact model
+
+ChatGPT and local agents do not continuously share invisible internal state.
+Switchyard creates an **explicit, versioned evidence bridge**:
+
+1. A user selects ChatGPT instructions/decisions and publishes an immutable
+   project-scoped context entry with source fingerprint and content digest.
+2. A coding-agent run references the relevant approved context entries and
+   exact prompt snapshot.
+3. After execution, Git observations, agent events, a bounded filesystem scan,
+   and reported output paths produce candidate artifacts.
+4. C08 validates and snapshots permitted artifacts, with role labels such as
+   `report`, `evidence`, `log`, `screenshot`, `code` or `other`.
+5. The user selects a subset; the shipment references immutable versions.
+6. Chrome assisted return or account-eligible MCP reads expose only that
+   authorized content with freshness and truncation metadata.
+
+The primary lookup method is bounded filenames, text search and Git evidence.
+A vector database is not necessary for the initial critical path.
+
+## Trust, process and filesystem boundaries
+
+| Boundary | Trust assumption | Required control |
+| --- | --- | --- |
+| ChatGPT page → extension | DOM/page content is untrusted | Narrow host match, explicit user gesture, sender/tab checks. |
+| Extension → loopback daemon | Local websites must not acquire CLI privileges | Pairing proof, request validation, origin enforcement, no permissive CORS. |
+| MCP remote → daemon | Remote identity is separate from browser identity | Authenticated secure transport, least-privilege per-project grants. |
+| Manifest → driver | A registered executable may be dangerous | Verify trusted binary; fixed approved operation/schema; explicit enable and grant. |
+| Driver → CLI subprocess | CLI inherits host privileges absent isolation | No arbitrary shell strings, constrained environment, process ownership and approvals. |
+| Local repository → model | Files/reports may be adversarial or sensitive | Treat as data, sanitize previews, redact/deny unauthorized exports. |
+| Git/filesystem → artifact snapshot | Files can change mid-read | Reopen validation, stable content digest, immutable snapshots. |
+
+**Important limitation:** setting the working directory, checking paths,
+modifying environment variables, or instructing the model to stay in the
+project does not sandbox an arbitrary native process. Windows OS-level
+containment is a separate feasibility and acceptance obligation; until tested,
+report the system's effective tier as `PATH_CHECKS_ONLY` rather than
+`OS_ENFORCED`. Out-of-project writes by an unconstrained agent are a known risk.
+
+For unattended runs, verify the observed visible-window/GUI-popup count is zero.
+A user-invoked Chrome side panel is a product UI, not an unwanted development
+popup. Windows process-tree cancellation and cleanup require real platform tests.
+
+## Production composition and test strategy
+
+Proposed structure, subject to repository inspection:
+
+```text
+<verified-switchyard-project-root>/
+  project-description.txt
+  milestones.txt
+  docs/
+    ARCHITECTURE.md
+    ROADMAP.md
+  packages/contracts/
+  apps/daemon/
+    src/bootstrap/
+    src/transports/http/
+    src/transports/mcp/
+    src/projects/
+    src/plugins/registry/
+    src/plugins/drivers/
+    src/runtime/
+    src/runs/
+    src/context/
+    src/artifacts/
+    src/storage/
+  apps/extension/
+    src/content/
+    src/background/
+    src/sidepanel/
+  tests/
+    contracts/
+    vertical/
+    security/
+    real-cli/
+    chrome/
+  .switchyard-dev/reports/
+  .switchyard-data/
+```
+
+One production composition root wires policies, registry, coordinator,
+storage, and transports. Tests replace only the relevant driver/transport
+with deterministic conforming doubles. They do not bypass the real
+composition owner. Proposed layouts do not authorize creation in an unknown
+repository or overwriting established owners.
+
+Validation levels are intentionally distinct:
+
+- **V1:** component behavior and error handling.
+- **V2:** explicit producer/consumer contract tests.
+- **V3:** walking-skeleton wiring with controlled doubles.
+- **V4:** bounded integration with real components.
+- **V5:** required full composition and recovery.
+- **V6:** actual Windows, Chrome, installed CLI, and eligible MCP boundaries.
+- **V7:** visible user journeys and exact requested outcomes.
+- **V8:** risk-driven external regressions and representative real-world cases.
+
+The corresponding gate order is G0 requirements, G1 architecture, G2 walking
+skeleton, G3 critical connections, G4/G5 iterative components and integrations,
+G6 required composition, G7 real platform boundaries, and G8 user journeys.
+See `ROADMAP.md` for milestones and their stop/advance criteria.
+
+## Acceptance trace
+
+| Requirement | Owning components | Primary acceptance milestones |
+| --- | --- | --- |
+| REQ-001 Existing ChatGPT account | C01, C02 | M01, M10, M14, M15 |
+| REQ-002 Browser dispatch | C01, C03, C05 | M03, M04, M10, M15 |
+| REQ-003 Project search/read | C03, C07 | M07, M14, M15 |
+| REQ-004 Git-aware context | C07, C09 | M07, M15 |
+| REQ-005 Real Claude/Codex CLIs | C05, C06 | M08, M09, M14, M15 |
+| REQ-006 User-installed plugins | C03, C04, C06 | M06, M15 |
+| REQ-007 Normalized run/provenance | C05, C06, C09 | M05, M08, M09, M13 |
+| REQ-008 Automatic report discovery | C07, C08 | M07, M11, M15 |
+| REQ-009 Selective return | C01, C08 | M11, M15 |
+| REQ-010 Explicit planning handoff | C01, C07 | M07, M10, M15 |
+| REQ-011 Stable artifact addressing | C08, C09 | M11, M15 |
+| REQ-012 Durable history and recovery | C05, C09 | M05, M13, M14 |
+| REQ-013 Least-privilege operations | C03, C04, C05 | M04, M05, M06, M14 |
+| REQ-014 Secure browser transport | C01, C02 | M01, M04, M10, M14 |
+| REQ-015 Optional native MCP | C10, C03 | M01, M12 (account gated) |
+| REQ-016 Quiet Windows and path hygiene | C06, C09 | M01, M08, M09, M14 |
+| REQ-017 Deterministic harness | C05, C08, C09 | M05, M11, M13, M15 |
+
+## Open risks and decisions
+
+- **RISK-01:** Current ChatGPT account may lack custom MCP read or action
+  permissions. M01 probes both; M12 stays account-gated.
+- **RISK-02:** Chrome page markup/attachments can change. Prove actual Chrome
+  behavior and retain user-selected-text fallback; never claim invisible model
+  integration from a browser DOM capability.
+- **RISK-03:** Installed Codex/Claude versions may differ from published
+  protocol examples. Discover actual flags and behavior before final driver
+  contracts; degraded capabilities must be advertised.
+- **RISK-04:** An independently launched interactive agent may not permit
+  injection or reliable session attachment. Observability is not control.
+- **RISK-05:** CLI processes can access ambient Windows resources absent true
+  confinement. Security tier must be explicit; do not overclaim enforcement.
+- **RISK-06:** Duplicate dispatch or daemon interruption can create ambiguous
+  side effects. Durable intents, idempotency and UNKNOWN reconciliation are
+  mandatory.
+- **RISK-07:** Files can be huge, binary, unstable, sensitive or outside scope.
+  Require bounded scan and hash-based snapshot/return policy.
+- **RISK-08:** Another tool or agent may mutate the same worktree concurrently.
+  Locking and observed state cannot be treated as OS-exclusive ownership.
+
+The planner resolves a contradicted contract explicitly, reruns affected tests,
+and records the change. A passed component unit test cannot be used as proof
+of a real Chrome user journey or of native ChatGPT MCP capability.
+
+## Reference documents
+
+- `project-description.txt` — product outcome and requirement inventory.
+- `milestones.txt` and `ROADMAP.md` — execution order and acceptance gates.
+- `switchyard-v3-implementation-plan.txt` — earlier detailed design input,
+  subordinate to later explicit decisions and evidence.
+- `software-component-decomposition-workflow-reviewed.txt` — development
+  workflow and gate definitions (2026-10-12).
+- [my-dev-kit-orchestrator architecture](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ARCHITECTURE.md)
+  — structure and responsibility-boundary precedent, not Switchyard source.

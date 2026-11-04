@@ -1,0 +1,70 @@
+# Switchyard Coding-Agent Manual (agents.txt)
+# Authority: Binding instructions for automated and interactive coding agents working on Switchyard.
+# Project root: C:\Users\daile\Projects\switchyard
+
+1. ROLE DIVISION & GOVERNANCE
+- Global Planner owns the architecture, milestone scopes, version delivery plan, structural manifest (manifest.txt), component boundaries (C01–C11), connection schemas (K01–K12), test invariants, and milestone acceptance.
+- Coding agents execute strictly defined, bounded implementation or planning tasks assigned by the Global Planner. Agents must not invent requirements, redefine component boundaries, or renumber roadmap milestones.
+- Execution mode (Mode A greenfield, Mode B feature, Mode C repair, or direct implementation) is selected exclusively by the Global Planner.
+
+2. PROJECT IDENTITY & SCOPE
+- Switchyard is a Windows-first local bridge connecting an existing ChatGPT Web conversation in Chrome to locally installed CLI tools (Claude Code CLI, Codex CLI, and custom plugins).
+- Primary components: Fastify background daemon (loopback HTTP on 127.0.0.1), Chrome Manifest V3 extension, SQLite durable metadata, versioned tool plugin drivers, bounded project file retrieval, and durable run evidence.
+- Native ChatGPT MCP tool access (M12) is a separate, account-gated capability; it must never be treated as a replacement for the Chrome-assisted dispatch/return workflow.
+- Do not substitute direct vendor model API clients for installed CLI tools.
+
+3. MANIFEST & PATH OWNERSHIP
+- manifest.txt defines binding structural placement and ownership rules.
+- Do not create directories merely to populate manifest.txt.
+- All application and test paths must match the designated component owners:
+  * C01: apps/extension/
+  * C02: apps/daemon/src/transports/
+  * C03: apps/daemon/src/projects/ and security/
+  * C04: apps/daemon/src/plugins/registry/
+  * C05: apps/daemon/src/runs/
+  * C06: apps/daemon/src/plugins/drivers/ and apps/daemon/src/runtime/
+  * C07: apps/daemon/src/context/
+  * C08: apps/daemon/src/artifacts/
+  * C09: apps/daemon/src/storage/
+  * C10: apps/daemon/src/transports/mcp/
+  * C11: apps/extension/src/sidepanel/
+  * Shared types/schemas: packages/contracts/
+- Authoritative planning documents remain at the repository root; never move them to docs/ or subdirectories.
+
+4. ALLOWED FILESYSTEM WRITES & ARTIFACT HYGIENE
+- All newly installed tools, caches, reports, and generated artifacts must remain strictly under PROJECT_ROOT (C:\Users\daile\Projects\switchyard).
+- Never write to Z:\, system temp directories, or external folders.
+- Local generated destinations are:
+  * .my-dev-kit-orchestrator/ (workflow state)
+  * .my-dev-kit-workflow/ (context packets)
+  * .my-dev-kit-context/ (retrieval caches)
+  * .my-dev-kit/ (tool state)
+  * .switchyard-dev/reports/ (task evidence reports)
+  * .switchyard-dev/tools/ (pinned local tools)
+  * .switchyard-dev/cache/ (package manager cache)
+  * .switchyard-data/ (local SQLite data and logs)
+- Never delete, overwrite, reset, or clean untracked files or planning documents without explicit task instruction.
+
+5. PREFLIGHT & BOUNDED RETRIEVAL
+- Always inspect the actual repository root, Git status, branch, HEAD, and toolchain versions before modifying files.
+- Never guess or assume tool versions or filesystem states.
+- Once source code exists, use targeted, graph-guided bounded retrieval instead of scanning the entire repository.
+
+6. SILENT WINDOWS EXECUTION
+- Execute all commands silently on Windows.
+- Never launch visible terminal windows, PowerShell windows, Command Prompt consoles, Windows Terminal tabs, Explorer windows, or browser windows.
+- Any background or child process execution must use appropriate Windows creation flags (e.g. CREATE_NO_WINDOW / detached execution) to ensure VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
+
+7. TEST & VERIFICATION DISCIPLINE
+- Every requirement (REQ-001–REQ-017) has an explicit verification milestone and component owner.
+- Cross-component behavior must be validated through real production composition paths; use controlled test doubles only at declared component boundaries during unit/contract verification.
+- Never report unperformed verification as PASS. Use PASS, BLOCKED, or NOT_VERIFIED strictly based on recorded commands and observed evidence.
+- If a platform capability (e.g. ChatGPT account MCP support or Windows Job Object containment) is unverified, record it truthfully as NOT_VERIFIED.
+
+8. GIT & RELEASE CONSTRAINTS
+- Never commit, push, create branches, add remotes, create tags, publish packages, or deploy unless explicitly authorized in the task prompt.
+- Never use unrestricted "git add ." or "git add -A". Only stage explicitly approved files.
+- Exclude all generated local directories (.my-dev-kit-*, .switchyard-dev/, .switchyard-data/, node_modules/, dist/, *.log, *.zip, credentials) via .gitignore.
+
+9. REQUIRED EVIDENCE REPORTS
+- Every task must write its concluding evidence report to .switchyard-dev/reports/ with explicit fields, recorded commands, exit codes, and verification statuses.
