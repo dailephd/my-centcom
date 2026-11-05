@@ -1,6 +1,6 @@
 # Switchyard Coding-Agent Manual (agents.txt)
 # Authority: Binding instructions for automated and interactive coding agents working on Switchyard.
-# Project root: C:\Users\daile\Projects\switchyard
+# Project root: C:\Users\daile\Projects\my-centcom
 
 1. ROLE DIVISION & GOVERNANCE
 - Global Planner owns the architecture, milestone scopes, version delivery plan, structural manifest (manifest.txt), component boundaries (C01–C11), connection schemas (K01–K12), test invariants, and milestone acceptance.
@@ -32,7 +32,7 @@
 - Authoritative planning documents remain at the repository root; never move them to docs/ or subdirectories.
 
 4. ALLOWED FILESYSTEM WRITES & ARTIFACT HYGIENE
-- All newly installed tools, caches, reports, and generated artifacts must remain strictly under PROJECT_ROOT (C:\Users\daile\Projects\switchyard).
+- All newly installed tools, caches, reports, and generated artifacts must remain strictly under PROJECT_ROOT (C:\Users\daile\Projects\my-centcom).
 - Never write to Z:\, system temp directories, or external folders.
 - Local generated destinations are:
   * .my-dev-kit-orchestrator/ (workflow state)

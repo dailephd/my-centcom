@@ -1,6 +1,6 @@
 # Switchyard Claude Code Operational Manual (claude.txt)
 # Authority: Binding instructions for Claude Code CLI working on Switchyard.
-# Project root: C:\Users\daile\Projects\switchyard
+# Project root: C:\Users\daile\Projects\my-centcom
 
 1. CORE INSTRUCTION REFERENCE
 - Claude Code CLI must adhere to all governance, architecture, path ownership, and verification rules defined in agents.txt and manifest.txt.
@@ -15,7 +15,7 @@
 
 3. PATH CONTRACTS & ARTIFACT HYGIENE
 - File edits must strictly respect component path contracts in manifest.txt.
-- All newly generated files, logs, caches, and test artifacts must stay within PROJECT_ROOT (C:\Users\daile\Projects\switchyard).
+- All newly generated files, logs, caches, and test artifacts must stay within PROJECT_ROOT (C:\Users\daile\Projects\my-centcom).
 - Never write to external directories, Z:\, or temp folders outside PROJECT_ROOT.
 - Exclude local state directories (.my-dev-kit-*, .switchyard-dev/, .switchyard-data/) from Git commits.
 
