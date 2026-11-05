@@ -6,10 +6,9 @@ This document is the ordered implementation roadmap for **Switchyard**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-04.
+- **Revision:** 2026-11-05 (M02 baseline reconciliation).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Implementation status:** no implementation milestone has verified PASS
-  evidence as of this planning revision.
+- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS). M03–M16 remain unimplemented.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -69,9 +68,9 @@ for M10 or M11.
 
 | Milestone | Goal | Dependency | Verification gate | Status |
 | --- | --- | --- | --- | --- |
-| M00 | Requirements and actual repository baseline | None | G0 | NOT_STARTED |
-| M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | NOT_STARTED |
-| M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | NOT_STARTED |
+| M00 | Requirements and actual repository baseline | None | G0 | PASS (SW-000B) |
+| M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
+| M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | NOT_STARTED |
 | M04 | Critical positive and negative connection tests | M03 | G3 | NOT_STARTED |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
@@ -137,12 +136,13 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 - **Features out of scope:** Application source implementation, runtime daemon execution, browser extension UI, walking skeleton, mock/fake drivers.
 - **Major dependencies:** Installed development toolchain; `my-dev-kit-orchestrator` v1.7.0.
 - **Required implementation batches:**
-  - `B01 — Project foundation and requirements baseline, M00` (Current active batch).
-  - `B02 — Bounded external interface feasibility experiments, M01` (Planned; requires separate authorization).
-  - `B03 — Architecture and cross-component contract freeze, M02` (Planned; requires separate authorization).
+  - `B01 — Project foundation and requirements baseline, M00` (Completed; Gate G0 PASS substantiated).
+  - `B02 — Bounded external interface feasibility experiments, M01` (Feasibility closure and Chromium transport verification completed; Batch B02).
+  - `B03 — Architecture and cross-component contract freeze, M02` (Completed under SW-004 and audited/closed under SW-005; Gate G1 PASS).
 - **Acceptance gate:** Gate G0 (`REQUIREMENTS_BASELINED`) and Gate G1 (`CONTRACTS_FROZEN`).
-- **Expected verification evidence:** Project reports `SW-000-bootstrap.txt`, `SW-000-readiness.txt`, `SW-000B-g0-review.txt`, `SW-001-versioned-foundation.txt`, M01 probe logs/reports, contract package type definitions.
+- **Expected verification evidence:** Project reports `SW-000-bootstrap.txt`, `SW-000-readiness.txt`, `SW-000B-g0-review.txt`, `SW-001-versioned-foundation.txt`, M01 probe logs/reports, contract package type definitions and test suite receipts.
 - **Relationship to previous and next versions:** Baseline foundation (no previous version); provides prerequisite contracts and platform feasibility evidence required for v0.2.0 walking skeleton.
+- **Acceptance status:** Version v0.1.0 contract baseline verified and accepted based on substantiated Gate G0 and Gate G1 evidence. M03–M16 remain unimplemented.
 
 ---
 
@@ -321,6 +321,8 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 ## M00 — Requirements and repository preflight
 
+**Status:** COMPLETED (Gate G0 PASS verified; requirements REQ-001–REQ-017, scope, code owners, tool inventory, and baseline documents audited in `SW-000-bootstrap.txt`, `SW-000-readiness.txt`, `SW-000B-g0-review.txt`, and `SW-001-versioned-foundation.txt`).
+
 **Goal:** establish a safe, non-invented baseline before coding.
 
 **Required work**
@@ -338,12 +340,12 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 **Deliverable:** one project-local, read-only preflight report identifying
 unknowns, code owners, exact commands inspected, and the next bounded spike.
 
-**Gate G0 — REQUIREMENTS_BASELINED:** PASS only when requirements, scope,
-known state and verification obligations are explicit. If the repository
-cannot be safely identified, stop rather than create or modify a guessed
-location.
+**Gate G0 — REQUIREMENTS_BASELINED:** PASS (Substantiated on 2026-11-04). Requirements,
+scope, known state and verification obligations are explicit.
 
 ## M01 — External interface feasibility spikes
+
+**Status:** PASS (Feasibility closure complete under task SW-003-M01-CLOSURE. Probe A loopback transport verified in isolated headless Chromium with Playwright; Probes B and E verified; Probes D and F preserved as NOT_VERIFIED with explicit account and live-session boundaries; decision packet compiled in SW-003 reports accepted for M02 contract freeze).
 
 **Goal:** retire assumptions that could invalidate the architecture.
 
@@ -371,6 +373,8 @@ ones are `BLOCKED` only after reliable eligibility evidence.
 
 ## M02 — Architecture and contract freeze
 
+**Status:** PASS (Contract baseline implemented in packages/contracts with comprehensive Zod schemas, 22 passing tests, and verified typecheck; audited and verified under task SW-005-M02-G1-CLOSURE).
+
 **Goal:** define the system owners and versioned interfaces before coding.
 
 **Required work**
@@ -389,9 +393,7 @@ ones are `BLOCKED` only after reliable eligibility evidence.
 **Deliverables:** reviewed contract package, dependency graph, owners,
 connection inventory, architecture decision log and test responsibility map.
 
-**Gate G1 — ARCHITECTURE_CONTRACTS_READY:** PASS only if implementers can build
-one representative path without inventing module ownership, permissions,
-identity schemas or hidden transport behavior.
+**Gate G1 — ARCHITECTURE_CONTRACTS_READY:** PASS (Substantiated under task SW-005-M02-G1-CLOSURE). All required contracts K01–K12 assigned, runtime validated, and consumable by M03.
 
 ## M03 — Minimal runnable walking skeleton
 

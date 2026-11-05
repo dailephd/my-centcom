@@ -1,11 +1,12 @@
 # Switchyard — start here
 
-**Document date:** 2026-11-04  
-**Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.  
-**Project state:** Design/planning only. No implementation milestone is proven complete.  
-**First eligible task:** `SW-000-PREFLIGHT-V3` (M00, read-only).  
-**Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.  
-**Repository identity:** Unverified. Do not assume that a local Switchyard repository exists or that any branch, commit, or implementation is present.
+**Document date:** 2026-11-05 (M02 baseline update)
+**Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.
+**Project state:** M00 (G0) verified, M01 feasibility closure verified, and M02 contract package implemented and verified in `packages/contracts/` (Gate G1 PASS).
+**Current baseline:** v0.1.0 (contracts baseline established).
+**Next eligible task:** M03 (walking skeleton preparation).
+**Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.
+**Repository identity:** Verified at `C:\Users\daile\Projects\my-centcom` (remote `https://github.com/dailephd/my-centcom.git`, branch `main`).
 
 ## Start-up reading order and authority
 

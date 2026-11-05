@@ -9,9 +9,9 @@ refreshable repository evidence, discovery of generated reports, selective retur
 of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Document revision:** 2026-11-04.
-- **Implementation status:** design only; no Switchyard source code or platform
-  acceptance has been verified.
+- **Document revision:** 2026-11-05 (M02 Contract Foundation update).
+- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests; applications (`apps/daemon/`, `apps/extension/`) remain planned for M03+.
+- **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
   `software-component-decomposition-workflow-reviewed.txt` (2026-10-12).

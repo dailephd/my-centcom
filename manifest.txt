@@ -8,7 +8,7 @@
 ======================================================================
 
 Project Name: Switchyard
-Status: Planning baseline (v0.1.0 / M00; no application source implemented)
+Status: Contract baseline established (v0.1.0 / M02; shared contracts implemented and verified under packages/contracts/)
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
   1. software-component-decomposition-workflow-reviewed.txt (Process authority)
@@ -65,7 +65,7 @@ C09           Durable Storage & Audit (SQLite)  apps/daemon/src/storage/        
 C10           Optional Native MCP Gateway       apps/daemon/src/transports/mcp/                     PLANNED (M12 conditional)
 C11           Local Presentation (Side Panel)   apps/extension/src/sidepanel/                       PLANNED (M10/M11)
                                                 (No separate dashboard application)
-Shared Types  Shared Contracts & Schemas        packages/contracts/                                 PLANNED (M02)
+Shared Types  Shared Contracts & Schemas        packages/contracts/                                 IMPLEMENTED (M02)
 
 Note: packages/contracts/ is the single authoritative owner of cross-component schemas,
 versioned payload types, event models, and plugin manifest interfaces.
@@ -92,7 +92,23 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/extension/src/background/         - Service worker, loopback HTTP client, tab fingerprinting (C01)
   apps/extension/src/sidepanel/          - Chrome side panel UI, departure approvals, cargo selection (C11)
 
-[PLANNED] packages/contracts/            - Cross-component types, Zod schemas, event definitions, plugin specs
+[IMPLEMENTED] packages/contracts/        - Cross-component types, Zod schemas, event definitions, plugin specs (M02)
+  packages/contracts/package.json
+  packages/contracts/tsconfig.json
+  packages/contracts/src/index.ts
+  packages/contracts/src/identity.ts
+  packages/contracts/src/effects.ts
+  packages/contracts/src/errors.ts
+  packages/contracts/src/plugin.ts
+  packages/contracts/src/invocation.ts
+  packages/contracts/src/events.ts
+  packages/contracts/src/lifecycle.ts
+  packages/contracts/src/browser.ts
+  packages/contracts/src/context.ts
+  packages/contracts/src/artifacts.ts
+  packages/contracts/tests/schemas.test.ts
+  packages/contracts/tests/lifecycle.test.ts
+  packages/contracts/tests/compatibility.test.ts
 
 [PLANNED] security/                      - Security policies, path check validators, pairing token proofs
 

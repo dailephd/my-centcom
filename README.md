@@ -2,8 +2,8 @@
 
 Switchyard is a planned Windows-first local bridge connecting an existing **ChatGPT Web** conversation in Google Chrome to locally installed command-line coding agents (including Claude Code CLI, Codex CLI, and custom CLI plugins).
 
-> **Current Status: Planning Baseline (v0.1.0 / M00)**
-> This repository contains the authoritative requirements, architecture specifications, governance contracts, and versioned delivery roadmap. No application runtime source code or browser extension packages have been implemented yet.
+> **Current Status: Contract Baseline Established (v0.1.0 / M02)**
+> The shared cross-component contract authority has been implemented and verified in `packages/contracts/` (Gate G1 PASS). M00 (G0 requirements baseline) and M01 (external interface feasibility probes) are verified. Application runtimes (`apps/daemon/`, `apps/extension/`) remain planned for M03+.
 
 ---
 
