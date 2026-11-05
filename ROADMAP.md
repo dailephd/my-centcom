@@ -6,9 +6,9 @@ This document is the ordered implementation roadmap for **Switchyard**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-05 (M03 walking skeleton reconciliation).
+- **Revision:** 2026-11-05 (M03 walking skeleton reconciliation; M04 connection verification progress on `feature/v0.2.0`).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04–M16 remain unimplemented.
+- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (task SW-007); Gate G3 PASS is recommended pending Global Planner acceptance. M05–M16 remain unimplemented.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -72,7 +72,7 @@ for M10 or M11.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | NOT_STARTED |
+| M04 | Critical positive and negative connection tests | M03 | G3 | IMPLEMENTED on feature/v0.2.0 (SW-007); G3 PASS recommended, not yet accepted |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
@@ -442,6 +442,15 @@ with no unexplained wiring bypass. This does not prove any real CLI behavior.
 
 **Gate G3 — CRITICAL_VERTICAL_CONNECTIONS_VERIFIED:** contract-positive and
 negative paths pass; error and cancellation semantics are demonstrated.
+
+**M04 progress (SW-007, observed evidence; not an acceptance decision)**
+
+- Verified with permanent tests: K01, K02, K03, K05, K07, K08 and the M03/M04 result projection K11 (fixture only).
+- Coordinator: synchronous in-memory idempotency reservation, FAILED/UNKNOWN/CANCELLED classification, in-memory test-scoped cancellation with race indicator.
+- HTTP: full error-status mapping, sanitized `INTERNAL_ERROR`, untrusted-Origin rejection, request correlation.
+- Extension: explicit preview before dispatch, SHA-256 selection fingerprint, probe-page-only sender validation, canonical loopback daemon URL, strict response correlation.
+- Not covered by SW-007 and still open against the items above: read-only evidence request / selected return shape (work item 3), and a public cancellation workflow. Cancellation is exercised at the coordinator level only.
+- Still unimplemented: K04 (native MCP), K06 (durable SQLite run-intent reservation), K09 (artifact discovery), K10 (durable snapshots), K12 (composer insertion). Fixture tests do not establish ChatGPT Web DOM compatibility.
 
 ## M05 — Durable local service and authorization
 

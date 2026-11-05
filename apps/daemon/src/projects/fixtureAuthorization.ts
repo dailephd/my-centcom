@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   LoopbackHttpRequestV1,
   AuthorizedInvocation,
@@ -13,6 +13,23 @@ export const FIXTURE_PLUGIN_ID = 'plugin.m03-fake';
 export const FIXTURE_OPERATION_ID = 'run-sentinel';
 
 /**
+ * Registry of invocations minted by authorizeM03Fixture.
+ * Invariant: a structurally valid AuthorizedInvocation is NOT proof of authorization;
+ * only objects issued by this module are recognized by the coordinator.
+ */
+const issuedInvocations = new WeakSet<object>();
+
+export function isFixtureIssuedInvocation(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && issuedInvocations.has(value);
+}
+
+function tokensMatch(provided: string, expected: string): boolean {
+  const a = createHash('sha256').update(provided, 'utf8').digest();
+  const b = createHash('sha256').update(expected, 'utf8').digest();
+  return timingSafeEqual(a, b);
+}
+
+/**
  * Fixture authorization check for M03 walking skeleton.
  * Invariant: Authorization is not inferred from structure; it requires explicit fixture matching.
  */
@@ -20,7 +37,7 @@ export function authorizeM03Fixture(
   request: LoopbackHttpRequestV1,
   expectedToken: string
 ): AuthorizedInvocation {
-  if (!request.authToken || request.authToken !== expectedToken) {
+  if (!request.authToken || !expectedToken || !tokensMatch(request.authToken, expectedToken)) {
     throw new ContractError({
       errorCode: 'MISSING_OR_INVALID_AUTHORIZATION',
       message: 'Invalid or missing fixture authorization token',
@@ -87,7 +104,7 @@ export function authorizeM03Fixture(
   const runId = createRunId(`run.m03-${randomUUID()}`);
   const authorizationGrantId = createAuthorizationGrantId(`grant.m03-${randomUUID()}`);
 
-  return AuthorizedInvocationSchema.parse({
+  const invocation = AuthorizedInvocationSchema.parse({
     schemaVersion: 1,
     runId,
     projectId: request.projectId,
@@ -101,4 +118,7 @@ export function authorizeM03Fixture(
     timeoutMs: 30000,
     createdAt: new Date().toISOString(),
   });
+  Object.freeze(invocation);
+  issuedInvocations.add(invocation);
+  return invocation;
 }

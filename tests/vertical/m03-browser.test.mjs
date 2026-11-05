@@ -56,6 +56,15 @@ async function resolveChromium() {
   }
 }
 
+// M04: dispatch requires an explicit preview first. M03 responsibilities are otherwise unchanged.
+async function previewSelection(page) {
+  await page.click('#preview-button');
+  await page.waitForFunction(
+    () => document.getElementById('status-area')?.innerText === 'PREVIEWED',
+    { timeout: 10000 }
+  );
+}
+
 describe('M03 Headless Chromium Vertical Slice Suite', () => {
   let daemonServer;
   let fixtureServer;
@@ -192,7 +201,8 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
     );
     assert.equal(initialStatus, 'READY');
 
-    // Perform explicit user click
+    // Perform explicit user preview, then explicit dispatch click
+    await previewSelection(probePage);
     await probePage.click('#dispatch-button');
 
     // Wait for success status
@@ -224,6 +234,7 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
 
     const countBefore = driver.invocationCount;
 
+    await previewSelection(probePage);
     await probePage.click('#dispatch-button');
 
     await probePage.waitForFunction(
@@ -246,6 +257,7 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
     const offlineProbeUrl = `chrome-extension://${extensionId}/probe/index.html?daemonUrl=http://127.0.0.1:${offlinePort}&token=${validToken}`;
     await probePage.goto(offlineProbeUrl, { waitUntil: 'load' });
 
+    await previewSelection(probePage);
     await probePage.click('#dispatch-button');
 
     await probePage.waitForFunction(

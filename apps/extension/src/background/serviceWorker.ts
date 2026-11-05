@@ -2,34 +2,97 @@ import {
   BrowserRequestV1Schema,
   LoopbackHttpRequestV1Schema,
   LoopbackHttpResponseV1Schema,
+  ContractErrorV1Schema,
+  NormalizedResultSchema,
+  NormalizedEventV1Schema,
+  RunLifecycleRecordV1Schema,
   createProjectId,
   createPluginId,
   createOperationId,
   createBrowserRequestId,
   createIdempotencyKey,
-  BrowserRequestId,
-  IdempotencyKey,
 } from '@my-centcom/contracts';
 
 /**
- * Manifest V3 Extension Service Worker for M03 Walking Skeleton.
+ * Manifest V3 Extension Service Worker for the M03/M04 fixture path.
  * Bridges probe-page user actions -> content script selection -> daemon loopback HTTP.
+ *
+ * Scope: fixture-only. Nothing here establishes compatibility with the real ChatGPT Web DOM.
  */
 
-// In-memory request correlation cache
-const activeRequests = new Map<string, { requestId: BrowserRequestId; idempotencyKey: IdempotencyKey }>();
+const FIXTURE_PROJECT_ID = 'project.m03-fixture';
+const FIXTURE_PLUGIN_ID = 'plugin.m03-fake';
+const FIXTURE_OPERATION_ID = 'run-sentinel';
+const DEFAULT_CONVERSATION_ID = 'conversation.m03-fixture';
+const FETCH_TIMEOUT_MS = 15000;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+const MAX_ID_LENGTH = 256;
+
+// In-memory count of in-flight dispatches (diagnostics only).
+const activeRequests = new Set<string>();
+
+interface SelectionSnapshot {
+  tabId: number;
+  sourceUrl: string;
+  conversationId: string;
+  text: string;
+  fingerprint: string;
+}
+
+interface Failure {
+  success: false;
+  errorType: string;
+  errorCode?: string;
+  statusCode?: number;
+  requestId?: string;
+  idempotencyKey?: string;
+  error: string;
+}
+
+function failure(
+  errorType: string,
+  error: string,
+  extra: Partial<Failure> = {}
+): Failure {
+  return { success: false, errorType, error, ...extra };
+}
+
+// ---------------------------------------------------------------------------
+// Sender validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Only the extension-owned probe page may issue preview/dispatch instructions.
+ * An absent id/url, a content script (page URL) or another extension page is rejected.
+ */
+function isProbePageSender(sender: chrome.runtime.MessageSender): boolean {
+  if (sender.id !== chrome.runtime.id) {
+    return false;
+  }
+  if (typeof sender.url !== 'string') {
+    return false;
+  }
+  const probeUrl = chrome.runtime.getURL('probe/index.html');
+  if (sender.url !== probeUrl && !sender.url.startsWith(`${probeUrl}?`)) {
+    return false;
+  }
+  return sender.frameId === undefined || sender.frameId === 0;
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Check extension origin
-  if (sender.id && sender.id !== chrome.runtime.id) {
-    sendResponse({
-      success: false,
-      error: 'Unauthorized sender: message rejected from non-extension context',
-    });
+  if (!isProbePageSender(sender)) {
+    sendResponse(
+      failure(
+        'UNAUTHORIZED_SENDER',
+        'Message rejected: sender is not the extension probe page'
+      )
+    );
     return true;
   }
 
-  if (message?.action === 'GET_WORKER_INFO') {
+  const action = (message as { action?: unknown } | null)?.action;
+
+  if (action === 'GET_WORKER_INFO') {
     const isServiceWorkerGlobalScope =
       typeof (globalThis as unknown as { ServiceWorkerGlobalScope?: unknown }).ServiceWorkerGlobalScope !== 'undefined';
     sendResponse({
@@ -41,103 +104,420 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message?.action === 'DISPATCH_FIXTURE_PROMPT') {
-    handleDispatch(message)
+  if (action === 'PREVIEW_FIXTURE_SELECTION') {
+    handlePreview(message as Record<string, unknown>)
       .then((res) => sendResponse(res))
-      .catch((err) =>
-        sendResponse({
-          success: false,
-          errorType: 'UNHANDLED_EXCEPTION',
-          error: { message: err instanceof Error ? err.message : String(err) },
-        })
-      );
+      .catch(() => sendResponse(failure('UNHANDLED_EXCEPTION', 'Preview failed unexpectedly')));
+    return true;
+  }
+
+  if (action === 'DISPATCH_FIXTURE_PROMPT') {
+    handleDispatch(message as Record<string, unknown>)
+      .then((res) => sendResponse(res))
+      .catch(() => sendResponse(failure('UNHANDLED_EXCEPTION', 'Dispatch failed unexpectedly')));
     return true; // Keep channel open for async response
   }
 
   return false;
 });
 
-interface DispatchMessagePayload {
-  daemonUrl?: string;
-  token?: string;
-  targetTabId?: number;
-  requestId?: string;
-  idempotencyKey?: string;
+// ---------------------------------------------------------------------------
+// Fixture URL / daemon URL validation
+// ---------------------------------------------------------------------------
+
+function isLoopbackFixtureUrl(url: unknown): url is string {
+  if (typeof url !== 'string') {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+      parsed.username === '' &&
+      parsed.password === ''
+    );
+  } catch {
+    return false;
+  }
 }
 
-async function handleDispatch(msg: DispatchMessagePayload) {
-  const daemonUrl = (msg.daemonUrl || 'http://127.0.0.1:49772').replace(/\/+$/, '');
-  const authToken = msg.token || '';
+/**
+ * Accepts only canonical `http://127.0.0.1:<port>` (one optional trailing slash).
+ * Rejects other hosts, schemes, credentials, paths, queries, fragments and invalid ports.
+ */
+function canonicalDaemonUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 64) {
+    return undefined;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (
+    parsed.protocol !== 'http:' ||
+    parsed.hostname !== '127.0.0.1' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== '' ||
+    parsed.pathname !== '/'
+  ) {
+    return undefined;
+  }
+  if (!/^[0-9]{1,5}$/.test(parsed.port)) {
+    return undefined;
+  }
+  const port = Number(parsed.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    return undefined;
+  }
+  const canonical = `http://127.0.0.1:${port}`;
+  if (raw !== canonical && raw !== `${canonical}/`) {
+    return undefined;
+  }
+  return canonical;
+}
 
-  // 1. Locate target tab with content script
-  let targetTabId = msg.targetTabId;
-  if (!targetTabId) {
-    const tabs = await chrome.tabs.query({
-      url: ['http://127.0.0.1/*', 'http://localhost/*'],
-    });
-    if (tabs.length > 0 && tabs[0].id) {
-      targetTabId = tabs[0].id;
+// ---------------------------------------------------------------------------
+// Selection capture and fingerprint
+// ---------------------------------------------------------------------------
+
+async function computeSelectionFingerprint(
+  tabId: number,
+  sourceUrl: string,
+  conversationId: string,
+  capturedText: string
+): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([tabId, sourceUrl, conversationId, capturedText])
+  );
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+type TabResolution = { ok: true; tabId: number } | { ok: false; failure: Failure };
+
+async function resolveTargetTab(targetTabId: unknown): Promise<TabResolution> {
+  if (targetTabId !== undefined && targetTabId !== null) {
+    if (typeof targetTabId !== 'number' || !Number.isInteger(targetTabId) || targetTabId < 0) {
+      return {
+        ok: false,
+        failure: failure('INVALID_TARGET_TAB', 'targetTabId must be a non-negative integer'),
+      };
+    }
+    return { ok: true, tabId: targetTabId };
+  }
+
+  const tabs = await chrome.tabs.query({ url: ['http://127.0.0.1/*', 'http://localhost/*'] });
+  const candidates = tabs.filter(
+    (tab) => typeof tab.id === 'number' && isLoopbackFixtureUrl(tab.url)
+  );
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      failure: failure(
+        'TARGET_TAB_NOT_FOUND',
+        'No loopback fixture tab found with the fixture content script'
+      ),
+    };
+  }
+  if (candidates.length > 1) {
+    return {
+      ok: false,
+      failure: failure(
+        'AMBIGUOUS_TARGET_TAB',
+        `Multiple fixture tabs open (${candidates.length}); an explicit target tab is required`
+      ),
+    };
+  }
+  return { ok: true, tabId: candidates[0].id as number };
+}
+
+type SnapshotResult = { ok: true; snapshot: SelectionSnapshot } | { ok: false; failure: Failure };
+
+async function readSelection(tabId: number): Promise<SnapshotResult> {
+  let tab: chrome.tabs.Tab;
+  try {
+    tab = await chrome.tabs.get(tabId);
+  } catch {
+    return {
+      ok: false,
+      failure: failure('TARGET_TAB_NOT_FOUND', 'Target tab no longer exists'),
+    };
+  }
+
+  if (!isLoopbackFixtureUrl(tab.url)) {
+    return {
+      ok: false,
+      failure: failure(
+        'INVALID_TARGET_TAB',
+        'Target tab is not a loopback fixture page'
+      ),
+    };
+  }
+  const sourceUrl = tab.url;
+
+  let capture: {
+    success?: boolean;
+    text?: unknown;
+    conversationId?: unknown;
+    sourceUrl?: unknown;
+    error?: unknown;
+  };
+  try {
+    capture = await chrome.tabs.sendMessage(tabId, { action: 'CAPTURE_SELECTION' });
+  } catch {
+    return {
+      ok: false,
+      failure: failure(
+        'CONTENT_SCRIPT_COMMUNICATION_ERROR',
+        'Failed to communicate with the fixture content script'
+      ),
+    };
+  }
+
+  if (
+    !capture ||
+    capture.success !== true ||
+    typeof capture.text !== 'string' ||
+    capture.text.length === 0
+  ) {
+    return {
+      ok: false,
+      failure: failure('SELECTION_CAPTURE_FAILED', 'Content script did not return a fixture selection'),
+    };
+  }
+  if (capture.sourceUrl !== sourceUrl) {
+    return {
+      ok: false,
+      failure: failure('SELECTION_CAPTURE_FAILED', 'Content script source does not match the target tab'),
+    };
+  }
+
+  const conversationId =
+    typeof capture.conversationId === 'string' && capture.conversationId.length > 0
+      ? capture.conversationId
+      : DEFAULT_CONVERSATION_ID;
+
+  const fingerprint = await computeSelectionFingerprint(tabId, sourceUrl, conversationId, capture.text);
+  return {
+    ok: true,
+    snapshot: { tabId, sourceUrl, conversationId, text: capture.text, fingerprint },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Preview (read-only; never contacts the daemon)
+// ---------------------------------------------------------------------------
+
+async function handlePreview(msg: Record<string, unknown>) {
+  const target = await resolveTargetTab(msg.targetTabId);
+  if (!target.ok) {
+    return target.failure;
+  }
+  const read = await readSelection(target.tabId);
+  if (!read.ok) {
+    return read.failure;
+  }
+  return { success: true as const, preview: read.snapshot };
+}
+
+// ---------------------------------------------------------------------------
+// Response validation
+// ---------------------------------------------------------------------------
+
+interface SentRequest {
+  requestId: string;
+  idempotencyKey: string;
+  projectId: string;
+}
+
+type ValidatedResponse =
+  | { kind: 'success'; runId: string; outputSummary: string; lifecycleState: string }
+  | { kind: 'rejected'; errorCode: string }
+  | { kind: 'malformed'; reason: string };
+
+function malformed(reason: string): ValidatedResponse {
+  return { kind: 'malformed', reason };
+}
+
+function validateDaemonResponse(
+  httpStatus: number,
+  body: unknown,
+  sent: SentRequest
+): ValidatedResponse {
+  const envelope = LoopbackHttpResponseV1Schema.safeParse(body);
+  if (!envelope.success) {
+    return malformed('ENVELOPE_SCHEMA_INVALID');
+  }
+  const response = envelope.data;
+  if (response.requestId !== sent.requestId) {
+    return malformed('REQUEST_ID_MISMATCH');
+  }
+  if (response.statusCode !== httpStatus) {
+    return malformed('STATUS_CODE_MISMATCH');
+  }
+  const topLevel = body as Record<string, unknown>;
+
+  if (httpStatus >= 400) {
+    if (response.data !== undefined) {
+      return malformed('ERROR_RESPONSE_CARRIES_DATA');
+    }
+    const error = ContractErrorV1Schema.safeParse(response.error);
+    if (!error.success) {
+      return malformed('ERROR_SCHEMA_INVALID');
+    }
+    if (error.data.correlationId !== sent.requestId) {
+      return malformed('ERROR_CORRELATION_MISMATCH');
+    }
+    if (topLevel.errorCode !== undefined && topLevel.errorCode !== error.data.errorCode) {
+      return malformed('ERROR_CODE_CONTRADICTION');
+    }
+    return { kind: 'rejected', errorCode: error.data.errorCode };
+  }
+
+  if (httpStatus !== 200) {
+    return malformed('UNEXPECTED_SUCCESS_STATUS');
+  }
+  if (response.error !== undefined || topLevel.errorCode !== undefined) {
+    return malformed('SUCCESS_RESPONSE_CARRIES_ERROR');
+  }
+  const data = response.data;
+  if (!data) {
+    return malformed('SUCCESS_DATA_MISSING');
+  }
+
+  const runId = data.runId;
+  if (typeof runId !== 'string' || runId.length === 0) {
+    return malformed('RUN_ID_MISSING');
+  }
+
+  const result = NormalizedResultSchema.safeParse(data.result);
+  if (!result.success || result.data.runId !== runId) {
+    return malformed('RESULT_RUN_ID_MISMATCH');
+  }
+  if (result.data.exitCode !== 0) {
+    return malformed('RESULT_NOT_SUCCESSFUL');
+  }
+
+  if (!Array.isArray(data.events)) {
+    return malformed('EVENTS_MISSING');
+  }
+  for (const rawEvent of data.events) {
+    const event = NormalizedEventV1Schema.safeParse(rawEvent);
+    if (!event.success || event.data.runId !== runId) {
+      return malformed('EVENT_RUN_ID_MISMATCH');
     }
   }
 
-  if (!targetTabId) {
-    return {
-      success: false,
-      errorType: 'TARGET_TAB_NOT_FOUND',
-      error: 'No target tab matching http://127.0.0.1/* found with fixture content script',
-    };
+  const lifecycle = RunLifecycleRecordV1Schema.safeParse(data.lifecycleRecord);
+  if (
+    !lifecycle.success ||
+    lifecycle.data.runId !== runId ||
+    lifecycle.data.projectId !== sent.projectId ||
+    lifecycle.data.idempotencyKey !== sent.idempotencyKey
+  ) {
+    return malformed('LIFECYCLE_RECORD_MISMATCH');
+  }
+  if (lifecycle.data.currentState !== 'COMPLETED' || data.status !== 'COMPLETED') {
+    return malformed('TERMINAL_STATE_MISMATCH');
+  }
+  if (data.outputSummary !== result.data.outputSummary) {
+    return malformed('OUTPUT_SUMMARY_MISMATCH');
   }
 
-  // 2. Request selected text from content script
-  let captureResponse: {
-    success: boolean;
-    text?: string;
-    conversationId?: string;
-    error?: string;
+  return {
+    kind: 'success',
+    runId,
+    outputSummary: result.data.outputSummary,
+    lifecycleState: lifecycle.data.currentState,
   };
+}
 
-  try {
-    captureResponse = await chrome.tabs.sendMessage(targetTabId, {
-      action: 'CAPTURE_SELECTION',
+// ---------------------------------------------------------------------------
+// Dispatch
+// ---------------------------------------------------------------------------
+
+function optionalId(value: unknown, prefix: string): string | Failure {
+  if (value === undefined || value === null || value === '') {
+    return `${prefix}${crypto.randomUUID()}`;
+  }
+  if (typeof value !== 'string' || value.length > MAX_ID_LENGTH) {
+    return failure('INVALID_REQUEST_IDENTITY', 'requestId/idempotencyKey must be bounded strings');
+  }
+  return value;
+}
+
+async function handleDispatch(msg: Record<string, unknown>): Promise<object> {
+  // 1. The destination is validated before anything is captured or any credential is touched.
+  const daemonUrl = canonicalDaemonUrl(msg.daemonUrl);
+  if (!daemonUrl) {
+    return failure(
+      'INVALID_DAEMON_URL',
+      'Daemon URL must be canonical http://127.0.0.1:<port>'
+    );
+  }
+
+  const authToken = typeof msg.token === 'string' ? msg.token : '';
+  if (authToken.length === 0) {
+    return failure('MISSING_TOKEN', 'No authorization token supplied', {
+      errorCode: 'MISSING_OR_INVALID_AUTHORIZATION',
     });
-  } catch (err) {
-    return {
-      success: false,
-      errorType: 'CONTENT_SCRIPT_COMMUNICATION_ERROR',
-      error: `Failed to communicate with content script: ${err instanceof Error ? err.message : String(err)}`,
-    };
   }
 
-  if (!captureResponse || !captureResponse.success || !captureResponse.text) {
-    return {
-      success: false,
-      errorType: 'SELECTION_CAPTURE_FAILED',
-      error: captureResponse?.error || 'Content script failed to capture sentinel text',
-    };
+  // 2. A prior explicit preview is mandatory.
+  const rawPreview = msg.preview as Partial<SelectionSnapshot> | undefined;
+  if (
+    !rawPreview ||
+    typeof rawPreview.tabId !== 'number' ||
+    typeof rawPreview.fingerprint !== 'string' ||
+    rawPreview.fingerprint.length === 0
+  ) {
+    return failure('PREVIEW_REQUIRED', 'Dispatch requires a successful prior preview');
   }
 
-  // 3. Construct BrowserRequestV1
-  const requestId = msg.requestId
-    ? createBrowserRequestId(msg.requestId)
-    : createBrowserRequestId(`req.m03-${crypto.randomUUID()}`);
+  // 3. Re-read the exact selection; the preview never authorizes changed content.
+  const fresh = await readSelection(rawPreview.tabId);
+  if (!fresh.ok) {
+    return failure('STALE_REQUEST_OR_SELECTION', 'Previewed selection can no longer be read', {
+      errorCode: 'STALE_REQUEST_OR_SELECTION',
+    });
+  }
+  if (fresh.snapshot.fingerprint !== rawPreview.fingerprint) {
+    return failure(
+      'STALE_REQUEST_OR_SELECTION',
+      'Selection, source, conversation or tab changed since preview',
+      { errorCode: 'STALE_REQUEST_OR_SELECTION' }
+    );
+  }
 
-  const idempotencyKey = msg.idempotencyKey
-    ? createIdempotencyKey(msg.idempotencyKey)
-    : createIdempotencyKey(`idem.m03-${crypto.randomUUID()}`);
+  // 4. Build correlated requests.
+  const requestIdValue = optionalId(msg.requestId, 'req.m04-');
+  if (typeof requestIdValue !== 'string') {
+    return requestIdValue;
+  }
+  const idempotencyValue = optionalId(msg.idempotencyKey, 'idem.m04-');
+  if (typeof idempotencyValue !== 'string') {
+    return idempotencyValue;
+  }
 
   const browserRequest = BrowserRequestV1Schema.parse({
     schemaVersion: 1,
-    requestId,
+    requestId: createBrowserRequestId(requestIdValue),
     action: 'DISPATCH_PROMPT',
-    projectId: createProjectId('project.m03-fixture'),
-    pluginId: createPluginId('plugin.m03-fake'),
-    operationId: createOperationId('run-sentinel'),
-    payload: { prompt: captureResponse.text },
-    conversationId: captureResponse.conversationId || 'conversation.m03-fixture',
+    projectId: createProjectId(FIXTURE_PROJECT_ID),
+    pluginId: createPluginId(FIXTURE_PLUGIN_ID),
+    operationId: createOperationId(FIXTURE_OPERATION_ID),
+    payload: { prompt: fresh.snapshot.text },
+    conversationId: fresh.snapshot.conversationId,
     timestamp: new Date().toISOString(),
   });
 
-  // 4. Construct LoopbackHttpRequestV1
   const loopbackRequest = LoopbackHttpRequestV1Schema.parse({
     schemaVersion: 1,
     requestId: browserRequest.requestId,
@@ -147,85 +527,79 @@ async function handleDispatch(msg: DispatchMessagePayload) {
     pluginId: browserRequest.pluginId,
     operationId: browserRequest.operationId,
     payload: browserRequest.payload,
-    idempotencyKey,
+    idempotencyKey: createIdempotencyKey(idempotencyValue),
   });
+  const sent: SentRequest = {
+    requestId: loopbackRequest.requestId,
+    idempotencyKey: loopbackRequest.idempotencyKey as string,
+    projectId: loopbackRequest.projectId,
+  };
 
-  // 5. Fetch loopback daemon
-  const targetEndpoint = `${daemonUrl}/v1/dispatch`;
-  let fetchResponse: Response;
-
+  // 5. Send to the validated loopback daemon only. No redirects: a 3xx must never replay the token.
+  activeRequests.add(sent.requestId);
   try {
-    fetchResponse = await fetch(targetEndpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(loopbackRequest),
-    });
-  } catch (err: unknown) {
-    // Daemon offline / network transport error
-    const errorObj = err instanceof Error ? err : new Error(String(err));
-    return {
-      success: false,
-      errorType: 'TRANSPORT_ERROR',
-      error: {
-        name: errorObj.name,
-        message: errorObj.message,
-        errorCode: 'OFFLINE_OR_UNAVAILABLE_SERVICE',
-      },
-      requestId: loopbackRequest.requestId,
-      idempotencyKey: loopbackRequest.idempotencyKey,
-    };
-  }
-
-  // 6. Parse and validate daemon response
-  let responseJson: Record<string, unknown>;
-  try {
-    responseJson = (await fetchResponse.json()) as Record<string, unknown>;
-  } catch {
-    return {
-      success: false,
-      errorType: 'INVALID_JSON_RESPONSE',
-      statusCode: fetchResponse.status,
-      error: 'Daemon returned non-JSON response body',
-      requestId: loopbackRequest.requestId,
-    };
-  }
-
-  if (fetchResponse.ok) {
-    const validated = LoopbackHttpResponseV1Schema.safeParse(responseJson);
-    if (!validated.success) {
-      return {
-        success: false,
-        errorType: 'SCHEMA_VALIDATION_ERROR',
-        error: `Daemon response failed LoopbackHttpResponseV1 schema: ${validated.error.message}`,
-        rawResponse: responseJson,
-        requestId: loopbackRequest.requestId,
-      };
+    let httpResponse: Response;
+    try {
+      httpResponse = await fetch(`${daemonUrl}/v1/dispatch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(loopbackRequest),
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    } catch (err: unknown) {
+      const timedOut = err instanceof Error && err.name === 'TimeoutError';
+      return failure('TRANSPORT_ERROR', 'Daemon unreachable or request failed', {
+        errorCode: timedOut ? 'TIMEOUT' : 'OFFLINE_OR_UNAVAILABLE_SERVICE',
+        requestId: sent.requestId,
+        idempotencyKey: sent.idempotencyKey,
+      });
     }
 
-    const data = validated.data.data;
-    const outputSummary =
-      (data?.outputSummary as string) ||
-      ((data?.result as Record<string, unknown>)?.outputSummary as string) ||
-      '';
+    // 6. Parse and strictly correlate the response.
+    let parsedBody: unknown;
+    try {
+      const text = await httpResponse.text();
+      if (text.length > MAX_RESPONSE_BYTES) {
+        throw new Error('response too large');
+      }
+      parsedBody = JSON.parse(text);
+    } catch {
+      return failure('INVALID_JSON_RESPONSE', 'Daemon returned an unusable response body', {
+        statusCode: httpResponse.status,
+        requestId: sent.requestId,
+        idempotencyKey: sent.idempotencyKey,
+      });
+    }
 
-    return {
-      success: true,
-      statusCode: fetchResponse.status,
-      requestId: validated.data.requestId,
-      idempotencyKey: loopbackRequest.idempotencyKey,
-      outputSummary,
-      data,
-    };
+    const validated = validateDaemonResponse(httpResponse.status, parsedBody, sent);
+    if (validated.kind === 'success') {
+      return {
+        success: true,
+        statusCode: httpResponse.status,
+        requestId: sent.requestId,
+        idempotencyKey: sent.idempotencyKey,
+        runId: validated.runId,
+        lifecycleState: validated.lifecycleState,
+        outputSummary: validated.outputSummary,
+      };
+    }
+    if (validated.kind === 'rejected') {
+      return failure('DAEMON_REJECTED', 'Daemon rejected the request', {
+        errorCode: validated.errorCode,
+        statusCode: httpResponse.status,
+        requestId: sent.requestId,
+        idempotencyKey: sent.idempotencyKey,
+      });
+    }
+    return failure('MALFORMED_RESPONSE', `Daemon response failed validation: ${validated.reason}`, {
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+      idempotencyKey: sent.idempotencyKey,
+    });
+  } finally {
+    activeRequests.delete(sent.requestId);
   }
-
-  // Handle daemon rejection (401, 403, 400, 409, etc.)
-  return {
-    success: false,
-    statusCode: fetchResponse.status,
-    requestId: loopbackRequest.requestId,
-    idempotencyKey: loopbackRequest.idempotencyKey,
-    error: responseJson.error || responseJson,
-  };
 }

@@ -1,6 +1,6 @@
 # Switchyard Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-04 (v0.1.0 baseline)
+# Revision: 2026-11-05 (v0.2.0 / M04 connection verification)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -76,9 +76,9 @@ versioned payload types, event models, and plugin manifest interfaces.
 
 [IMPLEMENTED - M03] apps/daemon/
   apps/daemon/src/bootstrap/             - Daemon startup, Fastify composition root, signal handling
-  apps/daemon/src/transports/http/       - Loopback HTTP endpoints, pairing tokens, request validation (C02)
-  apps/daemon/src/projects/              - Fixture authorization stub, project grant checks (C03)
-  apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, deduplication (C05)
+  apps/daemon/src/transports/http/       - Loopback HTTP endpoints, request validation, error mapping, Origin gate (C02)
+  apps/daemon/src/projects/              - Fixture authorization stub, issued-invocation registry (C03)
+  apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, idempotency reservation, failure classification, test-scoped cancel (C05)
   apps/daemon/src/plugins/drivers/       - Deterministic fake agent plugin driver (C06)
   [PLANNED] apps/daemon/src/plugins/registry/ - Plugin manifest validation, capability catalog (C04 / M06)
   [PLANNED] apps/daemon/src/runtime/          - Child process host, Windows execution flags (C06 / M06)
@@ -91,7 +91,7 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/extension/manifest.m03.json       - Development Manifest V3 configuration (C01)
   apps/extension/src/content/            - Manifest V3 content script, sentinel message extraction (C01)
   apps/extension/src/background/         - Service worker, loopback HTTP client, request correlation (C01)
-  apps/extension/src/probe/              - Explicit user-mediated probe test page (C01)
+  apps/extension/src/probe/              - Explicit preview-then-dispatch probe test page (C01)
   apps/extension/scripts/build.mjs       - Project-local extension bundling
   [PLANNED] apps/extension/src/sidepanel/ - Chrome side panel UI, departure approvals (C11 / M10/M11)
 
@@ -115,7 +115,15 @@ versioned payload types, event models, and plugin manifest interfaces.
 
 [PLANNED] security/                      - Security policies, path check validators, pairing token proofs
 
-[PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4)
+[IMPLEMENTED - M03/M04] tests/
+  tests/contracts/m03-http.test.mjs      - M03 HTTP contract and state machine tests
+  tests/contracts/m04-coordinator.test.mjs - M04 coordinator idempotency, failure, cancellation tests
+  tests/contracts/m04-http.test.mjs      - M04 Fastify HTTP boundary tests
+  tests/vertical/m03-browser.test.mjs    - M03 headless Chromium vertical slice
+  tests/vertical/m04-browser.test.mjs    - M04 headless Chromium connection and negative-path tests
+  tests/fixtures/                        - Fixture page, static server, M04 controlled test driver
+
+[PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4) (further suites PLANNED)
 [PLANNED] tests/vertical/                - Vertical slice connection tests K01–K12 (G3/G5)
 [PLANNED] tests/security/                - Path traversal, token replay, process escape tests
 [PLANNED] tests/real-cli/                - Real installed Codex CLI and Claude Code CLI tests (G7)

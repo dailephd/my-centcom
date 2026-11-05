@@ -20,6 +20,7 @@ export const ContractErrorCodeSchema = z.enum([
   'NATIVE_CLI_FAILURE',
   'UNKNOWN_PROCESS_OUTCOME',
   'CONTENT_BOUNDS_OR_PATH_DENIAL',
+  'INTERNAL_ERROR',
 ]);
 export type ContractErrorCode = z.infer<typeof ContractErrorCodeSchema>;
 
