@@ -28,10 +28,22 @@ export interface CoordinatorDispatchResult {
   lifecycleRecord: RunLifecycleRecordV1;
 }
 
+/**
+ * Optional, test-scoped coordinator options (M04). Inert when omitted: normal M03 execution
+ * moves QUEUED -> STARTING and launches the driver synchronously, exactly as before.
+ */
+export interface CoordinatorOptions {
+  /**
+   * Pauses an accepted operation in QUEUED, before driver.invoke, until the returned promise settles.
+   * If the run was canceled while paused, the driver is never invoked.
+   */
+  beforeLaunch?: (context: { runId: RunId; requestId: BrowserRequestId }) => Promise<void>;
+}
+
 export interface M03Coordinator {
   /**
    * Resolves only for a COMPLETED run. FAILED / UNKNOWN / CANCELLED runs reject with a
-   * ContractError (NATIVE_CLI_FAILURE / UNKNOWN_PROCESS_OUTCOME) whose details carry lifecycleState.
+   * ContractError (NATIVE_CLI_FAILURE / UNKNOWN_PROCESS_OUTCOME / CANCELLED) whose details carry lifecycleState.
    */
   dispatch(
     invocation: AuthorizedInvocation,
@@ -61,6 +73,8 @@ interface RunState {
   state: RunLifecycleState;
   history: Array<{ state: RunLifecycleState; timestamp: string; reason?: string }>;
   cancellationRacingWithCompletion: boolean;
+  /** True once driver.invoke has been called for this run. */
+  launched: boolean;
   events: NormalizedEvent[];
   result?: NormalizedResult;
   cancelPromise?: Promise<CancelReceipt>;
@@ -107,7 +121,10 @@ export function computeOperationFingerprint(
  * Enforces canonical lifecycle transitions, synchronous idempotency reservation,
  * truthful failure/unknown classification and in-memory cancellation.
  */
-export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator {
+export function createInMemoryCoordinator(
+  driver: PluginDriver,
+  options: CoordinatorOptions = {}
+): M03Coordinator {
   const reservations = new Map<IdempotencyKey, ReservedAttempt>();
   const requestKeys = new Map<BrowserRequestId, IdempotencyKey>();
   const runs = new Map<RunId, RunState>();
@@ -188,8 +205,12 @@ export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator 
         )
       );
     } else if (to === 'CANCELLED') {
+      // Distinct classification: a confirmed cancellation is neither a native CLI failure nor a transport fault.
       run.reject(
-        runError(run, 'NATIVE_CLI_FAILURE', 'Run was cancelled before completion', { phase })
+        runError(run, 'CANCELLED', 'Run was cancelled before completion', {
+          phase,
+          cancellation: { outcome: 'CANCELLED', preLaunch: !run.launched },
+        })
       );
     } else {
       run.reject(
@@ -229,6 +250,7 @@ export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator 
     const invocation = run.invocation;
     try {
       try {
+        run.launched = true;
         await driver.invoke(invocation);
       } catch (err) {
         settleFromDriverError(run, err, 'invoke');
@@ -288,6 +310,29 @@ export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator 
       // Defensive: any coordinator-internal fault leaves the outcome indeterminate, never COMPLETED.
       settle(run, 'UNKNOWN', { phase: 'coordinator', reason: 'coordinator internal fault' });
     }
+  }
+
+  /** Test-scoped pre-launch gate: the run stays QUEUED until the hook settles. */
+  async function launchAfterHook(run: RunState): Promise<void> {
+    try {
+      await options.beforeLaunch!({ runId: run.invocation.runId, requestId: run.requestId });
+    } catch {
+      if (run.state === 'QUEUED') {
+        transition(run, 'STARTING');
+        settle(run, 'FAILED', {
+          phase: 'pre-launch',
+          errorCode: 'INTERNAL_ERROR',
+          reason: 'pre-launch hook failed; driver was not invoked',
+        });
+      }
+      return;
+    }
+    if (run.state !== 'QUEUED') {
+      // Cancellation intent was recorded while pending: never launch.
+      return;
+    }
+    transition(run, 'STARTING');
+    await execute(run);
   }
 
   async function performCancel(run: RunState, reason: string): Promise<CancelReceipt> {
@@ -379,12 +424,15 @@ export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator 
         state: 'CREATED',
         history: [{ state: 'CREATED', timestamp: new Date().toISOString() }],
         cancellationRacingWithCompletion: false,
+        launched: false,
         events: [],
         resolve,
         reject,
       };
       transition(run, 'QUEUED');
-      transition(run, 'STARTING');
+      if (!options.beforeLaunch) {
+        transition(run, 'STARTING');
+      }
 
       reservations.set(invocation.idempotencyKey, {
         requestId,
@@ -395,7 +443,11 @@ export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator 
       requestKeys.set(requestId, invocation.idempotencyKey);
       runs.set(invocation.runId, run);
 
-      void execute(run);
+      if (options.beforeLaunch) {
+        void launchAfterHook(run);
+      } else {
+        void execute(run);
+      }
       return promise;
     },
 
@@ -437,7 +489,22 @@ export function createInMemoryCoordinator(driver: PluginDriver): M03Coordinator 
         );
       }
 
+      const preLaunch = run.state === 'QUEUED' && !run.launched;
       transition(run, 'CANCEL_REQUESTED', reason);
+      if (preLaunch) {
+        // Pending dispatch that never reached driver.invoke: no process exists, so no driver
+        // cancel is issued and termination is not claimed. Cancellation is nevertheless certain.
+        const receipt = CancelReceiptSchema.parse({
+          runId,
+          cancelledAt: new Date().toISOString(),
+          acknowledged: true,
+          processTerminated: false,
+          reason: `Canceled before launch; no process was started (${reason})`,
+        });
+        settle(run, 'CANCELLED', { phase: 'pre-launch', reason: receipt.reason });
+        run.cancelPromise = Promise.resolve(receipt);
+        return run.cancelPromise;
+      }
       run.cancelPromise = performCancel(run, reason);
       return run.cancelPromise;
     },

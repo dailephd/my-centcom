@@ -72,7 +72,7 @@ for M10 or M11.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | IMPLEMENTED on feature/v0.2.0 (SW-007); G3 PASS recommended, not yet accepted |
+| M04 | Critical positive and negative connection tests | M03 | G3 | IMPLEMENTED on feature/v0.2.0 (SW-007, corrected by SW-008); G3 PASS recommended, not yet accepted |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
@@ -449,7 +449,9 @@ negative paths pass; error and cancellation semantics are demonstrated.
 - Coordinator: synchronous in-memory idempotency reservation, FAILED/UNKNOWN/CANCELLED classification, in-memory test-scoped cancellation with race indicator.
 - HTTP: full error-status mapping, sanitized `INTERNAL_ERROR`, untrusted-Origin rejection, request correlation.
 - Extension: explicit preview before dispatch, SHA-256 selection fingerprint, probe-page-only sender validation, canonical loopback daemon URL, strict response correlation.
-- Not covered by SW-007 and still open against the items above: read-only evidence request / selected return shape (work item 3), and a public cancellation workflow. Cancellation is exercised at the coordinator level only.
+- SW-008 corrections (observed evidence; not an acceptance decision): read-only `GET_CONTEXT` evidence request and selected return shape verified against a deterministic in-memory fixture source (no plugin driver, no run state, no real project file, no durable artifact service); a test-only "Prepare Return" produces `ReturnCargoV1` as prepared data only and performs no composer insertion or submission (K12 untouched).
+- SW-008: canceled pending dispatch verified through a test-scoped pre-launch hook (CREATED -> QUEUED -> CANCEL_REQUESTED -> CANCELLED, driver never invoked); confirmed cancellation now has its own `CANCELLED` error code (HTTP 409) instead of `NATIVE_CLI_FAILURE`; Origin policy is fail-closed (no configured exact origins rejects every present Origin).
+- Still not covered: a public cancellation workflow and production process-tree cancellation (M05/M06). Cancellation is exercised at the coordinator and HTTP-adapter level only.
 - Still unimplemented: K04 (native MCP), K06 (durable SQLite run-intent reservation), K09 (artifact discovery), K10 (durable snapshots), K12 (composer insertion). Fixture tests do not establish ChatGPT Web DOM compatibility.
 
 ## M05 — Durable local service and authorization

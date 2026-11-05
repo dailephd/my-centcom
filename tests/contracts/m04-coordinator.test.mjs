@@ -372,4 +372,162 @@ describe('M04 Coordinator Contract Suite', () => {
     assert.equal(err.errorCode, 'UNAUTHORIZED_PROJECT_OR_OPERATION');
     assert.equal(driver.invokeCount, 0);
   });
+
+  describe('canceled pending dispatch (pre-launch hook)', () => {
+    function pendingSetup() {
+      const driver = new ControlledDriver();
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const entered = [];
+      const coordinator = createInMemoryCoordinator(driver, {
+        beforeLaunch: async (context) => {
+          entered.push(context);
+          await gate;
+        },
+      });
+      return { driver, coordinator, release, entered };
+    }
+
+    it('P01: CREATED -> QUEUED -> CANCEL_REQUESTED -> CANCELLED while pending; driver never invoked', async () => {
+      const { driver, coordinator, release, entered } = pendingSetup();
+      const a = invocationFor({ requestId: 'req.p01', key: 'idem.p01' });
+      const dispatched = coordinator.dispatch(a.invocation, a.requestId);
+      await tick();
+
+      // Identity and idempotency key are reserved while the operation is still pending.
+      assert.equal(entered.length, 1);
+      assert.equal(coordinator.getRunRecord(a.invocation.runId).currentState, 'QUEUED');
+      assert.equal(driver.invokeCount, 0);
+      const conflicting = invocationFor({ requestId: 'req.p01.other', key: 'idem.p01' });
+      const conflict = await rejection(coordinator.dispatch(conflicting.invocation, conflicting.requestId));
+      assert.equal(conflict.errorCode, 'IDEMPOTENCY_CONFLICT');
+
+      const receipt = await coordinator.cancel(a.invocation.runId, 'user canceled while pending');
+      assert.equal(receipt.acknowledged, true);
+      assert.equal(receipt.processTerminated, false, 'no process existed, so termination is not claimed');
+      assert.match(receipt.reason, /before launch/);
+
+      const err = await rejection(dispatched);
+      assert.equal(err.errorCode, 'CANCELLED');
+      assert.notEqual(err.errorCode, 'NATIVE_CLI_FAILURE');
+      assert.equal(err.details.lifecycleState, 'CANCELLED');
+      assert.equal(err.details.cancellation.preLaunch, true);
+
+      const record = coordinator.getRunRecord(a.invocation.runId);
+      assert.deepEqual(record.history.map((h) => h.state), ['CREATED', 'QUEUED', 'CANCEL_REQUESTED', 'CANCELLED']);
+      assert.equal(record.currentState, 'CANCELLED');
+      assert.equal(record.cancellationRacingWithCompletion, false);
+
+      // Releasing the pause afterwards must not launch the canceled run.
+      release();
+      await tick();
+      await tick();
+      assert.equal(driver.invokeCount, 0);
+      assert.equal(driver.cancelCount, 0, 'no driver cancel for a run that never launched');
+      assert.equal(coordinator.getRunRecord(a.invocation.runId).currentState, 'CANCELLED');
+    });
+
+    it('P02: repeated cancellation creates no repeated side effects', async () => {
+      const { driver, coordinator } = pendingSetup();
+      const a = invocationFor({ requestId: 'req.p02', key: 'idem.p02' });
+      const dispatched = coordinator.dispatch(a.invocation, a.requestId);
+      await tick();
+
+      const first = await coordinator.cancel(a.invocation.runId, 'first');
+      const second = await coordinator.cancel(a.invocation.runId, 'second');
+      const [third] = await Promise.all([coordinator.cancel(a.invocation.runId, 'third')]);
+      await rejection(dispatched);
+
+      assert.equal(second.cancelledAt, first.cancelledAt);
+      assert.equal(third.cancelledAt, first.cancelledAt);
+      const record = coordinator.getRunRecord(a.invocation.runId);
+      assert.equal(record.history.filter((h) => h.state === 'CANCEL_REQUESTED').length, 1);
+      assert.equal(record.history.filter((h) => h.state === 'CANCELLED').length, 1);
+      assert.equal(driver.invokeCount, 0);
+      assert.equal(driver.cancelCount, 0);
+    });
+
+    it('P03: an identical retry does not silently relaunch the canceled mutating operation', async () => {
+      const { driver, coordinator, release } = pendingSetup();
+      const a = invocationFor({ requestId: 'req.p03', key: 'idem.p03' });
+      const dispatched = coordinator.dispatch(a.invocation, a.requestId);
+      await tick();
+      await coordinator.cancel(a.invocation.runId, 'user canceled');
+      await rejection(dispatched);
+
+      release();
+      const retry = invocationFor({ requestId: 'req.p03', key: 'idem.p03' });
+      const retryErr = await rejection(coordinator.dispatch(retry.invocation, retry.requestId));
+      assert.equal(retryErr.errorCode, 'CANCELLED');
+      assert.equal(retryErr.runId, a.invocation.runId, 'retry resolves to the original canceled run');
+      await tick();
+      assert.equal(driver.invokeCount, 0);
+      assert.equal(coordinator.getRunRecord(retry.invocation.runId), undefined, 'retry created no new run');
+    });
+
+    it('P04: cancellation issued in the same tick the pause is released still wins deterministically', async () => {
+      const { driver, coordinator, release } = pendingSetup();
+      const a = invocationFor({ requestId: 'req.p04', key: 'idem.p04' });
+      const dispatched = coordinator.dispatch(a.invocation, a.requestId);
+      await tick();
+
+      release();
+      const receipt = await coordinator.cancel(a.invocation.runId, 'race at release');
+      assert.equal(receipt.acknowledged, true);
+      const err = await rejection(dispatched);
+      assert.equal(err.errorCode, 'CANCELLED');
+      await tick();
+      await tick();
+      assert.equal(driver.invokeCount, 0);
+      assert.equal(coordinator.getRunRecord(a.invocation.runId).currentState, 'CANCELLED');
+    });
+
+    it('P05: cancellation after launch, racing with completion, remains COMPLETED with the race recorded', async () => {
+      const { driver, coordinator, release } = pendingSetup();
+      driver.hold('collect');
+      driver.hold('cancel');
+      const a = invocationFor({ requestId: 'req.p05', key: 'idem.p05' });
+      const dispatched = coordinator.dispatch(a.invocation, a.requestId);
+      await tick();
+      release();
+      await driver.entered('collect');
+      assert.equal(driver.invokeCount, 1);
+
+      const cancelling = coordinator.cancel(a.invocation.runId, 'late cancel');
+      await driver.entered('cancel');
+      driver.release('collect');
+      const completed = await dispatched;
+      assert.equal(completed.lifecycleRecord.currentState, 'COMPLETED');
+      driver.release('cancel');
+      await cancelling;
+
+      const record = coordinator.getRunRecord(a.invocation.runId);
+      assert.equal(record.currentState, 'COMPLETED');
+      assert.equal(record.cancellationRacingWithCompletion, true);
+    });
+
+    it('P06: without a hook the coordinator is inert and launches synchronously as in M03', async () => {
+      const { driver, coordinator } = setup();
+      const a = invocationFor({ requestId: 'req.p06', key: 'idem.p06' });
+      const dispatched = coordinator.dispatch(a.invocation, a.requestId);
+      assert.equal(coordinator.getRunRecord(a.invocation.runId).currentState, 'STARTING');
+      const r = await dispatched;
+      assert.equal(r.lifecycleRecord.currentState, 'COMPLETED');
+      assert.equal(driver.invokeCount, 1);
+    });
+
+    it('P07: a failing pre-launch hook fails the run without invoking the driver', async () => {
+      const driver = new ControlledDriver();
+      const coordinator = createInMemoryCoordinator(driver, {
+        beforeLaunch: async () => {
+          throw new Error('hook exploded');
+        },
+      });
+      const a = invocationFor({ requestId: 'req.p07', key: 'idem.p07' });
+      const err = await rejection(coordinator.dispatch(a.invocation, a.requestId));
+      assert.equal(err.errorCode, 'INTERNAL_ERROR');
+      assert.equal(err.details.lifecycleState, 'FAILED');
+      assert.equal(driver.invokeCount, 0);
+    });
+  });
 });

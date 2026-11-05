@@ -11,6 +11,13 @@ import {
   createOperationId,
   createBrowserRequestId,
   createIdempotencyKey,
+  BoundedFileResponseV1Schema,
+  ArtifactRecordV1Schema,
+  ShipmentSelectionV1Schema,
+  ReturnCargoV1Schema,
+  verifyShipmentProvenance,
+  createShipmentId,
+  createRunId,
 } from '@my-centcom/contracts';
 
 /**
@@ -116,6 +123,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then((res) => sendResponse(res))
       .catch(() => sendResponse(failure('UNHANDLED_EXCEPTION', 'Dispatch failed unexpectedly')));
     return true; // Keep channel open for async response
+  }
+
+  if (action === 'FETCH_FIXTURE_EVIDENCE') {
+    handleFetchEvidence(message as Record<string, unknown>)
+      .then((res) => sendResponse(res))
+      .catch(() => sendResponse(failure('UNHANDLED_EXCEPTION', 'Evidence fetch failed unexpectedly')));
+    return true;
+  }
+
+  if (action === 'PREPARE_FIXTURE_RETURN') {
+    handlePrepareReturn(message as Record<string, unknown>)
+      .then((res) => sendResponse(res))
+      .catch(() => sendResponse(failure('UNHANDLED_EXCEPTION', 'Return preparation failed unexpectedly')));
+    return true;
   }
 
   return false;
@@ -602,4 +623,270 @@ async function handleDispatch(msg: Record<string, unknown>): Promise<object> {
   } finally {
     activeRequests.delete(sent.requestId);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Read-only fixture evidence (M04) and test-only "Prepare Return"
+// ---------------------------------------------------------------------------
+
+const EVIDENCE_PATH = 'reports/m04-evidence.txt';
+
+interface ValidatedEvidence {
+  requestId: string;
+  file: ReturnType<typeof BoundedFileResponseV1Schema.parse>;
+  artifacts: Array<ReturnType<typeof ArtifactRecordV1Schema.parse>>;
+  selection?: ReturnType<typeof ShipmentSelectionV1Schema.parse>;
+  conversationId?: string;
+}
+
+/** Last validated evidence per request; in-memory fixture state only. */
+const validatedEvidence = new Map<string, ValidatedEvidence>();
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** Strictly validates a GET_CONTEXT success body; the worker never trusts daemon-supplied digests. */
+async function validateEvidenceData(
+  data: Record<string, unknown>,
+  sent: SentRequest,
+  relativePath: string
+): Promise<{ ok: true; evidence: ValidatedEvidence } | { ok: false; reason: string }> {
+  if (data.kind !== 'READ_ONLY_FIXTURE_EVIDENCE' || data.readOnly !== true) {
+    return { ok: false, reason: 'EVIDENCE_KIND_INVALID' };
+  }
+  const prov = data.provenance as Record<string, unknown> | undefined;
+  if (
+    !prov ||
+    prov.sourceKind !== 'FIXTURE_IN_MEMORY' ||
+    prov.realProjectFile !== false ||
+    prov.durableArtifactService !== false ||
+    prov.composerCapability !== false ||
+    prov.pluginDriverInvoked !== false
+  ) {
+    return { ok: false, reason: 'PROVENANCE_INVALID' };
+  }
+  const file = BoundedFileResponseV1Schema.safeParse(data.file);
+  if (!file.success) return { ok: false, reason: 'FILE_SCHEMA_INVALID' };
+  if (file.data.projectId !== sent.projectId || file.data.relativePath !== relativePath) {
+    return { ok: false, reason: 'FILE_IDENTITY_MISMATCH' };
+  }
+  if (
+    file.data.sizeBytes !== new TextEncoder().encode(file.data.content).length ||
+    file.data.sha256.toLowerCase() !== (await sha256Hex(file.data.content))
+  ) {
+    return { ok: false, reason: 'FILE_DIGEST_MISMATCH' };
+  }
+
+  const artifacts: ValidatedEvidence['artifacts'] = [];
+  const rawArtifacts = data.artifacts === undefined ? [] : data.artifacts;
+  if (!Array.isArray(rawArtifacts)) return { ok: false, reason: 'ARTIFACTS_INVALID' };
+  for (const raw of rawArtifacts) {
+    const artifact = ArtifactRecordV1Schema.safeParse(raw);
+    if (!artifact.success) return { ok: false, reason: 'ARTIFACT_SCHEMA_INVALID' };
+    if (
+      artifact.data.projectId !== sent.projectId ||
+      artifact.data.immutableSnapshotSha256.toLowerCase() !== (await sha256Hex(artifact.data.contentSnapshot))
+    ) {
+      return { ok: false, reason: 'ARTIFACT_DIGEST_MISMATCH' };
+    }
+    artifacts.push(artifact.data);
+  }
+
+  let selection: ValidatedEvidence['selection'];
+  if (data.selection !== undefined) {
+    const parsed = ShipmentSelectionV1Schema.safeParse(data.selection);
+    if (!parsed.success) return { ok: false, reason: 'SELECTION_SCHEMA_INVALID' };
+    try {
+      verifyShipmentProvenance(
+        parsed.data,
+        new Map(artifacts.map((a) => [a.artifactId as string, a]))
+      );
+    } catch {
+      return { ok: false, reason: 'SELECTION_PROVENANCE_INVALID' };
+    }
+    if (
+      parsed.data.selectedItems.length !== artifacts.length ||
+      parsed.data.selectionApprovedByUser !== false
+    ) {
+      return { ok: false, reason: 'SELECTION_SET_MISMATCH' };
+    }
+    selection = parsed.data;
+  } else if (artifacts.length > 0) {
+    return { ok: false, reason: 'SELECTION_MISSING' };
+  }
+
+  const conversationId = typeof data.conversationId === 'string' ? data.conversationId : undefined;
+  return {
+    ok: true,
+    evidence: { requestId: sent.requestId, file: file.data, artifacts, selection, conversationId },
+  };
+}
+
+async function handleFetchEvidence(msg: Record<string, unknown>): Promise<object> {
+  const daemonUrl = canonicalDaemonUrl(msg.daemonUrl);
+  if (!daemonUrl) {
+    return failure('INVALID_DAEMON_URL', 'Daemon URL must be canonical http://127.0.0.1:<port>');
+  }
+  const authToken = typeof msg.token === 'string' ? msg.token : '';
+  if (authToken.length === 0) {
+    return failure('MISSING_TOKEN', 'No authorization token supplied', {
+      errorCode: 'MISSING_OR_INVALID_AUTHORIZATION',
+    });
+  }
+  const requestIdValue = optionalId(msg.requestId, 'req.m04-ev-');
+  if (typeof requestIdValue !== 'string') return requestIdValue;
+
+  const relativePath = typeof msg.relativePath === 'string' ? msg.relativePath : EVIDENCE_PATH;
+  const maxBytes = typeof msg.maxBytes === 'number' ? msg.maxBytes : 128;
+  const maxLines = typeof msg.maxLines === 'number' ? msg.maxLines : 8;
+
+  const browserRequest = BrowserRequestV1Schema.parse({
+    schemaVersion: 1,
+    requestId: createBrowserRequestId(requestIdValue),
+    action: 'GET_CONTEXT',
+    projectId: createProjectId(FIXTURE_PROJECT_ID),
+    payload: { relativePath, maxBytes, maxLines },
+    conversationId: DEFAULT_CONVERSATION_ID,
+    timestamp: new Date().toISOString(),
+  });
+  const loopbackRequest = LoopbackHttpRequestV1Schema.parse({
+    schemaVersion: 1,
+    requestId: browserRequest.requestId,
+    authToken,
+    action: browserRequest.action,
+    projectId: browserRequest.projectId,
+    payload: browserRequest.payload,
+  });
+  const sent: SentRequest = {
+    requestId: loopbackRequest.requestId,
+    idempotencyKey: '',
+    projectId: loopbackRequest.projectId,
+  };
+
+  let httpResponse: Response;
+  try {
+    httpResponse = await fetch(`${daemonUrl}/v1/dispatch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(loopbackRequest),
+      redirect: 'error',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  } catch (err: unknown) {
+    const timedOut = err instanceof Error && err.name === 'TimeoutError';
+    return failure('TRANSPORT_ERROR', 'Daemon unreachable or request failed', {
+      errorCode: timedOut ? 'TIMEOUT' : 'OFFLINE_OR_UNAVAILABLE_SERVICE',
+      requestId: sent.requestId,
+    });
+  }
+
+  let parsedBody: unknown;
+  try {
+    const text = await httpResponse.text();
+    if (text.length > MAX_RESPONSE_BYTES) throw new Error('response too large');
+    parsedBody = JSON.parse(text);
+  } catch {
+    return failure('INVALID_JSON_RESPONSE', 'Daemon returned an unusable response body', {
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+    });
+  }
+
+  const envelope = LoopbackHttpResponseV1Schema.safeParse(parsedBody);
+  if (!envelope.success) {
+    return failure('MALFORMED_RESPONSE', 'Daemon response failed validation: ENVELOPE_SCHEMA_INVALID', {
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+    });
+  }
+  const response = envelope.data;
+  if (response.requestId !== sent.requestId || response.statusCode !== httpResponse.status) {
+    return failure('MALFORMED_RESPONSE', 'Daemon response failed validation: CORRELATION_MISMATCH', {
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+    });
+  }
+  if (httpResponse.status >= 400) {
+    const error = ContractErrorV1Schema.safeParse(response.error);
+    if (response.data !== undefined || !error.success || error.data.correlationId !== sent.requestId) {
+      return failure('MALFORMED_RESPONSE', 'Daemon response failed validation: ERROR_INVALID', {
+        statusCode: httpResponse.status,
+        requestId: sent.requestId,
+      });
+    }
+    return failure('DAEMON_REJECTED', 'Daemon rejected the request', {
+      errorCode: error.data.errorCode,
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+    });
+  }
+  if (httpResponse.status !== 200 || response.error !== undefined || !response.data) {
+    return failure('MALFORMED_RESPONSE', 'Daemon response failed validation: SUCCESS_SHAPE_INVALID', {
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+    });
+  }
+
+  const checked = await validateEvidenceData(response.data, sent, relativePath);
+  if (!checked.ok) {
+    return failure('MALFORMED_RESPONSE', `Daemon response failed validation: ${checked.reason}`, {
+      statusCode: httpResponse.status,
+      requestId: sent.requestId,
+    });
+  }
+  validatedEvidence.set(sent.requestId, checked.evidence);
+  return {
+    success: true,
+    statusCode: httpResponse.status,
+    requestId: sent.requestId,
+    file: checked.evidence.file,
+    artifactIds: checked.evidence.artifacts.map((a) => a.artifactId),
+    hasSelection: checked.evidence.selection !== undefined,
+  };
+}
+
+/**
+ * TEST-ONLY. Builds a ReturnCargoV1 from already-validated evidence after an explicit user click.
+ * It performs NO composer insertion, attaches nothing and submits nothing (K12 is not exercised).
+ */
+async function handlePrepareReturn(msg: Record<string, unknown>): Promise<object> {
+  const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
+  const evidence = validatedEvidence.get(requestId);
+  if (!evidence || !evidence.selection || !evidence.conversationId || evidence.artifacts.length === 0) {
+    return failure('EVIDENCE_REQUIRED', 'Prepare Return requires previously validated evidence with a selection');
+  }
+  const selection = evidence.selection;
+  const selectedIds = new Set(selection.selectedItems.map((i) => i.artifactId as string));
+  const selectedArtifacts = evidence.artifacts.filter((a) => selectedIds.has(a.artifactId as string));
+  if (selectedArtifacts.length !== selectedIds.size) {
+    return failure('EVIDENCE_REQUIRED', 'Selected artifacts are not all present');
+  }
+  const approvedSelection = ShipmentSelectionV1Schema.parse({ ...selection, selectionApprovedByUser: true });
+  const cargo = ReturnCargoV1Schema.parse({
+    schemaVersion: 1,
+    shipmentId: createShipmentId(selection.shipmentId),
+    runId: createRunId(selection.runId),
+    conversationId: evidence.conversationId,
+    userApproved: true,
+    markdownSnippet: selection.markdownPresentation,
+    selectedArtifactIds: selection.selectedItems.map((i) => i.artifactId),
+    generatedAt: new Date().toISOString(),
+  });
+  return {
+    success: true,
+    requestId,
+    cargo,
+    selection: approvedSelection,
+    artifacts: selectedArtifacts,
+    // Prepared cargo is data only; no browser delivery happened.
+    deliveryStatus: 'PREPARED_NOT_DELIVERED',
+    composerInsertion: 'NOT_PERFORMED',
+    submitted: false,
+  };
 }

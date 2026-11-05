@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import {
   LoopbackHttpRequestV1Schema,
@@ -6,9 +7,22 @@ import {
   ContractError,
   ContractErrorCode,
   PluginDriver,
+  BoundedFileResponseV1Schema,
+  ArtifactRecordV1Schema,
+  ArtifactRecordV1,
+  ShipmentSelectionV1Schema,
+  verifyShipmentProvenance,
+  createShipmentId,
 } from '@my-centcom/contracts';
 import { M03Coordinator } from '../../runs/inMemoryCoordinator.js';
-import { authorizeM03Fixture } from '../../projects/fixtureAuthorization.js';
+import {
+  authorizeM03Fixture,
+  authorizeFixtureReadOnly,
+  isIssuedReadOnlyGrant,
+  FixtureEvidenceSource,
+  ReadOnlyAuthorizer,
+  ReadOnlyEvidenceGrant,
+} from '../../projects/fixtureAuthorization.js';
 
 /** Request metadata exposed to tests so real browser request headers can be recorded. */
 export interface HttpRequestObservation {
@@ -26,11 +40,19 @@ export interface M03Dependencies {
   observationHook?: (request: LoopbackHttpRequestV1) => void;
   /**
    * Exact browser Origin values allowed to call /v1/dispatch when an Origin header is present.
-   * When undefined, only `chrome-extension://` origins are accepted. An Origin header is a
-   * browser-enforced hint, NOT authentication: ordinary local clients may omit it.
+   * When undefined or empty, any request that carries an Origin header is rejected (fail closed).
+   * An Origin header is a browser-enforced hint, NOT authentication: ordinary local clients may
+   * omit it, and the fixture token plus operation policy remain mandatory either way.
    */
   allowedOrigins?: string[];
   requestObserver?: (observation: HttpRequestObservation) => void;
+  /**
+   * Explicit test dependency: a deterministic in-memory evidence source for the read-only GET_CONTEXT
+   * branch. When absent, read-only requests fail closed. Not a project context or artifact service.
+   */
+  evidenceSource?: FixtureEvidenceSource;
+  /** Read-only capability check; defaults to the fixture authorizer. Independent of `authorize`. */
+  authorizeReadOnly?: ReadOnlyAuthorizer;
 }
 
 const UNKNOWN_REQUEST_ID = 'req.m03-unknown';
@@ -51,6 +73,9 @@ function mapErrorCodeToHttpStatus(code: ContractErrorCode): number {
     case 'DUPLICATE_REQUEST':
     case 'DUPLICATE_OR_CONFLICTING_INVOCATION':
     case 'WORKTREE_BUSY':
+    case 'CANCELLED':
+      // Client-visible representation of an already-canceled operation; the lifecycle
+      // record and cancellation receipt stay authoritative. Not a network or native CLI failure.
       return 409;
     case 'NATIVE_CLI_FAILURE':
       return 502;
@@ -63,6 +88,152 @@ function mapErrorCodeToHttpStatus(code: ContractErrorCode): number {
     default:
       return 500;
   }
+}
+
+const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** Cuts text to at most maxBytes of UTF-8 without splitting a code point, then to maxLines. */
+function boundText(text: string, maxBytes: number, maxLines: number | undefined) {
+  let bytes = Buffer.from(text, 'utf8');
+  let truncated = false;
+  if (bytes.length > maxBytes) {
+    let end = maxBytes;
+    while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
+    bytes = bytes.subarray(0, end);
+    truncated = true;
+  }
+  let out = bytes.toString('utf8');
+  if (maxLines !== undefined) {
+    const lines = out.split(/(?<=\n)/);
+    if (lines.length > maxLines) {
+      out = lines.slice(0, maxLines).join('');
+      truncated = true;
+    }
+  }
+  const sizeBytes = Buffer.byteLength(out, 'utf8');
+  const lineCount = out.length === 0 ? 0 : out.split('\n').length - (out.endsWith('\n') ? 1 : 0);
+  return { content: out, truncated, sizeBytes, lineCount };
+}
+
+function integrityFailure(requestId: string, projectId: string, reason: string): ContractError {
+  return new ContractError({
+    errorCode: 'INTERNAL_ERROR',
+    message: 'Evidence integrity check failed',
+    correlationId: requestId,
+    projectId,
+    details: { reason },
+  });
+}
+
+/**
+ * Read-only evidence branch. Never touches the plugin driver or the run coordinator, and never
+ * reads the real filesystem: data comes only from the explicitly injected fixture source, and every
+ * record is re-validated and digest-checked before it is returned.
+ */
+function buildEvidenceData(
+  grant: ReadOnlyEvidenceGrant,
+  source: FixtureEvidenceSource,
+  requestId: string
+): Record<string, unknown> {
+  if (!isIssuedReadOnlyGrant(grant)) {
+    throw new ContractError({
+      errorCode: 'UNAUTHORIZED_PROJECT_OR_OPERATION',
+      message: 'Read-only grant was not issued by the project authorization authority',
+      correlationId: requestId,
+    });
+  }
+  const { fileRequest, projectId } = grant;
+  const record = source.readFile(projectId, fileRequest.relativePath);
+  if (!record) {
+    throw new ContractError({
+      errorCode: 'CONTENT_BOUNDS_OR_PATH_DENIAL',
+      message: 'Requested record is not available',
+      correlationId: requestId,
+      projectId,
+    });
+  }
+
+  const bounded = boundText(record.content, fileRequest.maxBytes, fileRequest.maxLines);
+  const file = BoundedFileResponseV1Schema.parse({
+    schemaVersion: 1,
+    projectId,
+    relativePath: fileRequest.relativePath,
+    canonicalPath: record.canonicalPath,
+    sizeBytes: bounded.sizeBytes,
+    lineCount: bounded.lineCount,
+    truncated: bounded.truncated,
+    content: bounded.content,
+    sha256: sha256Hex(bounded.content),
+    retrievedAt: new Date().toISOString(),
+  });
+
+  const data: Record<string, unknown> = {
+    kind: 'READ_ONLY_FIXTURE_EVIDENCE',
+    readOnly: true,
+    file,
+    provenance: {
+      sourceKind: source.kind,
+      realProjectFile: false,
+      durableArtifactService: false,
+      composerCapability: false,
+      pluginDriverInvoked: false,
+      userSelection: 'FIXTURE_DECLARED',
+    },
+  };
+
+  // A selection needs complete content; a truncated read never carries artifact snapshots.
+  if (bounded.truncated) {
+    data.returnShapeOmitted = 'CONTENT_TRUNCATED';
+    return data;
+  }
+  const candidates = source.getReturnCandidates(projectId);
+  if (!candidates) {
+    return data;
+  }
+
+  const declared = new Map<string, ArtifactRecordV1>();
+  for (const raw of candidates.artifacts) {
+    const artifact = ArtifactRecordV1Schema.parse(raw);
+    if (artifact.projectId !== projectId) throw integrityFailure(requestId, projectId, 'ARTIFACT_PROJECT_MISMATCH');
+    declared.set(artifact.artifactId, artifact);
+  }
+  // Only explicitly selected artifacts are ever copied into the response.
+  const selected: ArtifactRecordV1[] = [];
+  for (const id of candidates.selectedArtifactIds) {
+    const artifact = declared.get(id);
+    if (!artifact) throw integrityFailure(requestId, projectId, 'SELECTED_ARTIFACT_UNDECLARED');
+    if (
+      sha256Hex(artifact.contentSnapshot) !== artifact.immutableSnapshotSha256.toLowerCase() ||
+      Buffer.byteLength(artifact.contentSnapshot, 'utf8') !== artifact.sizeBytes
+    ) {
+      throw integrityFailure(requestId, projectId, 'ARTIFACT_DIGEST_MISMATCH');
+    }
+    selected.push(artifact);
+  }
+  if (selected.length === 0) {
+    return data;
+  }
+  const selection = ShipmentSelectionV1Schema.parse({
+    schemaVersion: 1,
+    shipmentId: createShipmentId('shipment.m04-fixture'),
+    runId: candidates.runId,
+    selectedItems: selected.map((a) => ({
+      artifactId: a.artifactId,
+      sha256: a.immutableSnapshotSha256,
+      sourcePathAtSnapshot: a.mutableSourcePath,
+    })),
+    markdownPresentation: selected
+      .map((a) => `### ${a.artifactId}\n\`\`\`text\n${a.contentSnapshot}\`\`\``)
+      .join('\n\n'),
+    selectedAt: new Date().toISOString(),
+    // No user has acted yet; approval is recorded only by an explicit browser-side action.
+    selectionApprovedByUser: false,
+  });
+  verifyShipmentProvenance(selection, new Map(selected.map((a) => [a.artifactId as string, a])));
+  data.artifacts = selected;
+  data.selection = selection;
+  data.conversationId = candidates.conversationId;
+  return data;
 }
 
 function safeRequestId(value: unknown): string {
@@ -151,11 +322,13 @@ export function registerDispatchRoutes(
   });
 
   const isOriginAllowed = (origin: string): boolean => {
+    // Fail closed: with no configured exact origins, every present Origin is rejected.
+    // No prefix/wildcard matching: only exact configured values authorize a browser origin.
     const allowed = dependencies.allowedOrigins;
-    if (allowed) {
-      return allowed.includes(origin);
+    if (!allowed || allowed.length === 0) {
+      return false;
     }
-    return origin.startsWith('chrome-extension://');
+    return allowed.includes(origin);
   };
 
   // GET /health
@@ -255,6 +428,29 @@ export function registerDispatchRoutes(
               details: { missing },
             });
           }
+        }
+
+        if (loopbackRequest.action === 'GET_CONTEXT') {
+          // Read-only branch: no coordinator, no driver, no run state.
+          const grant = (dependencies.authorizeReadOnly ?? authorizeFixtureReadOnly)(
+            loopbackRequest,
+            dependencies.expectedToken
+          );
+          if (!dependencies.evidenceSource) {
+            throw new ContractError({
+              errorCode: 'UNAUTHORIZED_PROJECT_OR_OPERATION',
+              message: 'No evidence source is configured',
+              correlationId: loopbackRequest.requestId,
+              projectId: loopbackRequest.projectId,
+            });
+          }
+          const evidenceResponse: LoopbackHttpResponseV1 = {
+            schemaVersion: 1,
+            requestId: loopbackRequest.requestId,
+            statusCode: 200,
+            data: buildEvidenceData(grant, dependencies.evidenceSource, loopbackRequest.requestId),
+          };
+          return reply.status(200).send(evidenceResponse);
         }
 
         // Only the fixture authorizer can mint an approved invocation.

@@ -121,7 +121,9 @@ versioned payload types, event models, and plugin manifest interfaces.
   tests/contracts/m04-http.test.mjs      - M04 Fastify HTTP boundary tests
   tests/vertical/m03-browser.test.mjs    - M03 headless Chromium vertical slice
   tests/vertical/m04-browser.test.mjs    - M04 headless Chromium connection and negative-path tests
-  tests/fixtures/                        - Fixture page, static server, M04 controlled test driver
+  tests/contracts/m04-evidence.test.mjs - M04 read-only evidence and selected return-shape tests (SW-008)
+  tests/vertical/m04-evidence-browser.test.mjs - M04 real-extension evidence, Prepare Return and tamper tests (SW-008)
+  tests/fixtures/                        - Fixture page, static server, M04 controlled test driver, M04 fake evidence source
 
 [PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4) (further suites PLANNED)
 [PLANNED] tests/vertical/                - Vertical slice connection tests K01–K12 (G3/G5)

@@ -18,6 +18,7 @@ export const ContractErrorCodeSchema = z.enum([
   'WORKTREE_BUSY',
   'TIMEOUT',
   'NATIVE_CLI_FAILURE',
+  'CANCELLED',
   'UNKNOWN_PROCESS_OUTCOME',
   'CONTENT_BOUNDS_OR_PATH_DENIAL',
   'INTERNAL_ERROR',

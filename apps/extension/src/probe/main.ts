@@ -96,6 +96,65 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // --- M04 read-only evidence + test-only Prepare Return (no composer interaction) ---
+  const evidenceButton = document.getElementById('evidence-button') as HTMLButtonElement | null;
+  const prepareButton = document.getElementById('prepare-return-button') as HTMLButtonElement | null;
+  const evidenceArea = document.getElementById('evidence-area') as HTMLDivElement | null;
+  const cargoArea = document.getElementById('cargo-area') as HTMLDivElement | null;
+  let evidenceRequestId: string | undefined;
+
+  if (evidenceButton && prepareButton && evidenceArea && cargoArea) {
+    evidenceButton.addEventListener('click', async () => {
+      statusArea.textContent = 'FETCHING_EVIDENCE';
+      evidenceArea.textContent = '';
+      cargoArea.textContent = '';
+      prepareButton.disabled = true;
+      try {
+        const response = await chrome.runtime.sendMessage({
+          action: 'FETCH_FIXTURE_EVIDENCE',
+          daemonUrl,
+          token,
+          requestId: urlParams.get('evidenceRequestId') || undefined,
+          relativePath: urlParams.get('evidencePath') || undefined,
+        });
+        if (response && response.success === true) {
+          evidenceRequestId = String(response.requestId);
+          evidenceArea.textContent = String(response.file.content);
+          evidenceArea.setAttribute('data-sha256', String(response.file.sha256));
+          evidenceArea.setAttribute('data-request-id', evidenceRequestId);
+          prepareButton.disabled = response.hasSelection !== true;
+          statusArea.textContent = 'EVIDENCE_OK';
+        } else {
+          statusArea.textContent = `EVIDENCE_ERROR: ${describeFailure(response)}`;
+        }
+      } catch {
+        statusArea.textContent = 'EVIDENCE_ERROR: MESSAGE_FAILED';
+      }
+    });
+
+    prepareButton.addEventListener('click', async () => {
+      if (!evidenceRequestId) {
+        statusArea.textContent = 'ERROR: EVIDENCE_REQUIRED';
+        return;
+      }
+      try {
+        const response = await chrome.runtime.sendMessage({
+          action: 'PREPARE_FIXTURE_RETURN',
+          requestId: evidenceRequestId,
+        });
+        if (response && response.success === true) {
+          cargoArea.textContent = String(response.cargo.markdownSnippet);
+          cargoArea.setAttribute('data-cargo', JSON.stringify(response));
+          statusArea.textContent = `RETURN_PREPARED: ${response.deliveryStatus}`;
+        } else {
+          statusArea.textContent = `PREPARE_ERROR: ${describeFailure(response)}`;
+        }
+      } catch {
+        statusArea.textContent = 'PREPARE_ERROR: MESSAGE_FAILED';
+      }
+    });
+  }
+
   dispatchButton.addEventListener('click', async () => {
     if (!preview) {
       statusArea.textContent = 'ERROR: PREVIEW_REQUIRED';

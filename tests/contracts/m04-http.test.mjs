@@ -66,6 +66,11 @@ function post(server, body, { headers = {}, raw = false, path = '/v1/dispatch', 
   });
 }
 
+const seenRunIds = new WeakMap();
+function coordinatorRunId(coordinator) {
+  return seenRunIds.get(coordinator)?.at(-1);
+}
+
 async function withDaemon(options, fn) {
   const driver = options.driver ?? new ControlledDriver();
   const coordinator = options.coordinator ?? createInMemoryCoordinator(driver);
@@ -73,7 +78,13 @@ async function withDaemon(options, fn) {
   const server = await startM03Daemon(
     {
       driver,
-      authorize: authorizeM03Fixture,
+      authorize: (req, token) => {
+        const invocation = authorizeM03Fixture(req, token);
+        const list = seenRunIds.get(coordinator) ?? [];
+        list.push(invocation.runId);
+        seenRunIds.set(coordinator, list);
+        return invocation;
+      },
       coordinator,
       expectedToken: TOKEN,
       allowedOrigins: options.allowedOrigins,
@@ -407,4 +418,95 @@ describe('M04 Fastify HTTP Contract Suite', () => {
       assert.ok(!invalid.text.includes(TOKEN));
     });
   });
+
+  it('H05b: Origin policy fails closed by default; only exact configured origins are accepted', async () => {
+    const ext = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const origins = [ext, 'chrome-extension://zzzz', 'https://chatgpt.com', 'null', 'http://localhost:3000'];
+
+    // Absent and empty configuration reject EVERY present Origin, including an extension origin.
+    for (const allowedOrigins of [undefined, []]) {
+      await withDaemon({ allowedOrigins }, async ({ server, driver }) => {
+        for (const [i, origin] of origins.entries()) {
+          const res = await post(server, goodBody({ requestId: 'req.h05b.' + i }), { headers: { origin } });
+          assertErrorEnvelope(res, 403, 'UNAUTHORIZED_PROJECT_OR_OPERATION');
+          assert.equal(res.json.error.details.reason, 'UNTRUSTED_ORIGIN');
+        }
+        assert.equal(driver.invokeCount, 0, 'rejected before any dispatch effect');
+        // A missing Origin is not proof of trust: the token still decides.
+        const noOriginBadToken = await post(server, goodBody({ requestId: 'req.h05b.nt', authToken: 'nope' }));
+        assertErrorEnvelope(noOriginBadToken, 401, 'MISSING_OR_INVALID_AUTHORIZATION');
+        assert.equal(driver.invokeCount, 0);
+      });
+    }
+
+    // Exact match only: a prefix or wildcard is never authorization.
+    for (const configured of [['chrome-extension://'], ['chrome-extension://*'], ['*']]) {
+      await withDaemon({ allowedOrigins: configured }, async ({ server, driver }) => {
+        const res = await post(server, goodBody({ requestId: 'req.h05b.w' }), { headers: { origin: ext } });
+        assertErrorEnvelope(res, 403, 'UNAUTHORIZED_PROJECT_OR_OPERATION');
+        assert.equal(driver.invokeCount, 0);
+      });
+    }
+
+    // Read-only requests face the same gate.
+    await withDaemon({}, async ({ server }) => {
+      const res = await post(
+        server,
+        {
+          schemaVersion: 1,
+          requestId: 'req.h05b.r',
+          authToken: TOKEN,
+          action: 'GET_CONTEXT',
+          projectId: PROJECT,
+          payload: { relativePath: 'reports/m04-evidence.txt', maxBytes: 8 },
+        },
+        { headers: { origin: ext } }
+      );
+      assertErrorEnvelope(res, 403, 'UNAUTHORIZED_PROJECT_OR_OPERATION');
+    });
+
+    // The exact configured origin works; a different extension origin does not.
+    await withDaemon({ allowedOrigins: [ext] }, async ({ server, driver }) => {
+      const ok = await post(server, goodBody({ requestId: 'req.h05b.ok', idempotencyKey: 'idem.h05b.ok' }), { headers: { origin: ext } });
+      assert.equal(ok.status, 200);
+      const other = await post(server, goodBody({ requestId: 'req.h05b.o2' }), { headers: { origin: 'chrome-extension://other' } });
+      assertErrorEnvelope(other, 403, 'UNAUTHORIZED_PROJECT_OR_OPERATION');
+      assert.equal(driver.invokeCount, 1);
+    });
+  });
+
+  it('H13: a canceled pending dispatch is a distinct 409 CANCELLED, not a native CLI failure', async () => {
+    const driver = new ControlledDriver();
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const coordinator = createInMemoryCoordinator(driver, { beforeLaunch: () => gate });
+    await withDaemon({ driver, coordinator }, async ({ server }) => {
+      const pending = post(server, goodBody({ requestId: 'req.h13', idempotencyKey: 'idem.h13' }));
+      let runId;
+      for (let i = 0; i < 400 && !runId; i++) {
+        await new Promise((r) => setTimeout(r, 5));
+        runId = coordinatorRunId(coordinator);
+      }
+      assert.ok(runId, 'pending run reserved');
+      assert.equal(coordinator.getRunRecord(runId).currentState, 'QUEUED');
+      const receipt = await coordinator.cancel(runId, 'user canceled while pending');
+      assert.equal(receipt.acknowledged, true);
+
+      const res = await pending;
+      assertErrorEnvelope(res, 409, 'CANCELLED', 'req.h13');
+      assert.notEqual(res.json.error.errorCode, 'NATIVE_CLI_FAILURE');
+      assert.equal(res.json.error.details.lifecycleState, 'CANCELLED');
+      assert.equal(res.json.error.details.cancellation.preLaunch, true);
+      assert.equal(coordinator.getRunRecord(runId).currentState, 'CANCELLED', 'lifecycle record stays authoritative');
+      assert.equal(driver.invokeCount, 0);
+
+      // An identical retry neither relaunches nor changes classification.
+      release();
+      const retry = await post(server, goodBody({ requestId: 'req.h13', idempotencyKey: 'idem.h13' }));
+      assertErrorEnvelope(retry, 409, 'CANCELLED', 'req.h13');
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(driver.invokeCount, 0);
+    });
+  });
+
 });

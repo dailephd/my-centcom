@@ -77,6 +77,7 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
   let conversationPage;
   const validToken = 'm03-fixture-token-valid';
   const receivedRequests = [];
+  const allowedOrigins = [];
 
   before(async () => {
     // 1. Verify extension dist directory exists
@@ -93,6 +94,8 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
         authorize: authorizeM03Fixture,
         coordinator,
         expectedToken: validToken,
+        // Fail-closed Origin policy: the exact extension origin is added once Chromium reports it.
+        allowedOrigins,
         observationHook: (req) => {
           receivedRequests.push(req);
         },
@@ -148,6 +151,7 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
     const swUrl = sw.url();
     extensionId = swUrl.split('/')[2];
     assert.ok(extensionId, 'Extension ID must be discovered from registered service worker');
+    allowedOrigins.push(`chrome-extension://${extensionId}`);
 
     // 8. Open fixture conversation page in background tab
     conversationPage = await context.newPage();
