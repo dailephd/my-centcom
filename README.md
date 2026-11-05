@@ -15,7 +15,7 @@ Switchyard is a planned Windows-first local bridge connecting an existing **Chat
 
 ## Build and verification commands
 
-Defined in the root `package.json` (workspaces: `packages/contracts`, `apps/daemon`, `apps/extension`; the root, daemon and extension packages are `private`; `@my-centcom/contracts` is an internal shared package whose manifest is not flagged private but whose publication is not authorized; nothing is published):
+Defined in the root `package.json` (workspaces: `packages/contracts`, `apps/daemon`, `apps/extension`; all four packages (root, contracts, daemon, extension) are marked `private` and nothing is published):
 
 | Command | Effect |
 | --- | --- |
