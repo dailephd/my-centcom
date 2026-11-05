@@ -13,3 +13,4 @@ export * from './lifecycle.js';
 export * from './browser.js';
 export * from './context.js';
 export * from './artifacts.js';
+export * from './secure.js';

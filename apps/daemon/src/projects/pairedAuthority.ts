@@ -1,0 +1,227 @@
+﻿import { randomBytes } from 'node:crypto';
+import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, normalize, sep } from 'node:path';
+import { EXTENSION_ORIGIN_PATTERN } from '@my-centcom/contracts';
+import { ApprovalRow, RunDetail, SqliteLedger, sha256Hex } from '../storage/sqliteLedger.js';
+import { timingSafeEqual } from 'node:crypto';
+
+/**
+ * C03 secure authority (B02-A): canonical project roots, local-admin pairing issue, bearer
+ * principals and exact operation grants. Application-level authorization only; this is NOT
+ * OS-level filesystem containment.
+ */
+
+export const PAIRING_CHALLENGE_TTL_MS = 120_000;
+export const BEARER_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+export type EffectClassName = 'read' | 'write_project' | 'external_network' | 'destructive';
+
+export type VerifiedOperationEffect = { effectClass: EffectClassName; verified: true };
+
+/**
+ * Trusted operation-definition lookup injected by the composition root (a future C04 provides the
+ * production implementation). Returning undefined means the operation is unknown: authorization fails closed.
+ * There is deliberately no default resolver and no default effect class.
+ */
+export type OperationEffectResolver = (op: { pluginId: string; operationId: string }) => VerifiedOperationEffect | undefined;
+
+export const APPROVAL_CHALLENGE_TTL_MS = 60_000;
+
+export interface PairedAuthorityOptions {
+  ledger: SqliteLedger;
+  resolveVerifiedOperationEffect: OperationEffectResolver;
+  /** Injectable clock for expiry tests; defaults to Date.now. */
+  now?: () => number;
+}
+
+export interface IssuedApproval {
+  approvalId: string;
+  /** One-time secret returned once to the trusted in-process caller; only its SHA-256 is stored. */
+  approvalCode: string;
+  expiresAt: string;
+}
+
+export interface IssuedChallenge {
+  challengeId: string;
+  /** One-time code; returned once to the trusted local administrator and never stored or logged. */
+  code: string;
+  origin: string;
+  expiresAt: string;
+}
+
+export interface AuthenticatedPrincipal {
+  principalId: string;
+  origin: string;
+}
+
+export type AuthenticateResult =
+  | { ok: true; principal: AuthenticatedPrincipal }
+  | { ok: false; reason: 'UNAUTHENTICATED' | 'ORIGIN_DENIED' };
+
+export type PairResult =
+  | { ok: true; principalId: string; bearerToken: string; pairedOrigin: string; expiresAt: string }
+  | { ok: false };
+
+export class ProjectRootRejectedError extends Error {
+  constructor(reason: string) {
+    super(`PROJECT_ROOT_REJECTED: ${reason}`);
+    this.name = 'ProjectRootRejectedError';
+  }
+}
+
+const digestsEqual = (a: string, b: string): boolean => {
+  const x = Buffer.from(a, 'hex');
+  const y = Buffer.from(b, 'hex');
+  return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
+};
+const b64url = (n: number): string => randomBytes(n).toString('base64url');
+const sameCanonical = (a: string, b: string): boolean =>
+  process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+export class PairedAuthority {
+  private readonly ledger: SqliteLedger;
+  private readonly now: () => number;
+
+  private readonly resolver: OperationEffectResolver;
+
+  constructor(opts: PairedAuthorityOptions) {
+    if (typeof opts.resolveVerifiedOperationEffect !== 'function') {
+      throw new Error('RESOLVER_REQUIRED: a trusted operation-effect resolver must be injected');
+    }
+    this.ledger = opts.ledger;
+    this.resolver = opts.resolveVerifiedOperationEffect;
+    this.now = opts.now ?? Date.now;
+  }
+
+  static isValidExtensionOrigin(origin: unknown): origin is string {
+    return typeof origin === 'string' && EXTENSION_ORIGIN_PATTERN.test(origin);
+  }
+
+  // ---- trusted local administration (not exposed over HTTP) ----------------
+
+  registerApprovedProject(projectId: string, absoluteRoot: string): string {
+    if (typeof projectId !== 'string' || projectId.length === 0) throw new ProjectRootRejectedError('empty project id');
+    if (typeof absoluteRoot !== 'string' || !isAbsolute(absoluteRoot)) throw new ProjectRootRejectedError('root must be absolute');
+    if (absoluteRoot.split(/[\\/]+/).includes('..')) throw new ProjectRootRejectedError('traversal segments are not allowed');
+    if (!existsSync(absoluteRoot)) throw new ProjectRootRejectedError('root does not exist');
+    if (lstatSync(absoluteRoot).isSymbolicLink()) throw new ProjectRootRejectedError('root is a symbolic link');
+    if (!statSync(absoluteRoot).isDirectory()) throw new ProjectRootRejectedError('root is not a directory');
+    const canonical = realpathSync.native(absoluteRoot);
+    const requested = normalize(absoluteRoot).replace(new RegExp(`\\${sep}+$`), '');
+    if (!sameCanonical(canonical.replace(new RegExp(`\\${sep}+$`), ''), requested)) {
+      throw new ProjectRootRejectedError('root is an alias (junction, symlink or short-name) of a different canonical path');
+    }
+    if (!existsSync(join(canonical, '.git'))) throw new ProjectRootRejectedError('root is not a Git working tree root');
+    this.ledger.insertProject(projectId, canonical, new Date(this.now()).toISOString());
+    return canonical;
+  }
+
+  issuePairingChallenge(exactExtensionOrigin: string): IssuedChallenge {
+    if (!PairedAuthority.isValidExtensionOrigin(exactExtensionOrigin)) {
+      throw new Error('INVALID_EXTENSION_ORIGIN');
+    }
+    const challengeId = `chal.${b64url(24)}`;
+    const code = b64url(12); // 16 ASCII characters
+    const expiresAt = new Date(this.now() + PAIRING_CHALLENGE_TTL_MS).toISOString();
+    this.ledger.insertChallenge(challengeId, exactExtensionOrigin, sha256Hex(code), expiresAt);
+    return { challengeId, code, origin: exactExtensionOrigin, expiresAt };
+  }
+
+  grantOperation(
+    principalId: string, projectId: string, pluginId: string, operationId: string,
+    maxEffectClass: EffectClassName, expiresAt: Date, requiresConfirmation = true
+  ): string {
+    if (!['read', 'write_project', 'external_network', 'destructive'].includes(maxEffectClass)) throw new Error('INVALID_EFFECT_CLASS');
+    if (!this.ledger.principalExists(principalId)) throw new Error('UNKNOWN_PRINCIPAL');
+    const grantId = `grant.${b64url(18)}`;
+    this.ledger.insertGrant({
+      grantId, principalId, projectId, pluginId, operationId, maxEffectClass,
+      expiresAtIso: expiresAt.toISOString(), requiresConfirmation,
+    });
+    return grantId;
+  }
+
+  // ---- request-time decisions ----------------------------------------------
+
+  completePairing(challengeId: string, code: string, origin: string): PairResult {
+    if (!PairedAuthority.isValidExtensionOrigin(origin)) return { ok: false };
+    const principalId = `prin.${b64url(18)}`;
+    const bearerToken = b64url(32);
+    const nowMs = this.now();
+    const expiresAt = new Date(nowMs + BEARER_TOKEN_TTL_MS).toISOString();
+    const res = this.ledger.redeemPairing({
+      challengeId, origin, codeSha256: sha256Hex(code), nowMs, principalId,
+      tokenSha256: sha256Hex(bearerToken), tokenExpiresAtIso: expiresAt,
+    });
+    return res === 'OK' ? { ok: true, principalId, bearerToken, pairedOrigin: origin, expiresAt } : { ok: false };
+  }
+
+  /** A valid bearer never overrides the origin: the exact stored origin is required on every call. */
+  authenticate(bearer: string | undefined, origin: string | undefined): AuthenticateResult {
+    if (!bearer) return { ok: false, reason: 'UNAUTHENTICATED' };
+    const p = this.ledger.findPrincipalByTokenSha256(sha256Hex(bearer));
+    if (!p || !p.enabled || Date.parse(p.tokenExpiresAt) <= this.now()) return { ok: false, reason: 'UNAUTHENTICATED' };
+    if (!PairedAuthority.isValidExtensionOrigin(origin) || origin !== p.exactOrigin) {
+      return { ok: false, reason: 'ORIGIN_DENIED' };
+    }
+    return { ok: true, principal: { principalId: p.principalId, origin: p.exactOrigin } };
+  }
+
+  isKnownOrigin(origin: string): boolean {
+    return PairedAuthority.isValidExtensionOrigin(origin) && this.ledger.isKnownOrigin(origin);
+  }
+
+  /**
+   * Provisional nonexecuting admission policy (SW-032): the operation must be defined by the trusted resolver
+   * as verified `read`, and a stored, unexpired grant must name exactly this principal, project, plugin and
+   * operation at effect class `read` with requires_confirmation=true. No effect-class ranking is applied:
+   * every other class is denied. The request's own approval flag is never consulted here.
+   */
+  authorize(principalId: string, projectId: string, pluginId: string, operationId: string): boolean {
+    const def = this.resolver({ pluginId, operationId });
+    if (!def || def.verified !== true || def.effectClass !== 'read') return false;
+    if (!this.ledger.principalIsEnabled(principalId)) return false;
+    const root = this.ledger.getProjectRoot(projectId);
+    if (!root) return false;
+    try {
+      if (!existsSync(root) || !sameCanonical(realpathSync.native(root), root)) return false;
+    } catch {
+      return false;
+    }
+    const nowMs = this.now();
+    return this.ledger.findGrants(principalId, projectId, pluginId, operationId).some(
+      (g) => Date.parse(g.expiresAt) > nowMs && g.maxEffectClass === 'read' && g.requiresConfirmation === true
+    );
+  }
+
+  /**
+   * Trusted, in-process-only issuance of a one-time approval proof for a pending run. This is NOT
+   * exposed over HTTP and is not evidence of a real user gesture; a future UI channel must call it
+   * only after a verified user action.
+   */
+  issueLocalApprovalChallenge(input: { principalId: string; runId: string }): IssuedApproval {
+    const run = this.ledger.getRunDetailForPrincipal(input.principalId, input.runId);
+    if (!run) throw new Error('APPROVAL_RUN_NOT_FOUND');
+    if (run.lifecycleState !== 'AWAITING_USER_APPROVAL') throw new Error('APPROVAL_RUN_NOT_PENDING');
+    if (!this.authorize(run.principalId, run.projectId, run.pluginId, run.operationId)) {
+      throw new Error('APPROVAL_NOT_AUTHORIZED');
+    }
+    const approvalId = `appr.${b64url(24)}`;
+    const approvalCode = b64url(32);
+    const nowMs = this.now();
+    const expiresAt = new Date(nowMs + APPROVAL_CHALLENGE_TTL_MS).toISOString();
+    this.ledger.insertApprovalChallenge({
+      approvalId, runId: run.runId, principalId: run.principalId, codeSha256: sha256Hex(approvalCode),
+      fingerprint: run.fingerprint, expiresAtIso: expiresAt, createdAtIso: new Date(nowMs).toISOString(),
+    });
+    return { approvalId, approvalCode, expiresAt };
+  }
+
+  /** True iff the stored challenge is bound to this run/principal/fingerprint, unexpired, and the code matches. */
+  verifyApprovalProof(run: RunDetail, approval: ApprovalRow, presentedCode: string, requireUnconsumed: boolean): boolean {
+    if (approval.runId !== run.runId || approval.principalId !== run.principalId) return false;
+    if (approval.fingerprint !== run.fingerprint) return false;
+    if (requireUnconsumed && (approval.consumedAt !== null || Date.parse(approval.expiresAt) <= this.now())) return false;
+    return digestsEqual(approval.codeSha256, sha256Hex(presentedCode));
+  }
+}

@@ -50,6 +50,7 @@ export const VALID_LIFECYCLE_TRANSITIONS: Readonly<
     'CANCEL_REQUESTED',
     'CANCELLED',
     'FAILED',
+    'UNKNOWN', // Planner-authorized additive edge (SW-032): uncertain execution lost across a restart
   ]),
   CANCEL_REQUESTED: new Set([
     'CANCELLED',
