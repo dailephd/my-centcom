@@ -8,7 +8,7 @@
 ======================================================================
 
 Project Name: Switchyard
-Status: Contract baseline established (v0.1.0 / M02; shared contracts implemented and verified under packages/contracts/)
+Status: Walking skeleton established (v0.2.0 / M03; Gate G2 PASS; production-intended Fastify daemon, MV3 extension, fake driver, and Playwright Chromium vertical tests implemented and verified under apps/daemon/, apps/extension/, and tests/)
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
   1. software-component-decomposition-workflow-reviewed.txt (Process authority)
@@ -51,13 +51,13 @@ claude.txt                                              Agent Manual            
 
 Component ID  Component Name                    Approved Future Path                                Status
 ------------------------------------------------------------------------------------------------------------------------------------
-C01           Chrome Integration (MV3)          apps/extension/                                     PLANNED (M03/M10)
-C02           Transport Adapters (HTTP Loopback)apps/daemon/src/transports/http/                    PLANNED (M03/M05)
-C03           Project Registry & Auth Policy    apps/daemon/src/projects/                           PLANNED (M03/M05)
+C01           Chrome Integration (MV3)          apps/extension/                                     IMPLEMENTED (M03 walking skeleton)
+C02           Transport Adapters (HTTP Loopback)apps/daemon/src/transports/http/                    IMPLEMENTED (M03 walking skeleton)
+C03           Project Registry & Auth Policy    apps/daemon/src/projects/                           IMPLEMENTED (M03 fixture stub)
                                                 security/
 C04           Plugin Registry & Capabilities    apps/daemon/src/plugins/registry/                   PLANNED (M06)
-C05           Execution Coordinator & Lifecycle apps/daemon/src/runs/                               PLANNED (M03/M05)
-C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    PLANNED (M03/M06/M08/M09)
+C05           Execution Coordinator & Lifecycle apps/daemon/src/runs/                               IMPLEMENTED (M03 in-memory coordinator)
+C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    IMPLEMENTED (M03 fake driver)
                                                 apps/daemon/src/runtime/
 C07           Project Context & Git Service     apps/daemon/src/context/                            PLANNED (M07)
 C08           Artifact Registry & Shipment      apps/daemon/src/artifacts/                          PLANNED (M07/M11)
@@ -71,26 +71,29 @@ Note: packages/contracts/ is the single authoritative owner of cross-component s
 versioned payload types, event models, and plugin manifest interfaces.
 
 ======================================================================
-4. APPROVED FUTURE SOURCE LAYOUT (PLANNED — NOT YET CREATED)
+4. APPROVED SOURCE LAYOUT (M02/M03 IMPLEMENTED & FUTURE PLANNED)
 ======================================================================
 
-[PLANNED] apps/daemon/
+[IMPLEMENTED - M03] apps/daemon/
   apps/daemon/src/bootstrap/             - Daemon startup, Fastify composition root, signal handling
   apps/daemon/src/transports/http/       - Loopback HTTP endpoints, pairing tokens, request validation (C02)
-  apps/daemon/src/transports/mcp/        - Optional remote MCP protocol gateway (C10 / M12)
-  apps/daemon/src/projects/              - Project root containment, grant verification, traversal defense (C03)
-  apps/daemon/src/plugins/registry/      - Plugin manifest validation, capability catalog, tool discovery (C04)
-  apps/daemon/src/plugins/drivers/       - Agent drivers (Codex, Claude Code, custom CLI adapters) (C06)
-  apps/daemon/src/runtime/               - Child process host, Windows execution flags, stream normalization (C06)
-  apps/daemon/src/runs/                  - Run lifecycle coordinator, worktree locking, cancellation (C05)
-  apps/daemon/src/context/               - Project file search, range reader, Git status/diff observation (C07)
-  apps/daemon/src/artifacts/             - Report discovery, SHA-256 snapshots, return cargo assembly (C08)
-  apps/daemon/src/storage/               - SQLite schema, migrations, single-writer ledger (C09)
+  apps/daemon/src/projects/              - Fixture authorization stub, project grant checks (C03)
+  apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, deduplication (C05)
+  apps/daemon/src/plugins/drivers/       - Deterministic fake agent plugin driver (C06)
+  [PLANNED] apps/daemon/src/plugins/registry/ - Plugin manifest validation, capability catalog (C04 / M06)
+  [PLANNED] apps/daemon/src/runtime/          - Child process host, Windows execution flags (C06 / M06)
+  [PLANNED] apps/daemon/src/context/          - Project file search, range reader, Git status (C07 / M07)
+  [PLANNED] apps/daemon/src/artifacts/        - Report discovery, return cargo assembly (C08 / M07/M11)
+  [PLANNED] apps/daemon/src/storage/          - SQLite schema, single-writer ledger (C09 / M05)
+  [PLANNED] apps/daemon/src/transports/mcp/   - Optional remote MCP protocol gateway (C10 / M12)
 
-[PLANNED] apps/extension/
-  apps/extension/src/content/            - Manifest V3 content script, assistant message extraction (C01)
-  apps/extension/src/background/         - Service worker, loopback HTTP client, tab fingerprinting (C01)
-  apps/extension/src/sidepanel/          - Chrome side panel UI, departure approvals, cargo selection (C11)
+[IMPLEMENTED - M03] apps/extension/
+  apps/extension/manifest.m03.json       - Development Manifest V3 configuration (C01)
+  apps/extension/src/content/            - Manifest V3 content script, sentinel message extraction (C01)
+  apps/extension/src/background/         - Service worker, loopback HTTP client, request correlation (C01)
+  apps/extension/src/probe/              - Explicit user-mediated probe test page (C01)
+  apps/extension/scripts/build.mjs       - Project-local extension bundling
+  [PLANNED] apps/extension/src/sidepanel/ - Chrome side panel UI, departure approvals (C11 / M10/M11)
 
 [IMPLEMENTED] packages/contracts/        - Cross-component types, Zod schemas, event definitions, plugin specs (M02)
   packages/contracts/package.json

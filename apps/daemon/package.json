@@ -1,0 +1,21 @@
+{
+  "name": "@my-centcom/daemon",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/bootstrap/main.js",
+  "types": "./dist/bootstrap/main.d.ts",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
+  },
+  "dependencies": {
+    "@my-centcom/contracts": "*",
+    "fastify": "^5.2.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "typescript": "^5.7.3"
+  }
+}

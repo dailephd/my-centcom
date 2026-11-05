@@ -1,0 +1,20 @@
+{
+  "name": "@my-centcom/extension",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
+  },
+  "dependencies": {
+    "@my-centcom/contracts": "*",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.308",
+    "@types/node": "^22.13.1",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  }
+}

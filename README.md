@@ -2,8 +2,8 @@
 
 Switchyard is a planned Windows-first local bridge connecting an existing **ChatGPT Web** conversation in Google Chrome to locally installed command-line coding agents (including Claude Code CLI, Codex CLI, and custom CLI plugins).
 
-> **Current Status: Contract Baseline Established (v0.1.0 / M02)**
-> The shared cross-component contract authority has been implemented and verified in `packages/contracts/` (Gate G1 PASS). M00 (G0 requirements baseline) and M01 (external interface feasibility probes) are verified. Application runtimes (`apps/daemon/`, `apps/extension/`) remain planned for M03+.
+> **Current Status: Walking Skeleton Established (v0.2.0 / M03)**
+> The minimal production-intended walking skeleton connecting an isolated Chrome Manifest V3 extension to local Fastify daemon and deterministic fake driver has been implemented and verified (Gate G2 PASS). Shared contracts are implemented in `packages/contracts/` (Gate G1 PASS). M04–M16 remain planned.
 
 ---
 
@@ -26,12 +26,12 @@ As defined in `ARCHITECTURE.md`, Switchyard decomposes into 11 logical component
 
 | Component | Name | Path Ownership | Status |
 | --- | --- | --- | --- |
-| **C01** | Chrome Integration | `apps/extension/` | Planned (M03/M10) |
-| **C02** | Transport Adapters (HTTP) | `apps/daemon/src/transports/http/` | Planned (M03/M05) |
-| **C03** | Project Registry & Auth Policy | `apps/daemon/src/projects/`, `security/` | Planned (M03/M05) |
+| **C01** | Chrome Integration | `apps/extension/` | Implemented (M03 walking skeleton) |
+| **C02** | Transport Adapters (HTTP) | `apps/daemon/src/transports/http/` | Implemented (M03 walking skeleton) |
+| **C03** | Project Registry & Auth Policy | `apps/daemon/src/projects/`, `security/` | Implemented (M03 fixture stub) |
 | **C04** | Plugin Registry & Catalog | `apps/daemon/src/plugins/registry/` | Planned (M06) |
-| **C05** | Execution Coordinator | `apps/daemon/src/runs/` | Planned (M03/M05) |
-| **C06** | CLI Execution Host & Drivers | `apps/daemon/src/plugins/drivers/`, `runtime/` | Planned (M03/M06/M08/M09) |
+| **C05** | Execution Coordinator | `apps/daemon/src/runs/` | Implemented (M03 in-memory coordinator) |
+| **C06** | CLI Execution Host & Drivers | `apps/daemon/src/plugins/drivers/`, `runtime/` | Implemented (M03 fake driver) |
 | **C07** | Project Context & Git Service | `apps/daemon/src/context/` | Planned (M07) |
 | **C08** | Artifact Registry & Shipment | `apps/daemon/src/artifacts/` | Planned (M07/M11) |
 | **C09** | Durable Storage & Audit (SQLite) | `apps/daemon/src/storage/` | Planned (M05) |

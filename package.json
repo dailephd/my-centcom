@@ -1,0 +1,23 @@
+{
+  "name": "my-centcom",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/contracts",
+    "apps/daemon",
+    "apps/extension"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "node --test tests/contracts/*.test.mjs tests/vertical/*.test.mjs && npm test --workspace=packages/contracts",
+    "test:contracts": "npm test --workspace=packages/contracts && node --test tests/contracts/*.test.mjs",
+    "test:vertical": "node --test tests/vertical/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "playwright": "^1.56.1",
+    "typescript": "^5.7.3"
+  }
+}
