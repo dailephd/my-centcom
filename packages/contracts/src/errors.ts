@@ -18,8 +18,10 @@ export const ContractErrorCodeSchema = z.enum([
   'WORKTREE_BUSY',
   'TIMEOUT',
   'NATIVE_CLI_FAILURE',
+  'CANCELLED',
   'UNKNOWN_PROCESS_OUTCOME',
   'CONTENT_BOUNDS_OR_PATH_DENIAL',
+  'INTERNAL_ERROR',
 ]);
 export type ContractErrorCode = z.infer<typeof ContractErrorCodeSchema>;
 
@@ -35,7 +37,7 @@ export const ContractErrorV1Schema = z.object({
   runId: z.string().optional(),
   projectId: z.string().optional(),
   timestamp: z.string().datetime(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 export type ContractErrorV1 = z.infer<typeof ContractErrorV1Schema>;
 

@@ -38,7 +38,7 @@ export const NormalizedEventV1Schema = z.object({
   pluginId: PluginIdSchema,
   timestamp: z.string().datetime(),
   eventKind: EventKindSchema,
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   nativeSessionId: AgentSessionIdSchema.optional(),
   nativeTurnId: AgentTurnIdSchema.optional(),
 });

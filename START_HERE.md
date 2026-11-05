@@ -1,12 +1,12 @@
 # Switchyard — start here
 
-**Document date:** 2026-11-05 (M02 baseline update)
+**Document date:** 2026-11-05 (functional-first roadmap amendment; historical v0.2.0 status retained)
 **Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.
-**Project state:** M00 (G0) verified, M01 feasibility closure verified, and M02 contract package implemented and verified in `packages/contracts/` (Gate G1 PASS).
-**Current baseline:** v0.1.0 (contracts baseline established).
-**Next eligible task:** M03 (walking skeleton preparation).
+**Project state:** M00 (G0) PASS; M01 feasibility completed with explicit account/browser exclusions; M02 (G1) PASS; M03 (G2) PASS; M04 (G3) accepted PASS for the bounded fixture-based scope. The v0.2.0 walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver, headless-Chromium vertical tests) is implemented on `feature/v0.2.0`. It is not yet merged, tagged or released. Production persistence (SQLite), real CLI drivers, native MCP, artifact discovery and composer insertion are not implemented. Stage 5 readiness PASS_READY_FOR_RELEASE_PREP (SW-015). Corrections after the first Stage 5 audit (SW-013): daemon direct-entry detection fixed for paths with spaces, Zod 4.6.7, a 65536-byte request-body limit and new startup/HTTP boundary tests (123 unique tests).
+**Current baseline:** main contains the prior internal v0.1.0 contracts and M03 skeleton at `30e2b698`; private PR #1 proposes the verified v0.2.0 fixture-based engineering checkpoint from `release/v0.2.0` (head `bf082dc`). That PR is open and unmerged, and v0.2.0 is not a functional product release.
+**Next eligible task:** Reconcile private PR #1 integration under the existing Git governance process. Then use ROADMAP.md's **Functional-first delivery plan — current authority** to plan the first complete real ChatGPT → selected verified installed CLI agent → durable result → same-conversation draft journey (provisional v0.3.0). B01 verifies the real browser interfaces and both candidate agent protocols before the Global Planner chooses ONE initial adapter. No vendor-first assumption, second-agent prerequisite, or premature release is authorized.
 **Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.
-**Repository identity:** Verified at `C:\Users\daile\Projects\my-centcom` (remote `https://github.com/dailephd/my-centcom.git`, branch `main`).
+**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (private GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); PR #1's implementation/release branches are historical integration references, not a claim about the executing agent's current checkout.
 
 ## Start-up reading order and authority
 
@@ -63,7 +63,11 @@ Coding agents own narrow, approved inspection, implementation, tests and evidenc
 
 Never claim PASS from unsupported evidence. Keep outputs within the verified project directory. Do not start surprise GUI/terminal windows during unattended execution; report actual observed window count. Do not push, merge, tag, publish, install new software, change account settings or create a repository without specific authorization.
 
-## Exact next action: M00 preflight
+## Current next action
+
+M00–M04 are complete only for the documented planning/fixture scopes; full real-user functionality is not implemented. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Do not predetermine the first agent vendor: choose it from measured feasibility and safety evidence. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 remains a separate unmerged private integration review; this planning amendment does not alter it. The M00 section below is historical.
+
+## Historical record: M00 preflight (completed)
 
 Read `switchyard-v3-first-task.txt`. Ensure it agrees with the current requirements/architecture/roadmap and **verify the actual repository identity before executing**. The path `C:\Users\daile\Projects\switchyard` in the task is a **candidate only**, not an asserted repository.
 
@@ -71,6 +75,6 @@ M00 must establish the repository root, remote, branch, HEAD, clean/dirty state,
 
 After G0 is backed by evidence, perform narrow M01 feasibility probes. Only then freeze affected contracts at M02, implement the smallest production-intended Chrome-to-test-CLI-to-result walking skeleton at M03, verify critical data/control connections at M04, and incrementally replace fakes with real components per `ROADMAP.md`.
 
-## This archive's scope
+## This archive's scope (original planning handoff, historical)
 
-This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the Switchyard CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.
+This section describes the original planning handoff; the repository now also contains application source and tests as described in Project state. The original text follows. This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the Switchyard CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.

@@ -15,6 +15,7 @@ import {
   RunId,
   createPluginId,
   createEventId,
+  ContractError,
 } from '@my-centcom/contracts';
 
 /**
@@ -64,9 +65,7 @@ export class FakePluginDriver implements PluginDriver {
       return;
     }
 
-    const output = run.prompt === 'M03_SENTINEL_ALPHA'
-      ? 'FAKE_OK:M03_SENTINEL_ALPHA'
-      : `FAKE_OK:${run.prompt}`;
+    const output = `FAKE_OK:${run.prompt}`;
 
     yield NormalizedEventV1Schema.parse({
       schemaVersion: 1,
@@ -110,27 +109,34 @@ export class FakePluginDriver implements PluginDriver {
   }
 
   async cancel(runId: RunId, reason: string): Promise<CancelReceipt> {
+    // The fake never runs a real process; only a run it actually knows can be reported terminated.
+    const known = this.runs.has(runId);
     return CancelReceiptSchema.parse({
       runId,
       cancelledAt: new Date().toISOString(),
-      acknowledged: true,
-      processTerminated: true,
+      acknowledged: known,
+      processTerminated: known,
       reason,
     });
   }
 
   async collect(runId: RunId): Promise<NormalizedResult> {
     const run = this.runs.get(runId);
-    const prompt = run?.prompt ?? '';
-    const outputSummary = prompt === 'M03_SENTINEL_ALPHA'
-      ? 'FAKE_OK:M03_SENTINEL_ALPHA'
-      : `FAKE_OK:${prompt}`;
+    if (!run) {
+      // Never manufacture a successful result for a run this driver did not start.
+      throw new ContractError({
+        errorCode: 'NATIVE_CLI_FAILURE',
+        message: 'Fake driver has no record of the requested run',
+        correlationId: String(runId),
+        runId,
+      });
+    }
 
     return NormalizedResultSchema.parse({
       runId,
       exitCode: 0,
       durationMs: 15,
-      outputSummary,
+      outputSummary: `FAKE_OK:${run.prompt}`,
       completedAt: new Date().toISOString(),
     });
   }

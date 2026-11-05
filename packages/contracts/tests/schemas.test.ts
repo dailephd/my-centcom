@@ -178,7 +178,7 @@ describe('Contracts Schema Validation Suite', () => {
       authorizationGrantId: createAuthorizationGrantId('grant-999'),
       idempotencyKey: createIdempotencyKey('idem-001'),
       params: { prompt: 'do task' },
-      workingDirectory: 'C:\\Users\\daile\\Projects\\my-centcom',
+      workingDirectory: 'C:\\workspace\\my-centcom',
       securityTier: 'PATH_CHECKS_ONLY' as const,
       timeoutMs: 60000,
       createdAt: new Date().toISOString(),
@@ -282,6 +282,21 @@ describe('Contracts Schema Validation Suite', () => {
 
     // Invariant: DUPLICATE_REQUEST is not identical to IDEMPOTENCY_CONFLICT
     assert.notEqual('DUPLICATE_REQUEST', 'IDEMPOTENCY_CONFLICT');
+  });
+
+  it('13b. CANCELLED is a distinct error code and preserves all existing codes', () => {
+    assert.equal(ContractErrorCodeSchema.parse('CANCELLED'), 'CANCELLED');
+    assert.notEqual('CANCELLED', 'NATIVE_CLI_FAILURE');
+    for (const code of [
+      'UNSUPPORTED_PROTOCOL_VERSION', 'INVALID_PAYLOAD', 'MISSING_OR_INVALID_AUTHORIZATION',
+      'UNAUTHORIZED_PROJECT_OR_OPERATION', 'STALE_REQUEST_OR_SELECTION', 'OFFLINE_OR_UNAVAILABLE_SERVICE',
+      'DUPLICATE_OR_CONFLICTING_INVOCATION', 'DUPLICATE_REQUEST', 'IDEMPOTENCY_CONFLICT', 'WORKTREE_BUSY',
+      'TIMEOUT', 'NATIVE_CLI_FAILURE', 'UNKNOWN_PROCESS_OUTCOME', 'CONTENT_BOUNDS_OR_PATH_DENIAL', 'INTERNAL_ERROR',
+    ]) {
+      assert.equal(ContractErrorCodeSchema.parse(code), code);
+    }
+    const err = new ContractError({ errorCode: 'CANCELLED', message: 'canceled', correlationId: 'req-c' });
+    assert.equal(err.toJSON().errorCode, 'CANCELLED');
   });
 
   it('14. Project grants and security principals enforce boundary separation', () => {

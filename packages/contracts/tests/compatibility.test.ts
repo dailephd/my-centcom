@@ -107,24 +107,26 @@ describe('Contracts Compatibility & Isolation Suite', () => {
   });
 
   it('Verifies canonical path containment helper', () => {
-    const root = 'C:\\Users\\daile\\Projects\\my-centcom';
+    // Synthetic fixture path; not an actual installed project location.
+    const fixtureRoot = 'C:\\workspace\\my-centcom';
+    const root = fixtureRoot;
 
     // Direct and child paths pass
     assert.equal(Contracts.assertPathContained(root, root), true);
     assert.equal(
       Contracts.assertPathContained(
         root,
-        'C:\\Users\\daile\\Projects\\my-centcom\\packages\\contracts'
+        'C:\\workspace\\my-centcom\\packages\\contracts'
       ),
       true
     );
 
     // Parent and sibling paths fail
     assert.throws(() =>
-      Contracts.assertPathContained(root, 'C:\\Users\\daile\\Projects')
+      Contracts.assertPathContained(root, 'C:\\workspace')
     );
     assert.throws(() =>
-      Contracts.assertPathContained(root, 'C:\\Users\\daile\\Projects\\switchyard')
+      Contracts.assertPathContained(root, 'C:\\workspace\\switchyard')
     );
     assert.throws(() =>
       Contracts.assertPathContained(root, 'C:\\Windows\\System32')

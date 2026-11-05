@@ -1,3 +1,6 @@
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FastifyInstance } from 'fastify';
 import { createM03App } from './app.js';
 import { M03Dependencies } from '../transports/http/dispatch.js';
@@ -72,8 +75,28 @@ async function main() {
   process.on('SIGTERM', shutdown);
 }
 
-// Only run main if executed directly
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+/**
+ * True only when this module is the process entry script. Compares canonical filesystem paths
+ * (never a file URL against a raw path, which breaks on percent-encoded characters such as spaces).
+ */
+function isDirectExecution(): boolean {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  try {
+    const canonical = (p: string) => {
+      const real = realpathSync(resolve(p));
+      return process.platform === 'win32' ? real.toLowerCase() : real;
+    };
+    return canonical(fileURLToPath(import.meta.url)) === canonical(entry);
+  } catch {
+    return false;
+  }
+}
+
+// Only run main if executed directly; importing this module never starts a listener.
+if (isDirectExecution()) {
   main().catch((err) => {
     console.error('[daemon] Startup failure:', err);
     process.exit(1);

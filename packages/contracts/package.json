@@ -1,6 +1,7 @@
 {
   "name": "@my-centcom/contracts",
   "version": "0.1.0",
+  "private": true,
   "description": "Shared cross-component contract authority and runtime schemas for my-centcom",
   "type": "module",
   "main": "./dist/index.js",
@@ -18,7 +19,7 @@
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
-    "zod": "^3.24.2"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.13.1",

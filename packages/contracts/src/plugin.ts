@@ -39,7 +39,7 @@ export const PluginOperationV1Schema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
   effectClass: EffectClassSchema,
-  inputSchema: z.record(z.unknown()),
+  inputSchema: z.record(z.string(), z.unknown()),
   executablePolicy: ExecutablePolicyV1Schema,
   timeoutMs: z.number().int().positive(),
   outputBounds: OutputBoundsV1Schema,
@@ -83,7 +83,7 @@ export const CapabilityReportSchema = z.object({
   installed: z.boolean(),
   installedVersion: z.string().optional(),
   capabilities: DriverCapabilitiesV1Schema,
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 export type CapabilityReport = z.infer<typeof CapabilityReportSchema>;
 

@@ -1,6 +1,6 @@
 # Switchyard Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-04 (v0.1.0 baseline)
+# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -8,7 +8,7 @@
 ======================================================================
 
 Project Name: Switchyard
-Status: Walking skeleton established (v0.2.0 / M03; Gate G2 PASS; production-intended Fastify daemon, MV3 extension, fake driver, and Playwright Chromium vertical tests implemented and verified under apps/daemon/, apps/extension/, and tests/)
+Status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (pushed for private PR #1, open and not merged, tagged, or released); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 proposes private integration. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. v0.3.0 and later are not implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
   1. software-component-decomposition-workflow-reviewed.txt (Process authority)
@@ -38,7 +38,9 @@ ROADMAP.md                                              Authoritative Document  
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
-README.md                                               Public Documentation    Project overview and planned baseline status
+CHANGELOG.md                                            Release Documentation   Version history of implemented, verified behavior (SW-016)
+docs/releases/v0.2.0.md                                 Release Documentation   v0.2.0 release notes, limitations and distribution policy (SW-016; docs/releases/ holds version release notes only)
+README.md                                               Public Documentation    Project overview, current status and verified build/test commands
 .gitignore                                              Git Configuration       Tracking policy and local artifact exclusions
 AGENTS.md                                               Agent Instructions      Adapter to agents.txt
 CLAUDE.md                                               Agent Instructions      Adapter to claude.txt
@@ -76,9 +78,9 @@ versioned payload types, event models, and plugin manifest interfaces.
 
 [IMPLEMENTED - M03] apps/daemon/
   apps/daemon/src/bootstrap/             - Daemon startup, Fastify composition root, signal handling
-  apps/daemon/src/transports/http/       - Loopback HTTP endpoints, pairing tokens, request validation (C02)
-  apps/daemon/src/projects/              - Fixture authorization stub, project grant checks (C03)
-  apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, deduplication (C05)
+  apps/daemon/src/transports/http/       - Loopback HTTP endpoints, request validation, error mapping, Origin gate (C02)
+  apps/daemon/src/projects/              - Fixture authorization stub, issued-invocation registry (C03)
+  apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, idempotency reservation, failure classification, test-scoped cancel (C05)
   apps/daemon/src/plugins/drivers/       - Deterministic fake agent plugin driver (C06)
   [PLANNED] apps/daemon/src/plugins/registry/ - Plugin manifest validation, capability catalog (C04 / M06)
   [PLANNED] apps/daemon/src/runtime/          - Child process host, Windows execution flags (C06 / M06)
@@ -91,7 +93,7 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/extension/manifest.m03.json       - Development Manifest V3 configuration (C01)
   apps/extension/src/content/            - Manifest V3 content script, sentinel message extraction (C01)
   apps/extension/src/background/         - Service worker, loopback HTTP client, request correlation (C01)
-  apps/extension/src/probe/              - Explicit user-mediated probe test page (C01)
+  apps/extension/src/probe/              - Explicit preview-then-dispatch probe test page (C01)
   apps/extension/scripts/build.mjs       - Project-local extension bundling
   [PLANNED] apps/extension/src/sidepanel/ - Chrome side panel UI, departure approvals (C11 / M10/M11)
 
@@ -115,7 +117,19 @@ versioned payload types, event models, and plugin manifest interfaces.
 
 [PLANNED] security/                      - Security policies, path check validators, pairing token proofs
 
-[PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4)
+[IMPLEMENTED - M03/M04] tests/
+  tests/contracts/m03-http.test.mjs      - M03 HTTP contract and state machine tests
+  tests/contracts/m04-coordinator.test.mjs - M04 coordinator idempotency, failure, cancellation tests
+  tests/contracts/m04-http.test.mjs      - M04 Fastify HTTP boundary tests
+  tests/vertical/m03-browser.test.mjs    - M03 headless Chromium vertical slice
+  tests/vertical/m04-browser.test.mjs    - M04 headless Chromium connection and negative-path tests
+  tests/contracts/m04-evidence.test.mjs - M04 read-only evidence and selected return-shape tests (SW-008)
+  tests/vertical/m04-evidence-browser.test.mjs - M04 real-extension evidence, Prepare Return and tamper tests (SW-008)
+  tests/contracts/m04-http-readiness.test.mjs - M04 HTTP boundary: body limit 413, malformed JSON, loopback binding (SW-013)
+  tests/contracts/m04-windows-entry.test.mjs - M04 daemon entry-point tests: import safety, direct and spaced-path execution, startup failure (SW-013)
+  tests/fixtures/                        - Fixture page, static server, M04 controlled test driver, M04 fake evidence source
+
+[PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4) (further suites PLANNED)
 [PLANNED] tests/vertical/                - Vertical slice connection tests K01–K12 (G3/G5)
 [PLANNED] tests/security/                - Path traversal, token replay, process escape tests
 [PLANNED] tests/real-cli/                - Real installed Codex CLI and Claude Code CLI tests (G7)
@@ -138,3 +152,133 @@ Path                        Type                  Purpose
 
 All directories listed in Section 5 must be excluded from Git tracking via .gitignore.
 They must remain strictly inside PROJECT_ROOT (C:\Users\daile\Projects\my-centcom).
+
+======================================================================
+6. MANDATORY INTAKE (BEFORE ANY ANALYSIS, EDIT, TEST, INDEX, REPORT OR CLEANUP)
+======================================================================
+
+1. Read this manifest and the applicable agent instructions (agents.txt, claude.txt, AGENTS.md, CLAUDE.md).
+2. Verify the actual Git root, remote, branch, HEAD, and tracked, untracked and ignored state.
+3. Identify the target version, milestone, batch and authorized task scope.
+4. Read the applicable ARCHITECTURE.md and ROADMAP.md sections.
+5. Inspect existing component ownership and the nearest relevant tests.
+6. Use targeted retrieval before broad source reads. If no valid retrieval index exists, use bounded
+   direct inspection and record that limitation.
+7. Record the reason for any full-file source read.
+
+======================================================================
+7. PRE-WRITE OWNERSHIP CONTRACT
+======================================================================
+
+Before creating or modifying any file, establish (in the task record or report):
+
+  OWNER_DIRECTORY:
+  OWNER_FILE_OR_FUNCTION:
+  CLOSEST_EXISTING_TEST:
+  REQUESTED_OUTPUT_LOCATION:
+  EXACT_ALLOWED_FILE_SET:
+  GENERATED_OUTPUT_NECESSITY:
+  PUBLIC_PRIVATE_BOUNDARY:
+  PERMISSION_BASIS:
+
+If ownership is unclear, inspect existing imports, callers, registration points and tests. Do not invent a
+parallel owner from a feature description alone. New owners require explicit Global Planner path authorization.
+
+======================================================================
+8. OUTPUT AUTHORIZATION
+======================================================================
+
+Every generated output must have:
+
+  WRITE_KIND:
+  NECESSITY:
+  EXISTING_OWNER:
+  EXACT_PATH:
+  OVERWRITE_ALLOWED:
+  RETENTION_POLICY:
+  PERMISSION_BASIS:
+
+  - All outputs stay inside PROJECT_ROOT.
+  - Do not create additional report directories, timestamped run folders, temporary worktrees or generic
+    caches without an explicit requirement.
+  - Preserve existing ignored files as user data. Never delete, overwrite or clean them without instruction.
+  - Evidence reports go to .switchyard-dev/reports/ under the exact names the task specifies.
+
+======================================================================
+9. REPOSITORY STRUCTURE PROHIBITIONS
+======================================================================
+
+Without explicit Global Planner path authorization, do not create:
+
+  - New root directories.
+  - Generic src/utils, src/shared, src/helpers or src/common trees.
+  - Parallel transport registries.
+  - Duplicate plugin systems.
+  - Duplicate execution coordinators.
+  - Parallel context-search engines.
+  - Alternate artifact registries.
+  - Additional application composition roots.
+  - Duplicate documentation or test frameworks.
+
+Cross-component schemas remain exclusively in packages/contracts/.
+
+======================================================================
+10. PUBLIC / PRIVATE BOUNDARIES
+======================================================================
+
+These are separate boundaries and must be evaluated separately:
+
+  Boundary                                   Examples
+  ------------------------------------------------------------------------------------------------
+  Tracked application source and tests       apps/, packages/, tests/
+  Tracked architecture and governance        *.md and *.txt documents at the repository root
+  Local Orchestrator run state               .my-dev-kit-orchestrator/, .my-dev-kit-workflow/
+  Local evidence reports                     .switchyard-dev/reports/
+  Generated indexes and caches               .my-dev-kit-context/, .my-dev-kit/, .switchyard-dev/cache/
+  Runtime data                               .switchyard-data/
+  Build output                               dist/, node_modules/
+  Credentials and private configuration      tokens, profiles, account data (never tracked)
+  Future published package distribution      not in scope; requires separate authorization
+
+  - A private GitHub repository does not make every local file safe to commit.
+  - The Git index, ignored state and any future package distribution rules are different boundaries.
+  - Do not publish local reports, credentials, absolute user-specific paths, execution traces or private
+    generated state. Do not introduce public package publishing without separate authorization.
+  - Tracked files must not embed machine-specific absolute paths, except as inert test data
+    already recorded as a known risk.
+
+======================================================================
+11. GIT WORKFLOW
+======================================================================
+
+  - Create each version implementation branch from the verified default-branch baseline.
+  - Every task specifies EXPECTED_BRANCH and EXPECTED_STARTING_COMMIT; verify both before editing.
+  - Implement and test on the authorized version branch only.
+  - Stage explicit paths only (never "git add ." or "git add -A"); inspect staged files and the staged
+    diff ("git diff --cached --check", "--name-only", "--stat") before committing.
+  - Commit only after the required verification has passed.
+  - Push only when separately authorized.
+  - Create pull requests only when separately authorized.
+  - Merge only after completion and review criteria are satisfied.
+  - Release preparation, tagging and publication each require separate authorization.
+  - Never force-push, reset, clean, stash or rewrite unrelated history without explicit authorization.
+  - Do not rewrite historical commits already on the default branch.
+
+======================================================================
+12. FINALIZATION REQUIREMENTS
+======================================================================
+
+Each coding-agent task report must state:
+
+  - Actual starting and final branch/HEAD.
+  - Tracked modifications, new tracked files, untracked files, and ignored/generated artifacts.
+  - Files created, modified and deleted.
+  - Exact executed test commands and exit codes.
+  - Contract and requirement coverage.
+  - Deviations from the task packet.
+  - Public/private boundary compliance.
+  - Remaining risks.
+  - Visible window or GUI popup count.
+
+A clean worktree is not sufficient finalization evidence by itself. A deferred capability must be reported
+as NOT_VERIFIED or NOT_IMPLEMENTED; fixture tests never establish real-adapter capabilities.

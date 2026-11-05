@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>my-centcom M03 Walking Skeleton Probe</title>
+  <title>my-centcom M04 Walking Skeleton Probe</title>
   <style>
     body {
       font-family: sans-serif;
       margin: 20px;
     }
+    #preview-area,
     #result-area {
       margin-top: 15px;
       padding: 10px;
@@ -22,10 +23,17 @@
   </style>
 </head>
 <body>
-  <h1>my-centcom M03 Extension Probe</h1>
-  <button id="dispatch-button">Dispatch fixture prompt</button>
+  <h1>my-centcom M04 Extension Probe</h1>
+  <button id="preview-button">Preview fixture selection</button>
+  <button id="dispatch-button" disabled>Dispatch fixture prompt</button>
+
+  <button id="evidence-button">Fetch read-only fixture evidence</button>
+  <button id="prepare-return-button" disabled>Prepare Return (test-only, no ChatGPT submission)</button>
 
   <div id="status-area">IDLE</div>
+  <div id="evidence-area" data-testid="evidence"></div>
+  <div id="cargo-area" data-testid="cargo"></div>
+  <div id="preview-area"></div>
   <div id="result-area"></div>
 
   <script type="module" src="main.js"></script>

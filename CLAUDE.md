@@ -14,3 +14,4 @@ When using Claude Code CLI on Switchyard, read and adhere to:
 - **No global config edits:** Do not modify global `~/.claude` or agent configurations.
 - **Path hygiene:** Restrict all file operations to paths authorized in `manifest.txt` within project root (`C:\Users\daile\Projects\my-centcom`).
 - **Evidence reports:** Write concluding evidence reports to `.switchyard-dev/reports/` with explicit verifiable statuses.
+- **Operational governance:** `manifest.txt` Sections 6-12 are binding: mandatory intake, pre-write ownership contract, output authorization, structure prohibitions, public/private boundaries, version-branch Git policy (verify `EXPECTED_BRANCH` and `EXPECTED_STARTING_COMMIT`; explicit-path staging; push, PR, merge, tag and release separately authorized) and finalization reporting.

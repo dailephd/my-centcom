@@ -22,7 +22,7 @@ export const OperationRequestV1Schema = z.object({
   pluginId: PluginIdSchema,
   operationId: OperationIdSchema,
   idempotencyKey: IdempotencyKeySchema,
-  params: z.record(z.unknown()),
+  params: z.record(z.string(), z.unknown()),
   requestedAt: z.string().datetime(),
   requiresUserApproval: z.boolean(),
 });
@@ -40,7 +40,7 @@ export const AuthorizedInvocationSchema = z.object({
   operationId: OperationIdSchema,
   authorizationGrantId: AuthorizationGrantIdSchema,
   idempotencyKey: IdempotencyKeySchema,
-  params: z.record(z.unknown()),
+  params: z.record(z.string(), z.unknown()),
   workingDirectory: z.string().min(1),
   securityTier: SecurityTierSchema,
   timeoutMs: z.number().int().positive(),
