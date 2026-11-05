@@ -178,7 +178,7 @@ describe('Contracts Schema Validation Suite', () => {
       authorizationGrantId: createAuthorizationGrantId('grant-999'),
       idempotencyKey: createIdempotencyKey('idem-001'),
       params: { prompt: 'do task' },
-      workingDirectory: 'C:\\Users\\daile\\Projects\\my-centcom',
+      workingDirectory: 'C:\\workspace\\my-centcom',
       securityTier: 'PATH_CHECKS_ONLY' as const,
       timeoutMs: 60000,
       createdAt: new Date().toISOString(),

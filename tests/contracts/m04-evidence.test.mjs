@@ -85,6 +85,8 @@ function assertNoDriverActivity(driver) {
   assert.equal(driver.cancelCount, 0);
 }
 
+const res_text_includes = (value, needle) => JSON.stringify(value).includes(needle);
+
 describe('M04 Read-only Evidence and Return-shape Suite', () => {
   it('E01/E02/E11: authorized read-only request returns exact fixture content, correct SHA-256 and correlation', async () => {
     await withDaemon({}, async ({ server, driver }) => {
@@ -310,5 +312,109 @@ describe('M04 Read-only Evidence and Return-shape Suite', () => {
       selectionApprovedByUser: true,
     });
     assert.throws(() => verifyShipmentProvenance(selection, new Map([[ARTIFACT_ID, artifact]])), /digest mismatch/);
+  });
+  describe('invalid artifact selection (fail closed against allowlisted records)', () => {
+    const FORGED_ID = 'artifact.m04-forged-unknown';
+
+    const publicArtifact = () =>
+      ArtifactRecordV1Schema.parse({
+        schemaVersion: 1,
+        artifactId: ARTIFACT_ID,
+        runId: RUN_ID,
+        projectId: PROJECT_ID,
+        mutableSourcePath: RELATIVE_PATH,
+        immutableSnapshotSha256: sha256(CONTENT),
+        contentSnapshot: CONTENT,
+        sizeBytes: Buffer.byteLength(CONTENT),
+        evidenceSource: 'report_file',
+        snapshotObservedAt: '2026-11-05T00:00:00.000Z',
+      });
+
+    const selectionOf = (artifactId, digest) =>
+      ShipmentSelectionV1Schema.parse({
+        schemaVersion: 1,
+        shipmentId: 'shipment.s-invalid',
+        runId: RUN_ID,
+        selectedItems: [{ artifactId, sha256: digest, sourcePathAtSnapshot: RELATIVE_PATH }],
+        markdownPresentation: 'x',
+        selectedAt: '2026-11-05T00:00:00.000Z',
+        selectionApprovedByUser: true,
+      });
+
+    it('S01: the known selected artifact still produces valid return cargo (unchanged)', async () => {
+      await withDaemon({}, async ({ server }) => {
+        const { data } = (await post(server, readBody({ requestId: 'req.s01' }))).json;
+        const selection = ShipmentSelectionV1Schema.parse(data.selection);
+        assert.deepEqual(selection.selectedItems.map((i) => i.artifactId), [ARTIFACT_ID]);
+        const cargo = ReturnCargoV1Schema.parse({
+          schemaVersion: 1,
+          shipmentId: createShipmentId(selection.shipmentId),
+          runId: createRunId(selection.runId),
+          conversationId: data.conversationId,
+          userApproved: true,
+          markdownSnippet: selection.markdownPresentation,
+          selectedArtifactIds: selection.selectedItems.map((i) => i.artifactId),
+          generatedAt: new Date().toISOString(),
+        });
+        assert.deepEqual(cargo.selectedArtifactIds, [ARTIFACT_ID]);
+        assert.ok(!res_text_includes(data, UNSELECTED_ARTIFACT_ID));
+      });
+    });
+
+    it('S02: an unknown selected artifact id is not resolved; the daemon fails closed with no content', async () => {
+      await withDaemon({ source: { selectedArtifactIds: [FORGED_ID] } }, async ({ server, driver }) => {
+        const res = await post(server, readBody({ requestId: 'req.s02' }));
+        assert.equal(res.status, 500);
+        assert.equal(res.json.error.errorCode, 'INTERNAL_ERROR');
+        assert.equal(res.json.error.details.reason, 'SELECTED_ARTIFACT_UNDECLARED');
+        assert.equal(res.json.data, undefined);
+        assert.ok(!res.text.includes(CONTENT.trim()), 'no evidence or snapshot leaks on a rejected selection');
+        assertNoDriverActivity(driver);
+      });
+      // The shipment provenance check independently refuses an id absent from the artifact map.
+      assert.throws(
+        () => verifyShipmentProvenance(selectionOf(FORGED_ID, sha256(CONTENT)), new Map([[ARTIFACT_ID, publicArtifact()]])),
+        /not found/
+      );
+    });
+
+    it('S03: the excluded artifact never appears in the response or prepared cargo shape', async () => {
+      await withDaemon({}, async ({ server }) => {
+        const res = await post(server, readBody({ requestId: 'req.s03' }));
+        const { data } = res.json;
+        assert.deepEqual(data.artifacts.map((a) => a.artifactId), [ARTIFACT_ID]);
+        assert.ok(!res.text.includes(UNSELECTED_ARTIFACT_ID));
+        assert.ok(!res.text.includes(EXCLUDED_CONTENT.trim()));
+      });
+      // A selection naming the excluded artifact cannot be verified against the delivered artifacts.
+      assert.throws(
+        () => verifyShipmentProvenance(selectionOf(UNSELECTED_ARTIFACT_ID, sha256(EXCLUDED_CONTENT)), new Map([[ARTIFACT_ID, publicArtifact()]])),
+        /not found/
+      );
+    });
+
+    it('S04: a forged artifact id with a valid-looking digest is rejected', () => {
+      const validLooking = 'a'.repeat(64);
+      assert.throws(
+        () => verifyShipmentProvenance(selectionOf(FORGED_ID, validLooking), new Map([[ARTIFACT_ID, publicArtifact()]])),
+        /not found/
+      );
+      // A real id with a forged (but well-formed) digest is rejected as a digest mismatch.
+      assert.throws(
+        () => verifyShipmentProvenance(selectionOf(ARTIFACT_ID, validLooking), new Map([[ARTIFACT_ID, publicArtifact()]])),
+        /digest mismatch/
+      );
+    });
+
+    it('S05: tampered selected evidence content (stale digest) is rejected and not returned', async () => {
+      await withDaemon({ source: { tamperArtifactContent: true } }, async ({ server, driver }) => {
+        const res = await post(server, readBody({ requestId: 'req.s05' }));
+        assert.equal(res.status, 500);
+        assert.equal(res.json.error.details.reason, 'ARTIFACT_DIGEST_MISMATCH');
+        assert.equal(res.json.data, undefined);
+        assert.ok(!res.text.includes('M04_EVIDENCE_TAMPERED'));
+        assertNoDriverActivity(driver);
+      });
+    });
   });
 });

@@ -37,7 +37,7 @@ function artifact(artifactId, mutableSourcePath, content) {
   };
 }
 
-/** @param {{ tamperArtifactDigest?: boolean }} [options] */
+/** @param {{ tamperArtifactDigest?: boolean, tamperArtifactContent?: boolean, selectedArtifactIds?: string[] }} [options] */
 export function createFakeEvidenceSource(options = {}) {
   const calls = { readFile: [], getReturnCandidates: 0 };
   return {
@@ -57,11 +57,14 @@ export function createFakeEvidenceSource(options = {}) {
       if (options.tamperArtifactDigest) {
         pub.immutableSnapshotSha256 = 'f'.repeat(64);
       }
+      if (options.tamperArtifactContent) {
+        pub.contentSnapshot = 'M04_EVIDENCE_TAMPERED\n'; // digest and size now stale
+      }
       return {
         runId: RUN_ID,
         conversationId: CONVERSATION_ID,
         artifacts: [pub, artifact(UNSELECTED_ARTIFACT_ID, EXCLUDED_PATH, EXCLUDED_CONTENT)],
-        selectedArtifactIds: [ARTIFACT_ID],
+        selectedArtifactIds: options.selectedArtifactIds ?? [ARTIFACT_ID],
       };
     },
   };

@@ -165,6 +165,14 @@ describe('M04 Read-only Evidence Browser Suite (real Chromium + real service wor
               case 'selection-digest':
                 d.selection.selectedItems[0].sha256 = 'd'.repeat(64);
                 break;
+              case 'forged-selection-id':
+                // Unknown artifact id carrying a valid-looking (real) digest.
+                d.selection.selectedItems[0].artifactId = 'artifact.m04-forged-unknown';
+                break;
+              case 'excluded-selection-id':
+                // Selection names the excluded artifact, which was never delivered in artifacts[].
+                d.selection.selectedItems[0].artifactId = UNSELECTED_ARTIFACT_ID;
+                break;
               case 'wrong-request-id':
                 json.requestId = 'req.someone-else';
                 break;
@@ -287,6 +295,8 @@ describe('M04 Read-only Evidence Browser Suite (real Chromium + real service wor
       ['artifact-digest', 'ARTIFACT_DIGEST_MISMATCH'],
       ['selection-digest', 'SELECTION_PROVENANCE_INVALID'],
       ['false-provenance', 'PROVENANCE_INVALID'],
+      ['forged-selection-id', 'SELECTION_PROVENANCE_INVALID'],
+      ['excluded-selection-id', 'SELECTION_PROVENANCE_INVALID'],
       ['wrong-request-id', 'CORRELATION_MISMATCH'],
     ];
     const proxyUrl = `http://127.0.0.1:${proxyPort}`;
@@ -308,6 +318,9 @@ describe('M04 Read-only Evidence Browser Suite (real Chromium + real service wor
       );
       assert.equal(prepare.success, false);
       assert.equal(prepare.errorType, 'EVIDENCE_REQUIRED');
+      assert.equal(prepare.cargo, undefined, `${mode}: no cargo is prepared`);
+      assert.notEqual(prepare.submitted, true, `${mode}: nothing is submitted`);
+      assert.notEqual(prepare.composerInsertion, 'PERFORMED');
       await page.close();
     }
     tamperMode = 'none';

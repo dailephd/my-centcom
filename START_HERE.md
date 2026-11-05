@@ -1,12 +1,12 @@
 # Switchyard — start here
 
-**Document date:** 2026-11-05 (M02 baseline update)
+**Document date:** 2026-11-05 (v0.2.0 review-preparation update)
 **Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.
-**Project state:** M00 (G0) verified, M01 feasibility closure verified, and M02 contract package implemented and verified in `packages/contracts/` (Gate G1 PASS).
-**Current baseline:** v0.1.0 (contracts baseline established).
-**Next eligible task:** M03 (walking skeleton preparation).
+**Project state:** M00 (G0) PASS; M01 feasibility completed with explicit account/browser exclusions; M02 (G1) PASS; M03 (G2) PASS; M04 (G3) accepted PASS for the bounded fixture-based scope. The v0.2.0 walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver, headless-Chromium vertical tests) is implemented on `feature/v0.2.0`. It is not yet merged, tagged or released. Production persistence (SQLite), real CLI drivers, native MCP, artifact discovery and composer insertion are not implemented.
+**Current baseline:** v0.1.0 contracts baseline plus the M03 walking skeleton on `main` (`30e2b698`); target version v0.2.0 on branch `feature/v0.2.0` (pending push, review and merge).
+**Next eligible task:** Complete v0.2.0 branch integration (push, pull request and merge are each separate authorizations). v0.3.0 begins with M05 only after that integration is completed.
 **Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.
-**Repository identity:** Verified at `C:\Users\daile\Projects\my-centcom` (remote `https://github.com/dailephd/my-centcom.git`, branch `main`).
+**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); current implementation branch `feature/v0.2.0`.
 
 ## Start-up reading order and authority
 
@@ -63,7 +63,11 @@ Coding agents own narrow, approved inspection, implementation, tests and evidenc
 
 Never claim PASS from unsupported evidence. Keep outputs within the verified project directory. Do not start surprise GUI/terminal windows during unattended execution; report actual observed window count. Do not push, merge, tag, publish, install new software, change account settings or create a repository without specific authorization.
 
-## Exact next action: M00 preflight
+## Current next action
+
+M00 through M04 are complete for their stated scopes (see Project state above). Follow `manifest.txt` Sections 6-12 for intake, ownership, output and Git rules. Do not start M05 until the Global Planner confirms v0.2.0 branch integration. The M00 section below is a historical record retained for traceability.
+
+## Historical record: M00 preflight (completed)
 
 Read `switchyard-v3-first-task.txt`. Ensure it agrees with the current requirements/architecture/roadmap and **verify the actual repository identity before executing**. The path `C:\Users\daile\Projects\switchyard` in the task is a **candidate only**, not an asserted repository.
 
@@ -71,6 +75,6 @@ M00 must establish the repository root, remote, branch, HEAD, clean/dirty state,
 
 After G0 is backed by evidence, perform narrow M01 feasibility probes. Only then freeze affected contracts at M02, implement the smallest production-intended Chrome-to-test-CLI-to-result walking skeleton at M03, verify critical data/control connections at M04, and incrementally replace fakes with real components per `ROADMAP.md`.
 
-## This archive's scope
+## This archive's scope (original planning handoff, historical)
 
-This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the Switchyard CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.
+This section describes the original planning handoff; the repository now also contains application source and tests as described in Project state. The original text follows. This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the Switchyard CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.
