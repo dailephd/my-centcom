@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>my-centcom control</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 12px; font-size: 13px; }
+    fieldset { margin: 0 0 12px; padding: 8px; }
+    label { display: block; margin: 4px 0; }
+    input { width: 100%; box-sizing: border-box; }
+    button { margin: 4px 4px 0 0; }
+    .out { font-family: ui-monospace, monospace; white-space: pre-wrap; min-height: 1.4em; }
+  </style>
+</head>
+<body>
+  <h1>my-centcom control</h1>
+  <p>Nonexecuting control surface. Approving a run queues it; no agent is started.</p>
+
+  <fieldset>
+    <legend>1. Pair with the local daemon</legend>
+    <label>Daemon port (127.0.0.1 only)
+      <input id="port" inputmode="numeric" autocomplete="off" maxlength="5">
+    </label>
+    <label>Pairing challenge id
+      <input id="challenge-id" autocomplete="off" maxlength="128">
+    </label>
+    <label>One-time pairing code
+      <input id="pair-code" type="password" autocomplete="off" maxlength="128">
+    </label>
+    <button id="pair-btn" type="button">Pair</button>
+    <button id="disconnect-btn" type="button">Disconnect</button>
+    <div id="conn-status" class="out" role="status" aria-live="polite">Not paired.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Run</legend>
+    <label>Run id
+      <input id="run-id" autocomplete="off" maxlength="128">
+    </label>
+    <button id="status-btn" type="button">Check status</button>
+    <div id="run-status" class="out" role="status" aria-live="polite"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. Approve (separate one-time proof)</legend>
+    <label>Approval id
+      <input id="approval-id" autocomplete="off" maxlength="128">
+    </label>
+    <label>One-time approval code
+      <input id="approval-code" type="password" autocomplete="off" maxlength="128">
+    </label>
+    <button id="approve-btn" type="button">Approve</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>4. Cancel</legend>
+    <label>Reason
+      <input id="cancel-reason" autocomplete="off" maxlength="128">
+    </label>
+    <button id="cancel-btn" type="button">Cancel run</button>
+  </fieldset>
+
+  <div id="result" class="out" role="status" aria-live="polite"></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

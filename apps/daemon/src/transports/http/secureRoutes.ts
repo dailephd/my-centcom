@@ -8,6 +8,7 @@ import {
   PrepareIntentRequestV1Schema,
   PrepareIntentResponseV1Schema,
   RunStatusResponseV1Schema,
+  RunStatusReadRequestV1Schema,
   SCHEMA_VERSION_V1,
 } from '@my-centcom/contracts';
 import { PairedAuthority } from '../../projects/pairedAuthority.js';
@@ -62,7 +63,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
 
   app.get('/health', async (_req, reply) => reply.header('cache-control', 'no-store').send({ status: 'ok' }));
 
-  for (const path of ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel']) {
+  for (const path of ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel']) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
       // Pairing state must not be observable: every well-formed extension origin gets the identical
@@ -134,11 +135,9 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
     }
   });
 
-  app.get('/v1/runs/:runId', async (req, reply) => {
-    const principal = authenticate(req, reply);
-    if (!principal) return reply;
-    const { runId } = req.params as { runId: string };
-    const run = coordinator.getStatus(principal.principalId, runId);
+  /** Read-only status lookup shared by GET and POST: same principal scoping, same 404, same serializer. */
+  function sendStatus(reply: FastifyReply, principalId: string, runId: string) {
+    const run = coordinator.getStatus(principalId, runId);
     if (!run) return fail(reply, 404, 'NOT_FOUND');
     return reply.code(200).header('cache-control', 'no-store').send(
       RunStatusResponseV1Schema.parse({
@@ -149,6 +148,24 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
         updatedAt: run.updatedAt,
       })
     );
+  }
+
+  app.get('/v1/runs/:runId', async (req, reply) => {
+    const principal = authenticate(req, reply);
+    if (!principal) return reply;
+    const { runId } = req.params as { runId: string };
+    return sendStatus(reply, principal.principalId, runId);
+  });
+
+  // Extension-compatible status: a JSON POST makes Chromium attach the exact extension Origin that the GET
+  // form never receives. Authentication and non-disclosure are identical; nothing is written.
+  app.post('/v1/runs/:runId/status', async (req, reply) => {
+    const principal = authenticate(req, reply);
+    if (!principal) return reply;
+    const body = RunStatusReadRequestV1Schema.safeParse(req.body);
+    if (!body.success) return fail(reply, 400, 'VALIDATION_FAILED');
+    const { runId } = req.params as { runId: string };
+    return sendStatus(reply, principal.principalId, runId);
   });
 
   function sendDecision(reply: FastifyReply, out: ReturnType<DurableIntentCoordinator['approveRun']>) {

@@ -1,0 +1,374 @@
+import { describe, it, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
+
+/**
+ * SW-036 control-boundary contract: static restrictions on the secure extension sources plus the
+ * secure worker's message, sender and response contracts, exercised in-memory with a fake chrome and
+ * a fake fetch. Requires neither the secure extension build, a browser, nor a daemon.
+ */
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ext = path.join(root, 'apps', 'extension');
+const read = (...p) => fs.readFileSync(path.join(ext, ...p), 'utf8');
+
+const EXT_ID = 'a'.repeat(32);
+const ORIGIN = `chrome-extension://${EXT_ID}`;
+const PANEL = `${ORIGIN}/sidepanel/index.html`;
+const PORT = 41234;
+const ENDPOINT = `http://127.0.0.1:${PORT}`;
+
+describe('SW-036 static control-boundary restrictions', () => {
+  const manifest = JSON.parse(read('manifest.secure.json'));
+  const worker = read('src', 'background', 'secureWorker.ts');
+  const panelTs = read('src', 'sidepanel', 'main.ts');
+  const panelHtml = read('src', 'sidepanel', 'index.html');
+  const build = read('scripts', 'build.mjs');
+
+  it('manifest is a narrow MV3 secure variant with no web-page or ChatGPT reach', () => {
+    assert.equal(manifest.manifest_version, 3);
+    assert.deepEqual(manifest.permissions, ['sidePanel']);
+    assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
+    assert.deepEqual(manifest.side_panel, { default_path: 'sidepanel/index.html' });
+    assert.equal(manifest.background.service_worker, 'background.js');
+    for (const forbidden of ['content_scripts', 'externally_connectable', 'web_accessible_resources', 'optional_permissions', 'optional_host_permissions', 'commands', 'declarative_net_request']) {
+      assert.equal(forbidden in manifest, false, forbidden);
+    }
+    const text = JSON.stringify(manifest).toLowerCase();
+    for (const bad of ['chatgpt', 'openai', 'activetab', 'scripting', '"tabs"', 'webrequest', 'cookies', 'storage', '<all_urls>', '*://', 'localhost']) {
+      assert.equal(text.includes(bad), false, bad);
+    }
+  });
+
+  it('worker owns HTTP with redirect refusal, no credentials, and exactly five message types', () => {
+    assert.match(worker, /redirect: 'error'/);
+    assert.match(worker, /credentials: 'omit'/);
+    assert.match(worker, /sender\.id !== chrome\.runtime\.id/);
+    const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'DISCONNECT', 'GET_STATUS', 'PAIR']);
+    assert.equal((worker.match(/chrome\.runtime\.onMessage\.addListener/g) ?? []).length, 1);
+    assert.equal(/onMessageExternal|onConnect|onConnectExternal/.test(worker), false);
+    // the browser, not the worker, supplies Origin; status goes by JSON POST (SW-037)
+    assert.equal(/headers\s*(\.|\[\s*['"])origin/i.test(worker), false, 'worker must never set Origin');
+    assert.equal(/await http\([^)]*'GET'/.test(worker), false, 'no GET request is issued by the worker');
+    assert.match(worker, /\/status`, s\.bearer, \{ schemaVersion: SCHEMA_VERSION_V1 \}/);
+  });
+
+  it('no sources touch storage, tabs, scripting, cookies, eval or ChatGPT', () => {
+    for (const [name, src] of [['worker', worker], ['panel', panelTs], ['html', panelHtml]]) {
+      for (const bad of ['chrome.storage', 'localStorage', 'sessionStorage', 'indexedDB', 'chrome.tabs', 'chrome.scripting', 'executeScript', 'chrome.cookies', 'eval(', 'new Function', 'chatgpt', 'document.cookie', 'innerHTML', 'insertAdjacentHTML', 'chrome.debugger', 'nativeMessaging', 'child_process']) {
+        assert.equal(src.includes(bad), false, `${name} must not contain ${bad}`);
+      }
+    }
+  });
+
+  it('side panel performs no HTTP and its page has no inline script, handler or remote URL', () => {
+    assert.equal(/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/.test(panelTs), false);
+    assert.equal(/bearer/i.test(panelTs), false, 'panel must never reference the bearer');
+    assert.equal(/<script(?![^>]*\ssrc=)[^>]*>/i.test(panelHtml), false, 'no inline script');
+    assert.equal(/\son[a-z]+\s*=/i.test(panelHtml), false, 'no inline event handler');
+    assert.equal(/https?:\/\//i.test(panelHtml), false, 'no remote URL');
+    assert.match(panelHtml, /<script type="module" src="main\.js"><\/script>/);
+  });
+
+  it('build.mjs keeps the fixture build as default and makes --secure explicit opt-in', () => {
+    assert.match(build, /args\.includes\('--secure'\)/);
+    assert.match(build, /manifest\.m03\.json/);
+    assert.match(build, /serviceWorker\.ts/);
+    assert.match(build, /manifest\.secure\.json/);
+    assert.match(build, /secureWorker\.ts/);
+    // one worker per build: the secure branch never bundles the fixture worker or content script
+    const secureBlock = build.slice(build.indexOf('async function buildSecure'), build.indexOf('async function build()'));
+    assert.equal(/serviceWorker\.ts|captureSelection|manifest\.m03/.test(secureBlock), false);
+    assert.equal((secureBlock.match(/outfile: path\.join\(distDir, 'background\.js'\)/g) ?? []).length, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// In-memory harness: bundle the real worker source and run it against a fake chrome / fake fetch.
+// ---------------------------------------------------------------------------
+
+function makeWorker() {
+  const out = buildSync({
+    entryPoints: [path.join(ext, 'src', 'background', 'secureWorker.ts')],
+    bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'silent',
+  });
+  const code = out.outputFiles[0].text;
+  const state = { listener: undefined, calls: [], queue: [], panelBehavior: undefined };
+  const chrome = {
+    runtime: {
+      id: EXT_ID,
+      getURL: (p) => `${ORIGIN}/${String(p).replace(/^\//, '')}`,
+      onMessage: { addListener: (fn) => { state.listener = fn; } },
+    },
+    sidePanel: { setPanelBehavior: (o) => { state.panelBehavior = o; return Promise.resolve(); } },
+  };
+  const fakeFetch = (url, init) => {
+    state.calls.push({ url: String(url), init });
+    const next = state.queue.shift();
+    if (!next) return Promise.reject(new TypeError('no scripted response'));
+    return typeof next === 'function' ? next(url, init) : Promise.resolve(next);
+  };
+  const sandbox = { chrome, fetch: fakeFetch, URL, AbortSignal, TextDecoder, TextEncoder, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout };
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+  assert.equal(typeof state.listener, 'function', 'worker must register its onMessage listener');
+  // Replies cross a vm realm boundary: normalise to plain outer-realm JSON. An explicit undefined sender is honoured.
+  const send = (message, ...rest) =>
+    new Promise((resolve) => {
+      const sender = rest.length > 0 ? rest[0] : goodSender;
+      const keep = state.listener(message, sender, (r) => resolve(JSON.parse(JSON.stringify(r))));
+      assert.equal(keep, true);
+    });
+  return { state, send };
+}
+
+const goodSender = Object.freeze({ id: EXT_ID, url: PANEL, origin: ORIGIN, frameId: 0 });
+
+function jsonResponse(status, body, { url = `${ENDPOINT}/x`, type = 'application/json', raw } = {}) {
+  const res = new Response(raw ?? JSON.stringify(body), { status, headers: { 'content-type': type } });
+  Object.defineProperty(res, 'url', { value: url });
+  return res;
+}
+
+const SCHEMA = 1;
+const future = () => new Date(Date.now() + 3600e3).toISOString();
+const pairOk = (over = {}) => jsonResponse(200, {
+  schemaVersion: SCHEMA, principalId: 'prin.x', bearerToken: 'SECRET_BEARER_VALUE_123', pairedOrigin: ORIGIN, expiresAt: future(), ...over,
+}, { url: `${ENDPOINT}/v1/pairing/complete` });
+const status = (runId, lifecycleState = 'AWAITING_USER_APPROVAL') => jsonResponse(200, {
+  schemaVersion: SCHEMA, runId, lifecycleState, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+}, { url: `${ENDPOINT}/v1/runs/${runId}` });
+const decision = (runId, lifecycleState, duplicate = false) => jsonResponse(200, {
+  schemaVersion: SCHEMA, runId, lifecycleState, updatedAt: new Date().toISOString(), duplicate,
+}, { url: `${ENDPOINT}/v1/runs/${runId}/x` });
+
+const PAIR = { type: 'PAIR', port: PORT, challengeId: 'chal.abc', code: 'CODE_0123456789' };
+
+async function paired() {
+  const w = makeWorker();
+  w.state.queue.push(pairOk());
+  const r = await w.send(PAIR);
+  assert.deepEqual(r, { ok: true, type: 'PAIRED', port: PORT, expiresAt: r.expiresAt });
+  w.state.calls.length = 0;
+  return w;
+}
+
+describe('SW-036 secure worker sender contract', () => {
+  it('registers the supported side-panel behavior without needing it to succeed', () => {
+    const w = makeWorker();
+    assert.deepEqual(JSON.parse(JSON.stringify(w.state.panelBehavior)), { openPanelOnActionClick: true });
+  });
+
+  it('answers only this extension\'s own side panel top frame; everything else is SENDER_DENIED with no network', async () => {
+    const w = makeWorker();
+    const senders = [
+      undefined,
+      {},
+      { id: 'b'.repeat(32), url: PANEL, origin: ORIGIN, frameId: 0 },
+      { id: EXT_ID, url: 'https://chatgpt.com/c/1', origin: 'https://chatgpt.com', frameId: 0, tab: { id: 1 } }, // content-script-like
+      { id: EXT_ID, url: `${PANEL}?x=1`, origin: ORIGIN, frameId: 0 },
+      { id: EXT_ID, url: `${ORIGIN}/background.js`, origin: ORIGIN, frameId: 0 },
+      { id: EXT_ID, url: PANEL, origin: ORIGIN, frameId: 3 }, // iframe
+      { id: EXT_ID, url: PANEL, origin: 'https://evil.example', frameId: 0 },
+      { id: EXT_ID, url: PANEL, frameId: 0 },
+    ];
+    for (const s of senders) {
+      assert.deepEqual(await w.send({ type: 'DISCONNECT' }, s), { ok: false, code: 'SENDER_DENIED' }, JSON.stringify(s));
+      assert.deepEqual(await w.send(PAIR, s), { ok: false, code: 'SENDER_DENIED' });
+    }
+    assert.equal(w.state.calls.length, 0);
+  });
+});
+
+describe('SW-036 secure worker message contract (no network on invalid input)', () => {
+  it('rejects malformed, unexpected-key, oversize and unsafe payloads before any fetch', async () => {
+    const w = makeWorker();
+    const long = (n) => 'a'.repeat(n);
+    const bad = [
+      null, 'PAIR', 42, [], [PAIR], {}, { type: 'NOPE' }, { type: 'toString' }, { type: 'constructor' },
+      JSON.parse('{"type":"DISCONNECT","__proto__":{"x":1}}'),
+      { ...PAIR, extra: 1 },
+      { type: 'PAIR', port: PORT, challengeId: 'chal.abc' },
+      { ...PAIR, port: '41234' }, { ...PAIR, port: 0 }, { ...PAIR, port: 65536 }, { ...PAIR, port: 1.5 }, { ...PAIR, port: -1 }, { ...PAIR, port: NaN },
+      { ...PAIR, challengeId: '' }, { ...PAIR, challengeId: 'a/b' }, { ...PAIR, challengeId: '../x' }, { ...PAIR, challengeId: long(129) },
+      { ...PAIR, code: '' }, { ...PAIR, code: 'has space' }, { ...PAIR, code: long(129) },
+      { type: 'GET_STATUS' }, { type: 'GET_STATUS', runId: '' }, { type: 'GET_STATUS', runId: 'run/../x' }, { type: 'GET_STATUS', runId: long(129) },
+      { type: 'GET_STATUS', runId: 'run.1', port: 5 }, { type: 'GET_STATUS', runId: 'run.1', endpoint: 'http://evil' },
+      { type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1' },
+      { type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: long(129) },
+      { type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'x', approved: true },
+      { type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'x', userGesture: true },
+      { type: 'CANCEL', runId: 'run.1', reason: '' }, { type: 'CANCEL', runId: 'run.1', reason: '   ' },
+      { type: 'CANCEL', runId: 'run.1', reason: long(129) }, { type: 'CANCEL', runId: 'run.1', reason: 'bad\u0000char' },
+      { type: 'CANCEL', runId: 'run.1', reason: 5 }, { type: 'DISCONNECT', extra: true },
+    ];
+    for (const m of bad) assert.deepEqual(await w.send(m), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(m)?.slice(0, 80));
+    assert.equal(w.state.calls.length, 0);
+  });
+
+  it('refuses status, approve and cancel before pairing without touching the network', async () => {
+    const w = makeWorker();
+    for (const m of [
+      { type: 'GET_STATUS', runId: 'run.1' },
+      { type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'code' },
+      { type: 'CANCEL', runId: 'run.1', reason: 'no' },
+    ]) assert.deepEqual(await w.send(m), { ok: false, code: 'NOT_PAIRED' });
+    assert.equal(w.state.calls.length, 0);
+  });
+});
+
+describe('SW-036 secure worker daemon-response contract', () => {
+  it('pairs to exactly the pinned endpoint with no bearer, no credentials and no redirect, and never reveals the bearer', async () => {
+    const w = makeWorker();
+    w.state.queue.push(pairOk());
+    const r = await w.send(PAIR);
+    assert.equal(r.ok, true);
+    assert.equal(JSON.stringify(r).includes('SECRET_BEARER_VALUE_123'), false);
+    const c = w.state.calls[0];
+    assert.equal(c.url, `${ENDPOINT}/v1/pairing/complete`);
+    assert.equal(c.init.method, 'POST');
+    assert.equal(c.init.redirect, 'error');
+    assert.equal(c.init.credentials, 'omit');
+    assert.equal(Object.keys(c.init.headers).some((h) => h.toLowerCase() === 'authorization'), false);
+    assert.deepEqual(JSON.parse(c.init.body), { schemaVersion: 1, challengeId: 'chal.abc', code: 'CODE_0123456789' });
+  });
+
+  it('sends the bearer only to the pinned endpoint and reports status, approval and cancellation faithfully', async () => {
+    const w = await paired();
+
+    w.state.queue.push(status('run.1'));
+    const s = await w.send({ type: 'GET_STATUS', runId: 'run.1' });
+    assert.equal(s.ok, true);
+    assert.equal(s.lifecycleState, 'AWAITING_USER_APPROVAL');
+    // SW-037: status is a JSON POST so Chromium attaches the browser-generated extension Origin
+    assert.equal(w.state.calls[0].url, `${ENDPOINT}/v1/runs/run.1/status`);
+    assert.equal(w.state.calls[0].init.method, 'POST');
+    assert.deepEqual(JSON.parse(w.state.calls[0].init.body), { schemaVersion: 1 });
+    assert.equal(w.state.calls[0].init.headers['content-type'], 'application/json');
+    assert.equal(w.state.calls[0].init.headers.authorization, 'Bearer SECRET_BEARER_VALUE_123');
+    assert.equal(w.state.calls[0].init.redirect, 'error');
+    assert.equal(Object.keys(w.state.calls[0].init.headers).some((h) => h.toLowerCase() === 'origin'), false, 'the worker never sets Origin itself');
+
+    w.state.queue.push(decision('run.1', 'QUEUED'));
+    const a = await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'CODE_ABC' });
+    assert.deepEqual([a.ok, a.type, a.lifecycleState, a.duplicate], [true, 'DECISION', 'QUEUED', false]);
+    assert.equal(w.state.calls[1].url, `${ENDPOINT}/v1/runs/run.1/approve`);
+    assert.deepEqual(JSON.parse(w.state.calls[1].init.body), { schemaVersion: 1, approvalId: 'appr.1', approvalCode: 'CODE_ABC' });
+    assert.equal(JSON.stringify(a).includes('CODE_ABC'), false, 'proof is never echoed');
+
+    w.state.queue.push(decision('run.1', 'CANCELLED'));
+    const c = await w.send({ type: 'CANCEL', runId: 'run.1', reason: '  changed my mind  ' });
+    assert.deepEqual([c.ok, c.lifecycleState], [true, 'CANCELLED']);
+    assert.equal(w.state.calls[2].url, `${ENDPOINT}/v1/runs/run.1/cancel`);
+    assert.deepEqual(JSON.parse(w.state.calls[2].init.body), { schemaVersion: 1, reason: 'changed my mind' });
+
+    // every authenticated call used the single pinned origin and no other host
+    assert.ok(w.state.calls.every((x) => x.url.startsWith(`${ENDPOINT}/`)));
+  });
+
+  it('DISCONNECT and a failed re-pair both erase the bearer so it can never follow the user to another endpoint', async () => {
+    const w = await paired();
+    assert.deepEqual(await w.send({ type: 'DISCONNECT' }), { ok: true, type: 'DISCONNECTED' });
+    assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'NOT_PAIRED' });
+
+    const w2 = await paired();
+    w2.state.queue.push(jsonResponse(403, { error: { code: 'PAIRING_DENIED' } }, { url: 'http://127.0.0.1:41999/v1/pairing/complete' }));
+    assert.deepEqual(await w2.send({ ...PAIR, port: 41999 }), { ok: false, code: 'PAIRING_DENIED' });
+    assert.equal(w2.state.calls[0].url, 'http://127.0.0.1:41999/v1/pairing/complete');
+    assert.equal(Object.keys(w2.state.calls[0].init.headers).some((h) => h.toLowerCase() === 'authorization'), false);
+    assert.deepEqual(await w2.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'NOT_PAIRED' });
+  });
+
+  it('refuses a pairing response that is malformed, from the wrong origin, expired, extra-keyed or oversize', async () => {
+    const cases = [
+      pairOk({ pairedOrigin: `chrome-extension://${'b'.repeat(32)}` }),
+      pairOk({ expiresAt: new Date(Date.now() - 1000).toISOString() }),
+      pairOk({ bearerToken: 'has space' }),
+      pairOk({ extra: 'x' }),
+      jsonResponse(200, null, { raw: '{not json', url: `${ENDPOINT}/v1/pairing/complete` }),
+      jsonResponse(200, null, { raw: JSON.stringify({ pad: 'x'.repeat(70000) }), url: `${ENDPOINT}/v1/pairing/complete` }),
+      jsonResponse(200, {}, { type: 'text/html', url: `${ENDPOINT}/v1/pairing/complete` }),
+      jsonResponse(200, {}, { url: 'http://127.0.0.1:41235/v1/pairing/complete' }), // final URL is not the pinned endpoint
+    ];
+    for (const res of cases) {
+      const w = makeWorker();
+      w.state.queue.push(res);
+      assert.deepEqual(await w.send(PAIR), { ok: false, code: 'UNEXPECTED_RESPONSE' });
+      assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'NOT_PAIRED' });
+    }
+  });
+
+  it('refuses a status or decision that names another run or the wrong resulting state', async () => {
+    const w = await paired();
+    w.state.queue.push(status('run.OTHER'));
+    assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'UNEXPECTED_RESPONSE' });
+    w.state.queue.push(decision('run.1', 'CANCELLED'));
+    assert.deepEqual(await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' }), { ok: false, code: 'UNEXPECTED_RESPONSE' });
+    w.state.queue.push(decision('run.1', 'QUEUED'));
+    assert.deepEqual(await w.send({ type: 'CANCEL', runId: 'run.1', reason: 'r' }), { ok: false, code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  it('sanitizes daemon errors: only allowlisted codes or status-derived codes reach the panel, never daemon text', async () => {
+    const w = await paired();
+    const cases = [
+      [403, { error: { code: 'APPROVAL_DENIED', detail: 'LEAK_DETAIL' } }, 'APPROVAL_DENIED'],
+      [403, { error: { code: 'GRANT_DENIED' } }, 'GRANT_DENIED'],
+      [409, { error: { code: 'STATE_CONFLICT' } }, 'STATE_CONFLICT'],
+      [404, { error: { code: 'NOT_FOUND' } }, 'NOT_FOUND'],
+      [403, { error: { code: '<script>alert(1)</script>' } }, 'DENIED'],
+      [500, { stack: 'at secret/path.js:1' }, 'SERVER_ERROR'],
+      [400, 'plain', 'VALIDATION_FAILED'],
+    ];
+    for (const [st, body, code] of cases) {
+      w.state.queue.push(jsonResponse(st, body, { url: `${ENDPOINT}/v1/runs/run.1/approve` }));
+      const r = await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' });
+      assert.deepEqual(r, { ok: false, code });
+      assert.equal(JSON.stringify(r).includes('LEAK'), false);
+    }
+  });
+
+  it('classifies network failures; a rejected bearer ends the session, an origin refusal fails only that request', async () => {
+    const w = await paired();
+    w.state.queue.push(() => Promise.reject(new TypeError('Failed to fetch')));
+    assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'DAEMON_UNREACHABLE' });
+    w.state.queue.push(() => Promise.reject(Object.assign(new Error('t'), { name: 'TimeoutError' })));
+    assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'DAEMON_TIMEOUT' });
+    // network failure alone keeps the session
+    w.state.queue.push(status('run.1'));
+    assert.equal((await w.send({ type: 'GET_STATUS', runId: 'run.1' })).ok, true);
+
+    w.state.queue.push(jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }, { url: `${ENDPOINT}/v1/runs/run.1` }));
+    assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'UNAUTHENTICATED' });
+    assert.deepEqual(await w.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'NOT_PAIRED' });
+
+    const w2 = await paired();
+    w2.state.queue.push(jsonResponse(403, { error: { code: 'ORIGIN_DENIED' } }, { url: `${ENDPOINT}/v1/runs/run.1` }));
+    assert.deepEqual(await w2.send({ type: 'GET_STATUS', runId: 'run.1' }), { ok: false, code: 'ORIGIN_DENIED' });
+    w2.state.queue.push(status('run.1'));
+    assert.equal((await w2.send({ type: 'GET_STATUS', runId: 'run.1' })).ok, true, 'session kept after an origin refusal');
+  });
+
+  it('serialises pairing and decisions (second concurrent mutation is BUSY) and never retries a mutation', async () => {
+    const w = await paired();
+    let release;
+    w.state.queue.push(() => new Promise((resolve) => { release = () => resolve(decision('run.1', 'QUEUED')); }));
+    const first = w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' });
+    const second = await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' });
+    const third = await w.send({ type: 'CANCEL', runId: 'run.1', reason: 'r' });
+    assert.deepEqual(second, { ok: false, code: 'BUSY' });
+    assert.deepEqual(third, { ok: false, code: 'BUSY' });
+    release();
+    assert.equal((await first).ok, true);
+    assert.equal(w.state.calls.length, 1, 'exactly one request was sent');
+
+    // a failed mutation is reported once, not re-sent
+    w.state.queue.push(() => Promise.reject(new TypeError('Failed to fetch')));
+    assert.deepEqual(await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' }), { ok: false, code: 'DAEMON_UNREACHABLE' });
+    assert.equal(w.state.calls.length, 2);
+  });
+});

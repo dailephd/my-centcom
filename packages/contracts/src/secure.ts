@@ -81,6 +81,16 @@ export const RunStatusResponseV1Schema = z.strictObject({
 });
 export type RunStatusResponseV1 = z.infer<typeof RunStatusResponseV1Schema>;
 
+/**
+ * B02-D: read-only status lookup by POST. Chromium sends no Origin header on a GET from an extension
+ * worker but does on a JSON POST, so POST /v1/runs/:runId/status carries the exact-Origin binding.
+ * The body is only the schema version; the run id is in the path. The response is RunStatusResponseV1.
+ */
+export const RunStatusReadRequestV1Schema = z.strictObject({
+  schemaVersion: SchemaVersionV1Schema,
+});
+export type RunStatusReadRequestV1 = z.infer<typeof RunStatusReadRequestV1Schema>;
+
 /** B02-B: one-time trusted-challenge approval (queues a run; never launches anything). */
 export const ApproveRunRequestV1Schema = z.strictObject({
   schemaVersion: SchemaVersionV1Schema,
