@@ -2,8 +2,12 @@
 
 Switchyard is a planned Windows-first local bridge connecting an existing **ChatGPT Web** conversation in Google Chrome to locally installed command-line coding agents (including Claude Code CLI, Codex CLI, and custom CLI plugins).
 
-> **Current Status: Walking Skeleton Established (v0.2.0 / M03)**
-> The minimal production-intended walking skeleton connecting an isolated Chrome Manifest V3 extension to local Fastify daemon and deterministic fake driver has been implemented and verified (Gate G2 PASS). Shared contracts are implemented in `packages/contracts/` (Gate G1 PASS). M04–M16 remain planned.
+> **Current Status: v0.2.0 implemented on `feature/v0.2.0` (not merged, not released)**
+> - v0.1.0: Gates G0 and G1 completed (contracts baseline in `packages/contracts/`).
+> - v0.2.0 / M03: walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver) verified; Gate G2 PASS.
+> - v0.2.0 / M04: critical connection tests implemented and passing locally; Gate G3 acceptance is pending the Global Planner's decision.
+> - Not verified or not implemented: native ChatGPT MCP (K04), durable SQLite run intent (K06), artifact discovery (K09), durable snapshots (K10), ChatGPT composer insertion (K12), real Codex/Claude Code execution, production pairing, OS-enforced sandboxing, and signed-in ChatGPT interaction.
+> - v0.3.0 and later (M05-M16) are not implemented.
 
 ---
 

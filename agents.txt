@@ -68,3 +68,14 @@
 
 9. REQUIRED EVIDENCE REPORTS
 - Every task must write its concluding evidence report to .switchyard-dev/reports/ with explicit fields, recorded commands, exit codes, and verification statuses.
+
+10. OPERATIONAL GOVERNANCE (DEFERS TO manifest.txt SECTIONS 6-12)
+- manifest.txt is the single authority for structure, paths and operational rules; this manual does not restate them.
+- Mandatory intake before any analysis, edit, test, report or cleanup: manifest.txt Section 6.
+- Pre-write ownership contract before creating or modifying files: manifest.txt Section 7.
+- Output authorization for every generated file: manifest.txt Section 8.
+- Structure prohibitions (no parallel owners, generic util trees or extra composition roots): manifest.txt Section 9.
+- Public/private boundaries (Git index, ignored state and future distribution are separate): manifest.txt Section 10.
+- Version-branch policy (EXPECTED_BRANCH and EXPECTED_STARTING_COMMIT checked first; explicit-path staging; push, PR,
+  merge, tag and release each separately authorized): manifest.txt Section 11.
+- Finalization report contents (a clean worktree alone is not evidence): manifest.txt Section 12.

@@ -23,3 +23,10 @@
 - Validate all changes against required contracts and verification gates.
 - Never report unperformed checks as PASS; use PASS, BLOCKED, or NOT_VERIFIED with verifiable evidence.
 - Write concluding evidence reports to .switchyard-dev/reports/ according to the required task schema.
+
+5. OPERATIONAL GOVERNANCE (DEFERS TO manifest.txt SECTIONS 6-12)
+- Before any work, follow the mandatory intake (manifest.txt Section 6) and verify EXPECTED_BRANCH and EXPECTED_STARTING_COMMIT.
+- Before creating or modifying files, satisfy the pre-write ownership contract (Section 7) and output authorization (Section 8).
+- Respect the structure prohibitions (Section 9) and public/private boundaries (Section 10).
+- Follow the version-branch policy (Section 11): explicit-path staging, no push, PR, merge, tag or release without separate authorization.
+- Report using the finalization requirements (Section 12).
