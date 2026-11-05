@@ -141,6 +141,15 @@ export class PairedAuthority {
     return grantId;
   }
 
+  /** Trusted local revocation (not exposed over HTTP). */
+  revokeGrant(grantId: string): boolean {
+    return this.ledger.revokeGrant(grantId);
+  }
+
+  revokePrincipal(principalId: string): boolean {
+    return this.ledger.disablePrincipal(principalId);
+  }
+
   // ---- request-time decisions ----------------------------------------------
 
   completePairing(challengeId: string, code: string, origin: string): PairResult {

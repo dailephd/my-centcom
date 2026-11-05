@@ -65,7 +65,9 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
   for (const path of ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel']) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
-      if (!origin || !authority.isKnownOrigin(origin)) return fail(reply, 403, 'ORIGIN_DENIED');
+      // Pairing state must not be observable: every well-formed extension origin gets the identical
+      // preflight answer whether or not it is paired. Real requests still need exact Origin and bearer.
+      if (!PairedAuthority.isValidExtensionOrigin(origin)) return fail(reply, 403, 'ORIGIN_DENIED');
       allowOrigin(reply, origin);
       return reply
         .code(204)

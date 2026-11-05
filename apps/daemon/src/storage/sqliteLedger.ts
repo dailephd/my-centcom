@@ -321,6 +321,16 @@ export class SqliteLedger {
       .run(g.grantId, g.principalId, g.projectId, g.pluginId, g.operationId, g.maxEffectClass, g.expiresAtIso, g.requiresConfirmation ? 1 : 0);
   }
 
+  /** Trusted-local revocation: deletes one stored grant. Returns true if a grant was removed. */
+  revokeGrant(grantId: string): boolean {
+    return Number(this.db.prepare('DELETE FROM grants WHERE grant_id = ?').run(grantId).changes) > 0;
+  }
+
+  /** Trusted-local revocation: disables a principal so its bearer no longer authorizes anything. */
+  disablePrincipal(principalId: string): boolean {
+    return Number(this.db.prepare('UPDATE principals SET enabled = 0 WHERE principal_id = ?').run(principalId).changes) > 0;
+  }
+
   principalExists(principalId: string): boolean {
     return Boolean(this.db.prepare('SELECT 1 AS x FROM principals WHERE principal_id = ?').get(principalId));
   }

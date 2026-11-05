@@ -25,7 +25,8 @@ function startNode(args, env = {}) {
     shell: false,
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...env },
+    // Legacy fixture direct entry requires the explicit two-variable opt-in (SW-034).
+    env: { ...process.env, MY_CENTCOM_MODE: 'fixture', MY_CENTCOM_ALLOW_FIXTURE: '1', ...env },
   });
   children.add(child);
   const state = { child, stdout: '', stderr: '', exit: undefined };
