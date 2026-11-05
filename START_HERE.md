@@ -1,12 +1,12 @@
 # Switchyard — start here
 
-**Document date:** 2026-11-05 (v0.2.0 review-preparation update)
+**Document date:** 2026-11-05 (functional-first roadmap amendment; historical v0.2.0 status retained)
 **Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.
 **Project state:** M00 (G0) PASS; M01 feasibility completed with explicit account/browser exclusions; M02 (G1) PASS; M03 (G2) PASS; M04 (G3) accepted PASS for the bounded fixture-based scope. The v0.2.0 walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver, headless-Chromium vertical tests) is implemented on `feature/v0.2.0`. It is not yet merged, tagged or released. Production persistence (SQLite), real CLI drivers, native MCP, artifact discovery and composer insertion are not implemented. Stage 5 readiness PASS_READY_FOR_RELEASE_PREP (SW-015). Corrections after the first Stage 5 audit (SW-013): daemon direct-entry detection fixed for paths with spaces, Zod 4.6.7, a 65536-byte request-body limit and new startup/HTTP boundary tests (123 unique tests).
-**Current baseline:** v0.1.0 contracts baseline plus the M03 walking skeleton on `main` (`30e2b698`); target version v0.2.0 on branch `feature/v0.2.0` (pending push, review and merge).
-**Next eligible task:** v0.2.0 passed Stage 5 readiness (SW-015, candidate `7d1d5c4`) and release preparation is recorded on the local branch `release/v0.2.0` (`CHANGELOG.md`, `docs/releases/v0.2.0.md`). Push, pull request, merge, tag, GitHub Release and any publication are each separate authorizations and require a separate Stage 7 plan. v0.3.0 begins with M05 only after v0.2.0 integration is completed.
+**Current baseline:** main contains the prior internal v0.1.0 contracts and M03 skeleton at `30e2b698`; private PR #1 proposes the verified v0.2.0 fixture-based engineering checkpoint from `release/v0.2.0` (head `bf082dc`). That PR is open and unmerged, and v0.2.0 is not a functional product release.
+**Next eligible task:** Reconcile private PR #1 integration under the existing Git governance process. Then use ROADMAP.md's **Functional-first delivery plan — current authority** to plan the first complete real ChatGPT → selected verified installed CLI agent → durable result → same-conversation draft journey (provisional v0.3.0). B01 verifies the real browser interfaces and both candidate agent protocols before the Global Planner chooses ONE initial adapter. No vendor-first assumption, second-agent prerequisite, or premature release is authorized.
 **Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.
-**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); current implementation branch `feature/v0.2.0`.
+**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (private GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); PR #1's implementation/release branches are historical integration references, not a claim about the executing agent's current checkout.
 
 ## Start-up reading order and authority
 
@@ -65,7 +65,7 @@ Never claim PASS from unsupported evidence. Keep outputs within the verified pro
 
 ## Current next action
 
-M00 through M04 are complete for their stated scopes (see Project state above). Follow `manifest.txt` Sections 6-12 for intake, ownership, output and Git rules. Do not start M05 until the Global Planner confirms v0.2.0 branch integration. The M00 section below is a historical record retained for traceability.
+M00–M04 are complete only for the documented planning/fixture scopes; full real-user functionality is not implemented. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Do not predetermine the first agent vendor: choose it from measured feasibility and safety evidence. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 remains a separate unmerged private integration review; this planning amendment does not alter it. The M00 section below is historical.
 
 ## Historical record: M00 preflight (completed)
 
