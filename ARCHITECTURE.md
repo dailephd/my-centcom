@@ -172,6 +172,18 @@ replace the connection contracts below.
 The production source layout, exact Node.js version, Chrome integration limits,
 Codex/Claude CLI features, and remote MCP path remain subject to M00/M01 evidence.
 
+## Incremental functional delivery — architecture unchanged
+
+**Architecture principle (2026-11-05):** Design C01–C11, K01–K12, and the existing versioned contracts for the complete multi-agent product, but implement the smallest *real* connected capability first. Engineering milestones remain dependency-ordered; functional releases group only the real subsets necessary to complete a useful user journey. The current binding version-to-capability schedule is in ROADMAP.md. The older component-per-version mapping is historical.
+
+**Provider-neutral execution seam.** C04 advertises verified, enabled plugins, operations, and capabilities; C06 owns agent-specific command-line arguments, structured event decoding, native session mapping, and permissions. C05 consumes generic project/plugin/operation/run identities and PluginDriver/AgentDriver interfaces. C09 stores generic identities and events, not provider-specific run tables. C01/C11 display choices and controls from supported capabilities, not vendor-specific branches. First production agent selection is based on observed interface/authorization/safety behavior; neither Codex nor Claude Code is privileged by this architecture. Adding another conforming agent should ordinarily add only its driver, registry entry/capability proof, and tests, with no parallel coordinator, store, transport, or UI journey.
+
+**Minimum real functional path:** a selected instruction in actual signed-in ChatGPT Web → approved extension selection and real pairing → C02/C03 authorization → C05/C09 durable intent and run record → C04/C06 one real verified installed agent → C07 minimum project/Git observations → C08/C09 final-response snapshot → C01/C11 user-approved draft in the original composer. Initial C07 need not support general repository search; initial C08 need not discover arbitrary reports or attach files. These are later additive capabilities in their existing owners.
+
+**Safety prerequisite:** test-only tokens, injected Origin allowlists, fake drivers, fixture-page DOM, volatile run state, or in-memory artifacts cannot satisfy the real MVP. Before any real mutating run, verify grants, real agent identity, bounded execution and the effective Windows process/write-containment tier; cwd, shell=false, windowsHide, or Job Objects alone are not filesystem write confinement. If the intended write restriction is unproven, do not claim OS_ENFORCED or pass unsafe mutating acceptance.
+
+**Acceptance distinction:** A version-scoped end-to-end real-browser, real-agent result is evidence for that version only. It is not the eventual whole-product G6/G7/G8 PASS. The full M00–M16 responsibilities and C01–C11 ownership remain unchanged; the first Chrome workflow no longer requires *both* M08 and M09 to be complete. The first selected-return path does not require later multi-artifact search/shipment breadth.
+
 ## Runtime components and owners
 
 The following are logical owners; paths are **proposed**, not existing files.
