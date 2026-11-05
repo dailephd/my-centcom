@@ -32,6 +32,12 @@ export interface PairedAuthorityOptions {
   resolveVerifiedOperationEffect: OperationEffectResolver;
   /** Injectable clock for expiry tests; defaults to Date.now. */
   now?: () => number;
+  /**
+   * Trusted in-process observer, called once after a pairing is committed. It receives only the same
+   * non-secret receipt fields the pairing response already carries (never the bearer). Used by the
+   * attended local operator console so a human can learn the new principal id. Errors are swallowed.
+   */
+  onPairingCompleted?: (receipt: { principalId: string; origin: string }) => void;
 }
 
 export interface IssuedApproval {
@@ -83,6 +89,7 @@ export class PairedAuthority {
   private readonly now: () => number;
 
   private readonly resolver: OperationEffectResolver;
+  private readonly onPairingCompleted?: PairedAuthorityOptions['onPairingCompleted'];
 
   constructor(opts: PairedAuthorityOptions) {
     if (typeof opts.resolveVerifiedOperationEffect !== 'function') {
@@ -91,6 +98,7 @@ export class PairedAuthority {
     this.ledger = opts.ledger;
     this.resolver = opts.resolveVerifiedOperationEffect;
     this.now = opts.now ?? Date.now;
+    this.onPairingCompleted = opts.onPairingCompleted;
   }
 
   static isValidExtensionOrigin(origin: unknown): origin is string {
@@ -162,7 +170,9 @@ export class PairedAuthority {
       challengeId, origin, codeSha256: sha256Hex(code), nowMs, principalId,
       tokenSha256: sha256Hex(bearerToken), tokenExpiresAtIso: expiresAt,
     });
-    return res === 'OK' ? { ok: true, principalId, bearerToken, pairedOrigin: origin, expiresAt } : { ok: false };
+    if (res !== 'OK') return { ok: false };
+    try { this.onPairingCompleted?.({ principalId, origin }); } catch { /* an observer can never affect pairing */ }
+    return { ok: true, principalId, bearerToken, pairedOrigin: origin, expiresAt };
   }
 
   /** A valid bearer never overrides the origin: the exact stored origin is required on every call. */

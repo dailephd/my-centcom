@@ -8,6 +8,7 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "start:secure": "node dist/bootstrap/main.js",
+    "start:secure:operator": "node dist/bootstrap/main.js --operator-console",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {

@@ -53,13 +53,28 @@ export async function startM03Daemon(
 async function mainSecure() {
   const rawPort = process.env.PORT;
   const port = rawPort === undefined || rawPort === '' ? 0 : /^\d{1,5}$/.test(rawPort) ? Number(rawPort) : -1;
+  // The attended operator console exists only when the operator deliberately asks for it AND both streams are a
+  // real terminal. A redirected or piped stdin/stdout never gets a secret-issuing console (checked before any
+  // data directory or database is touched).
+  const wantConsole = process.argv.includes('--operator-console');
+  if (wantConsole && !(process.stdin.isTTY === true && process.stdout.isTTY === true)) {
+    throw new SecureStartupError('OPERATOR_TTY_REQUIRED');
+  }
+  const approvedRoot = process.env.MY_CENTCOM_APPROVED_PROJECT_ROOT;
   const server = await startSecureDaemon({
     projectRoot: process.env.MY_CENTCOM_PROJECT_ROOT ?? '',
     dataRoot: process.env.MY_CENTCOM_DATA_ROOT || undefined,
+    approvedProject: approvedRoot ? { projectId: process.env.MY_CENTCOM_APPROVED_PROJECT_ID || 'project.primary', root: approvedRoot } : undefined,
+    operatorConsole: wantConsole ? { input: process.stdin, output: process.stdout } : undefined,
     port,
   });
   console.log(`[daemon] my-centcom secure nonexecuting daemon listening at ${server.url}`);
   installShutdown(server.close);
+  if (server.operator) {
+    await server.operator.run(); // returns on quit, end of input, or close; then the daemon is closed through its normal path
+    await server.close();
+    process.exit(0);
+  }
 }
 
 function installShutdown(close: () => Promise<void>) {

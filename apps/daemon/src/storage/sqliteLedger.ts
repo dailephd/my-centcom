@@ -450,6 +450,15 @@ export class SqliteLedger {
     return r?.enabled === 1;
   }
 
+  /**
+   * Trusted-local lookup of the owning principal of one exact run id, for the attended operator console only.
+   * Not exposed over HTTP; there is no listing or search.
+   */
+  getRunOwnerPrincipalId(runId: string): string | undefined {
+    const r = this.db.prepare('SELECT principal_id FROM run_intents WHERE run_id = ?').get(runId) as { principal_id: string } | undefined;
+    return r?.principal_id;
+  }
+
   getRunDetailForPrincipal(principalId: string, runId: string): RunDetail | undefined {
     const r = this.db
       .prepare('SELECT run_id, principal_id, lifecycle_state, created_at, updated_at, request_fingerprint, project_id, plugin_id, operation_id FROM run_intents WHERE run_id = ? AND principal_id = ?')
