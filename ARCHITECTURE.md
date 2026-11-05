@@ -9,7 +9,7 @@ refreshable repository evidence, discovery of generated reports, selective retur
 of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0).
+- **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
 - **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is not merged or released.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
@@ -25,14 +25,14 @@ rather than create a parallel implementation.
 
 ## Implemented v0.2.0 status
 
-Source-grounded as of `feature/v0.2.0` at `77dab0c` (SW-011). The component
+Source-grounded as of `feature/v0.2.0` at `cf97d96` (SW-011, updated by SW-014 for the SW-013 corrections). The component
 sections below describe the target design; their "Proposed owner" paths are now
 real directories for the components marked implemented here.
 
 | Component | v0.2.0 state | Actual owner (source) |
 | --- | --- | --- |
 | C01 | Implemented for a fixture page only: content script (`[data-centcom-fixture-message]`), service worker, extension-owned probe page. No side panel; no `chatgpt.com` match; ChatGPT DOM compatibility NOT_VERIFIED. | `apps/extension/src/content/captureSelection.ts`, `src/background/serviceWorker.ts`, `src/probe/`, `manifest.m03.json` |
-| C02 | Implemented: Fastify on `127.0.0.1`, `GET /health`, `POST /v1/dispatch`, exact-match Origin gate (fail closed). Pairing is a fixture token only; production pairing NOT_IMPLEMENTED. No MCP endpoint. | `apps/daemon/src/transports/http/dispatch.ts`, `src/bootstrap/` |
+| C02 | Implemented: Fastify on `127.0.0.1`, `GET /health`, `POST /v1/dispatch`, 65536-byte request-body limit (HTTP 413), sanitized HTTP 400 for malformed JSON, exact-match Origin gate (fail closed). Pairing is a fixture token only; production pairing NOT_IMPLEMENTED. No MCP endpoint. | `apps/daemon/src/transports/http/dispatch.ts`, `src/bootstrap/` |
 | C03 | Fixture stub: one project, plugin and operation, plus an allowlisted read-only evidence path; invocations are minted only by the fixture authorizer. No project registry, grants or path containment. | `apps/daemon/src/projects/fixtureAuthorization.ts` |
 | C05 | In-memory coordinator with synchronous idempotency reservation. No durable ledger, worktree lock or restart reconciliation. | `apps/daemon/src/runs/inMemoryCoordinator.ts` |
 | C06 | Deterministic fake driver only (never spawns a process). No host, no real Codex/Claude Code driver. | `apps/daemon/src/plugins/drivers/fakePluginDriver.ts` |
@@ -48,6 +48,9 @@ Behavior verified by tests at this version:
 - **Browser Origin.** An `Origin` header on `POST /v1/dispatch` must exactly equal a configured allowed origin; with none configured every present Origin is rejected. A missing Origin is not rejected: Origin is a browser-enforced hint, not authentication, and the fixture token plus operation policy remain mandatory. Tests: `m04-http` H05/H05b, browser X6. Known UX limitation: the extension surfaces an Origin rejection as `MALFORMED_RESPONSE`.
 - **Selection identity and staleness.** The service worker binds a SHA-256 fingerprint of tab ID, source URL, conversation ID and captured text at preview time; changed text, conversation, source URL or target tab, or a non-probe sender, is rejected before the daemon is contacted. Only canonical `http://127.0.0.1:<port>` daemon URLs are accepted and redirects are refused. Tests: browser B01–B07, B10.
 - **Fake evidence and return-cargo boundary.** `GET_CONTEXT` is a read-only branch that never touches the coordinator or driver. It serves only an explicitly injected in-memory fixture source and an exact-path allowlist, recomputes SHA-256 digests, and copies only explicitly selected artifacts; provenance flags state `realProjectFile: false`, `durableArtifactService: false`, `composerCapability: false`. "Prepare Return" yields `ReturnCargoV1` as prepared data and performs no composer insertion or submission (K12 untouched). Tests: `tests/contracts/m04-evidence.test.mjs` E01–E09, E11, E12 and S01–S05 (E10 is covered in the browser suite); `tests/vertical/m04-evidence-browser.test.mjs` X1–X7.
+- **HTTP boundary hardening (SW-013).** `createM03App` sets Fastify `bodyLimit` to `M03_HTTP_BODY_LIMIT_BYTES` (65536). An oversized body is rejected with HTTP 413 (a `LoopbackHttpResponseV1` error envelope carrying `ContractErrorV1` `INVALID_PAYLOAD`, `details.reason` `BODY_TOO_LARGE`, synthetic correlation `req.m03-unknown`) before JSON parsing, Zod validation, authorization or the driver. Malformed JSON gets HTTP 400 with the same sanitized envelope shape and no stack, path or token text; the server keeps running. The listener binds only to `127.0.0.1`. Tests: `tests/contracts/m04-http-readiness.test.mjs` H01-H12.
+- **Daemon startup (SW-013).** `src/bootstrap/main.ts` runs `main()` only when its canonical path equals the process entry script (a file URL is never compared with a raw path), so importing `startM03Daemon` is inert and a path containing spaces works. A startup failure writes a diagnostic to stderr and exits nonzero. Windows forced termination bypasses the SIGINT/SIGTERM handlers, so graceful shutdown is not exercised by tests. Tests: `tests/contracts/m04-windows-entry.test.mjs` W01-W08. The security tier remains `PATH_CHECKS_ONLY`; there is no OS-enforced sandboxing.
+- **Validation library.** Contract schemas use Zod 4.6.7 (exact pin in all three workspaces; root and nested lockfiles consistent). Schema version 1, field names, enums and branded identifiers are unchanged; the migration changed only `z.record` signatures. The advisory GHSA-mrhx-c7xc-m3w5 does not apply to the resolved tree; `npm audit` reported 0 vulnerabilities when observed.
 - **Source versus test-fixture ownership.** Production source (`apps/`, `packages/contracts/src/`) never imports from `tests/`. The evidence source, controlled driver (cancellation/failure injection) and static fixture server live in `tests/fixtures/` and are supplied through explicit dependencies (`evidenceSource`, `beforeLaunch`, `allowedOrigins`, `requestObserver`). `src/bootstrap/main.ts` configures none of them, so the default daemon rejects all Origin-bearing requests and has no evidence source.
 
 Connection coverage at v0.2.0 (executed with fixtures/fake driver versus design-only):

@@ -1,6 +1,6 @@
 # Switchyard Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation)
+# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -8,7 +8,7 @@
 ======================================================================
 
 Project Name: Switchyard
-Status: v0.2.0 implementation on feature/v0.2.0 (not pushed, merged, tagged or released; internally verified implementation candidate). M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Verified baseline: 106 unique passing tests (83 node-runner including 22 Chromium vertical, plus 23 contracts-package). Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. v0.3.0 and later are not implemented.
+Status: v0.2.0 implementation on feature/v0.2.0 (not pushed, merged, tagged or released; internally verified implementation candidate). M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and a new complete Stage 5 audit is pending. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. v0.3.0 and later are not implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
   1. software-component-decomposition-workflow-reviewed.txt (Process authority)
@@ -123,6 +123,8 @@ versioned payload types, event models, and plugin manifest interfaces.
   tests/vertical/m04-browser.test.mjs    - M04 headless Chromium connection and negative-path tests
   tests/contracts/m04-evidence.test.mjs - M04 read-only evidence and selected return-shape tests (SW-008)
   tests/vertical/m04-evidence-browser.test.mjs - M04 real-extension evidence, Prepare Return and tamper tests (SW-008)
+  tests/contracts/m04-http-readiness.test.mjs - M04 HTTP boundary: body limit 413, malformed JSON, loopback binding (SW-013)
+  tests/contracts/m04-windows-entry.test.mjs - M04 daemon entry-point tests: import safety, direct and spaced-path execution, startup failure (SW-013)
   tests/fixtures/                        - Fixture page, static server, M04 controlled test driver, M04 fake evidence source
 
 [PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4) (further suites PLANNED)
