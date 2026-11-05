@@ -56,6 +56,8 @@ export interface M03Dependencies {
 }
 
 const UNKNOWN_REQUEST_ID = 'req.m03-unknown';
+/** Independent inbound byte ceiling, enforced by Fastify before any JSON parsing, Zod validation or authorization. */
+export const M03_HTTP_BODY_LIMIT_BYTES = 65536;
 const MAX_REQUEST_ID_LENGTH = 256;
 
 function mapErrorCodeToHttpStatus(code: ContractErrorCode): number {
@@ -253,8 +255,8 @@ function correlationFromBody(body: unknown): string {
  * Sends a LoopbackHttpResponseV1 error envelope containing a valid ContractErrorV1.
  * Top-level errorCode/message/correlationId mirror the nested error for M03 client compatibility.
  */
-function sendContractError(reply: FastifyReply, contractError: ContractError) {
-  const httpStatus = mapErrorCodeToHttpStatus(contractError.errorCode);
+function sendContractError(reply: FastifyReply, contractError: ContractError, statusOverride?: number) {
+  const httpStatus = statusOverride ?? mapErrorCodeToHttpStatus(contractError.errorCode);
   const errorJson = contractError.toJSON();
   return reply.status(httpStatus).send({
     schemaVersion: 1,
@@ -292,6 +294,19 @@ export function registerDispatchRoutes(
   app.setErrorHandler((error: unknown, req: FastifyRequest, reply: FastifyReply) => {
     const correlationId = correlationFromBody(req.body);
     const statusCode = (error as { statusCode?: unknown }).statusCode;
+    if (statusCode === 413) {
+      // Oversized body: rejected by the framework before parsing, authorization or the driver.
+      return sendContractError(
+        reply,
+        new ContractError({
+          errorCode: 'INVALID_PAYLOAD',
+          message: 'Request body exceeds the permitted size',
+          correlationId: UNKNOWN_REQUEST_ID,
+          details: { reason: 'BODY_TOO_LARGE', limitBytes: M03_HTTP_BODY_LIMIT_BYTES },
+        }),
+        413
+      );
+    }
     if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
       return sendContractError(
         reply,

@@ -31,7 +31,7 @@ export const BrowserRequestV1Schema = z.object({
   projectId: ProjectIdSchema,
   pluginId: PluginIdSchema.optional(),
   operationId: OperationIdSchema.optional(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   conversationId: z.string().min(1),
   timestamp: z.string().datetime(),
 });
@@ -44,7 +44,7 @@ export const BrowserResponseV1Schema = z.object({
   schemaVersion: SchemaVersionV1Schema,
   requestId: BrowserRequestIdSchema,
   status: z.enum(['OK', 'ERROR']),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   error: ContractErrorV1Schema.optional(),
   timestamp: z.string().datetime(),
 });
@@ -61,7 +61,7 @@ export const LoopbackHttpRequestV1Schema = z.object({
   projectId: ProjectIdSchema,
   pluginId: PluginIdSchema.optional(),
   operationId: OperationIdSchema.optional(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   idempotencyKey: IdempotencyKeySchema.optional(),
 });
 export type LoopbackHttpRequestV1 = z.infer<typeof LoopbackHttpRequestV1Schema>;
@@ -73,7 +73,7 @@ export const LoopbackHttpResponseV1Schema = z.object({
   schemaVersion: SchemaVersionV1Schema,
   requestId: BrowserRequestIdSchema,
   statusCode: z.number().int().min(200).max(599),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   error: ContractErrorV1Schema.optional(),
 });
 export type LoopbackHttpResponseV1 = z.infer<typeof LoopbackHttpResponseV1Schema>;
@@ -105,7 +105,7 @@ export const McpToolInvocationRequestV1Schema = z.object({
   requestId: z.string().min(1),
   mcpPrincipalId: z.string().min(1),
   toolName: z.string().min(1),
-  arguments: z.record(z.unknown()),
+  arguments: z.record(z.string(), z.unknown()),
   requestedAt: z.string().datetime(),
 });
 export type McpToolInvocationRequestV1 = z.infer<typeof McpToolInvocationRequestV1Schema>;
@@ -114,7 +114,7 @@ export const McpToolInvocationResponseV1Schema = z.object({
   schemaVersion: SchemaVersionV1Schema,
   requestId: z.string().min(1),
   status: z.enum(['SUCCESS', 'ERROR', 'UNSUPPORTED']),
-  result: z.record(z.unknown()).optional(),
+  result: z.record(z.string(), z.unknown()).optional(),
   error: ContractErrorV1Schema.optional(),
   timestamp: z.string().datetime(),
 });

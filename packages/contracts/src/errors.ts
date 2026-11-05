@@ -37,7 +37,7 @@ export const ContractErrorV1Schema = z.object({
   runId: z.string().optional(),
   projectId: z.string().optional(),
   timestamp: z.string().datetime(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 export type ContractErrorV1 = z.infer<typeof ContractErrorV1Schema>;
 
