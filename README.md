@@ -7,7 +7,7 @@ Switchyard is a planned Windows-first local bridge connecting an existing **Chat
 > - v0.2.0 / M03: walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver) verified; Gate G2 PASS.
 > - v0.2.0 / M04: critical connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope (K01, K02, K03, K05, K07, K08 and fixture evidence under K11, using a fake driver).
 > - Verified baseline (corrected candidate, SW-013 commits `6e8a39b` and `cf97d96`): 123 unique passing tests (100 node-runner tests, including the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips; build and typecheck exit 0; `npm audit` reported 0 vulnerabilities when observed. The earlier pre-correction baseline (`77dab0c`, SW-011) was 106 tests (83 node-runner + 23 contracts). v0.2.0 is an internal implementation candidate; it is not pushed, merged, tagged, published or released.
-> - Pre-release readiness: the first Stage 5 audit (SW-012) returned NEEDS_CORRECTION; SW-013 closed its findings in code and the documents were reconciled in SW-014. A new complete Stage 5 audit on the final candidate is pending; no release readiness is claimed.
+> - Release history: the first Stage 5 readiness audit (SW-012) returned NEEDS_CORRECTION; SW-013 closed its findings in code, SW-014 reconciled the documents, and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP for candidate `7d1d5c4`. Release preparation (SW-016) is recorded in `CHANGELOG.md` and `docs/releases/v0.2.0.md`. This is a readiness record for an internal fixture-scope candidate, not a publication or production-readiness claim.
 > - Not verified or not implemented: native ChatGPT MCP (K04), durable SQLite run intent (K06), artifact discovery (K09), durable snapshots (K10), ChatGPT composer insertion (K12), real Codex/Claude Code execution, production pairing, OS-enforced sandboxing, and signed-in ChatGPT interaction.
 > - v0.3.0 and later (M05-M16) are not implemented.
 
@@ -15,7 +15,7 @@ Switchyard is a planned Windows-first local bridge connecting an existing **Chat
 
 ## Build and verification commands
 
-Defined in the root `package.json` (workspaces: `packages/contracts`, `apps/daemon`, `apps/extension`; all packages are private and not published):
+Defined in the root `package.json` (workspaces: `packages/contracts`, `apps/daemon`, `apps/extension`; the root, daemon and extension packages are `private`; `@my-centcom/contracts` is an internal shared package whose manifest is not flagged private but whose publication is not authorized; nothing is published):
 
 | Command | Effect |
 | --- | --- |
@@ -33,6 +33,8 @@ The vertical tests require a project-local Playwright Chromium (build 1194) unde
 - **Daemon entry:** `node apps/daemon/dist/bootstrap/main.js` starts the fixture daemon only when that file is the process entry script (canonical-path comparison, so directories containing spaces work). Importing the module, e.g. `startM03Daemon`, never starts a listener. `PORT` selects the port (default `0`, ephemeral); the actual `http://127.0.0.1:<port>` is printed. A startup failure (for example the port is in use) prints `[daemon] Startup failure` to stderr and exits nonzero. On Windows, forced termination does not run the SIGINT/SIGTERM handlers; the tests verify exit and listener release, not graceful shutdown.
 - **HTTP boundary:** the daemon binds only to `127.0.0.1`. Request bodies are limited to 65536 bytes (`M03_HTTP_BODY_LIMIT_BYTES`); a larger body gets HTTP 413 with a sanitized `ContractErrorV1` envelope (`INVALID_PAYLOAD`, `BODY_TOO_LARGE`, synthetic request ID `req.m03-unknown`) before authorization or the driver. Malformed JSON gets a sanitized HTTP 400 and does not stop the server. The fixture token, project/plugin/operation authorization and fail-closed Origin policy are unchanged.
 - **Dependencies:** Zod is pinned to exactly 4.6.7 in `packages/contracts`, `apps/daemon` and `apps/extension`. The root `package-lock.json` and the nested `packages/contracts/package-lock.json` both resolve Zod 4.6.7; `npm ls zod --all` shows one copy. GHSA-mrhx-c7xc-m3w5 (Zod below 4.6.6) does not affect this resolved tree, and `npm audit` reported 0 vulnerabilities when run; that is an observation at that time, not a permanent guarantee. The security tier remains path checks only; there is no operating-system-enforced sandboxing.
+
+Release notes and change history: `CHANGELOG.md` and `docs/releases/v0.2.0.md` (including acknowledged limitations RISK-V020-01 to RISK-V020-03).
 
 ## Overview
 

@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Versions are internal milestones; no version has been published to an npm registry.
+
+## [0.2.0] - Internal walking skeleton (release candidate; date not assigned)
+
+Scope: M03 (walking skeleton, Gate G2) and M04 (critical connection verification, Gate G3, accepted for the bounded fixture scope). Details, evidence and limitations: `docs/releases/v0.2.0.md`.
+
+### Added
+- npm workspace (`packages/contracts`, `apps/daemon`, `apps/extension`) building on the v0.1.0 shared-contracts baseline.
+- Loopback Fastify daemon (`127.0.0.1` only) with `GET /health` and `POST /v1/dispatch`.
+- Manifest V3 extension: service worker, content script and an extension-owned probe page; fixture-only message capture with explicit preview-then-dispatch.
+- Fixture authorization, in-memory run coordinator and a deterministic fake `PluginDriver`.
+- Request validation, synchronous idempotency reservation, duplicate and conflicting request rejection.
+- FAILED, UNKNOWN and CANCELLED outcome classification; test-scoped pending cancellation and cancellation/completion race indicator.
+- Selection fingerprinting and stale-selection rejection; sender, Origin and canonical-loopback-URL restrictions; redirect refusal; strict response correlation.
+- Read-only fixture evidence retrieval with allowlisted paths, SHA-256 verification, selected-only return shapes and rejection of unknown, forged, excluded or tampered artifacts.
+- 65536-byte HTTP request-body limit (HTTP 413) and sanitized HTTP 400 handling of malformed JSON.
+- Permanent tests: daemon entry-point/Windows spaced-path tests (`tests/contracts/m04-windows-entry.test.mjs`) and HTTP boundary tests (`tests/contracts/m04-http-readiness.test.mjs`).
+
+### Changed
+- Daemon direct-execution detection compares canonical filesystem paths, so the daemon starts from directories containing spaces; importing the module remains side-effect free.
+- Zod upgraded from 3.x to the exact release 4.6.7 across the three workspaces (resolves advisory GHSA-mrhx-c7xc-m3w5 in the tested dependency tree); `z.record` signatures adapted; contract schema version 1 unchanged.
+
+### Security
+- Stage 5 readiness audit: PASS_READY_FOR_RELEASE_PREP for the internal fixture scope (candidate `7d1d5c4`). `npm audit` reported 0 vulnerabilities when observed.
+- Acknowledged limitations of this internal candidate (not production security claims): any local `127.0.0.1` port is accepted as the daemon destination (RISK-V020-01); the fixture uses a hard-coded test authorization token (RISK-V020-02); the extension checks response size after buffering (RISK-V020-03). See the release notes.
+
+### Verification
+- 123 unique automated tests passing (100 node-runner tests, including 22 headless-Chromium vertical tests, plus 23 contracts-package tests); 0 failures, 0 skips.
+
+### Not included
+- Real Claude Code or Codex execution, durable SQLite storage, production pairing and project grants, native ChatGPT MCP access, ChatGPT composer integration, OS-enforced sandboxing, verified process-tree cancellation, Linux/macOS validation.
+
+## [0.1.0] - Contracts baseline
+
+- Shared contract authority in `packages/contracts` (Gates G0 and G1). Historical record: `ROADMAP.md`.
