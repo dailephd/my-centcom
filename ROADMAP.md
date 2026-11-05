@@ -46,8 +46,8 @@ flowchart TD
     M06 --> M09[M09 Real Claude Code CLI]
     M07 --> M08
     M07 --> M09
-    M08 --> M10[M10 Chrome dispatch workflow]
-    M09 --> M10
+    M08 -. selected adapter option .-> M10[M10 Chrome dispatch workflow]
+    M09 -. selected adapter option .-> M10
     M07 --> M11[M11 Artifact discovery and return]
     M10 --> M11
     M05 --> M12[M12 Optional MCP gateway]
@@ -58,6 +58,8 @@ flowchart TD
     M14 --> M15[M15 User journey gate G8]
     M15 --> M16[M16 Hardening and readiness]
 ```
+
+The M08 and M09 dashed edges into M10 are **alternatives**, not an AND dependency: only one evidence-selected real agent driver is required for the first functional journey. This amends the historical both-agent prerequisite without deleting either milestone.
 
 The lines express prerequisites, not a rigid prohibition on working on an
 independent bounded task. M05–M11 can interleave small vertical integrations
@@ -78,7 +80,7 @@ for M10 or M11.
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
 | M08 | Real Codex CLI agent driver | M06/M07 | G4/G5 | NOT_STARTED |
 | M09 | Real Claude Code CLI agent driver | M06/M07 | G4/G5 | NOT_STARTED |
-| M10 | Actual Chrome dispatch and arrivals | M08/M09 | G4/G5 | NOT_STARTED |
+| M10 | Actual Chrome dispatch and arrivals | M05/M06/M07 and one selected verified driver (M08 or M09) for MVP; expand to both later | G4/G5 | NOT_STARTED |
 | M11 | Artifact snapshots and selected return | M07/M10 | G4/G5 | NOT_STARTED |
 | M12 | Optional native ChatGPT MCP reads/actions | M05/M07/M01 | Separate capability gates | NOT_STARTED |
 | M13 | Entire required production composition | M05–M11 | G6 | NOT_STARTED |
@@ -92,7 +94,78 @@ planning state, not a gate result. Do not infer a higher gate from a lower
 one: G2 proves the scaffold's wiring, not working real CLI tools; G6 proves
 composition, not real Chrome or account permissions.
 
-## Versioned delivery plan
+## Functional-first delivery plan — current authority (2026-11-05)
+
+### Governing engineering principle
+
+Design the stable architecture for the full product, implement **only the smallest real, useful, end-to-end capability**, and extend that architecture incrementally through existing component owners and adapter contracts. A supported backend is an example of a pluggable implementation, **not** a vendor that must be implemented first. Codex CLI and Claude Code CLI are target agents; the initial adapter is selected later using actual current-version interface, authentication, permission, output, and safety evidence. A provider choice must not change the generic workflow.
+
+Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implemented shared contracts, and the M03/M04 fixture-based regression evidence. Engineering milestones and **functional releases are distinct**. An engineering milestone can complete without generating a product release; a release must prove a complete, independently usable journey on real required interfaces. Never call a partial implementation of a milestone an entire milestone PASS.
+
+**Stable pipeline:** explicit ChatGPT instruction → extension preview and approval → authenticated loopback → project authorization → coordinator and durable intent → selected installed CLI through C04/C06 → truthful normalized events, result, and Git evidence → immutable selected response → user-approved return to the original ChatGPT conversation. The first real implementation uses minimal true behavior along this pipeline; fakes remain only in tests.
+
+### Internal engineering history — not functional releases
+
+- **v0.1.0:** requirements, architecture and versioned shared-contract checkpoint (G0/G1).
+- **v0.2.0:** fixture-based Chromium/Fastify walking skeleton, connection and negative-path acceptance (G2/G3 within documented fixture scope). PR #1 proposes integrating that code into private main. It is **not** an MVP, public distribution, or working real-agent product. Preserve its commit and test evidence; this roadmap amendment neither merges PR #1 nor creates a tag or GitHub Release.
+- The older component-per-version schedule is retained below **only as superseded historical planning**. Its v0.3.0–v1.0.0 allocations are not current release obligations or the current implementation order.
+
+### First functional MVP — provisional v0.3.0
+
+**User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, explicitly pair the extension and daemon, register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
+
+**Required minimal real slices:** C01/C11 Chrome interaction and side panel; C02 paired loopback; C03 project identity and grants; C04 capability-aware registration of one selected agent; C05 generic coordinator; C06 shared safe process host and one real driver; C07 prompt provenance and basic Git observation; C08 immutable final-text snapshot and return selection; C09 minimum durable intent/event/outcome/recovery records. C10 remains independently account-gated. This does **not** require a second agent, a general marketplace, broad file/report search, multiple artifact shipment, attachments, advanced session management, or native ChatGPT MCP.
+
+**Security prerequisite:** Real execution requires actual principal/project authorization, verified CLI identity, constrained invocation, bounded output, and honest Windows process/file containment. shell=false, cwd, windowsHide, or Job Objects alone do **not** prove prevention of writes outside the project. Where the required containment cannot be demonstrated, unsafe mutating acceptance is blocked, not reported OS_ENFORCED. No test-only fixture token, fake driver, fixture DOM, or injected test origin may satisfy the real MVP journey.
+
+### MVP implementation batches — one version, not six releases
+
+1. **B01 — Real-boundary feasibility:** verify signed-in ChatGPT selection and user-approved composer insertion, inspect both candidate agent interfaces, determine safe Windows execution/write-containment and installation prerequisites, then record one evidence-based first-adapter decision. Do not preselect a vendor or implement both agents.
+2. **B02 — Minimum real trust and durability:** C02/C03 pairing, approved roots/grants, origin/destination enforcement, bounded responses; C05/C09 durable intent, deduplication, single active mutation, events and restart reconciliation. Replace fixture token and arbitrary local-port assumptions before enabling real agent execution.
+3. **B03 — Shared execution with one real adapter:** C04 generic registry/capability entry; C06 shared process host and one selected CLI adapter; C07 minimum real Git/provenance evidence. Verify an actual harmless task in an approved project. Keep provider flags and event parsing inside C06, not transport, coordinator, storage or UI.
+4. **B04 — Real Chrome departure and status:** C01/C11 select real ChatGPT text, choose project/registered capability, preview/approve, observe progress/errors and cancel using the existing transport and coordinator. No second dashboard or provider-specific UI path.
+5. **B05 — Real selected text return:** C08/C09 immutable final response and selected return packet; C01/C11 preview and insert into the original composer. Distinguish prepared, inserted and user-submitted; no automatic submission or generalized report discovery yet.
+6. **B06 — MVP real acceptance:** clean installation and startup, real Chrome → real selected CLI → correlated output/Git → same-conversation draft, plus negative/security/cancel/restart checks. Apply *version-scoped* composition, platform, and user-journey verification without falsely asserting final whole-system G6/G7/G8 PASS; then run normal version Stage 4 documentation, Stage 5 readiness, Stage 6 preparation, Stage 7 authorized publication/deferral, Stage 8 next version.
+
+These batches follow **capability-specific dependencies**, not a command to finish every future feature in each component. Contracts precede consumers; authorization and durable intent precede effects; the generic process host precedes its first adapter; actual output precedes return; a real browser test precedes real-browser acceptance. Independent bounded work may overlap once its specific prerequisites pass.
+
+### Subsequent functional increments — evidence-driven, not fixed component releases
+
+- **Next additional agent (provisional v0.4.0):** implement a second real driver through the existing registry, process host, coordinator, storage and Chrome workflow; add conformance tests, not another application. Either Codex or Claude may be first.
+- **Evidence workflows:** bounded project search, report discovery, safe current file reads, Git freshness, explicit planning-context handoff, multi-artifact selection and return without Explorer path hunting.
+- **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.
+- **Workflow depth:** richer run history, concurrency, supported resume/session interactions, retention and attachment handling as actual needs justify them.
+- **Account-gated native tools:** independent C10 real-account read and action feasibility, never equated to Chrome click transport.
+- **v1.0.0:** stabilized supported product with declared security, compatibility, installation and complete release-scope acceptance.
+
+Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
+
+### Unchanged component ownership and revised milestone allocation
+
+| Milestone | Current functional delivery interpretation |
+| --- | --- |
+| M00–M04 | Accepted historical foundation and fixture-only gates; all their tests remain. |
+| M05 | Minimum real grants, pairing, durable intent and recovery for MVP; expand in same owners later. |
+| M06 | Generic registry and process-host subset for first real driver; self-service installed CLI registration later. |
+| M07 | Minimum prompt/project/Git evidence for MVP; full search/report retrieval later. |
+| M08, M09 | Distinct target driver responsibilities. Implement **whichever selected adapter first**, and the other in a later functional increment. Neither vendor is architecturally privileged. |
+| M10 | Real Chrome dispatch uses **one verified installed agent** for first MVP, then adds agents through the same capability-driven workflow. |
+| M11 | Final-text immutable snapshot and user-approved text return for MVP; generalized discovery and attachments later. |
+| M12 | Independent optional/account-gated MCP integration. |
+| M13–M16 | Keep complete-system obligations and gates; additionally use explicitly scoped acceptance for each functional release. Scoped PASS never silently becomes global G6/G7/G8 PASS. |
+
+**Dependency amendment (supersedes older graph and summary where inconsistent):** The first actual M10 user journey requires the **selected, verified one of M08 or M09**, not completion of **both** M08 and M09. The first M11 text return requires real final output and an immutable snapshot, not completion of all future search/report capabilities. Preserve M08/M09 as separate engineering milestones and preserve final full-product acceptance criteria; only the early-release dependency edges change. Adding a second conforming driver should principally add its driver, capability registration and tests; it must not fork the transport, generic run model, persistent schema or user journey. If it does, adjudicate the broken boundary before implementing a parallel path.
+
+### Privacy and integration
+
+Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 remains an open, independent private v0.2.0 code-integration review; this planning change does not merge, modify or bypass it.
+
+
+## Historical component-per-version plan (superseded for scheduling; retained intact)
+
+The following original release allocations record the earlier component-by-component plan and are **not** current version-release requirements. Use the functional-first section above for delivery scope. The milestone details M00–M16 below remain authoritative for engineering responsibilities except for the explicitly amended first-agent and first-return prerequisites.
+
+## Versioned delivery plan — historical
 
 This section establishes the binding version mapping for Switchyard's milestones (M00–M16).
 These are planned target delivery versions, not shipped releases. No publication, push, tag,
@@ -537,6 +610,8 @@ retrieved, identified and kept distinct from guessed agent prose.
 
 ## M08 — Real Codex CLI driver
 
+**Delivery scheduling:** eligible as the first driver **or** a later additive adapter. Global Planner selection is evidence-driven; no fixed priority over M09.
+
 **Goal:** replace the fake driver with a verified installed Codex integration.
 
 **Required work**
@@ -559,6 +634,8 @@ observed artifacts and truthful lifecycle results.
 
 ## M09 — Real Claude Code CLI driver
 
+**Delivery scheduling:** eligible as the first driver **or** a later additive adapter. Global Planner selection is evidence-driven; no fixed priority over M08.
+
 **Goal:** achieve the same user workflow through the installed Claude Code.
 
 **Required work**
@@ -579,7 +656,7 @@ contract, without relying on terminal rendering as the semantic source.
 
 ## M10 — Production Chrome dispatch experience
 
-**Goal:** integrate the existing ChatGPT page with both real agent plugins.
+**Goal:** integrate the existing ChatGPT page first with one verified real agent, then extend the same capability-aware workflow to other agent plugins. The milestone's complete multi-agent target remains preserved.
 
 **Required work**
 
@@ -591,13 +668,13 @@ contract, without relying on terminal rendering as the semantic source.
 5. Reject rogue page messages, stale tab/selection, daemon offline and expired
    pairing without launching tools.
 
-**Tests:** exact user-selected prompt reaches real Codex and real Claude; no
-surprise developer terminals; disallowed operation cannot dispatch.
+**Tests:** for the first MVP, an exact user-selected prompt reaches the one selected real agent; no surprise developer terminals and disallowed operations cannot dispatch. Later multi-agent acceptance repeats the same journey for Codex and Claude without a parallel UI.
 
-**Gate G4/G5:** actual Chrome-assisted prompt dispatch works for both real
-agents and the user can inspect the run. No native model tool claims implied.
+**Gate G4/G5:** the selected verified real agent works through actual Chrome-assisted prompt dispatch and the user can inspect the run for the first scoped MVP; full both-agent milestone acceptance remains pending until both run through the same generic flow. No native model tool claims implied.
 
 ## M11 — Artifacts and approved return to ChatGPT
+
+**MVP subset:** immutable snapshot of a real final text response and user-approved insertion into the originating ChatGPT composer; selected submission is not automatic. Full report discovery, multi-artifact shipment and attachments remain the milestone's later engineering scope under C08, not early-release prerequisites.
 
 **Goal:** complete the useful return direction without File Explorer.
 
