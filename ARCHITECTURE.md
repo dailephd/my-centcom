@@ -9,17 +9,54 @@ refreshable repository evidence, discovery of generated reports, selective retur
 of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Document revision:** 2026-11-05 (M02 Contract Foundation update).
-- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests; applications (`apps/daemon/`, `apps/extension/`) remain planned for M03+.
+- **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0).
+- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is not merged or released.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
   `software-component-decomposition-workflow-reviewed.txt` (2026-10-12).
 - **Execution schedule:** `ROADMAP.md` is the milestone and evidence record.
 
-This is a planned target architecture, not a description of functioning
-software. The preflight milestone must inspect any existing repository and
-reuse verified owners rather than create a parallel implementation.
+This is a planned target architecture, not a description of a complete,
+functioning product. Only the parts listed under "Implemented v0.2.0 status"
+exist as running code, and only against fixtures and a fake driver. Any
+implementation must inspect the existing repository and reuse verified owners
+rather than create a parallel implementation.
+
+## Implemented v0.2.0 status
+
+Source-grounded as of `feature/v0.2.0` at `77dab0c` (SW-011). The component
+sections below describe the target design; their "Proposed owner" paths are now
+real directories for the components marked implemented here.
+
+| Component | v0.2.0 state | Actual owner (source) |
+| --- | --- | --- |
+| C01 | Implemented for a fixture page only: content script (`[data-centcom-fixture-message]`), service worker, extension-owned probe page. No side panel; no `chatgpt.com` match; ChatGPT DOM compatibility NOT_VERIFIED. | `apps/extension/src/content/captureSelection.ts`, `src/background/serviceWorker.ts`, `src/probe/`, `manifest.m03.json` |
+| C02 | Implemented: Fastify on `127.0.0.1`, `GET /health`, `POST /v1/dispatch`, exact-match Origin gate (fail closed). Pairing is a fixture token only; production pairing NOT_IMPLEMENTED. No MCP endpoint. | `apps/daemon/src/transports/http/dispatch.ts`, `src/bootstrap/` |
+| C03 | Fixture stub: one project, plugin and operation, plus an allowlisted read-only evidence path; invocations are minted only by the fixture authorizer. No project registry, grants or path containment. | `apps/daemon/src/projects/fixtureAuthorization.ts` |
+| C05 | In-memory coordinator with synchronous idempotency reservation. No durable ledger, worktree lock or restart reconciliation. | `apps/daemon/src/runs/inMemoryCoordinator.ts` |
+| C06 | Deterministic fake driver only (never spawns a process). No host, no real Codex/Claude Code driver. | `apps/daemon/src/plugins/drivers/fakePluginDriver.ts` |
+| C04, C07, C08, C09, C10, C11 | Not implemented (planned M05–M12). | none |
+
+Behavior verified by tests at this version:
+
+- **Run lifecycle.** The coordinator drives `CREATED -> QUEUED -> STARTING -> RUNNING -> terminal`, enforcing transitions through `assertValidLifecycleTransition`. The v0.2.0 coordinator does not model `AWAITING_USER_APPROVAL` (it moves `CREATED -> QUEUED`) or `WAITING_AGENT_APPROVAL`; approvals are NOT_IMPLEMENTED. The contract's transition table (`packages/contracts/src/lifecycle.ts`) is a superset of the diagram below: it also permits `CREATED -> QUEUED`/`CANCELLED`, `AWAITING_USER_APPROVAL -> FAILED`, `QUEUED -> CANCEL_REQUESTED`, `STARTING -> CANCEL_REQUESTED`, `WAITING_AGENT_APPROVAL -> CANCEL_REQUESTED`/`CANCELLED`, and `CANCEL_REQUESTED -> FAILED`.
+- **QUEUED cancellation.** A cancellation received while a dispatch is paused in `QUEUED` (test-scoped `beforeLaunch` hook) records `QUEUED -> CANCEL_REQUESTED -> CANCELLED`; `driver.invoke` is never called, no driver cancel is issued, and the receipt reports `acknowledged: true, processTerminated: false` (no process existed). Tests: `tests/contracts/m04-coordinator.test.mjs` P01–P04, `tests/contracts/m04-http.test.mjs` H13.
+- **Cancellation/completion race.** If completion arrives while the run is `CANCEL_REQUESTED`, the run ends `COMPLETED` with `cancellationRacingWithCompletion: true`; a terminal run is never overwritten. An unconfirmed driver cancel leaves the run `CANCEL_REQUESTED` rather than claiming `CANCELLED`; a failed driver cancel yields `UNKNOWN`. Test: `m04-coordinator` C09, C11. Cancellation is in-memory and test-scoped; there is no public cancellation workflow or process-tree termination.
+- **Error classification.** Only `COMPLETED` resolves a dispatch. Definite driver failures (`NATIVE_CLI_FAILURE`, or `TIMEOUT` with confirmed termination) become `FAILED`; any indeterminate driver or coordinator fault becomes `UNKNOWN` (`UNKNOWN_PROCESS_OUTCOME`); confirmed cancellation is `CANCELLED` (its own error code, not `NATIVE_CLI_FAILURE`). HTTP mapping is in `mapErrorCodeToHttpStatus` (e.g. `CANCELLED`/idempotency conflicts 409, `NATIVE_CLI_FAILURE` 502, `UNKNOWN_PROCESS_OUTCOME` 503) with a sanitized `INTERNAL_ERROR` for unexpected faults. The implemented codes are the `ContractErrorCode` set in `packages/contracts/src/errors.ts`, which differs from the illustrative per-component failure names in this document. Tests: `m04-coordinator` C06–C08, `m04-http` H08–H12.
+- **Request deduplication.** The reservation is keyed by idempotency key and checked before the first asynchronous boundary; an identical operation (same request ID and fingerprint) shares the original result without re-invoking the driver, a reused key with a different request or payload is `IDEMPOTENCY_CONFLICT`, and a reused request ID with a different key is `DUPLICATE_REQUEST`. This is in-memory only, not the durable K06 reservation (M05). Tests: `m04-coordinator` C01–C05, `m04-http` H06/H07, browser B11.
+- **Browser Origin.** An `Origin` header on `POST /v1/dispatch` must exactly equal a configured allowed origin; with none configured every present Origin is rejected. A missing Origin is not rejected: Origin is a browser-enforced hint, not authentication, and the fixture token plus operation policy remain mandatory. Tests: `m04-http` H05/H05b, browser X6. Known UX limitation: the extension surfaces an Origin rejection as `MALFORMED_RESPONSE`.
+- **Selection identity and staleness.** The service worker binds a SHA-256 fingerprint of tab ID, source URL, conversation ID and captured text at preview time; changed text, conversation, source URL or target tab, or a non-probe sender, is rejected before the daemon is contacted. Only canonical `http://127.0.0.1:<port>` daemon URLs are accepted and redirects are refused. Tests: browser B01–B07, B10.
+- **Fake evidence and return-cargo boundary.** `GET_CONTEXT` is a read-only branch that never touches the coordinator or driver. It serves only an explicitly injected in-memory fixture source and an exact-path allowlist, recomputes SHA-256 digests, and copies only explicitly selected artifacts; provenance flags state `realProjectFile: false`, `durableArtifactService: false`, `composerCapability: false`. "Prepare Return" yields `ReturnCargoV1` as prepared data and performs no composer insertion or submission (K12 untouched). Tests: `tests/contracts/m04-evidence.test.mjs` E01–E09, E11, E12 and S01–S05 (E10 is covered in the browser suite); `tests/vertical/m04-evidence-browser.test.mjs` X1–X7.
+- **Source versus test-fixture ownership.** Production source (`apps/`, `packages/contracts/src/`) never imports from `tests/`. The evidence source, controlled driver (cancellation/failure injection) and static fixture server live in `tests/fixtures/` and are supplied through explicit dependencies (`evidenceSource`, `beforeLaunch`, `allowedOrigins`, `requestObserver`). `src/bootstrap/main.ts` configures none of them, so the default daemon rejects all Origin-bearing requests and has no evidence source.
+
+Connection coverage at v0.2.0 (executed with fixtures/fake driver versus design-only):
+
+| Connection | v0.2.0 |
+| --- | --- |
+| K01, K02, K03, K05, K07, K08 | Executed against the fixture page, real headless Chromium MV3 extension, real Fastify routing and the fake driver. Not executed against ChatGPT Web or any real CLI. |
+| K11 | Executed only as bounded fixture evidence and response presentation. |
+| K04, K06, K09, K10, K12 | Contract defined (M02); NOT_IMPLEMENTED / NOT_VERIFIED. |
 
 ## Product boundary
 
@@ -544,9 +581,8 @@ Proposed structure, subject to repository inspection:
 <verified-switchyard-project-root>/
   project-description.txt
   milestones.txt
-  docs/
-    ARCHITECTURE.md
-    ROADMAP.md
+  ARCHITECTURE.md           (authoritative documents stay at the repository root,
+  ROADMAP.md                 not under docs/; see manifest.txt Section 1)
   packages/contracts/
   apps/daemon/
     src/bootstrap/
@@ -649,7 +685,8 @@ of a real Chrome user journey or of native ChatGPT MCP capability.
 - `project-description.txt` — product outcome and requirement inventory.
 - `milestones.txt` and `ROADMAP.md` — execution order and acceptance gates.
 - `switchyard-v3-implementation-plan.txt` — earlier detailed design input,
-  subordinate to later explicit decisions and evidence.
+  subordinate to later explicit decisions and evidence (not included in this
+  repository; see `START_HERE.md`).
 - `software-component-decomposition-workflow-reviewed.txt` — development
   workflow and gate definitions (2026-10-12).
 - [my-dev-kit-orchestrator architecture](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ARCHITECTURE.md)

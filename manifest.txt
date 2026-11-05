@@ -1,6 +1,6 @@
 # Switchyard Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12)
+# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -8,7 +8,7 @@
 ======================================================================
 
 Project Name: Switchyard
-Status: v0.2.0 implementation on feature/v0.2.0 (not merged, not released). M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 acceptance is the Global Planner's decision (SW-009 recommendation recorded in .switchyard-dev/reports/). Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. v0.3.0 and later are not implemented.
+Status: v0.2.0 implementation on feature/v0.2.0 (not pushed, merged, tagged or released; internally verified implementation candidate). M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Verified baseline: 106 unique passing tests (83 node-runner including 22 Chromium vertical, plus 23 contracts-package). Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. v0.3.0 and later are not implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
   1. software-component-decomposition-workflow-reviewed.txt (Process authority)
@@ -38,7 +38,7 @@ ROADMAP.md                                              Authoritative Document  
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
-README.md                                               Public Documentation    Project overview and planned baseline status
+README.md                                               Public Documentation    Project overview, current status and verified build/test commands
 .gitignore                                              Git Configuration       Tracking policy and local artifact exclusions
 AGENTS.md                                               Agent Instructions      Adapter to agents.txt
 CLAUDE.md                                               Agent Instructions      Adapter to claude.txt

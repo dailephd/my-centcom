@@ -6,9 +6,9 @@ This document is the ordered implementation roadmap for **Switchyard**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-05 (M03 walking skeleton reconciliation; M04 connection verification progress on `feature/v0.2.0`).
+- **Revision:** 2026-11-05 (M03 walking skeleton reconciliation; M04 connection verification on `feature/v0.2.0`; SW-011 Stage 4 source-grounded reconciliation).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (task SW-007); Gate G3 PASS is recommended pending Global Planner acceptance (reaudited by SW-009). v0.2.0 is not merged or released. M05–M16 remain unimplemented.
+- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified implementation candidate: it is not pushed, merged, tagged, published or released. M05–M16 remain unimplemented.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -72,7 +72,7 @@ for M10 or M11.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | IMPLEMENTED on feature/v0.2.0 (SW-007, corrected by SW-008); G3 PASS recommended, not yet accepted |
+| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; not merged or released |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
@@ -151,17 +151,19 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 - **Version goal:** Construct and verify a minimal runnable walking skeleton linking Chrome extension dispatch to a controlled fake CLI driver over loopback HTTP, validating critical connection boundaries.
 - **Included milestones:** M03, M04.
 - **Features in scope:**
-  - Minimal Chrome MV3 extension popup/content script.
+  - Minimal Chrome MV3 extension: content script, service worker and an extension-owned probe page (preview-then-dispatch); no popup and no side panel (C11 is planned for M10/M11).
   - Loopback Fastify HTTP transport adapter (C02).
   - In-memory execution coordinator stub (C05).
   - Fake CLI plugin driver returning deterministic events.
-  - End-to-end positive and negative connection tests for critical connections K01–K12.
+  - End-to-end positive and negative connection tests for the critical connections that exist at v0.2.0 (see the scope clarification below). The K01–K12 contracts themselves were frozen in M02; the v0.2.0 tests execute only a subset of them.
+  - **Scope clarification (SW-011).** Executed runtime coverage with the fake driver and fixtures: K01, K02, K03, K05, K07, K08, and bounded fixture evidence plus response presentation under K11 (read-only `GET_CONTEXT` against an in-memory fixture source; test-only "Prepare Return" produces `ReturnCargoV1` as prepared data). Design-contract coverage only (frozen in M02, not executed against real adapters in v0.2.0): K04 native ChatGPT MCP (M12), K06 durable SQLite run-intent reservation (M05), K09 production artifact discovery (M07/M11), K10 durable artifact storage (M05/M11) and K12 actual ChatGPT composer integration (M10/M11). Fixture tests do not establish real-adapter capability; these connections remain required future work and are reported as NOT_IMPLEMENTED / NOT_VERIFIED.
 - **Features out of scope:** Real Claude Code or Codex CLI execution, persistent SQLite database, project file searching, Git observation, composer return injection, native MCP.
 - **Major dependencies:** v0.1.0 contract freeze (Gate G1).
 - **Required implementation batches:** M03 walking skeleton batch; M04 connection test suite batch.
 - **Acceptance gate:** Gate G2 (`WALKING_SKELETON_RUNNABLE`) and Gate G3 (`CRITICAL_CONNECTIONS_VERIFIED`).
 - **Expected verification evidence:** Automated test suite exercising K01, K02, K03, K05, K07, K08 with fake driver; error responses for invalid tokens and malformed payloads; verified end-to-end event flow.
 - **Relationship to previous and next versions:** Succeeds v0.1.0; proves architectural wiring before v0.3.0 replaces stubs with durable storage and plugin runtime.
+- **Acceptance status:** G2 PASS and G3 accepted PASS (bounded fixture scope). Verified baseline at `feature/v0.2.0` `77dab0c`: 106 unique passing tests (83 node-runner tests, which include the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips; build and typecheck exit 0. Internally verified implementation candidate; not published or released.
 
 ---
 
@@ -373,7 +375,7 @@ ones are `BLOCKED` only after reliable eligibility evidence.
 
 ## M02 — Architecture and contract freeze
 
-**Status:** PASS (Contract baseline implemented in packages/contracts with comprehensive Zod schemas, 22 passing tests, and verified typecheck; audited and verified under task SW-005-M02-G1-CLOSURE).
+**Status:** PASS (Contract baseline implemented in packages/contracts with comprehensive Zod schemas, 22 passing tests at the time of closure (the contracts package contains 23 tests at the v0.2.0 audit), and verified typecheck; audited and verified under task SW-005-M02-G1-CLOSURE).
 
 **Goal:** define the system owners and versioned interfaces before coding.
 
@@ -452,7 +454,9 @@ negative paths pass; error and cancellation semantics are demonstrated.
 - SW-008 corrections (observed evidence; not an acceptance decision): read-only `GET_CONTEXT` evidence request and selected return shape verified against a deterministic in-memory fixture source (no plugin driver, no run state, no real project file, no durable artifact service); a test-only "Prepare Return" produces `ReturnCargoV1` as prepared data only and performs no composer insertion or submission (K12 untouched).
 - SW-008: canceled pending dispatch verified through a test-scoped pre-launch hook (CREATED -> QUEUED -> CANCEL_REQUESTED -> CANCELLED, driver never invoked); confirmed cancellation now has its own `CANCELLED` error code (HTTP 409) instead of `NATIVE_CLI_FAILURE`; Origin policy is fail-closed (no configured exact origins rejects every present Origin).
 - Still not covered: a public cancellation workflow and production process-tree cancellation (M05/M06). Cancellation is exercised at the coordinator and HTTP-adapter level only.
-- SW-009 independent audit (observed evidence; recommendation only, Global Planner owns acceptance): build, typecheck, `npm test` (78 node-runner + 23 contracts-package = 101 unique tests; the 22 vertical tests are part of the 78) and `npm run test:vertical` (22) were re-run with exit code 0 and 0 failures/skips. Recorded in `.switchyard-dev/reports/SW-009-*.txt`. Known gaps: no test selects an unknown or unlisted artifact; Origin-gate rejections surface in the extension as `MALFORMED_RESPONSE`.
+- SW-009 independent audit (observed evidence at that time; recommendation only, Global Planner owns acceptance): build, typecheck, `npm test` (78 node-runner + 23 contracts-package = 101 unique tests; the 22 vertical tests are part of the 78) and `npm run test:vertical` (22) were re-run with exit code 0 and 0 failures/skips. Recorded in `.switchyard-dev/reports/SW-009-*.txt`. SW-009 findings: (1) no test selected an unknown or unlisted artifact — **RESOLVED by SW-010** (see below); (2) Origin-gate rejections surface in the extension as `MALFORMED_RESPONSE` (HTTP 403 with a placeholder correlation id) — still open as a future UX correction; no v0.2.0 acceptance behavior depends on the label.
+- SW-010 gap closure (observed evidence; resolves the SW-009 artifact-selection finding): `tests/contracts/m04-evidence.test.mjs` S01–S05 exercise valid, unknown, excluded and forged artifact identities and tampered selected content (S02: daemon fails closed with `INTERNAL_ERROR` / `SELECTED_ARTIFACT_UNDECLARED` and no content; S03: excluded artifact absent from response and selection fails provenance; S04: forged id with a well-formed digest rejected, real id with forged digest rejected; S05: tampered content rejected and not returned). Browser tampering coverage was added to `tests/vertical/m04-evidence-browser.test.mjs` X5 (`forged-selection-id`, `excluded-selection-id` -> `SELECTION_PROVENANCE_INVALID`; Prepare Return yields `EVIDENCE_REQUIRED`, no cargo, no composer insertion). No production defect was found. Baseline after SW-010 and re-verified by SW-011 at `77dab0c`: `npm test` = 83 node-runner (including the 22 vertical) + 23 contracts-package = **106 unique tests, 0 failures, 0 skips**; `npm run test:vertical` = 22 (a subset, not additive).
+- Gate G3 acceptance: accepted PASS by the Global Planner for the bounded fixture-based M04 scope (SW-010 record); it does not extend to K04, K06, K09, K10, K12, real CLI execution, production pairing, OS-enforced sandboxing, process-tree cancellation or signed-in ChatGPT behavior.
 - Still unimplemented: K04 (native MCP), K06 (durable SQLite run-intent reservation), K09 (artifact discovery), K10 (durable snapshots), K12 (composer insertion). Fixture tests do not establish ChatGPT Web DOM compatibility.
 
 ## M05 — Durable local service and authorization
