@@ -1,12 +1,12 @@
-# Switchyard — start here
+# my-centcom — start here
 
 **Document date:** 2026-11-05 (functional-first roadmap amendment; historical v0.2.0 status retained)
-**Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.
-**Project state:** M00 (G0) PASS; M01 feasibility completed with explicit account/browser exclusions; M02 (G1) PASS; M03 (G2) PASS; M04 (G3) accepted PASS for the bounded fixture-based scope. The v0.2.0 walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver, headless-Chromium vertical tests) is implemented on `feature/v0.2.0`. It is not yet merged, tagged or released. Production persistence (SQLite), real CLI drivers, native MCP, artifact discovery and composer insertion are not implemented. Stage 5 readiness PASS_READY_FOR_RELEASE_PREP (SW-015). Corrections after the first Stage 5 audit (SW-013): daemon direct-entry detection fixed for paths with spaces, Zod 4.6.7, a 65536-byte request-body limit and new startup/HTTP boundary tests (123 unique tests).
-**Current baseline:** main contains the prior internal v0.1.0 contracts and M03 skeleton at `30e2b698`; private PR #1 proposes the verified v0.2.0 fixture-based engineering checkpoint from `release/v0.2.0` (head `bf082dc`). That PR is open and unmerged, and v0.2.0 is not a functional product release.
-**Next eligible task:** Reconcile private PR #1 integration under the existing Git governance process. Then use ROADMAP.md's **Functional-first delivery plan — current authority** to plan the first complete real ChatGPT → selected verified installed CLI agent → durable result → same-conversation draft journey (provisional v0.3.0). B01 verifies the real browser interfaces and both candidate agent protocols before the Global Planner chooses ONE initial adapter. No vendor-first assumption, second-agent prerequisite, or premature release is authorized.
+**Purpose:** Entry point for a new ChatGPT acting as my-centcom's Global Planner.
+**Project state:** M00 (G0) PASS; M01 feasibility completed with explicit account/browser exclusions; M02 (G1) PASS; M03 (G2) PASS; M04 (G3) accepted PASS for the bounded fixture-based scope. The v0.2.0 walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver, headless-Chromium vertical tests) is implemented on `feature/v0.2.0`. It is merged to private main (PR #1, 55520f5a) but not tagged or released. Production persistence (SQLite), real CLI drivers, native MCP, artifact discovery and composer insertion are not implemented. Stage 5 readiness PASS_READY_FOR_RELEASE_PREP (SW-015). Corrections after the first Stage 5 audit (SW-013): daemon direct-entry detection fixed for paths with spaces, Zod 4.6.7, a 65536-byte request-body limit and new startup/HTTP boundary tests (123 unique tests).
+**Current baseline:** main contains the prior internal v0.1.0 contracts and M03 skeleton at `30e2b698`; the v0.2.0 fixture-based engineering checkpoint was integrated: PR #2 merged into `release/v0.2.0` at 819285d8 and PR #1 merged into private main at 55520f5a (historical candidate head `bf082dc`). v0.2.0 is not a functional product release; SW-020/SW-021 tests are local evidence, not hosted CI or independent review; no tag, GitHub Release, npm publication or public visibility exists.
+**Next eligible task:** PR #1 integration is complete (see Current baseline). Use ROADMAP.md's **Functional-first delivery plan — current authority** to plan the first complete real ChatGPT → selected verified installed CLI agent → durable result → same-conversation draft journey (provisional v0.3.0). B01 verifies the real browser interfaces and both candidate agent protocols before the Global Planner chooses ONE initial adapter. No vendor-first assumption, second-agent prerequisite, or premature release is authorized.
 **Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.
-**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (private GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); PR #1's implementation/release branches are historical integration references, not a claim about the executing agent's current checkout.
+**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (private GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); PR #1's and PR #2's implementation/release branches are historical integration references, not a claim about the executing agent's current checkout. The `.switchyard-dev` and `.switchyard-data` directories are legacy physical compatibility paths that retain their names.
 
 ## Start-up reading order and authority
 
@@ -25,7 +25,7 @@ If the contents conflict, identify the precise documents, requirement/section, a
 
 ## The product to build
 
-Switchyard is a **local-first plugin-based bridge** between the user's **existing ChatGPT Web account in Chrome** and **installed command-line tools**. Initial agent plugins are **Claude Code CLI** and **Codex CLI**. Future user-installed CLI tools must be registerable without modifying Switchyard Core.
+my-centcom is a **local-first plugin-based bridge** between the user's **existing ChatGPT Web account in Chrome** and **installed command-line tools**. Initial agent plugins are **Claude Code CLI** and **Codex CLI**. Future user-installed CLI tools must be registerable without modifying my-centcom Core.
 
 Key experiences:
 
@@ -39,7 +39,7 @@ The CLI executables are the actual execution backends. Do not replace them with 
 
 ## Two distinct ChatGPT integration lanes
 
-**Required for first usable product: Chrome-assisted transport.** A Manifest V3 Chrome extension can capture a user-selected ChatGPT message, send it to an authenticated loopback Switchyard daemon and prepare selected results for returning to the conversation. This is **user-mediated**; it does not make tools autonomously callable by ChatGPT's model.
+**Required for first usable product: Chrome-assisted transport.** A Manifest V3 Chrome extension can capture a user-selected ChatGPT message, send it to an authenticated loopback my-centcom daemon and prepare selected results for returning to the conversation. This is **user-mediated**; it does not make tools autonomously callable by ChatGPT's model.
 
 **Separate, account-gated capability: Native ChatGPT tools via MCP.** If the actual account and platform permit it, expose narrow project search/read tools and, where separately authorized, bounded CLI actions. Real-account read and action feasibility must be verified separately. The cloud-hosted model must not be assumed able to reach local `127.0.0.1` directly; a supported, authenticated remote connection is required. Native model-initiated access is an important user goal; its absence must be reported, not hidden behind browser-assisted wording.
 
@@ -65,7 +65,7 @@ Never claim PASS from unsupported evidence. Keep outputs within the verified pro
 
 ## Current next action
 
-M00–M04 are complete only for the documented planning/fixture scopes; full real-user functionality is not implemented. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Do not predetermine the first agent vendor: choose it from measured feasibility and safety evidence. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 remains a separate unmerged private integration review; this planning amendment does not alter it. The M00 section below is historical.
+M00–M04 are complete only for the documented planning/fixture scopes; full real-user functionality is not implemented. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Do not predetermine the first agent vendor: choose it from measured feasibility and safety evidence. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 and PR #2 are merged (see Current baseline); that integration does not authorize a tag, release, publication or visibility change. The M00 section below is historical.
 
 ## Historical record: M00 preflight (completed)
 
@@ -77,4 +77,4 @@ After G0 is backed by evidence, perform narrow M01 feasibility probes. Only then
 
 ## This archive's scope (original planning handoff, historical)
 
-This section describes the original planning handoff; the repository now also contains application source and tests as described in Project state. The original text follows. This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the Switchyard CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.
+This section describes the original planning handoff; the repository now also contains application source and tests as described in Project state. The original text follows. This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the my-centcom CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.

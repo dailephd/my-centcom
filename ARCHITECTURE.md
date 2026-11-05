@@ -2,7 +2,7 @@
 
 ## Purpose and planning status
 
-Switchyard is a local-first, plugin-based control plane between the user's existing
+my-centcom is a local-first, plugin-based control plane between the user's existing
 ChatGPT Web conversation in Chrome and installed command-line tools, initially
 Claude Code CLI and Codex CLI. It enables explicit instruction dispatch,
 refreshable repository evidence, discovery of generated reports, selective return
@@ -10,7 +10,7 @@ of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
-- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is not merged or released.
+- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
@@ -63,12 +63,12 @@ Connection coverage at v0.2.0 (executed with fixtures/fake driver versus design-
 
 ## Product boundary
 
-Switchyard does not replace the ChatGPT Web client, Claude Code, or Codex.
+my-centcom does not replace the ChatGPT Web client, Claude Code, or Codex.
 It runs the installed CLI programs using their supported local interfaces;
 it does not call the vendors' model APIs as substitutes. The user keeps their
 existing ChatGPT account and active conversation.
 
-Switchyard's authoritative responsibilities are:
+my-centcom's authoritative responsibilities are:
 
 - Register projects, CLI plugins, supported operations, and explicit grants.
 - Accept user-approved instructions from the ChatGPT Chrome extension.
@@ -80,16 +80,16 @@ Switchyard's authoritative responsibilities are:
 
 ChatGPT retains responsibility for planning and analysis. CLI agents retain
 responsibility for reasoning and coding. Git and the filesystem retain authority
-for actual repository and file contents. Switchyard must distinguish observed
+for actual repository and file contents. my-centcom must distinguish observed
 facts from model-produced statements and test verdicts.
 
 ### Required distinction: two ChatGPT integration lanes
 
 **Lane A — Chrome-assisted user actions (required).** A Chrome Manifest V3
 extension selects a message from the signed-in `chatgpt.com` page. After a
-local confirmation it delivers the text to Switchyard. The extension can also
+local confirmation it delivers the text to my-centcom. The extension can also
 prepare a user-selected return packet for the same tab's composer. This lane
-does **not** make arbitrary Switchyard operations callable by ChatGPT's model.
+does **not** make arbitrary my-centcom operations callable by ChatGPT's model.
 
 **Lane B — native ChatGPT tools (optional, account-gated).** An authenticated
 MCP endpoint exposes bounded, reviewed project search/read operations. CLI
@@ -101,7 +101,7 @@ native action must each be tested using the current account.
 
 Neither lane grants access to hidden ChatGPT reasoning, undisclosed context, or
 private browser session credentials. Only explicitly selected conversation text
-and retrievable project data can form Switchyard's project context.
+and retrievable project data can form my-centcom's project context.
 
 ## System overview
 
@@ -296,7 +296,7 @@ Each component owns its data and policy rather than duplicating neighbors.
 - **Tests:** CLI conformance on real Windows binaries, invalid frames,
   unapproved tool permission requests, crash, cancellation and timeout.
 
-A session **observed** via hooks is not automatically a session that Switchyard
+A session **observed** via hooks is not automatically a session that my-centcom
 can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C07 — Project context and Git service
@@ -314,7 +314,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Failures:** `FILE_NOT_FOUND`, `STALE_SNAPSHOT`, `TOO_LARGE`,
   `BINARY_UNSUPPORTED`, `SCAN_LIMIT`, `READ_DENIED`.
 - **Security:** exact path revalidation before reads; ignore `.git` internals,
-  Switchyard state and secrets by default; untrusted file content is data.
+  my-centcom state and secrets by default; untrusted file content is data.
 - **Tests:** find new report without known path; detect dirty/untracked/renamed
   files; script-generated output; stale hash; out-of-root denial.
 
@@ -548,7 +548,7 @@ mutation or reset a user's dirty worktree.
 ## Project context and artifact model
 
 ChatGPT and local agents do not continuously share invisible internal state.
-Switchyard creates an **explicit, versioned evidence bridge**:
+my-centcom creates an **explicit, versioned evidence bridge**:
 
 1. A user selects ChatGPT instructions/decisions and publishes an immutable
    project-scoped context entry with source fingerprint and content digest.
@@ -593,7 +593,7 @@ popup. Windows process-tree cancellation and cleanup require real platform tests
 Proposed structure, subject to repository inspection:
 
 ```text
-<verified-switchyard-project-root>/
+<verified-my-centcom-project-root>/
   project-description.txt
   milestones.txt
   ARCHITECTURE.md           (authoritative documents stay at the repository root,
@@ -705,4 +705,4 @@ of a real Chrome user journey or of native ChatGPT MCP capability.
 - `software-component-decomposition-workflow-reviewed.txt` — development
   workflow and gate definitions (2026-10-12).
 - [my-dev-kit-orchestrator architecture](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ARCHITECTURE.md)
-  — structure and responsibility-boundary precedent, not Switchyard source.
+  — structure and responsibility-boundary precedent, not my-centcom source.

@@ -1,5 +1,5 @@
-# Switchyard Coding-Agent Manual (agents.txt)
-# Authority: Binding instructions for automated and interactive coding agents working on Switchyard.
+# my-centcom Coding-Agent Manual (agents.txt)
+# Authority: Binding instructions for automated and interactive coding agents working on my-centcom.
 # Project root: C:\Users\daile\Projects\my-centcom
 
 1. ROLE DIVISION & GOVERNANCE
@@ -8,7 +8,7 @@
 - Execution mode (Mode A greenfield, Mode B feature, Mode C repair, or direct implementation) is selected exclusively by the Global Planner.
 
 2. PROJECT IDENTITY & SCOPE
-- Switchyard is a Windows-first local bridge connecting an existing ChatGPT Web conversation in Chrome to locally installed CLI tools (Claude Code CLI, Codex CLI, and custom plugins).
+- my-centcom is a Windows-first local bridge connecting an existing ChatGPT Web conversation in Chrome to locally installed CLI tools (Claude Code CLI, Codex CLI, and custom plugins).
 - Primary components: Fastify background daemon (loopback HTTP on 127.0.0.1), Chrome Manifest V3 extension, SQLite durable metadata, versioned tool plugin drivers, bounded project file retrieval, and durable run evidence.
 - Native ChatGPT MCP tool access (M12) is a separate, account-gated capability; it must never be treated as a replacement for the Chrome-assisted dispatch/return workflow.
 - Do not substitute direct vendor model API clients for installed CLI tools.

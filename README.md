@@ -1,12 +1,12 @@
-# Switchyard
+# my-centcom
 
-Switchyard is a planned Windows-first local bridge connecting an existing **ChatGPT Web** conversation in Google Chrome to locally installed command-line coding agents (including Claude Code CLI, Codex CLI, and custom CLI plugins).
+my-centcom is a planned Windows-first local bridge connecting an existing **ChatGPT Web** conversation in Google Chrome to locally installed command-line coding agents (including Claude Code CLI, Codex CLI, and custom CLI plugins).
 
-> **Current Status: v0.2.0 internal fixture-based checkpoint; private integration PR #1 open, not merged or released**
+> **Current Status: v0.2.0 internal fixture-based checkpoint; integrated into private main via PR #1 (55520f5a); not tagged, published or released**
 > - v0.1.0: Gates G0 and G1 completed (contracts baseline in `packages/contracts/`).
 > - v0.2.0 / M03: walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver) verified; Gate G2 PASS.
 > - v0.2.0 / M04: critical connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope (K01, K02, K03, K05, K07, K08 and fixture evidence under K11, using a fake driver).
-> - Verified baseline (corrected candidate, SW-013 commits `6e8a39b` and `cf97d96`): 123 unique passing tests (100 node-runner tests, including the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips; build and typecheck exit 0; `npm audit` reported 0 vulnerabilities when observed. The earlier pre-correction baseline (`77dab0c`, SW-011) was 106 tests (83 node-runner + 23 contracts). v0.2.0 is an internal implementation candidate; its release branch is pushed for private PR #1, but it is not merged, tagged, published or released.
+> - Verified baseline (corrected candidate, SW-013 commits `6e8a39b` and `cf97d96`): 123 unique passing tests (100 node-runner tests, including the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips; build and typecheck exit 0; `npm audit` reported 0 vulnerabilities when observed. The earlier pre-correction baseline (`77dab0c`, SW-011) was 106 tests (83 node-runner + 23 contracts). v0.2.0 is an internal implementation candidate; PR #2 was merged into its release branch (819285d8) and PR #1 merged that branch into private main (55520f5a); it is not tagged, published or released, and the SW-020/SW-021 runs are local evidence, not hosted CI or independent review.
 > - Release history: the first Stage 5 readiness audit (SW-012) returned NEEDS_CORRECTION; SW-013 closed its findings in code, SW-014 reconciled the documents, and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP for candidate `7d1d5c4`. Release preparation (SW-016) is recorded in `CHANGELOG.md` and `docs/releases/v0.2.0.md`. This is a readiness record for an internal fixture-scope candidate, not a publication or production-readiness claim.
 > - Not verified or not implemented: native ChatGPT MCP (K04), durable SQLite run intent (K06), artifact discovery (K09), durable snapshots (K10), ChatGPT composer insertion (K12), real Codex/Claude Code execution, production pairing, OS-enforced sandboxing, and signed-in ChatGPT interaction.
 > - v0.3.0 and later (M05-M16) are not implemented.
@@ -19,7 +19,7 @@ my-centcom is built for a **multi-agent, extensible architecture** without makin
 
 **v0.1.0 and v0.2.0 are internal engineering checkpoints, not functional product releases.** The first functional MVP (provisional v0.3.0) must demonstrate real Chrome ChatGPT instruction selection → user-approved local execution through one verified installed agent → durable correlated result and Git evidence → user-approved final-text insertion into the same conversation. A fake-driver test does not fulfill that user journey. Details, ordered batches, security prerequisites, and later capability releases are in [ROADMAP.md](ROADMAP.md), under **Functional-first delivery plan — current authority**. The historical component-per-version plan is retained only for traceability.
 
-**Repository visibility stays private until the MVP is accepted.** Even then, opening the repository or publishing any package requires separate explicit authorization and a historical sensitive-data review. The existing private [v0.2.0 integration PR #1](https://github.com/dailephd/my-centcom/pull/1) is a separate review; this delivery revision does not merge it or authorize a release.
+**Repository visibility stays private until the MVP is accepted.** Even then, opening the repository or publishing any package requires separate explicit authorization and a historical sensitive-data review. The private [v0.2.0 integration PR #1](https://github.com/dailephd/my-centcom/pull/1) has been merged into private main; that merge does not authorize a tag, release, publication or visibility change.
 
 ## Build and verification commands
 
@@ -48,9 +48,9 @@ Release notes and change history: `CHANGELOG.md` and `docs/releases/v0.2.0.md` (
 
 The following overview describes the **target design**. Only the items listed as implemented in Current Status above exist today, and only against fixtures and a fake driver.
 
-Switchyard establishes a secure, local-first control plane between ChatGPT Web and installed developer tools on a Windows workstation:
+my-centcom establishes a secure, local-first control plane between ChatGPT Web and installed developer tools on a Windows workstation:
 
-- **Browser-Assisted Transport (Lane A — Primary):** A Chrome Manifest V3 extension captures user-selected assistant instructions from `chatgpt.com`, allows the user to review and confirm destination project and tool selection in a side panel, and dispatches an authenticated HTTP request over local loopback (`127.0.0.1`) to the Switchyard daemon.
+- **Browser-Assisted Transport (Lane A — Primary):** A Chrome Manifest V3 extension captures user-selected assistant instructions from `chatgpt.com`, allows the user to review and confirm destination project and tool selection in a side panel, and dispatches an authenticated HTTP request over local loopback (`127.0.0.1`) to the my-centcom daemon.
 - **Local Fastify Daemon:** Manages per-project authorization grants, path containment checks, worktree locking, and child process lifecycle coordination.
 - **Installed CLI Drivers:** Supervised subprocess execution of real installed CLI tools (Claude Code CLI and Codex CLI) with structured event streaming and strict Windows console suppression (`VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0`). Direct vendor model APIs are not used as substitutes.
 - **Project Context & Git Observation:** Bounded file search, range reading, Git status and porcelain diff observation, and immutable planning context handoffs.
@@ -61,7 +61,7 @@ Switchyard establishes a secure, local-first control plane between ChatGPT Web a
 
 ## Architectural Components
 
-As defined in `ARCHITECTURE.md`, Switchyard decomposes into 11 logical components:
+As defined in `ARCHITECTURE.md`, my-centcom decomposes into 11 logical components:
 
 | Component | Name | Path Ownership | Status |
 | --- | --- | --- | --- |

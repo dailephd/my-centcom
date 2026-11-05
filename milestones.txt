@@ -1,4 +1,4 @@
-SWITCHYARD
+my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
 Document: milestones.txt
@@ -58,7 +58,7 @@ Status: NOT_STARTED.
 Gate: G0 REQUIREMENTS_BASELINED.
 
 Actions:
-- Verify the intended Switchyard repository root, remote, branch, HEAD, worktree
+- Verify the intended my-centcom repository root, remote, branch, HEAD, worktree
   condition and whether any implementation already exists.
 - Inspect actual supported Windows, Chrome, Node.js, Claude and Codex versions.
 - Confirm project roots and local artifact hygiene policy.
@@ -67,7 +67,7 @@ Actions:
 - Identify existing codeowners and canonical types before proposing new modules.
 
 Outputs:
-- Read-only preflight evidence report inside the verified Switchyard project.
+- Read-only preflight evidence report inside the verified my-centcom project.
 - Requirements-to-acceptance matrix, known risk register, actual tool inventory.
 - Corrected implementation starting point: reuse existing verified code if present.
 
@@ -263,7 +263,7 @@ Implement:
 - Prompt dispatch, turn/session correlation, native event normalization.
 - Approval request routing, cancellation, errors and resumability only where
   actually supported; never depend on rendered terminal scraping.
-- Associate returned results and produced files with Switchyard run identity.
+- Associate returned results and produced files with my-centcom run identity.
 
 Required tests:
 - Real Codex CLI executes safe work inside a disposable project-local fixture.
@@ -463,7 +463,7 @@ count as model-initiated local execution.
 
 Task ID: SW-000-PREFLIGHT-V3
 Type: read-only preflight.
-Allowed actions: inspect verified Switchyard repository and installed tool
+Allowed actions: inspect verified my-centcom repository and installed tool
 versions/help; document actual current state and risks.
 Not authorized: install packages, alter CLI settings, edit source, initialize an
 unverified repo, change browser registry/permissions, push, merge or release.
@@ -477,7 +477,7 @@ provides the bounded preflight template; it is not proof that it ran.
 22. SOURCES AND PLAN RELATIONSHIP
 
 This roadmap adapts my-dev-kit-orchestrator's docs/ROADMAP.md and the greenfield
-documentation generator's roadmap structure to ordered Switchyard milestones.
+documentation generator's roadmap structure to ordered my-centcom milestones.
 The repository does not contain this exact filename.
 
 Reference:
@@ -486,5 +486,5 @@ https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/src/greenfield/boo
 
 Gates and execution discipline:
 software-component-decomposition-workflow-reviewed.txt, revision 2026-10-12
-Detailed Switchyard component/connection contract draft:
+Detailed my-centcom component/connection contract draft:
 switchyard-v3-implementation-plan.txt

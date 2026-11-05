@@ -1,5 +1,5 @@
-# Switchyard Claude Code Operational Manual (claude.txt)
-# Authority: Binding instructions for Claude Code CLI working on Switchyard.
+# my-centcom Claude Code Operational Manual (claude.txt)
+# Authority: Binding instructions for Claude Code CLI working on my-centcom.
 # Project root: C:\Users\daile\Projects\my-centcom
 
 1. CORE INSTRUCTION REFERENCE
@@ -11,7 +11,7 @@
 - Silent execution: Run all commands silently on Windows without launching visible terminal, PowerShell, Explorer, or browser windows.
 - Non-interactive mode: When invoked programmatically or in test harnesses, use non-interactive flags (-p / --print) and structured output modes where supported.
 - Subprocess creation: Ensure child processes use Windows creation flags (CREATE_NO_WINDOW / detached) to maintain VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
-- No direct model API substitution: Switchyard uses installed Claude Code and Codex CLI executables; do not substitute direct Anthropic/OpenAI API requests.
+- No direct model API substitution: my-centcom uses installed Claude Code and Codex CLI executables; do not substitute direct Anthropic/OpenAI API requests.
 
 3. PATH CONTRACTS & ARTIFACT HYGIENE
 - File edits must strictly respect component path contracts in manifest.txt.

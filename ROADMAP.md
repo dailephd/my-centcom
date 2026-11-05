@@ -2,13 +2,13 @@
 
 ## Scope and status
 
-This document is the ordered implementation roadmap for **Switchyard**, the
+This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integration review remains open).
+- **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integrated into private main via PR #1; not tagged or released).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, which is open and not merged; no tag, npm publication, public distribution, or GitHub Release has occurred. M05–M16 remain unimplemented.
+- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. M05–M16 remain unimplemented.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -74,7 +74,7 @@ for M10 or M11.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; not merged or released |
+| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; merged to private main via PR #1 (55520f5a); not tagged or released |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
@@ -107,7 +107,7 @@ Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implem
 ### Internal engineering history — not functional releases
 
 - **v0.1.0:** requirements, architecture and versioned shared-contract checkpoint (G0/G1).
-- **v0.2.0:** fixture-based Chromium/Fastify walking skeleton, connection and negative-path acceptance (G2/G3 within documented fixture scope). PR #1 proposes integrating that code into private main. It is **not** an MVP, public distribution, or working real-agent product. Preserve its commit and test evidence; this roadmap amendment neither merges PR #1 nor creates a tag or GitHub Release.
+- **v0.2.0:** fixture-based Chromium/Fastify walking skeleton, connection and negative-path acceptance (G2/G3 within documented fixture scope). PR #1 integrated that code into private main (55520f5a; PR #2 at 819285d8). It is **not** an MVP, public distribution, or working real-agent product. Preserve its commit and test evidence; no tag or GitHub Release has been created.
 - The older component-per-version schedule is retained below **only as superseded historical planning**. Its v0.3.0–v1.0.0 allocations are not current release obligations or the current implementation order.
 
 ### First functional MVP — provisional v0.3.0
@@ -158,7 +158,7 @@ Do not assign later versions merely to fill a schedule. Each functional release 
 
 ### Privacy and integration
 
-Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 remains an open, independent private v0.2.0 code-integration review; this planning change does not merge, modify or bypass it.
+Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 is merged into private main; that merge does not authorize a tag, release, publication or visibility change.
 
 
 ## Historical component-per-version plan (superseded for scheduling; retained intact)
@@ -167,7 +167,7 @@ The following original release allocations record the earlier component-by-compo
 
 ## Versioned delivery plan — historical
 
-This section establishes the binding version mapping for Switchyard's milestones (M00–M16).
+This section establishes the binding version mapping for my-centcom's milestones (M00–M16).
 These are planned target delivery versions, not shipped releases. No publication, push, tag,
 or deployment is authorized without separate explicit authorization.
 
@@ -319,7 +319,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 ### v0.7.0 — Required production composition
 
-- **Version goal:** Assemble all required Switchyard components (C01–C09, C11) into a fully integrated production composition without test stubs in the primary dispatch-to-return path.
+- **Version goal:** Assemble all required my-centcom components (C01–C09, C11) into a fully integrated production composition without test stubs in the primary dispatch-to-return path.
 - **Included milestones:** M13.
 - **Features in scope:**
   - Unified Fastify daemon bootstrap assembling all transports, services, and drivers.
@@ -337,7 +337,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 ### v0.8.0 — Real platform acceptance
 
-- **Version goal:** Validate Switchyard against actual Windows 11 host invariants, real Chrome browser updates, real installed CLI tools, and strict security containment policies.
+- **Version goal:** Validate my-centcom against actual Windows 11 host invariants, real Chrome browser updates, real installed CLI tools, and strict security containment policies.
 - **Included milestones:** M14.
 - **Features in scope:**
   - Long-running daemon stability on Windows.
@@ -402,7 +402,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 **Required work**
 
-1. Verify the intended Switchyard repository root, actual remote, branch,
+1. Verify the intended my-centcom repository root, actual remote, branch,
    HEAD, worktree changes and whether any code or tests already exist.
 2. Identify established owners and extension points; avoid parallel scaffolds.
 3. Verify supported commands for Node.js, package manager, Git, Chrome,
@@ -562,7 +562,7 @@ behavior tests **and** exchange real committed records along a bounded run.
 
 ## M06 — General CLI plugin registry and command execution
 
-**Goal:** allow a trusted user-installed CLI without editing Switchyard Core.
+**Goal:** allow a trusted user-installed CLI without editing my-centcom Core.
 
 **Required work**
 
@@ -623,7 +623,7 @@ retrieved, identified and kept distinct from guessed agent prose.
    cancellation, native IDs, error classification and run correlation.
 4. Add capability-based fallback for bounded noninteractive executions where
    verified; do not scrape the interactive rendered console for final truth.
-5. Associate actual changed files and reports with the Switchyard run.
+5. Associate actual changed files and reports with the my-centcom run.
 
 **Tests:** real Codex disposable-project task; exact prompt, one captured
 final answer, script-created report, canceled run, invalid/fragmented event,
@@ -773,7 +773,7 @@ satisfy real platform acceptance.
 2. Equivalent real Claude Code CLI journey.
 3. Find the latest relevant report by project/topic without giving an exact
    file path; retrieve exact content and freshness evidence.
-4. Register a trusted non-agent CLI plugin without modifying Switchyard Core,
+4. Register a trusted non-agent CLI plugin without modifying my-centcom Core,
    authorize it and collect its normalized output.
 5. Publish a selected ChatGPT planning decision to project context and verify
    a later agent task references the correct version.
@@ -850,13 +850,13 @@ silently inventing new requirements.
 
 **Task ID:** `SW-000-PREFLIGHT-V3`.
 
-- **Goal:** read-only baseline of the actual intended Switchyard repository,
+- **Goal:** read-only baseline of the actual intended my-centcom repository,
   Git identity, existing owners, installed CLI versions, available structured
   interfaces, and missing ChatGPT account/platform evidence.
 - **Repository:** discovery target; the previously proposed
   `C:\Users\daile\Projects\switchyard` is not verified to exist.
 - **Allowed changes:** only a preflight evidence report inside the confirmed
-  Switchyard project once its location is verified.
+  my-centcom project once its location is verified.
 - **Forbidden:** initializing unknown repositories, editing source, changing
   global Claude/Codex settings, browser/registry installs, package installs,
   reading credentials, unrelated project changes, commits, pushes and releases.
@@ -876,7 +876,7 @@ independently when authorized, but unavailable native MCP tools must not be
 replaced with unauthorized automation or described as working.
 
 `my-dev-kit-orchestrator` is a structural precedent for versioned roadmap and
-project-document organization. This file does not claim that Switchyard is
+project-document organization. This file does not claim that my-centcom is
 implemented within that repository or inherits its release status.
 
 ### References

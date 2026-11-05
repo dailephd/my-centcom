@@ -1,9 +1,9 @@
-# Switchyard Coding-Agent Instructions (AGENTS.md)
+# my-centcom Coding-Agent Instructions (AGENTS.md)
 
 This repository follows a strict architecture and governance model directed by the Global Planner.
 
 ## Mandatory Manuals
-All coding agents operating on Switchyard must read and adhere to:
+All coding agents operating on my-centcom must read and adhere to:
 1. `manifest.txt` — Binding structural manifest, component ownership (C01–C11), and path contracts.
 2. `agents.txt` — Full coding-agent manual covering governance, silent Windows execution, filesystem hygiene, and verification rules.
 3. `START_HERE.md` — Document hierarchy and reading order.
