@@ -8,6 +8,7 @@ import { createOperationCatalog, type OperationCatalog } from '../plugins/regist
 import { PairedAuthority } from '../projects/pairedAuthority.js';
 import { DurableIntentCoordinator } from '../runs/durableIntentCoordinator.js';
 import { SqliteLedger } from '../storage/sqliteLedger.js';
+import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 
 /**
  * Nonexecuting secure startup (B02-C/B02-E). Composes the existing C03/C05/C09 owners through the single
@@ -58,6 +59,10 @@ export interface SecureDaemonOptions {
   approvedProject?: { projectId: string; root: string };
   /** Creates the attended operator console in this process. Never reachable over HTTP; never created implicitly. */
   operatorConsole?: { input: NodeJS.ReadableStream & OperatorStream; output: NodeJS.WritableStream & OperatorStream; allowInjectedTestStreams?: boolean };
+  /** TRUSTED (SW-053): opaque port that runs approved work, supplied by the caller's composition. Omitted = this daemon launches nothing. */
+  runLauncher?: QueuedRunLauncher;
+  /** TRUSTED (SW-053): per-operation prompt ceiling in UTF-8 bytes (default 16384; above that only for stdin-transport operations). */
+  promptCapBytes?: (pluginId: string, operationId: string) => number;
   /** 0 (ephemeral) .. 65535; loopback only. */
   port?: number;
   now?: () => number;
@@ -237,7 +242,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     }
     const coordinator = new DurableIntentCoordinator(ledger, now, authority);
     const recovered = coordinator.recoverOnStartup(); // exactly once, before any request is accepted
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger } });
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(options.runLauncher ? { launcher: options.runLauncher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;

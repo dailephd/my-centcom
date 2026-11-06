@@ -5,8 +5,11 @@ import {
   CancelPendingRunRequestV1Schema,
   RunDecisionResponseV1Schema,
   PairCompleteResponseV1Schema,
-  PrepareIntentRequestV1Schema,
+  PrepareIntentRequestStdinV1Schema,
   PrepareIntentResponseV1Schema,
+  RunCancelAcceptedResponseV1Schema,
+  PROMPT_MAX_UTF8_BYTES,
+  PROMPT_MAX_UTF8_BYTES_STDIN_V1,
   RunStatusResponseV1Schema,
   RunStatusReadRequestV1Schema,
   SCHEMA_VERSION_V1,
@@ -18,11 +21,26 @@ import type { SqliteLedger } from '../../storage/sqliteLedger.js';
 /** Secure-mode body limit (bytes). */
 export const SECURE_HTTP_BODY_LIMIT_BYTES = 65536;
 
-/** Deliberately narrow: no driver, executor, shell command or process host is accepted. */
+/**
+ * SW-053: OPAQUE port to whatever trusted composition runs approved work. The HTTP layer knows nothing about drivers, processes or
+ * paths: it only reports "this principal's run was just queued" and "this principal asks to cancel this run". Ownership, re-authorization
+ * at launch, durable intent and process supervision all live behind the port. Absent = the secure daemon launches nothing (B02 behaviour).
+ */
+export interface QueuedRunLauncher {
+  /** Fire-and-forget after an approval committed QUEUED. Must not throw; failures are recorded by the owner, never surfaced here. */
+  launch(principalId: string, runId: string): void;
+  /** Cancel a run that is running in this process. 'NOT_EXECUTING' means nothing here owns it (the caller keeps the normal 409). */
+  cancel(principalId: string, runId: string): Promise<'REQUESTED' | 'NOT_EXECUTING' | 'NOT_FOUND'>;
+}
+
+/** Deliberately narrow: no driver, shell command or process host is accepted; execution is reachable only through the opaque launcher port. */
 export interface SecureDependencies {
   authority: PairedAuthority;
   coordinator: DurableIntentCoordinator;
   ledger: SqliteLedger;
+  launcher?: QueuedRunLauncher;
+  /** Trusted per-operation prompt ceiling in UTF-8 bytes; the default (16384) applies when absent or for any other answer. */
+  promptCapBytes?: (pluginId: string, operationId: string) => number;
 }
 
 const BEARER = /^Bearer ([A-Za-z0-9_-]{1,512})$/;
@@ -51,7 +69,7 @@ function allowOrigin(reply: FastifyReply, origin: string): void {
 }
 
 export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependencies): void {
-  const { authority, coordinator } = deps;
+  const { authority, coordinator, launcher } = deps;
 
   app.setErrorHandler((err, _req, reply) => {
     const status = (err as { statusCode?: number }).statusCode;
@@ -111,9 +129,14 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
   app.post('/v1/runs/prepare', async (req, reply) => {
     const principal = authenticate(req, reply);
     if (!principal) return reply;
-    const body = PrepareIntentRequestV1Schema.safeParse(req.body);
+    // Parse with the largest legal ceiling, then apply the per-operation cap: a larger prompt is accepted only for an operation the trusted
+    // composition says allows it. Oversize never reaches the coordinator and is never truncated. Total body stays under the 64 KiB limit.
+    const body = PrepareIntentRequestStdinV1Schema.safeParse(req.body);
     if (!body.success) return fail(reply, 400, 'VALIDATION_FAILED');
     const r = body.data;
+    const cap = deps.promptCapBytes?.(r.pluginId, r.operationId);
+    const allowed = cap !== undefined && Number.isInteger(cap) && cap > PROMPT_MAX_UTF8_BYTES ? Math.min(cap, PROMPT_MAX_UTF8_BYTES_STDIN_V1) : PROMPT_MAX_UTF8_BYTES;
+    if (Buffer.byteLength(r.params.prompt, 'utf8') > allowed) return fail(reply, 400, 'VALIDATION_FAILED');
     if (!authority.authorize(principal.principalId, r.projectId, r.pluginId, r.operationId)) {
       return fail(reply, 403, 'GRANT_DENIED');
     }
@@ -192,10 +215,12 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
     const body = ApproveRunRequestV1Schema.safeParse(req.body);
     if (!body.success) return fail(reply, 400, 'VALIDATION_FAILED');
     const { runId } = req.params as { runId: string };
-    return sendDecision(
-      reply,
-      coordinator.approveRun(principal.principalId, runId, body.data.approvalId, body.data.approvalCode)
-    );
+    const out = coordinator.approveRun(principal.principalId, runId, body.data.approvalId, body.data.approvalCode);
+    // Only the first approval that committed QUEUED hands the run to the launcher; a replayed approval never relaunches.
+    if (launcher && out.kind === 'OK' && out.lifecycleState === 'QUEUED' && !out.duplicate) {
+      try { launcher.launch(principal.principalId, runId); } catch { /* the owner records launch failures; the approval already committed */ }
+    }
+    return sendDecision(reply, out);
   });
 
   app.post('/v1/runs/:runId/cancel', async (req, reply) => {
@@ -204,6 +229,18 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
     const body = CancelPendingRunRequestV1Schema.safeParse(req.body);
     if (!body.success) return fail(reply, 400, 'VALIDATION_FAILED');
     const { runId } = req.params as { runId: string };
-    return sendDecision(reply, coordinator.cancelRun(principal.principalId, runId));
+    const out = coordinator.cancelRun(principal.principalId, runId);
+    if (out.kind === 'CONFLICT' && launcher) {
+      // Not pending/queued: it may be starting or running under the launcher, which persists CANCEL_REQUESTED before signalling.
+      const c = await launcher.cancel(principal.principalId, runId);
+      if (c === 'NOT_FOUND') return fail(reply, 404, 'NOT_FOUND');
+      if (c === 'REQUESTED') {
+        const st = coordinator.getStatus(principal.principalId, runId);
+        return reply.code(202).header('cache-control', 'no-store').send(
+          RunCancelAcceptedResponseV1Schema.parse({ schemaVersion: SCHEMA_VERSION_V1, runId, lifecycleState: 'CANCEL_REQUESTED', updatedAt: st?.updatedAt ?? new Date().toISOString() })
+        );
+      }
+    }
+    return sendDecision(reply, out);
   });
 }

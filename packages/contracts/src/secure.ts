@@ -38,28 +38,39 @@ export const PairCompleteResponseV1Schema = z.strictObject({
 });
 export type PairCompleteResponseV1 = z.infer<typeof PairCompleteResponseV1Schema>;
 
-const PromptSchema = z
-  .string()
-  .refine((s) => s.trim().length > 0, { message: 'prompt must not be whitespace-only' })
-  .refine(
-    (s) => {
-      const n = Buffer.byteLength(s, 'utf8');
-      return n >= 1 && n <= PROMPT_MAX_UTF8_BYTES;
-    },
-    { message: 'prompt must be 1..16384 UTF-8 bytes' }
-  );
+const promptSchemaWithCap = (maxBytes: number) =>
+  z
+    .string()
+    .refine((s) => s.trim().length > 0, { message: 'prompt must not be whitespace-only' })
+    .refine(
+      (s) => {
+        const n = Buffer.byteLength(s, 'utf8');
+        return n >= 1 && n <= maxBytes;
+      },
+      { message: `prompt must be 1..${maxBytes} UTF-8 bytes` }
+    );
 
-export const PrepareIntentRequestV1Schema = z.strictObject({
+/**
+ * SW-053: the HTTP ceiling for an operation that declares the stdin_utf8 input transport (equals STDIN_MAX_BYTES_V1). The default
+ * ceiling above is unchanged; the route applies this larger one ONLY when trusted composition says the operation allows it.
+ */
+export const PROMPT_MAX_UTF8_BYTES_STDIN_V1 = 32768;
+
+const prepareIntentShape = (maxBytes: number) => ({
   schemaVersion: SchemaVersionV1Schema,
   requestId: BrowserRequestIdSchema,
   projectId: ProjectIdSchema,
   pluginId: PluginIdSchema,
   operationId: OperationIdSchema,
   idempotencyKey: IdempotencyKeySchema,
-  params: z.strictObject({ prompt: PromptSchema }),
+  params: z.strictObject({ prompt: promptSchemaWithCap(maxBytes) }),
   requestedAt: z.string().datetime(),
   requiresUserApproval: z.literal(true),
 });
+
+export const PrepareIntentRequestV1Schema = z.strictObject(prepareIntentShape(PROMPT_MAX_UTF8_BYTES));
+/** Same envelope with the larger stdin-operation prompt ceiling; the route still enforces the per-operation cap. */
+export const PrepareIntentRequestStdinV1Schema = z.strictObject(prepareIntentShape(PROMPT_MAX_UTF8_BYTES_STDIN_V1));
 export type PrepareIntentRequestV1 = z.infer<typeof PrepareIntentRequestV1Schema>;
 
 export const PrepareIntentResponseV1Schema = z.strictObject({
@@ -113,4 +124,13 @@ export const RunDecisionResponseV1Schema = z.strictObject({
   updatedAt: z.string().datetime(),
   duplicate: z.boolean(),
 });
+/** SW-053: cancel of a run that is already starting/running was accepted and persisted; the terminal state arrives via status. */
+export const RunCancelAcceptedResponseV1Schema = z.strictObject({
+  schemaVersion: SchemaVersionV1Schema,
+  runId: RunIdSchema,
+  lifecycleState: z.literal('CANCEL_REQUESTED'),
+  updatedAt: z.string().datetime(),
+});
+export type RunCancelAcceptedResponseV1 = z.infer<typeof RunCancelAcceptedResponseV1Schema>;
+
 export type RunDecisionResponseV1 = z.infer<typeof RunDecisionResponseV1Schema>;
