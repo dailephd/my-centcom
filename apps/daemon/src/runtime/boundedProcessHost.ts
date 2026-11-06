@@ -4,6 +4,7 @@ import { lstatSync, realpathSync, statSync, existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join, isAbsolute, normalize, sep } from 'node:path';
 import { RunIdSchema } from '@my-centcom/contracts';
+import { isWindowsJobSupervisor, type SupervisionEvidence, type SupervisedChild, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 
 /**
  * C06 bounded subprocess host (B03-A). A provider-neutral, process-local MECHANISM.
@@ -24,6 +25,12 @@ import { RunIdSchema } from '@my-centcom/contracts';
  * ProcessHostResult). Output is untrusted data and is never logged by this module. This module has no durable
  * state, no HTTP, no authorization decision and no knowledge of any agent; its only legitimate future caller is a
  * trusted coordinator that already holds an independently verified executable and capability.
+ *
+ * Optional Windows Job supervision (SW-046): a trusted constructor may pass a WindowsJobSupervisor. The host then keeps all
+ * of its own controls (validation, digest precheck, limits, timeout, cancel, single flight) and only delegates process
+ * CREATION and tree cleanup to that supervisor. With it, ProcessHostResult.supervision carries separate observed
+ * dimensions and processTreeTerminated may be true ONLY when the supervisor positively verified every tracked Job
+ * member. Atomic image identity, filesystem confinement and private-database isolation stay NOT_VERIFIED.
  */
 
 export type ProcessHostLimits = Readonly<{
@@ -49,7 +56,7 @@ export type ProcessHostRequest = Readonly<{
  */
 export type ProcessHostResult = Readonly<{
   runId: string;
-  outcome: 'EXITED' | 'TIMEOUT' | 'CANCELLED' | 'SPAWN_FAILED' | 'OUTPUT_LIMIT_EXCEEDED';
+  outcome: 'EXITED' | 'TIMEOUT' | 'CANCELLED' | 'SPAWN_FAILED' | 'OUTPUT_LIMIT_EXCEEDED' | 'SUPERVISION_FAILED';
   exitCode: number | null;
   signal: string | null;
   stdoutUtf8: string;
@@ -58,6 +65,8 @@ export type ProcessHostResult = Readonly<{
   stderrTruncated: boolean;
   processTreeTerminated: boolean | null;
   durationMs: number;
+  /** Present only for runs created through a WindowsJobSupervisor. */
+  supervision?: SupervisionEvidence;
 }>;
 
 export type ProcessHostErrorCode =
@@ -75,7 +84,9 @@ export type ProcessHostErrorCode =
   | 'HOST_BUSY'
   | 'DUPLICATE_RUN_ID'
   | 'RUN_HISTORY_FULL'
-  | 'HOST_CLOSED';
+  | 'HOST_CLOSED'
+  | 'SUPERVISOR_UNAVAILABLE'
+  | 'UNSUPPORTED_PLATFORM';
 
 /** Sanitized: only a fixed code, never a path, argument, environment value or output. */
 export class ProcessHostError extends Error {
@@ -277,6 +288,8 @@ function decodeBounded(chunks: Buffer[], truncated: boolean): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(buf);
 }
 
+type ChildLike = Pick<ChildProcess, 'stdout' | 'stderr' | 'once' | 'removeAllListeners' | 'kill'>;
+
 interface ActiveRun {
   runId: string;
   /** True only when this call set the termination cause (first cause wins). */
@@ -290,6 +303,8 @@ export function createBoundedProcessHost(config: {
   /** TRUSTED expected SHA-256 (64 hex digits) of the pinned executable's bytes. Never taken from a run request. */
   approvedExecutableSha256: string;
   limits?: Partial<ProcessHostLimits>;
+  /** TRUSTED, in-process only; never derived from a run request. Absent = the original plain spawn behavior. */
+  supervisor?: WindowsJobSupervisor;
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
   cancel(runId: string): Promise<boolean>;
@@ -297,6 +312,9 @@ export function createBoundedProcessHost(config: {
 } {
   if (config === null || typeof config !== 'object') fail('CONFIG_INVALID');
   const limits = resolveLimits(config.limits);
+  const supervisor = config.supervisor;
+  if (supervisor !== undefined && !WIN) fail('UNSUPPORTED_PLATFORM');
+  if (supervisor !== undefined && !isWindowsJobSupervisor(supervisor)) fail('CONFIG_INVALID');
   const rootCanon = canonicalReal(config.approvedProjectRoot, 'dir', 'CONFIG_INVALID');
   if (!existsSync(join(rootCanon, '.git'))) fail('CONFIG_INVALID');
   const exeCanon = canonicalReal(config.approvedExecutablePath, 'file', 'CONFIG_INVALID');
@@ -369,7 +387,8 @@ export function createBoundedProcessHost(config: {
     let exitCode: number | null = null;
     let exitSignal: string | null = null;
     let settled = false;
-    let child: ChildProcess | undefined;
+    let child: ChildLike | undefined;
+    let supervised: SupervisedChild | undefined;
     const timers = new Set<NodeJS.Timeout>();
 
     return new Promise<ProcessHostResult>((resolve) => {
@@ -382,10 +401,15 @@ export function createBoundedProcessHost(config: {
         child?.removeAllListeners('exit');
         child?.removeAllListeners('close');
         let outcome: ProcessHostResult['outcome'];
-        if (spawnFailed) outcome = 'SPAWN_FAILED';
-        else if (cause === undefined) outcome = 'EXITED';
-        else if (cause !== 'OUTPUT_LIMIT_EXCEEDED' && exited && exitSignal === null && exitCode === 0) outcome = 'EXITED'; // completion won the race
-        else outcome = cause;
+        const sev = supervised?.evidence();
+        const completedByItself = cause === undefined || (cause !== 'OUTPUT_LIMIT_EXCEEDED' && exited && exitSignal === null && exitCode === 0);
+        if (spawnFailed && cause === 'CANCELLED' && sev?.helperFailureCode === 'CANCELLED_BEFORE_RESUME') outcome = 'CANCELLED'; // the supervisor aborted before the target could run
+        else if (spawnFailed) outcome = 'SPAWN_FAILED';
+        // A broken supervision stream, or a run that "completed" while its process tree could not be positively confirmed gone,
+        // is never reported as a plain success.
+        else if (sev && sev.processLaunched && (sev.protocol !== 'OK' || (completedByItself && !sev.knownTreeTerminatedAndChecked))) outcome = 'SUPERVISION_FAILED';
+        else if (completedByItself) outcome = 'EXITED';
+        else outcome = cause as Exclude<typeof cause, undefined>;
         const result: ProcessHostResult = Object.freeze({
           runId,
           outcome,
@@ -395,8 +419,11 @@ export function createBoundedProcessHost(config: {
           stderrUtf8: decodeBounded(err.chunks, err.truncated),
           stdoutTruncated: out.truncated,
           stderrTruncated: err.truncated,
-          processTreeTerminated: killIssued ? (exited ? null : false) : null,
+          processTreeTerminated: sev
+            ? (sev.processLaunched ? sev.knownTreeTerminatedAndChecked : null)
+            : (killIssued ? (exited ? null : false) : null),
           durationMs: elapsedMs(),
+          ...(sev ? { supervision: sev } : {}),
         });
         if (active?.runId === runId) active = undefined;
         resolve(result);
@@ -435,14 +462,19 @@ export function createBoundedProcessHost(config: {
       ctl.requestKill = (why) => issueKill(why);
 
       try {
-        child = spawn(exe, args, {
-          cwd,
-          env,
-          shell: false,
-          windowsHide: true,
-          detached: false,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
+        if (supervisor) {
+          supervised = supervisor.spawn({ exe, sha256: config.approvedExecutableSha256, cwd, args, env });
+          child = supervised as unknown as ChildLike;
+        } else {
+          child = spawn(exe, args, {
+            cwd,
+            env,
+            shell: false,
+            windowsHide: true,
+            detached: false,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+        }
       } catch {
         spawnFailed = true;
         finish();
@@ -474,6 +506,10 @@ export function createBoundedProcessHost(config: {
         await verifyExecutableContent(exeCanon, exePinned, expectedDigest);
       } catch (e) {
         verdict = e instanceof ProcessHostError ? e.code : 'EXECUTABLE_UNSTABLE';
+      }
+      if (verdict === undefined && supervisor) {
+        // Fail closed: an unbuilt, changed or unverifiable helper never falls back to a plain spawn.
+        try { await supervisor.verifyHelper(); } catch { verdict = 'SUPERVISOR_UNAVAILABLE'; }
       }
       if (preCancelled || closed) {
         // A cancel or close arrived before any child existed: a truthful non-launch outcome, and no later spawn.

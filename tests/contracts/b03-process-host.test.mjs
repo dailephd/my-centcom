@@ -543,7 +543,8 @@ describe('SW-041 static boundary: no shell, no inherited environment, no sandbox
     assert.match(src, /shell: false/);
     assert.match(src, /windowsHide: true/);
     assert.match(src, /detached: false/);
-    assert.equal((src.match(/\bspawn\(/g) ?? []).length, 1);
+    assert.equal((src.match(/(?<![.\w])spawn\(/g) ?? []).length, 1, 'exactly one direct child_process spawn call');
+    assert.equal((src.match(/\bsupervisor\.spawn\(/g) ?? []).length, 1, 'SW-046: process creation may also be delegated to the trusted supervisor, in one place only');
     assert.doesNotMatch(src, /\.\.\.process\.env|env: process\.env|execSync|execFile|\bexec\(|\bfork\(|taskkill|powershell|cmd\.exe|shell: true/i);
     assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, ''), /sandboxVerified|codex|claude|openai|anthropic/i);
     assert.doesNotMatch(src, /sandboxVerified\s*[:?]/);
