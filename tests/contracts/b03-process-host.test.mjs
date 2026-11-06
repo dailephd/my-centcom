@@ -1,23 +1,27 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, rmSync, realpathSync, symlinkSync, rmdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, rmSync, realpathSync, symlinkSync, rmdirSync, readFileSync, copyFileSync, renameSync, statSync, openSync, readSync, writeSync, closeSync, futimesSync, truncateSync, appendFileSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { createBoundedProcessHost, ProcessHostError, DEFAULT_PROCESS_HOST_LIMITS } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
 
 /**
- * SW-041 B03-A contract tests for the C06 bounded process host. Every spawned process is the task-owned benign
- * fixture (tests/fixtures/b03ProcessFixture.mjs) run by the already installed Node, inside a disposable Git
- * worktree under .switchyard-dev/cache/sw041. No agent, no model, no shell. Passing these tests proves the host's
- * process MECHANISM only; it proves nothing about operating-system write confinement.
+ * SW-041 B03-A contract tests for the C06 bounded process host, extended by SW-044 with the pre-launch executable
+ * content check. Every spawned process is the task-owned benign fixture (tests/fixtures/b03ProcessFixture.mjs) run by
+ * the already installed Node or by a task-owned COPY of it, inside a disposable Git worktree under
+ * .switchyard-dev/cache/sw044. No agent, no model, no shell. Passing these tests proves the host's process MECHANISM
+ * and a defense-in-depth content check only; it proves nothing about operating-system write confinement and does not
+ * close the interval between the last check and process creation (TOCTOU_NOT_VERIFIED).
  */
 
 const ROOT = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'));
-const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw041');
+const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw044');
 const FIXTURE = join(ROOT, 'tests', 'fixtures', 'b03ProcessFixture.mjs');
 const EXE = realpathSync.native(process.execPath);
+const sha256File = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
+const EXE_SHA = sha256File(EXE); // trusted digest of the pinned installed Node binary, read-only
 const SYSTEM_ROOT = process.env.SystemRoot;
 
 let run, repo, tmp;
@@ -26,7 +30,7 @@ const procWraps = () => process.getActiveResourcesInfo().filter((n) => n === 'Pr
 const uid = () => 'run.' + randomBytes(16).toString('hex');
 
 function mk(limits) {
-  const h = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, limits });
+  const h = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, approvedExecutableSha256: EXE_SHA, limits });
   hosts.push(h);
   return h;
 }
@@ -40,10 +44,10 @@ const rejectsBeforeSpawn = async (host, request, expected) => {
 };
 
 before(() => {
-  assert.ok(existsSync(join(SCRATCH, '.sw041-owner')), 'task-owned SW-041 scratch root must exist');
+  assert.ok(existsSync(join(SCRATCH, '.sw044-owner')), 'task-owned SW-044 scratch root must exist');
   run = join(SCRATCH, 'ct-' + randomBytes(5).toString('hex'));
   mkdirSync(run);
-  writeFileSync(join(run, '.sw041-owner'), 'owned by b03-process-host.test.mjs\n', { flag: 'wx' });
+  writeFileSync(join(run, '.sw044-owner'), 'owned by b03-process-host.test.mjs\n', { flag: 'wx' });
   repo = join(run, 'repo');
   tmp = join(run, 'tmp');
   mkdirSync(repo);
@@ -53,13 +57,13 @@ before(() => {
 after(async () => {
   for (const h of hosts) { try { await h.close(); } catch { /* closed */ } }
   for (const j of ['junction-root', 'junction-cwd']) { try { rmdirSync(join(run, j)); } catch { /* absent */ } }
-  if (run && existsSync(join(run, '.sw041-owner'))) rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  if (run && existsSync(join(run, '.sw044-owner'))) rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 describe('SW-041 host construction: limits, approved root and pinned executable', () => {
   it('has the literal default limits and only accepts smaller positive integer overrides', async () => {
     assert.deepEqual({ ...DEFAULT_PROCESS_HOST_LIMITS }, { timeoutMs: 30000, maxStdoutBytes: 1048576, maxStderrBytes: 1048576, maxArgvBytes: 16384, maxArguments: 64 });
-    const make = (limits) => () => createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, limits });
+    const make = (limits) => () => createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, approvedExecutableSha256: EXE_SHA, limits });
     for (const bad of [{ timeoutMs: 30001 }, { maxStdoutBytes: 1048577 }, { maxStderrBytes: 2 ** 30 }, { maxArgvBytes: 16385 }, { maxArguments: 65 },
       { timeoutMs: 0 }, { maxStdoutBytes: -1 }, { maxArguments: NaN }, { timeoutMs: Infinity }, { maxStdoutBytes: 1.5 }, { timeoutMs: '100' },
       { timeoutMs: null }, { unknownLimit: 1 }, [], null, 5]) {
@@ -73,7 +77,7 @@ describe('SW-041 host construction: limits, approved root and pinned executable'
   });
 
   it('rejects an unsafe approved root or executable: relative, missing, wrong kind, non-Git, UNC, traversal, junction', () => {
-    const ctor = (root, exe) => { try { createBoundedProcessHost({ approvedProjectRoot: root, approvedExecutablePath: exe }); return 'NO_ERROR'; } catch (e) { return e instanceof ProcessHostError ? e.code : 'OTHER'; } };
+    const ctor = (root, exe) => { try { createBoundedProcessHost({ approvedProjectRoot: root, approvedExecutablePath: exe, approvedExecutableSha256: EXE_SHA }); return 'NO_ERROR'; } catch (e) { return e instanceof ProcessHostError ? e.code : 'OTHER'; } };
     const notGit = join(run, 'not-git');
     mkdirSync(notGit);
     writeFileSync(join(run, 'plain.txt'), 'x');
@@ -229,7 +233,7 @@ describe('SW-041 normal runs, nonzero exit, spawn failure and byte limits', () =
   it('classifies a real spawn failure (a pinned file that is not an executable) as SPAWN_FAILED, with no exit code', async () => {
     const fake = join(run, 'not-an-executable.exe');
     writeFileSync(fake, 'this is not a PE image');
-    const host = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: fake });
+    const host = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: fake, approvedExecutableSha256: sha256File(fake) });
     hosts.push(host);
     await new Promise((x) => setTimeout(x, 100));
     const before = procWraps();
@@ -277,13 +281,13 @@ describe('SW-041 single flight, duplicate ids, wrong-run cancel, correct cancel 
     const host = mk();
     const a = uid();
     const pending = host.run(req(['sleep', '20000'], { runId: a }));
+    await new Promise((r) => setTimeout(r, 1500)); // let the pre-launch content check finish and the child start
     const handlesWhileRunning = procWraps();
     await rejectsBeforeSpawn(host, req(['echo', '0', 'plain']), 'HOST_BUSY');
     await rejectsBeforeSpawn(host, req(['echo', '0', 'plain'], { runId: a }), 'DUPLICATE_RUN_ID');
     assert.equal(procWraps(), handlesWhileRunning, 'no second child');
     assert.equal(await host.cancel(uid()), false, 'unknown run id');
     assert.equal(await host.cancel('not valid!'), false, 'malformed run id');
-    await new Promise((r) => setTimeout(r, 300));
     assert.equal(await host.cancel(a), true);
     const r = await pending;
     assert.equal(r.outcome, 'CANCELLED');
@@ -295,10 +299,10 @@ describe('SW-041 single flight, duplicate ids, wrong-run cancel, correct cancel 
   });
 
   it('close is idempotent, cancels the owned child, and refuses new runs', async () => {
-    const host = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE });
+    const host = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, approvedExecutableSha256: EXE_SHA });
     const a = uid();
     const pending = host.run(req(['sleep', '20000'], { runId: a }));
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 1500));
     const c1 = host.close();
     const c2 = host.close();
     assert.equal(c1, c2);
@@ -308,9 +312,228 @@ describe('SW-041 single flight, duplicate ids, wrong-run cancel, correct cancel 
     assert.equal(r.outcome, 'CANCELLED');
     await rejectsBeforeSpawn(host, req(['echo', '0', 'plain']), 'HOST_CLOSED');
     assert.equal(await host.cancel(a), false);
-    const idle = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE });
+    const idle = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, approvedExecutableSha256: EXE_SHA });
     await idle.close();
     await idle.close();
+  });
+});
+
+describe('SW-044 pre-launch executable content check (defense in depth; NOT atomic launch identity, NOT confinement)', () => {
+  // All of these use a task-owned COPY of the Node binary inside the SW-044 scratch tree, never the installed one.
+  let copyDir, copyExe, copySha, peStamp;
+  let nextMarker = 0;
+  const hostFor = (sha = copySha) => {
+    const h = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: copyExe, approvedExecutableSha256: sha });
+    hosts.push(h);
+    return h;
+  };
+  // Each launch attempt uses a distinct marker directory; the fixture can create only a file named owned.txt inside the scratch tree.
+  const markerReq = () => {
+    const dir = join(run, 'marker-' + (nextMarker += 1));
+    mkdirSync(dir);
+    const marker = join(dir, 'owned.txt');
+    return { marker, request: { runId: uid(), executablePath: copyExe, args: [FIXTURE, 'write-owned', marker], cwd: repo, environment: env() } };
+  };
+  const flipStamp = (restoreTimes) => {
+    const before = statSync(copyExe);
+    const fd = openSync(copyExe, 'r+');
+    const b = Buffer.alloc(4);
+    readSync(fd, b, 0, 4, peStamp);
+    b[0] ^= 0xff;
+    writeSync(fd, b, 0, 4, peStamp);
+    if (restoreTimes) futimesSync(fd, before.atime, before.mtime);
+    closeSync(fd);
+  };
+  const settle = async () => { for (let i = 0; i < 60 && procWraps() > 0; i += 1) await new Promise((x) => setTimeout(x, 50)); }; // earlier children finish draining
+  const patchByte = (value) => { const fd = openSync(copyExe, 'r+'); writeSync(fd, Buffer.from([value]), 0, 1, peStamp); closeSync(fd); };
+
+  before(() => {
+    copyDir = join(run, 'owned-bin');
+    mkdirSync(copyDir);
+    copyExe = join(copyDir, 'owned-node.exe');
+    copyFileSync(EXE, copyExe);
+    copySha = sha256File(copyExe);
+    assert.equal(copySha, EXE_SHA, 'the owned copy is byte-identical to the pinned Node binary');
+    const head = Buffer.alloc(64);
+    const fd = openSync(copyExe, 'r');
+    readSync(fd, head, 0, 64, 0);
+    peStamp = head.readUInt32LE(0x3c) + 8; // PE TimeDateStamp: four bytes the loader does not need
+    closeSync(fd);
+  });
+
+  it('POSITIVE: the owned binary with the matching trusted digest launches the benign fixture and keeps normal semantics', async () => {
+    const host = hostFor();
+    const { marker, request } = markerReq();
+    const r = await host.run(request);
+    assert.equal(r.outcome, 'EXITED');
+    assert.equal(r.exitCode, 0);
+    assert.equal(r.processTreeTerminated, null);
+    assert.equal(readFileSync(marker, 'utf8'), 'SW041_OWNED\n');
+    const echo = await host.run({ runId: uid(), executablePath: copyExe, args: [FIXTURE, 'echo', '0', 'plain'], cwd: repo, environment: env() });
+    assert.equal(echo.stdoutUtf8, 'ECHO_OUT\n');
+  });
+
+  it('REPRODUCES SW-043: bytes changed in place with size, file id and mtime preserved are rejected BEFORE any spawn, and the host recovers', async () => {
+    const host = hostFor();
+    const idBefore = statSync(copyExe, { bigint: true });
+    const mtimeBefore = statSync(copyExe).mtimeMs;
+    flipStamp(true);
+    try {
+      const idAfter = statSync(copyExe, { bigint: true });
+      assert.equal(idAfter.size, idBefore.size);
+      assert.equal(idAfter.ino, idBefore.ino);
+      assert.equal(idAfter.dev, idBefore.dev);
+      assert.notEqual(sha256File(copyExe), copySha, 'the content really changed');
+      assert.ok(Math.abs(statSync(copyExe).mtimeMs - mtimeBefore) < 1, 'mtime was restored (to the millisecond)');
+      const { marker, request } = markerReq();
+      await settle();
+      const before = procWraps();
+      assert.equal(await code(() => host.run(request)), 'EXECUTABLE_DIGEST_MISMATCH');
+      assert.equal(procWraps(), before, 'nothing was spawned');
+      assert.equal(existsSync(marker), false, 'the fixture never launched');
+      // the same id was not spent and the host is not locked: restore the bytes and the same request now runs
+      flipStamp(true);
+      assert.equal(sha256File(copyExe), copySha);
+      const ok = await host.run(request);
+      assert.equal(ok.outcome, 'EXITED');
+      assert.equal(readFileSync(marker, 'utf8'), 'SW041_OWNED\n');
+    } finally {
+      if (sha256File(copyExe) !== copySha) flipStamp(true);
+    }
+  });
+
+  it('a replacement file with identical bytes but a NEW file id is rejected by the identity policy even though the digest matches', async () => {
+    const host = hostFor();
+    const old = copyExe + '.old';
+    renameSync(copyExe, old);
+    copyFileSync(old, copyExe);
+    try {
+      assert.equal(sha256File(copyExe), copySha, 'digest is identical');
+      assert.notEqual(statSync(copyExe, { bigint: true }).ino, statSync(old, { bigint: true }).ino, 'file id differs');
+      const { marker, request } = markerReq();
+      assert.equal(await code(() => host.run(request)), 'EXECUTABLE_MISMATCH');
+      assert.equal(existsSync(marker), false);
+    } finally {
+      unlinkSync(copyExe);
+      renameSync(old, copyExe);
+    }
+    const { marker, request } = markerReq();
+    assert.equal((await host.run(request)).outcome, 'EXITED', 'the original file is accepted again');
+    assert.equal(existsSync(marker), true);
+  });
+
+  it('a missing pinned file and a changed length are rejected before any spawn', async () => {
+    const host = hostFor();
+    const gone = copyExe + '.gone';
+    renameSync(copyExe, gone);
+    try {
+      const { marker, request } = markerReq();
+      assert.equal(await code(() => host.run(request)), 'EXECUTABLE_MISMATCH');
+      assert.equal(existsSync(marker), false);
+    } finally { renameSync(gone, copyExe); }
+    const originalSize = statSync(copyExe).size;
+    appendFileSync(copyExe, Buffer.from([0]));
+    try {
+      const { marker, request } = markerReq();
+      assert.equal(await code(() => host.run(request)), 'EXECUTABLE_MISMATCH');
+      assert.equal(existsSync(marker), false);
+    } finally { truncateSync(copyExe, originalSize); }
+    assert.equal(sha256File(copyExe), copySha);
+  });
+
+  it('MUTATION WHILE HASHING at the real hashing boundary: observable mutations fail closed (a mutation after the last read is not detectable)', async (t) => {
+    const host = hostFor();
+    const tally = { rejected: 0, launched: 0 };
+    const original = Buffer.alloc(1);
+    { const fd = openSync(copyExe, 'r'); readSync(fd, original, 0, 1, peStamp); closeSync(fd); }
+    try {
+      for (let attempt = 0; attempt < 6 && tally.rejected < 2; attempt += 1) {
+        const { marker, request } = markerReq();
+        let flip = 0;
+        const timer = setInterval(() => { flip += 1; patchByte(flip % 2 === 0 ? original[0] : original[0] ^ 0xff); }, 3);
+        let result;
+        try { result = await host.run(request).then((r) => ({ r }), (e) => ({ e })); } finally { clearInterval(timer); }
+        patchByte(original[0]);
+        if (result.e) {
+          assert.ok(['EXECUTABLE_UNSTABLE', 'EXECUTABLE_DIGEST_MISMATCH'].includes(result.e.code), String(result.e.code));
+          assert.equal(existsSync(marker), false, 'a rejected run never launched');
+          tally.rejected += 1;
+        } else {
+          assert.equal(result.r.outcome, 'EXITED');
+          tally.launched += 1; // the mutation landed after the final check: the remaining race, reported not hidden
+        }
+      }
+    } finally { patchByte(original[0]); }
+    t.diagnostic('mutation-while-hashing tally ' + JSON.stringify(tally));
+    assert.ok(tally.rejected >= 1, 'at least one in-flight mutation was observed and rejected');
+    assert.equal(sha256File(copyExe), copySha, 'the owned copy was restored');
+  });
+
+  it('requires a 64-hex trusted digest at construction; a wrong digest is rejected per run before any spawn', async () => {
+    const make = (sha) => { try { createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: copyExe, approvedExecutableSha256: sha }); return 'NO_ERROR'; } catch (e) { return e instanceof ProcessHostError ? e.code : 'OTHER'; } };
+    for (const bad of [undefined, null, '', 5, {}, [], copySha.slice(1), copySha + '0', 'g'.repeat(64), '0x' + copySha.slice(2), ' ' + copySha, copySha + '\n', [copySha]]) {
+      assert.equal(make(bad), 'CONFIG_INVALID', String(bad));
+    }
+    try { createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: copyExe }); assert.fail('omitted digest accepted'); } catch (e) { assert.equal(e.code, 'CONFIG_INVALID'); }
+    assert.equal(make(copySha.toUpperCase()), 'NO_ERROR');
+    const wrong = hostFor('0'.repeat(64));
+    const { marker, request } = markerReq();
+    await settle();
+    const before = procWraps();
+    assert.equal(await code(() => wrong.run(request)), 'EXECUTABLE_DIGEST_MISMATCH');
+    assert.equal(procWraps(), before);
+    assert.equal(existsSync(marker), false);
+  });
+
+  it('the expected digest cannot be supplied or overridden per run: any extra request key is refused before any spawn', async () => {
+    const host = hostFor();
+    for (const extra of [{ approvedExecutableSha256: copySha }, { approvedExecutableSha256: '0'.repeat(64) }, { expectedSha256: copySha }, { sha256: copySha }, { shell: true }, { digest: copySha }]) {
+      const { marker, request } = markerReq();
+      await rejectsBeforeSpawn(host, { ...request, ...extra }, 'REQUEST_INVALID');
+      assert.equal(existsSync(marker), false);
+    }
+    await rejectsBeforeSpawn(host, [], 'REQUEST_INVALID');
+  });
+
+  it('a cancel or close that arrives during the content check yields a truthful non-launch outcome and no later spawn', async () => {
+    const host = hostFor();
+    const a = markerReq();
+    const pendingA = host.run(a.request);
+    // Immediately after run(): the single-flight slot is held while the file is being hashed.
+    await rejectsBeforeSpawn(host, markerReq().request, 'HOST_BUSY');
+    await rejectsBeforeSpawn(host, { ...markerReq().request, runId: a.request.runId }, 'DUPLICATE_RUN_ID');
+    assert.equal(await host.cancel(a.request.runId), true);
+    const r = await pendingA;
+    assert.equal(r.outcome, 'CANCELLED');
+    assert.equal(r.exitCode, null);
+    assert.equal(r.signal, null);
+    assert.equal(r.stdoutUtf8, '');
+    assert.equal(r.processTreeTerminated, null);
+    await new Promise((x) => setTimeout(x, 1500));
+    assert.equal(existsSync(a.marker), false, 'no child was ever started for the cancelled run');
+    await rejectsBeforeSpawn(host, { ...markerReq().request, runId: a.request.runId }, 'DUPLICATE_RUN_ID');
+    const next = markerReq();
+    assert.equal((await host.run(next.request)).outcome, 'EXITED', 'the host is usable after a pre-launch cancel');
+    const closing = hostFor();
+    const c = markerReq();
+    const pendingC = closing.run(c.request);
+    await closing.close();
+    assert.equal((await pendingC).outcome, 'CANCELLED');
+    await new Promise((x) => setTimeout(x, 1500));
+    assert.equal(existsSync(c.marker), false);
+    await rejectsBeforeSpawn(closing, markerReq().request, 'HOST_CLOSED');
+  });
+
+  it('a failed content check never leaves the host locked or the id spent', async () => {
+    const host = hostFor();
+    flipStamp(true);
+    const { marker, request } = markerReq();
+    try {
+      for (let i = 0; i < 3; i += 1) assert.equal(await code(() => host.run(request)), 'EXECUTABLE_DIGEST_MISMATCH');
+    } finally { flipStamp(true); }
+    assert.equal(sha256File(copyExe), copySha);
+    assert.equal((await host.run(request)).outcome, 'EXITED');
+    assert.equal(existsSync(marker), true);
   });
 });
 
@@ -324,6 +547,15 @@ describe('SW-041 static boundary: no shell, no inherited environment, no sandbox
     assert.doesNotMatch(src, /\.\.\.process\.env|env: process\.env|execSync|execFile|\bexec\(|\bfork\(|taskkill|powershell|cmd\.exe|shell: true/i);
     assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, ''), /sandboxVerified|codex|claude|openai|anthropic/i);
     assert.doesNotMatch(src, /sandboxVerified\s*[:?]/);
+  });
+
+  it('SW-044: the expected digest comes only from trusted constructor configuration, never from a request, the environment or live file contents', () => {
+    const src = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runtime', 'boundedProcessHost.ts'), 'utf8');
+    const stripped = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.match(stripped, /config\.approvedExecutableSha256/);
+    assert.doesNotMatch(stripped, /request\.[A-Za-z]*[Ss]ha/);
+    assert.doesNotMatch(stripped, /process\.env\.[A-Za-z_]*(SHA|DIGEST|HASH)/i);
+    assert.doesNotMatch(stripped, /sandboxVerified|OS_ENFORCED|processTreeTerminated:\s*true/);
   });
 
   it('nothing in the secure daemon, HTTP, coordinator, extension or contracts imports the host', () => {

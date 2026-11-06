@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
  *
  * It accepts a small fixed grammar and nothing else: no code or command strings, no arbitrary output paths and no
  * unknown modes (exit 64). The two writing modes may create exactly one fixed file name, with an exclusive create,
- * strictly inside the SW-041 scratch tree; they exist to document that an unsandboxed child CAN write outside its
- * cwd (a control, not a feature). Every long-running mode exits on its own so a host defect cannot leak a process.
+ * strictly inside the SW-044 scratch tree (SW-044 moved the scratch root from sw041); they exist to document that an
+ * unsandboxed child CAN write outside its cwd (a control, not a feature). Every long-running mode exits on its own so a host defect cannot leak a process.
  *
  *   echo <exit 0..9> <plain|keys|unicode|argv|cwd> [extra...]
  *   sleep [ms 1..60000]            prints PID <pid> first, then waits
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw041');
+const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw044');
 
 const usage = (msg) => { process.stderr.write(`FIXTURE_REJECTED ${msg}\n`); process.exit(64); };
 

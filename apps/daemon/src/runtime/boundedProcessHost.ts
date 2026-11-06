@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { lstatSync, realpathSync, statSync, existsSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join, isAbsolute, normalize, sep } from 'node:path';
 import { RunIdSchema } from '@my-centcom/contracts';
 
@@ -9,6 +11,12 @@ import { RunIdSchema } from '@my-centcom/contracts';
  * What it does: validates one request, spawns exactly one pinned executable with an argv array (shell:false,
  * windowsHide:true, detached:false), a brand-new explicit environment, bounded stdout/stderr, a timeout and
  * cancellation, and reports a truthful outcome.
+ *
+ * Executable identity (SW-044): the host is constructed with a TRUSTED expected SHA-256 of the pinned executable's
+ * bytes. Every run streams the file through SHA-256 on one handle immediately before the spawn and refuses to spawn
+ * on any mismatch, change of file identity or length, or change observed while reading. This is DEFENSE IN DEPTH
+ * only: Node's spawn takes a path, so the interval between the last check and CreateProcess is NOT closed
+ * (TOCTOU_NOT_VERIFIED), and a hash proves nothing about behavior, safety or authorization.
  *
  * What it is NOT: a sandbox. cwd, shell:false, windowsHide and the environment allowlist do NOT stop the child
  * from reading or writing anywhere the current user can. There is deliberately no "sandboxVerified" notion here.
@@ -58,6 +66,8 @@ export type ProcessHostErrorCode =
   | 'REQUEST_INVALID'
   | 'RUN_ID_INVALID'
   | 'EXECUTABLE_MISMATCH'
+  | 'EXECUTABLE_DIGEST_MISMATCH'
+  | 'EXECUTABLE_UNSTABLE'
   | 'CWD_NOT_APPROVED_ROOT'
   | 'ROOT_CHANGED'
   | 'ARGV_INVALID'
@@ -91,6 +101,9 @@ const HOST_RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const MAX_ENV_VALUE_BYTES = 2048;
 const MAX_PATH_CHARS = 1024;
 const MAX_RUN_HISTORY = 4096;
+const MAX_EXECUTABLE_BYTES = 1024n * 1024n * 1024n;
+const SHA256_HEX = /^[0-9a-fA-F]{64}$/;
+const REQUEST_KEYS = new Set(['runId', 'executablePath', 'args', 'cwd', 'environment']);
 const KILL_ESCALATION_MS = 3000;
 const PIPE_DRAIN_GRACE_MS = 1000;
 
@@ -143,6 +156,49 @@ const identityOf = (p: string): string => {
   const st = statSync(p, { bigint: true });
   return `${st.dev}:${st.ino}:${st.size}`;
 };
+
+interface PinnedFileIdentity { dev: bigint; ino: bigint; size: bigint }
+
+const pinnedIdentityOf = (p: string): PinnedFileIdentity => {
+  const st = statSync(p, { bigint: true });
+  return { dev: st.dev, ino: st.ino, size: st.size };
+};
+
+/**
+ * Streams the pinned executable through SHA-256 on ONE handle and fails closed unless: the handle names the pinned file
+ * (device, file id, length), the byte count equals that length, size/file id/mtime are unchanged after reading, the path
+ * still names the same file, and the digest equals the trusted expected digest (constant-time compare).
+ */
+async function verifyExecutableContent(path: string, pinned: PinnedFileIdentity, expected: Buffer): Promise<void> {
+  let fh: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    fh = await open(path, 'r');
+    const before = await fh.stat({ bigint: true });
+    if (!before.isFile() || before.dev !== pinned.dev || before.ino !== pinned.ino || before.size !== pinned.size) return fail('EXECUTABLE_MISMATCH');
+    if (before.size > MAX_EXECUTABLE_BYTES) return fail('EXECUTABLE_UNSTABLE');
+    const hash = createHash('sha256');
+    const buf = Buffer.allocUnsafe(1 << 20);
+    let total = 0n;
+    for (;;) {
+      const { bytesRead } = await fh.read(buf, 0, buf.length, null);
+      if (bytesRead === 0) break;
+      total += BigInt(bytesRead);
+      if (total > before.size) return fail('EXECUTABLE_UNSTABLE');
+      hash.update(buf.subarray(0, bytesRead));
+    }
+    const after = await fh.stat({ bigint: true });
+    if (total !== before.size || after.size !== before.size || after.ino !== before.ino || after.dev !== before.dev || after.mtimeNs !== before.mtimeNs) return fail('EXECUTABLE_UNSTABLE');
+    const atPath = lstatSync(path, { bigint: true });
+    if (atPath.ino !== before.ino || atPath.dev !== before.dev) return fail('EXECUTABLE_MISMATCH');
+    const digest = hash.digest();
+    if (digest.length !== expected.length || !timingSafeEqual(digest, expected)) return fail('EXECUTABLE_DIGEST_MISMATCH');
+  } catch (e) {
+    if (e instanceof ProcessHostError) throw e;
+    return fail('EXECUTABLE_UNSTABLE');
+  } finally {
+    try { await fh?.close(); } catch { /* already closed */ }
+  }
+}
 
 function validateRunId(value: unknown): string {
   const parsed = RunIdSchema.safeParse(value);
@@ -231,6 +287,8 @@ interface ActiveRun {
 export function createBoundedProcessHost(config: {
   approvedProjectRoot: string;
   approvedExecutablePath: string;
+  /** TRUSTED expected SHA-256 (64 hex digits) of the pinned executable's bytes. Never taken from a run request. */
+  approvedExecutableSha256: string;
   limits?: Partial<ProcessHostLimits>;
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
@@ -242,7 +300,10 @@ export function createBoundedProcessHost(config: {
   const rootCanon = canonicalReal(config.approvedProjectRoot, 'dir', 'CONFIG_INVALID');
   if (!existsSync(join(rootCanon, '.git'))) fail('CONFIG_INVALID');
   const exeCanon = canonicalReal(config.approvedExecutablePath, 'file', 'CONFIG_INVALID');
+  if (typeof config.approvedExecutableSha256 !== 'string' || !SHA256_HEX.test(config.approvedExecutableSha256)) fail('CONFIG_INVALID');
+  const expectedDigest = Buffer.from(config.approvedExecutableSha256, 'hex'); // immutable for the host lifetime
   const exeIdentity = identityOf(exeCanon);
+  const exePinned = pinnedIdentityOf(exeCanon);
   const exeDir = trimSep(normalize(join(exeCanon, '..')));
 
   const used = new Set<string>();
@@ -261,9 +322,12 @@ export function createBoundedProcessHost(config: {
 
   function start(request: ProcessHostRequest): Promise<ProcessHostResult> {
     if (closed) return fail('HOST_CLOSED');
-    if (request === null || typeof request !== 'object') return fail('REQUEST_INVALID');
+    if (request === null || typeof request !== 'object' || Array.isArray(request)) return fail('REQUEST_INVALID');
+    // The expected digest is trusted configuration. A request that carries any key beyond the five known ones (for
+    // example an attempted digest override) is refused outright.
+    for (const key of Object.keys(request)) if (!REQUEST_KEYS.has(key)) return fail('REQUEST_INVALID');
     const runId = validateRunId(request.runId);
-    if (used.has(runId)) return fail('DUPLICATE_RUN_ID');
+    if (used.has(runId) || active?.runId === runId) return fail('DUPLICATE_RUN_ID');
     if (active) return fail('HOST_BUSY');
     if (used.size >= MAX_RUN_HISTORY) return fail('RUN_HISTORY_FULL');
 
@@ -275,9 +339,25 @@ export function createBoundedProcessHost(config: {
     const args = validateArgs(request.args, limits);
     const env = buildEnvironment(request.environment, exeDir);
 
-    used.add(runId); // no automatic retry: an id is spent once a launch is attempted
+    // Single-flight slot is taken NOW, synchronously, before the asynchronous content check below.
     const startedAt = process.hrtime.bigint();
     const elapsedMs = (): number => Number((process.hrtime.bigint() - startedAt) / 1000000n);
+    let resolveDone: () => void = () => undefined;
+    const done = new Promise<void>((r) => { resolveDone = r; });
+    let preCancelled = false;
+    const ctl: ActiveRun = {
+      runId,
+      done,
+      // Until the child exists, a cancel or close only records the intent; the pending run then ends without a spawn.
+      requestKill: () => { if (preCancelled) return false; preCancelled = true; return true; },
+    };
+    active = ctl;
+    const release = (): void => {
+      if (active === ctl) active = undefined;
+      resolveDone();
+    };
+
+    const launch = (): Promise<ProcessHostResult> => {
 
     const out = { chunks: [] as Buffer[], len: 0, truncated: false };
     const err = { chunks: [] as Buffer[], len: 0, truncated: false };
@@ -291,8 +371,6 @@ export function createBoundedProcessHost(config: {
     let settled = false;
     let child: ChildProcess | undefined;
     const timers = new Set<NodeJS.Timeout>();
-    let resolveDone: () => void = () => undefined;
-    const done = new Promise<void>((r) => { resolveDone = r; });
 
     return new Promise<ProcessHostResult>((resolve) => {
       const finish = (): void => {
@@ -354,11 +432,7 @@ export function createBoundedProcessHost(config: {
         }
       };
 
-      active = {
-        runId,
-        requestKill: (why) => issueKill(why),
-        done,
-      };
+      ctl.requestKill = (why) => issueKill(why);
 
       try {
         child = spawn(exe, args, {
@@ -392,6 +466,43 @@ export function createBoundedProcessHost(config: {
       c.once('close', () => finish());
       timers.add(setTimeout(() => { issueKill('TIMEOUT'); }, limits.timeoutMs));
     });
+    };
+
+    return (async (): Promise<ProcessHostResult> => {
+      let verdict: ProcessHostErrorCode | undefined;
+      try {
+        await verifyExecutableContent(exeCanon, exePinned, expectedDigest);
+      } catch (e) {
+        verdict = e instanceof ProcessHostError ? e.code : 'EXECUTABLE_UNSTABLE';
+      }
+      if (preCancelled || closed) {
+        // A cancel or close arrived before any child existed: a truthful non-launch outcome, and no later spawn.
+        used.add(runId);
+        const result: ProcessHostResult = Object.freeze({
+          runId, outcome: 'CANCELLED' as const, exitCode: null, signal: null, stdoutUtf8: '', stderrUtf8: '',
+          stdoutTruncated: false, stderrTruncated: false, processTreeTerminated: null, durationMs: elapsedMs(),
+        });
+        release();
+        return result;
+      }
+      if (verdict === undefined) {
+        // Immediately before the spawn: re-check path, file identity and approved root once more (synchronous).
+        try {
+          // Uses the path captured at validation time, not the caller's (mutable) request object.
+          const again = canonicalReal(exe, 'file', 'EXECUTABLE_MISMATCH');
+          if (!sameFs(again, exeCanon) || identityOf(again) !== exeIdentity) verdict = 'EXECUTABLE_MISMATCH';
+          else if (!sameFs(canonicalReal(config.approvedProjectRoot, 'dir', 'ROOT_CHANGED'), rootCanon)) verdict = 'ROOT_CHANGED';
+        } catch (e) {
+          verdict = e instanceof ProcessHostError ? e.code : 'EXECUTABLE_UNSTABLE';
+        }
+      }
+      if (verdict !== undefined) {
+        release(); // nothing was spawned and the id was not spent
+        throw new ProcessHostError(verdict);
+      }
+      used.add(runId); // no automatic retry: an id is spent once a launch is attempted
+      return launch();
+    })();
   }
 
   async function cancel(runId: string): Promise<boolean> {

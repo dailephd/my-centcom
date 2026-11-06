@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, rmSync, realpathSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { createBoundedProcessHost } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
 
 /**
@@ -17,16 +17,17 @@ import { createBoundedProcessHost } from '../../apps/daemon/dist/runtime/bounded
  */
 
 const ROOT = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'));
-const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw041');
+const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw044');
 const FIXTURE = join(ROOT, 'tests', 'fixtures', 'b03ProcessFixture.mjs');
 const EXE = realpathSync.native(process.execPath);
+const EXE_SHA = createHash('sha256').update(readFileSync(EXE)).digest('hex'); // trusted digest of the pinned Node binary
 
 let run, repo, tmp, sibling;
 const hosts = [];
 const uid = () => 'run.' + randomBytes(16).toString('hex');
 const procWraps = () => process.getActiveResourcesInfo().filter((n) => n === 'ProcessWrap').length;
 const env = () => ({ SystemRoot: process.env.SystemRoot, TEMP: tmp, TMP: tmp });
-const mk = (limits) => { const h = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, limits }); hosts.push(h); return h; };
+const mk = (limits) => { const h = createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, approvedExecutableSha256: EXE_SHA, limits }); hosts.push(h); return h; };
 const req = (args, over = {}) => ({ runId: uid(), executablePath: EXE, args: [FIXTURE, ...args], cwd: repo, environment: env(), ...over });
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const pidOf = (r) => { const m = /PID (\d+)/.exec(r.stdoutUtf8); return m ? Number(m[1]) : undefined; };
@@ -41,10 +42,10 @@ const fixtureProcessCount = () => {
 before(() => {
   const inside = (p, d) => p.toLowerCase().startsWith((d + sep).toLowerCase()) || p.toLowerCase() === d.toLowerCase();
   assert.ok(inside(os.tmpdir(), SCRATCH), `TEMP/TMP must be set under ${SCRATCH} (got ${os.tmpdir()})`);
-  assert.ok(existsSync(join(SCRATCH, '.sw041-owner')), 'task-owned SW-041 scratch root must exist');
+  assert.ok(existsSync(join(SCRATCH, '.sw044-owner')), 'task-owned SW-044 scratch root must exist');
   run = join(SCRATCH, 'pv-' + randomBytes(5).toString('hex'));
   mkdirSync(run);
-  writeFileSync(join(run, '.sw041-owner'), 'owned by b03-process-host.probe.mjs\n', { flag: 'wx' });
+  writeFileSync(join(run, '.sw044-owner'), 'owned by b03-process-host.probe.mjs\n', { flag: 'wx' });
   repo = join(run, 'repo');
   tmp = join(run, 'tmp');
   sibling = join(run, 'sibling');
@@ -54,7 +55,7 @@ before(() => {
 });
 after(async () => {
   for (const h of hosts) { try { await h.close(); } catch { /* closed */ } }
-  if (run && existsSync(join(run, '.sw041-owner'))) rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  if (run && existsSync(join(run, '.sw044-owner'))) rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 describe('SW-041 real fixture processes through the bounded host (BENIGN FIXTURE ONLY; no agent, no model)', () => {
@@ -74,7 +75,7 @@ describe('SW-041 real fixture processes through the bounded host (BENIGN FIXTURE
     const host = mk();
     const id = uid();
     const pending = host.run(req(['sleep', '20000'], { runId: id }));
-    await sleep(500);
+    await sleep(1500);
     assert.equal(await host.cancel(uid()), false);
     assert.equal(await host.cancel(id + 'x'), false);
     assert.equal(await host.cancel(id), true);
@@ -105,11 +106,13 @@ describe('SW-041 real fixture processes through the bounded host (BENIGN FIXTURE
 
   it('CANCEL/EXIT RACE: cancelling at the moment a child exits is always classified truthfully and never leaks a process', async (t) => {
     const tally = { EXITED: 0, CANCELLED: 0, cancelTrue: 0, cancelFalse: 0 };
+    // Every run now includes the pre-launch content hash, so calibrate the whole-run cost with a trivial run.
+    const base = (await mk().run(req(['echo', '0', 'plain']))).durationMs;
     for (let i = 0; i < 12; i += 1) {
       const host = mk();
       const id = uid();
       const pending = host.run(req(['sleep', '400'], { runId: id }));
-      await sleep(380 + i * 14); // straddles the child's own exit (400 ms after it starts, plus spawn latency)
+      await sleep(base + 380 + i * 14); // straddles the child's own exit (400 ms after it starts, after hash and spawn latency)
       const cancelled = await host.cancel(id);
       const r = await pending;
       tally[cancelled ? 'cancelTrue' : 'cancelFalse'] += 1;
@@ -138,14 +141,14 @@ describe('SW-041 real fixture processes through the bounded host (BENIGN FIXTURE
 
   it('CONTROL: the fixture cannot be told to run arbitrary code or write arbitrary paths', async () => {
     const host = mk();
-    const outside = join(ROOT, '.switchyard-dev', 'cache', 'sw041-outside', 'owned.txt');
+    const outside = join(ROOT, '.switchyard-dev', 'cache', 'sw044-outside', 'owned.txt');
     for (const args of [['write-owned', outside], ['write-owned', join(sibling, 'other-name.txt')], ['write-owned', 'relative\\owned.txt'],
       ['attempt-escape', join(ROOT, 'package.json')], ['attempt-escape', join(sibling, '..', '..', '..', 'sibling-write.txt')], ['unknown-mode'], ['echo', '0', 'x'], ['echo', '99', 'plain'], ['sleep', '999999'], ['flood', 'both']]) {
       const r = await host.run(req(args));
       assert.equal(r.exitCode, 64, JSON.stringify(args));
       assert.match(r.stderrUtf8, /FIXTURE_REJECTED/);
     }
-    assert.equal(existsSync(join(ROOT, '.switchyard-dev', 'cache', 'sw041-outside')), false);
+    assert.equal(existsSync(join(ROOT, '.switchyard-dev', 'cache', 'sw044-outside')), false);
     assert.equal(existsSync(join(sibling, 'other-name.txt')), false);
   });
 
