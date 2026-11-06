@@ -21,7 +21,12 @@ import { PassThrough } from 'node:stream';
  * What this does NOT establish (reported as NOT_VERIFIED in every result): atomic image identity (this adapter reaches
  * the helper by PATH, so a residual race remains between the helper digest check and the helper's start), operating
  * system filesystem confinement, and private-database isolation. A Job Object restricts none of those.
- * No restricted token is used here and the security tier is never OS_ENFORCED.
+ * Execution identity (SW-050): the trusted owner may construct the supervisor with the fixed identity RESTRICTED_LOW_INTEGRITY. The
+ * helper then creates the target with a restricted PRIMARY token derived from the caller's own token (privileges removed, fixed
+ * restricting-SID set, Low integrity), verifies that token and the child's actual token before the child can run, and reports it in
+ * an 'I' frame that this decoder requires before 'S'. There is no fallback to the caller token and no request field can select an
+ * identity. The identity is NOT general filesystem isolation (broad-ACL-independent Low-integrity writable locations, world-readable
+ * files, same-user IPC and the network stay exposed) and the security tier is never claimed as enforced.
  */
 
 export type SupervisorErrorCode =
@@ -36,6 +41,9 @@ export class SupervisorError extends Error {
     this.name = 'SupervisorError';
   }
 }
+
+/** The only identities. CALLER_TOKEN is the SW-046 behavior (the helper's own token). Selected ONLY at trusted construction. */
+export type ExecutionIdentity = 'CALLER_TOKEN' | 'RESTRICTED_LOW_INTEGRITY';
 
 export const MAX_REQUEST_BYTES = 65536;
 export const MAX_FRAME_BYTES = 65536;
@@ -61,6 +69,10 @@ export type SupervisionEvidence = Readonly<{
   ownerLossObserved: boolean;
   helperFailureCode: string | null;
   protocol: 'OK' | 'VIOLATION' | 'TRUNCATED' | 'NO_TERMINAL_FRAME';
+  /** The identity the trusted owner asked for. */
+  executionIdentity: ExecutionIdentity;
+  /** True only when the helper verified the created token AND the child's own primary token (restricted mode); always false for CALLER_TOKEN. */
+  childTokenVerified: boolean;
   atomicImageIdentity: 'NOT_VERIFIED';
   osFilesystemConfinement: 'NOT_VERIFIED';
   privateDatabaseIsolation: 'NOT_VERIFIED';
@@ -87,6 +99,7 @@ export interface SupervisedChild extends EventEmitter {
 
 export interface WindowsJobSupervisor {
   readonly kind: 'WINDOWS_JOB_SUPERVISOR';
+  readonly executionIdentity: ExecutionIdentity;
   /** Re-hashes the helper executable; rejects with SupervisorError unless it equals the trusted digest. */
   verifyHelper(): Promise<void>;
   spawn(spec: SupervisedLaunchSpec): SupervisedChild;
@@ -108,10 +121,11 @@ function field(tag: number, text: string): Buffer {
   h[0] = tag; h.writeUInt32LE(b.length, 1);
   return Buffer.concat([h, b]);
 }
-export function encodeLaunchRequest(spec: SupervisedLaunchSpec): Buffer {
+export function encodeLaunchRequest(spec: SupervisedLaunchSpec, identity: ExecutionIdentity = 'CALLER_TOKEN'): Buffer {
   const parts: Buffer[] = [field(1, spec.exe), field(2, spec.sha256.toLowerCase()), field(3, spec.cwd)];
   for (const a of spec.args) parts.push(field(4, a));
   for (const [k, v] of Object.entries(spec.env)) parts.push(field(5, `${k}=${v}`));
+  if (identity === 'RESTRICTED_LOW_INTEGRITY') parts.push(field(6, identity));
   const payload = Buffer.concat(parts);
   if (payload.length > MAX_REQUEST_BYTES) throw new SupervisorError('HELPER_CONFIG_INVALID');
   return encodeFrame('L', payload);
@@ -120,6 +134,7 @@ export function encodeLaunchRequest(spec: SupervisedLaunchSpec): Buffer {
 // ---------- strict text-frame schemas ----------
 const SCHEMAS: Readonly<Record<string, readonly string[]>> = {
   H: ['digestPrecheck', 'shareMode'],
+  I: ['identity', 'tokenType', 'restrictingSids', 'integrity', 'privileges', 'childTokenVerified'],
   S: ['pid', 'createTime', 'assignedBeforeResume', 'inJobConfirmed', 'resumePrevCount', 'activeBeforeResume', 'imageVerified', 'digestPrecheck'],
   X: ['exitCode', 'cancelled', 'ownerGone', 'protocolViolation', 'readersJoined'],
   T: ['total', 'snapshot', 'allGone', 'activeAfter', 'waitMs', 'reason'],
@@ -178,13 +193,16 @@ export class HelperProtocolDecoder {
     executableDigestPrechecked: false, trackedJobMembersAtTermination: null as number | null, totalProcessesEverInJob: null as number | null,
     terminationWaitMs: null as number | null, terminationReason: null as string | null, cancelRequestedWhileRunning: false,
     ownerLossObserved: false, helperFailureCode: null as string | null, protocol: 'OK' as SupervisionEvidence['protocol'],
+    executionIdentity: 'CALLER_TOKEN' as ExecutionIdentity, childTokenVerified: false,
   };
-  sawS = false; sawX = false; sawT = false; sawZ = false; sawF = false; sawH = false;
+  sawI = false; sawS = false; sawX = false; sawT = false; sawZ = false; sawF = false; sawH = false;
   exitCode: number | null = null; cancelled = false;
   private controlFrames = 0;
   private pending: Buffer = Buffer.alloc(0);
 
-  constructor(private readonly sink: DecoderSink) {}
+  constructor(private readonly sink: DecoderSink, private readonly expectedIdentity: ExecutionIdentity = 'CALLER_TOKEN') {
+    this.ev.executionIdentity = expectedIdentity;
+  }
 
   get pendingBytes(): number { return this.pending.length; }
 
@@ -207,6 +225,7 @@ export class HelperProtocolDecoder {
       if (!(e instanceof Violation)) throw e;
       this.ev.protocol = 'VIOLATION';
       this.ev.knownTreeTerminatedAndChecked = false; // a stream that broke its own contract is not trusted for any positive claim
+      this.ev.childTokenVerified = false;
       this.sink.violation('VIOLATION');
     }
   }
@@ -231,8 +250,16 @@ export class HelperProtocolDecoder {
         if (!flag(m, 'digestPrecheck') || m.get('shareMode') !== 'read-only') throw new Violation('H');
         this.sawH = true; ev.executableDigestPrechecked = true; return;
       }
+      case 'I': {
+        // Identity report: only when the trusted owner asked for the restricted identity, once, after H and before S.
+        if (this.expectedIdentity !== 'RESTRICTED_LOW_INTEGRITY' || !this.sawH || this.sawI || this.sawS || this.sawF) throw new Violation('order');
+        const m = parseKv('I', payload);
+        if (m.get('identity') !== 'RESTRICTED_LOW_INTEGRITY' || m.get('tokenType') !== 'primary' || m.get('integrity') !== 'low' || m.get('restrictingSids') !== '5' || m.get('privileges') !== '1' || !flag(m, 'childTokenVerified')) throw new Violation('I');
+        this.sawI = true; ev.childTokenVerified = true; return;
+      }
       case 'S': {
         if (!this.sawH || this.sawS || this.sawF) throw new Violation('order');
+        if (this.expectedIdentity === 'RESTRICTED_LOW_INTEGRITY' && !this.sawI) throw new Violation('identity-not-verified');
         const m = parseKv('S', payload);
         num(m, 'pid'); if (!/^[0-9]{1,20}$/.test(m.get('createTime') ?? '')) throw new Violation('num'); num(m, 'activeBeforeResume');
         if (!flag(m, 'assignedBeforeResume') || !flag(m, 'inJobConfirmed') || !flag(m, 'imageVerified') || !flag(m, 'digestPrecheck') || num(m, 'resumePrevCount') !== 1) throw new Violation('S');
@@ -289,10 +316,13 @@ export class HelperProtocolDecoder {
   }
 }
 
-export function createWindowsJobSupervisor(config: { helperPath: string; helperSha256: string }): WindowsJobSupervisor {
+export function createWindowsJobSupervisor(config: { helperPath: string; helperSha256: string; executionIdentity?: ExecutionIdentity }): WindowsJobSupervisor {
   if (process.platform !== 'win32') throw new SupervisorError('UNSUPPORTED_PLATFORM');
   if (config === null || typeof config !== 'object') throw new SupervisorError('HELPER_CONFIG_INVALID');
   const { helperPath, helperSha256 } = config;
+  const identity: ExecutionIdentity = config.executionIdentity === undefined ? 'CALLER_TOKEN' : config.executionIdentity;
+  if (identity !== 'CALLER_TOKEN' && identity !== 'RESTRICTED_LOW_INTEGRITY') throw new SupervisorError('HELPER_CONFIG_INVALID');
+  if (Object.keys(config).some((k) => k !== 'helperPath' && k !== 'helperSha256' && k !== 'executionIdentity')) throw new SupervisorError('HELPER_CONFIG_INVALID');
   if (typeof helperPath !== 'string' || helperPath.length === 0 || helperPath.length > 1024 || !isAbsolute(helperPath) || !/^[A-Za-z]:[\\/]/.test(helperPath) || /[\u0000-\u001f]/.test(helperPath)) throw new SupervisorError('HELPER_CONFIG_INVALID');
   if (typeof helperSha256 !== 'string' || !SHA256_HEX.test(helperSha256)) throw new SupervisorError('HELPER_CONFIG_INVALID');
   let canon: string;
@@ -339,7 +369,7 @@ export function createWindowsJobSupervisor(config: { helperPath: string; helperS
   }
 
   function spawnSupervised(spec: SupervisedLaunchSpec): SupervisedChild {
-    const launch = encodeLaunchRequest(spec); // throws before any process exists if the request is oversize
+    const launch = encodeLaunchRequest(spec, identity); // throws before any process exists if the request is oversize
     const em = new EventEmitter() as SupervisedChild;
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -381,7 +411,7 @@ export function createWindowsJobSupervisor(config: { helperPath: string; helperS
       started: () => { setImmediate(() => em.emit('spawn')); },
       terminal: (launched) => { if (launched) finishStreams(); else failBeforeStart(); },
       violation: () => killHelper(), // closing the helper closes the Job (KILL_ON_JOB_CLOSE)
-    });
+    }, identity);
 
     helper.stdout?.on('data', (c: Buffer) => dec.feed(c));
     helper.stdout?.on('error', () => undefined);
@@ -416,6 +446,7 @@ export function createWindowsJobSupervisor(config: { helperPath: string; helperS
 
   const supervisor: WindowsJobSupervisor = Object.freeze({
     kind: 'WINDOWS_JOB_SUPERVISOR' as const,
+    executionIdentity: identity,
     verifyHelper,
     spawn: spawnSupervised,
   });

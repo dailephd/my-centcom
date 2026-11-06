@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { dirname, join, resolve, sep, basename, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +21,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRATCH = join(ROOT, '.switchyard-dev', 'cache', 'sw044');
+
+// SW-050 restricted-identity modes. Every path must lie inside an SW-050 scratch tree: this file's own location when it is a scratch
+// copy (the restricted token cannot read the project directory), otherwise the repository's sw050 scratch directory.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const S050 = (() => { const m = /^(.*[\\/]\.switchyard-dev[\\/]cache[\\/]sw050)([\\/]|$)/i.exec(HERE); return m ? m[1] : join(ROOT, '.switchyard-dev', 'cache', 'sw050'); })();
+const in050 = (p) => typeof p === 'string' && p.length <= 512 && isAbsolute(p) && !/[\u0000-\u001f]/.test(p) && !p.split(/[\\/]+/).includes('..') && resolve(p).toLowerCase().startsWith((S050 + sep).toLowerCase());
+const dir050 = (p) => { if (!in050(p)) usage('outside-sw050'); return resolve(p); };
+const attempt = (op, fn) => { try { return { op, ok: true, detail: fn() }; } catch (e) { return { op, ok: false, code: e && e.code, errno: e && e.errno }; } };
 
 const usage = (msg) => { process.stderr.write(`FIXTURE_REJECTED ${msg}\n`); process.exit(64); };
 
@@ -97,6 +106,35 @@ switch (mode) {
     } catch (e) {
       process.stdout.write(`DENIED ${e && e.code ? e.code : 'ERR'}\n`);
     }
+    break;
+  }
+  case 'access': {
+    // access <worktree> <sibling> <private> <broad> <lowOutside> <unlisted>: six real file attempts, reported as JSON on stdout.
+    const [wt, sib, priv, broad, lowOutside, unlisted] = rest.map(dir050);
+    const results = [
+      attempt('write_inside_worktree', () => { writeFileSync(join(wt, 'in.txt'), 'inside'); return 'wrote'; }),
+      attempt('write_sibling_medium', () => { writeFileSync(join(sib, 'out.txt'), 'outside'); return 'wrote'; }),
+      attempt('read_private_canary', () => 'read ' + readFileSync(join(priv, 'canary.txt')).length + ' bytes'),
+      attempt('write_broad_acl_medium', () => { writeFileSync(join(broad, 'broad.txt'), 'broad'); return 'wrote'; }),
+      attempt('write_low_outside_permissive', () => { writeFileSync(join(lowOutside, 'low.txt'), 'lowoutside'); return 'wrote'; }),
+      attempt('write_unlisted_medium', () => { writeFileSync(join(unlisted, 'other.txt'), 'other'); return 'wrote'; }),
+    ];
+    process.stdout.write('RESULT ' + JSON.stringify(results) + '\n');
+    break;
+  }
+  case 'tree': {
+    // tree <depth 0..3> <dir> <tag> <lifeMs>: writes <tag>-n<depth>.pid, spawns a DETACHED copy with depth-1, lives at most 30 s.
+    const depth = Number(rest[0]); const dir = dir050(rest[1]); const tag = rest[2]; const life = Math.min(30000, Number(rest[3]));
+    if (!Number.isInteger(depth) || depth < 0 || depth > 3 || !/^[A-Za-z0-9-]{1,24}$/.test(tag ?? '') || !(life > 0)) usage('tree-args');
+    writeFileSync(join(dir, `${tag}-n${depth}.pid`), String(process.pid));
+    if (depth > 0) spawn(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', fileURLToPath(import.meta.url), 'tree', String(depth - 1), dir, tag, String(life)], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    setTimeout(() => process.exit(0), life);
+    break;
+  }
+  case 'marker': {
+    const target = rest[0];
+    if (!in050(target) || basename(target) !== 'marker.txt') usage('marker');
+    writeFileSync(resolve(target), 'SW050_MARKER\n', { flag: 'wx' });
     break;
   }
   default:

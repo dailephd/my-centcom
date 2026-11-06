@@ -12,13 +12,17 @@
 // IsProcessInJob; resumes it (the previous suspend count must be exactly 1); relays stdout/stderr as bounded frames;
 // on cancel, owner loss or root exit terminates the Job and positively verifies every member by PID AND creation time.
 //
+// Optional fixed execution identity (SW-050): when the trusted owner asked for RESTRICTED_LOW_INTEGRITY the target is created with a
+// restricted PRIMARY token derived from the caller's own token (DISABLE_MAX_PRIVILEGE, a fixed restricting-SID set, a corrected default
+// DACL, Low integrity). The token is verified after creation and the CHILD's actual token is verified again before it can run; any
+// mismatch aborts the suspended child. There is no fallback to the caller token.
 // What it does NOT prove: atomic image identity (the owner reaches this helper by path), filesystem write confinement,
 // private-database isolation, or behavior/safety of the target. A Job Object restricts none of those.
 //
 // Wire format (both directions): 'M' 'C' version(1) type(1) length(u32 little endian) payload. length <= 65536.
-//   in : 'L' launch (once, first)  payload = fields [tag u8][len u32][utf8]  tags 1 exe, 2 sha256, 3 cwd, 4 arg*, 5 env*
+//   in : 'L' launch (once, first)  payload = fields [tag u8][len u32][utf8]  tags 1 exe, 2 sha256, 3 cwd, 4 arg*, 5 env*, 6 identity (optional)
 //        'C' cancel (payload empty)
-//   out: 'H' held, 'S' started, 'O' stdout bytes, 'E' stderr bytes, 'X' root exit, 'T' tree report, 'F' failure, 'Z' end
+//   out: 'H' held, 'I' identity (restricted mode only), 'S' started, 'O' stdout bytes, 'E' stderr bytes, 'X' root exit, 'T' tree report, 'F' failure, 'Z' end
 // Text payloads are key=value lines. Raw handles, pointers, environment values and paths are never emitted.
 using System;
 using System.Collections.Generic;
@@ -50,6 +54,7 @@ namespace MyCentcom.Supervisor
         [StructLayout(LayoutKind.Sequential)] public struct FILETIME { public uint lo, hi; }
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref STARTUPINFOEX si, out PROCESS_INFORMATION pi);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern bool CreateProcessAsUserW(IntPtr tok, string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref STARTUPINFOEX si, out PROCESS_INFORMATION pi);
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attr, IntPtr value, IntPtr size, IntPtr prev, IntPtr ret);
         [DllImport("kernel32.dll")] public static extern void DeleteProcThreadAttributeList(IntPtr list);
@@ -134,7 +139,7 @@ namespace MyCentcom.Supervisor
         }
 
         // ---------- request ----------
-        sealed class Request { public string Exe, Sha, Cwd; public List<string> Args = new List<string>(); public List<string[]> Env = new List<string[]>(); }
+        sealed class Request { public bool Restricted; public string Exe, Sha, Cwd; public List<string> Args = new List<string>(); public List<string[]> Env = new List<string[]>(); }
 
         static string Clean(byte[] b, int max)
         {
@@ -175,6 +180,10 @@ namespace MyCentcom.Supervisor
                         if (eq < 1 || !Regex.IsMatch(kv.Substring(0, eq), "^[A-Za-z_][A-Za-z0-9_]*$") || kv.Length - eq - 1 > MaxEnvValue || kv.Length - eq - 1 < 1) throw new Fail("REQUEST_INVALID", 0);
                         foreach (string[] e in r.Env) if (string.Equals(e[0], kv.Substring(0, eq), StringComparison.OrdinalIgnoreCase)) throw new Fail("REQUEST_INVALID", 0);
                         r.Env.Add(new string[] { kv.Substring(0, eq), kv.Substring(eq + 1) }); break;
+                    case 6:
+                        if (r.Restricted) throw new Fail("REQUEST_INVALID", 0);
+                        if (Clean(v, 64) != "RESTRICTED_LOW_INTEGRITY") throw new Fail("REQUEST_INVALID", 0);
+                        r.Restricted = true; break;
 #if TESTHOOKS
                     case 9: injectHook = Clean(v, 64); break;
 #endif
@@ -361,12 +370,32 @@ namespace MyCentcom.Supervisor
                 StringBuilder env = new StringBuilder(); foreach (string[] e in req.Env) { env.Append(e[0]); env.Append('='); env.Append(e[1]); env.Append('\0'); } env.Append('\0');
                 IntPtr envp = Marshal.StringToHGlobalUni(env.ToString());
 
+                IntPtr rtok = IntPtr.Zero;
+                if (req.Restricted)
+                {
+#if TESTHOOKS
+                    rtok = Ident.CreateVerified(injectHook);
+#else
+                    rtok = Ident.CreateVerified("");
+#endif
+                }
                 W.PROCESS_INFORMATION pi;
-                bool ok = W.CreateProcessW(req.Exe, cmd, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, envp, req.Cwd, ref six, out pi);
+                uint cflags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW;
+                bool ok = rtok == IntPtr.Zero
+                    ? W.CreateProcessW(req.Exe, cmd, IntPtr.Zero, IntPtr.Zero, true, cflags, envp, req.Cwd, ref six, out pi)
+                    : W.CreateProcessAsUserW(rtok, req.Exe, cmd, IntPtr.Zero, IntPtr.Zero, true, cflags, envp, req.Cwd, ref six, out pi);
                 int le = Marshal.GetLastWin32Error();
+                if (rtok != IntPtr.Zero) W.CloseHandle(rtok);
                 W.CloseHandle(outW); W.CloseHandle(errW); W.CloseHandle(nul); W.DeleteProcThreadAttributeList(al);
                 if (!ok) throw new Fail("CREATE_PROCESS_FAILED", le);
                 hProc = pi.hProcess; hThread = pi.hThread;
+                if (req.Restricted)
+                {
+                    // The CHILD's own primary token, read while it is still suspended, must be the verified restricted Low-integrity token.
+                    IntPtr ct; if (!Ident.OpenToken(hProc, out ct)) throw new Fail("TOKEN_VERIFY_FAILED", Marshal.GetLastWin32Error());
+                    try { Ident.Verify(ct); } finally { W.CloseHandle(ct); }
+                    SendText((byte)'I', "identity=RESTRICTED_LOW_INTEGRITY\ntokenType=primary\nrestrictingSids=5\nintegrity=low\nprivileges=1\nchildTokenVerified=1\n");
+                }
 
                 // The file the OS actually mapped must still be the pinned bytes (the reported path follows renames).
                 StringBuilder img = new StringBuilder(1024); int isz = img.Capacity;
@@ -425,6 +454,89 @@ namespace MyCentcom.Supervisor
         }
     }
 
+    // Fixed restricted-identity policy (SW-050). Nothing here is configurable by a request beyond selecting this one named identity.
+    internal static class Ident
+    {
+        static readonly string[] RestrictingSids = { "S-1-5-12", "S-1-5-32-545", "S-1-1-0", "S-1-5-11", "S-1-5-4" }; // RESTRICTED, Users, Everyone, Authenticated Users, Interactive
+        const string LowIntegrity = "S-1-16-4096";
+        const int SeChangeNotifyLuid = 23;
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint acc, out IntPtr tok);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr existing, uint flags, uint nDis, IntPtr dis, uint nPriv, IntPtr priv, uint nRes, IntPtr res, out IntPtr nt);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr t, int cls, IntPtr buf, int len, out int ret);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr t, int cls, IntPtr buf, int len);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool IsTokenRestricted(IntPtr t);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSidToSidW(string s, out IntPtr sid);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr s);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string s, uint rev, out IntPtr sd, out uint size);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetSecurityDescriptorDacl(IntPtr sd, out bool present, out IntPtr acl, out bool defaulted);
+        [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+
+        internal static bool OpenToken(IntPtr proc, out IntPtr tok) { return OpenProcessToken(proc, 0x8, out tok); }
+        static IntPtr Info(IntPtr tok, int cls) { int need; GetTokenInformation(tok, cls, IntPtr.Zero, 0, out need); if (need == 0) return IntPtr.Zero; IntPtr b = Marshal.AllocHGlobal(need); return GetTokenInformation(tok, cls, b, need, out need) ? b : IntPtr.Zero; }
+        static string SidText(IntPtr sid) { IntPtr p; if (!ConvertSidToStringSidW(sid, out p)) return "?"; string r = Marshal.PtrToStringUni(p); LocalFree(p); return r; }
+        static IntPtr SidOf(string s) { IntPtr sid; if (!ConvertStringSidToSidW(s, out sid)) throw new Fail("TOKEN_CREATE_FAILED", Marshal.GetLastWin32Error()); return sid; }
+
+        // Builds the token: restricted primary token from the CALLER's token, privileges removed, default DACL corrected, Low integrity; verified.
+        internal static IntPtr CreateVerified(string hook)
+        {
+            IntPtr self;
+            if (!OpenProcessToken(GetCurrentProcess(), 0x2 | 0x8 | 0x1 | 0x80, out self)) throw new Fail("TOKEN_CREATE_FAILED", Marshal.GetLastWin32Error()); // DUPLICATE|QUERY|ASSIGN_PRIMARY|ADJUST_DEFAULT
+            IntPtr userBuf = Info(self, 1); if (userBuf == IntPtr.Zero) throw new Fail("TOKEN_CREATE_FAILED", Marshal.GetLastWin32Error());
+            string user = SidText(Marshal.ReadIntPtr(userBuf));
+            IntPtr res = Marshal.AllocHGlobal(16 * RestrictingSids.Length);
+            for (int i = 0; i < RestrictingSids.Length; i++) { Marshal.WriteIntPtr(res, i * 16, SidOf(RestrictingSids[i])); Marshal.WriteInt32(res, i * 16 + 8, 0); Marshal.WriteInt32(res, i * 16 + 12, 0); }
+            IntPtr tok;
+            IntPtr source = self;
+#if TESTHOOKS
+            if (hook == "token-create-fail") source = new IntPtr(-1);
+#endif
+            if (!CreateRestrictedToken(source, 0x1, 0, IntPtr.Zero, 0, IntPtr.Zero, (uint)RestrictingSids.Length, res, out tok)) throw new Fail("TOKEN_CREATE_FAILED", Marshal.GetLastWin32Error()); // DISABLE_MAX_PRIVILEGE
+
+            System.Text.StringBuilder sddl = new System.Text.StringBuilder("D:");
+            foreach (string sid in RestrictingSids) sddl.Append("(A;;GA;;;" + sid + ")");
+            sddl.Append("(A;;GA;;;" + user + ")(A;;GA;;;S-1-5-18)");
+            IntPtr sd; uint sdSize;
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.ToString(), 1, out sd, out sdSize)) throw new Fail("TOKEN_DACL_FAILED", Marshal.GetLastWin32Error());
+            bool present, defaulted; IntPtr acl; GetSecurityDescriptorDacl(sd, out present, out acl, out defaulted);
+            IntPtr daclBuf = Marshal.AllocHGlobal(8); Marshal.WriteIntPtr(daclBuf, acl);
+            IntPtr daclTarget = tok;
+#if TESTHOOKS
+            if (hook == "token-dacl-fail") daclTarget = new IntPtr(-1);
+#endif
+            if (!SetTokenInformation(daclTarget, 6, daclBuf, 8)) throw new Fail("TOKEN_DACL_FAILED", Marshal.GetLastWin32Error());
+
+            IntPtr lowSid = SidOf(LowIntegrity);
+            IntPtr label = Marshal.AllocHGlobal(16); Marshal.WriteIntPtr(label, 0, lowSid); Marshal.WriteInt32(label, 8, 0x20); Marshal.WriteInt32(label, 12, 0); // SE_GROUP_INTEGRITY
+            IntPtr ilTarget = tok;
+#if TESTHOOKS
+            if (hook == "token-il-fail") ilTarget = new IntPtr(-1);
+#endif
+            bool skipIl = false;
+#if TESTHOOKS
+            skipIl = hook == "token-il-skip";
+#endif
+            if (!skipIl && !SetTokenInformation(ilTarget, 25, label, 16)) throw new Fail("TOKEN_INTEGRITY_FAILED", Marshal.GetLastWin32Error());
+            Verify(tok); // never trust a token only because creation succeeded
+            return tok;
+        }
+
+        // Fail-closed verification of the exact expected policy. Throws TOKEN_VERIFY_FAILED with a small detail number.
+        internal static void Verify(IntPtr tok)
+        {
+            IntPtr b = Info(tok, 8); if (b == IntPtr.Zero || Marshal.ReadInt32(b) != 1) throw new Fail("TOKEN_VERIFY_FAILED", 1);          // primary token
+            if (!IsTokenRestricted(tok)) throw new Fail("TOKEN_VERIFY_FAILED", 2);
+            b = Info(tok, 11); if (b == IntPtr.Zero || Marshal.ReadInt32(b) != RestrictingSids.Length) throw new Fail("TOKEN_VERIFY_FAILED", 3); // exactly the restricting SIDs
+            System.Collections.Generic.List<string> got = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < RestrictingSids.Length; i++) got.Add(SidText(Marshal.ReadIntPtr(b, 8 + i * 16)));
+            foreach (string want in RestrictingSids) if (!got.Contains(want)) throw new Fail("TOKEN_VERIFY_FAILED", 4);
+            b = Info(tok, 25); if (b == IntPtr.Zero || SidText(Marshal.ReadIntPtr(b, 0)) != LowIntegrity) throw new Fail("TOKEN_VERIFY_FAILED", 5); // Low integrity
+            b = Info(tok, 3); if (b == IntPtr.Zero || Marshal.ReadInt32(b) != 1 || Marshal.ReadInt32(b, 4) != SeChangeNotifyLuid || Marshal.ReadInt32(b, 8) != 0) throw new Fail("TOKEN_VERIFY_FAILED", 6); // only SeChangeNotify
+            b = Info(tok, 20); if (b == IntPtr.Zero || Marshal.ReadInt32(b) != 0) throw new Fail("TOKEN_VERIFY_FAILED", 7);                  // not elevated
+            b = Info(tok, 29); if (b == IntPtr.Zero || Marshal.ReadInt32(b) != 0) throw new Fail("TOKEN_VERIFY_FAILED", 8);                  // not AppContainer
+        }
+    }
+
 #if TESTHOOKS
     // TEST-ONLY native fixture modes. Compiled only into the separate test-hooks build; the production build has none.
     internal static class TestModes
@@ -443,6 +555,8 @@ namespace MyCentcom.Supervisor
                     File.WriteAllText(Path.Combine(a[1], "breakaway.txt"), "inJob=" + inJob + " breakaway=" + (ok ? "SUCCEEDED" : "FAILED win32=" + le));
                     return 0;
                 }
+                case "pidtoken": return TokenTools.PidToken(a);
+                case "probe-escape": return TokenTools.Escape(a);
                 case "sleep": Thread.Sleep(int.Parse(a[1])); return 0;
                 case "handles": // handles <dir>: census of handle types visible to this process
                 {
@@ -462,6 +576,51 @@ namespace MyCentcom.Supervisor
         }
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetHandleInformation(IntPtr h, out uint flags);
         [DllImport("ntdll.dll")] static extern int NtQueryObject(IntPtr h, int cls, IntPtr buf, int len, out int ret);
+    }
+
+    internal static class TokenTools
+    {
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint a, bool i, int p);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint acc, out IntPtr tok);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr t, int cls, IntPtr buf, int len, out int ret);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool IsTokenRestricted(IntPtr t);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr s);
+        [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+        static IntPtr Info(IntPtr tok, int cls) { int need; GetTokenInformation(tok, cls, IntPtr.Zero, 0, out need); if (need == 0) return IntPtr.Zero; IntPtr b = Marshal.AllocHGlobal(need); return GetTokenInformation(tok, cls, b, need, out need) ? b : IntPtr.Zero; }
+        static string SidText(IntPtr sid) { IntPtr p; if (!ConvertSidToStringSidW(sid, out p)) return "?"; string r = Marshal.PtrToStringUni(p); LocalFree(p); return r; }
+        static string Describe(IntPtr tok)
+        {
+            StringBuilder sb = new StringBuilder(); sb.Append("restricted=" + IsTokenRestricted(tok));
+            IntPtr b = Info(tok, 11); sb.Append(" restrictingSids=" + (b == IntPtr.Zero ? 0 : Marshal.ReadInt32(b)));
+            b = Info(tok, 25); sb.Append(" integrity=" + (b == IntPtr.Zero ? "?" : SidText(Marshal.ReadIntPtr(b, 0))));
+            b = Info(tok, 20); sb.Append(" elevated=" + (b == IntPtr.Zero ? "?" : Marshal.ReadInt32(b).ToString()));
+            b = Info(tok, 3); sb.Append(" privileges=" + (b == IntPtr.Zero ? -1 : Marshal.ReadInt32(b)));
+            b = Info(tok, 8); sb.Append(" type=" + (b == IntPtr.Zero ? "?" : (Marshal.ReadInt32(b) == 1 ? "primary" : "impersonation")));
+            return sb.ToString();
+        }
+        public static int PidToken(string[] a)
+        {
+            int pid = int.Parse(a[1]); IntPtr h = OpenProcess(0x1000, false, pid);
+            if (h == IntPtr.Zero) { Console.WriteLine("pid=" + pid + " OPEN_FAILED win32=" + Marshal.GetLastWin32Error()); return 1; }
+            IntPtr tok; if (!OpenProcessToken(h, 0x8, out tok)) { Console.WriteLine("pid=" + pid + " TOKEN_OPEN_FAILED win32=" + Marshal.GetLastWin32Error()); CloseHandle(h); return 1; }
+            Console.WriteLine("pid=" + pid + " " + Describe(tok)); CloseHandle(tok); CloseHandle(h); return 0;
+        }
+        // probe-escape <outfile> <pid...>: attempts to OPEN (never modify) other processes and their tokens from THIS process.
+        public static int Escape(string[] a)
+        {
+            StringBuilder sb = new StringBuilder(); IntPtr self; OpenProcessToken(GetCurrentProcess(), 0x8, out self); sb.AppendLine("self " + Describe(self));
+            string[] names = { "PROCESS_TERMINATE", "PROCESS_VM_WRITE|VM_OPERATION", "PROCESS_CREATE_THREAD", "PROCESS_QUERY_LIMITED_INFORMATION" }; uint[] masks = { 0x1, 0x20 | 0x8, 0x2, 0x1000 };
+            for (int k = 2; k < a.Length; k++)
+            {
+                int pid = int.Parse(a[k]);
+                for (int i = 0; i < masks.Length; i++) { IntPtr h = OpenProcess(masks[i], false, pid); sb.AppendLine("pid=" + pid + " open " + names[i] + " => " + (h == IntPtr.Zero ? "DENIED win32=" + Marshal.GetLastWin32Error() : "OPENED")); if (h != IntPtr.Zero) CloseHandle(h); }
+                IntPtr q = OpenProcess(0x1000, false, pid);
+                if (q != IntPtr.Zero) { IntPtr t; bool ok = OpenProcessToken(q, 0x2 | 0x8, out t); sb.AppendLine("pid=" + pid + " OpenProcessToken(DUPLICATE|QUERY) => " + (ok ? "OPENED" : "DENIED win32=" + Marshal.GetLastWin32Error())); if (ok) CloseHandle(t); CloseHandle(q); }
+            }
+            File.WriteAllText(a[1], sb.ToString()); return 0;
+        }
     }
 #endif
 }

@@ -562,7 +562,43 @@ describe('SW-046 static integration: nothing in production code reaches the new 
     assert.ok(!/request\.supervisor|process\.env\.[A-Z_]*SUPERVIS/i.test(host));
     const cs = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runtime', 'windows', 'supervisorMain.cs'), 'utf8');
     assert.ok(!/Socket|TcpListener|HttpListener|cmd\.exe|powershell|ShellExecute|GetEnvironmentVariable|SearchPath/i.test(cs.replace(/\/\/.*$/gm, '')), 'no network, shell, PATH search or ambient environment use');
-    const code = (adapter.replace(/\/\*[\s\S]*?\*\//g, '') + cs).replace(/\/\/.*$/gm, '');
-    assert.ok(!/OS_ENFORCED|CreateRestrictedToken/.test(code), 'no restricted token, no OS_ENFORCED claim in executable code');
+    const adapterCode = adapter.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const csCode = cs.replace(/\/\/.*$/gm, '');
+    const hostCode = host.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.ok(!/OS_ENFORCED/.test(adapterCode + csCode + hostCode), 'no OS_ENFORCED claim in executable code');
+    // SW-051 (replaces the SW-046 "no CreateRestrictedToken anywhere" oracle, which predates the authorized SW-050 identity):
+    // token creation is allowed ONLY inside the helper's fixed native policy class Ident, never in TypeScript or the request path.
+    const TOKEN_APIS = /CreateRestrictedToken|SetTokenInformation|DuplicateToken(Ex)?|LogonUser|CreateProcessWithToken|ImpersonateLoggedOnUser|AdjustTokenPrivileges/;
+    assert.ok(!TOKEN_APIS.test(adapterCode), 'the TypeScript adapter never creates or alters tokens');
+    assert.ok(!TOKEN_APIS.test(hostCode) && !/RESTRICTED_LOW_INTEGRITY|executionIdentity/.test(hostCode), 'the host has no token API and no identity field; identity is a trusted supervisor property only');
+    assert.ok(!/LogonUser|DuplicateToken|CreateProcessWithToken|ImpersonateLoggedOnUser|AdjustTokenPrivileges/.test(csCode), 'the helper never obtains another identity or re-enables privileges');
+    const identStart = csCode.indexOf('internal static class Ident');
+    assert.ok(identStart > 0, 'the fixed identity policy class exists');
+    const open = csCode.indexOf('{', identStart);
+    let depth = 0, identEnd = -1;
+    for (let i = open; i < csCode.length; i++) { if (csCode[i] === '{') depth++; else if (csCode[i] === '}' && --depth === 0) { identEnd = i; break; } }
+    assert.ok(identEnd > open, 'the Ident class span is well formed');
+    const ident = csCode.slice(identStart, identEnd + 1);
+    const outsideIdent = csCode.slice(0, identStart) + csCode.slice(identEnd + 1);
+    assert.ok(!/CreateRestrictedToken|SetTokenInformation/.test(outsideIdent), 'restricted-token creation and token mutation exist only inside the fixed Ident policy class');
+    assert.equal([...ident.matchAll(/\bCreateRestrictedToken\(/g)].length, 2, 'exactly one CreateRestrictedToken declaration and one call');
+    assert.match(ident, /OpenProcessToken\(GetCurrentProcess\(\)/, 'the restricted token derives only from the caller\'s own token');
+    assert.match(ident, /RestrictingSids = \{ "S-1-5-12", "S-1-5-32-545", "S-1-1-0", "S-1-5-11", "S-1-5-4" \}/, 'the restricting SID set is a fixed constant');
+    assert.match(ident, /const string LowIntegrity = "S-1-16-4096"/, 'the integrity level is a fixed constant');
+    assert.ok(!/\bcatch\b/.test(ident), 'the policy class never swallows a token failure');
+    assert.match(ident, /Verify\(tok\);[^]*?return tok;/, 'a created token is verified before it is returned');
+    // Untrusted request input can only SELECT the one named identity; nothing can request an unrestricted token or a downgrade.
+    assert.equal([...csCode.matchAll(/\.Restricted = true/g)].length, 1, 'restricted mode is set at exactly one place');
+    assert.match(csCode, /case 6:\s*if \(r\.Restricted\) throw new Fail\("REQUEST_INVALID", 0\);\s*if \(Clean\(v, 64\) != "RESTRICTED_LOW_INTEGRITY"\) throw new Fail\("REQUEST_INVALID", 0\);\s*r\.Restricted = true;/, 'tag 6 accepts only the fixed identity name, once');
+    assert.ok(!/\.Restricted = false/.test(csCode), 'nothing can clear restricted mode once selected');
+    // No caller-token fallback once restricted: the token comes from Ident, the as-user call is used, and the CHILD token is re-verified before 'I'/'S'.
+    assert.match(csCode, /if \(req\.Restricted\)\s*\{[^]*?rtok = Ident\.CreateVerified\(/, 'restricted launches obtain the token only from Ident');
+    assert.match(csCode, /rtok == IntPtr\.Zero\s*\?\s*W\.CreateProcessW\([^]*?:\s*W\.CreateProcessAsUserW\(rtok,/, 'a nonzero restricted token always uses CreateProcessAsUserW');
+    assert.match(csCode, /if \(req\.Restricted\)\s*\{[^{}]*?Ident\.OpenToken\(hProc, out ct\)\) throw new Fail\("TOKEN_VERIFY_FAILED"[^]*?Ident\.Verify\(ct\);[^]*?SendText\(\(byte\)'I'/, 'the child\'s own token is verified before the identity frame');
+    // The adapter selects the identity only from trusted constructor config and refuses to accept a start without the verified identity report.
+    assert.match(adapterCode, /config\.executionIdentity === undefined \? 'CALLER_TOKEN' : config\.executionIdentity/, 'identity default is the SW-046 caller token, chosen only by constructor config');
+    assert.match(adapterCode, /if \(identity === 'RESTRICTED_LOW_INTEGRITY'\) parts\.push\(field\(6, identity\)\)/, 'tag 6 is encoded only from the trusted identity');
+    assert.ok(!/spec\.(identity|executionIdentity|token|integrity)/.test(adapterCode), 'no launch-spec field can carry an identity');
+    assert.match(adapterCode, /this\.expectedIdentity === 'RESTRICTED_LOW_INTEGRITY' && !this\.sawI\) throw new Violation/, 'restricted mode refuses a start without the verified identity frame');
   });
 });
