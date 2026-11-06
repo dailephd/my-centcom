@@ -12,9 +12,21 @@ const secure = args.includes('--secure');
 // Optional (secure builds only): write to a task-local directory under .switchyard-dev/cache/ so a test can build the secure variant
 // WITHOUT replacing the default fixture build in dist/ that other suites load in parallel.
 const outArg = args.find((a) => a.startsWith('--out-dir='));
-if (args.some((a) => a !== '--secure' && a !== outArg) || (outArg !== undefined && !secure)) {
-  console.error('[extension:build] Unknown argument. Only --secure and (with --secure) --out-dir=<path> are supported.');
+// Optional (secure TEST builds only, requires --out-dir): ONE extra exact capture origin for a synthetic local page. The production secure
+// build allows exactly https://chatgpt.com. There is no wildcard and no runtime way to widen this list.
+const testOriginArg = args.find((a) => a.startsWith('--capture-test-origin='));
+if (args.some((a) => a !== '--secure' && a !== outArg && a !== testOriginArg) || ((outArg !== undefined || testOriginArg !== undefined) && !secure) || (testOriginArg !== undefined && outArg === undefined)) {
+  console.error('[extension:build] Unknown argument. Only --secure, (with --secure) --out-dir=<path> and (with --out-dir) --capture-test-origin=http://127.0.0.1:<port> are supported.');
   process.exit(2);
+}
+const captureOrigins = ['https://chatgpt.com'];
+if (testOriginArg !== undefined) {
+  const origin = testOriginArg.slice('--capture-test-origin='.length);
+  if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(origin)) {
+    console.error('[extension:build] --capture-test-origin must be exactly http://127.0.0.1:<port>.');
+    process.exit(2);
+  }
+  captureOrigins.push(origin);
 }
 let distDir = path.join(extRoot, 'dist');
 if (outArg !== undefined) {
@@ -45,6 +57,7 @@ async function buildSecure() {
     format: 'esm',
     target: 'es2022',
     platform: 'browser',
+    define: { __CAPTURE_ORIGINS__: JSON.stringify(captureOrigins) },
   });
   await esbuild.build({
     entryPoints: [path.join(extRoot, 'src', 'sidepanel', 'main.ts')],

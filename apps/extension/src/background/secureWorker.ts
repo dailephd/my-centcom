@@ -26,7 +26,18 @@ const BEARER_PATTERN = /^[A-Za-z0-9_-]{1,512}$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
+// Capture allowlist (SW-055). Production: exactly the ChatGPT web origin. A test build may add ONE explicit origin through the build-time
+// define below (apps/extension/scripts/build.mjs --capture-test-origin, secure test builds only); there is no runtime or message-driven way
+// to add an origin, and no wildcard.
+declare const __CAPTURE_ORIGINS__: readonly string[] | undefined;
+const captureOrigins = (): readonly string[] => (typeof __CAPTURE_ORIGINS__ !== 'undefined' && Array.isArray(__CAPTURE_ORIGINS__) ? __CAPTURE_ORIGINS__ : ['https://chatgpt.com']);
+const CAPTURE_TTL_MS = 120_000;
+const CAPTURE_MAX_BYTES = 32_768;
+
 export type ErrorCode =
+  | 'NO_USER_ACTION' | 'TAB_UNAVAILABLE' | 'TAB_NOT_ACTIVE' | 'ORIGIN_NOT_ALLOWED' | 'CAPTURE_NOT_PERMITTED' | 'EMPTY_SELECTION'
+  | 'SELECTION_TOO_LARGE' | 'EDITABLE_SELECTION' | 'AMBIGUOUS_SELECTION' | 'HIDDEN_SELECTION' | 'NOT_TOP_FRAME' | 'NO_CAPTURE'
+  | 'CAPTURE_EXPIRED' | 'TAB_CHANGED' | 'DOCUMENT_CHANGED' | 'SELECTION_CHANGED' | 'ALREADY_DISPATCHED'
   | 'SENDER_DENIED' | 'INVALID_REQUEST' | 'NOT_PAIRED' | 'BUSY'
   | 'DAEMON_UNREACHABLE' | 'DAEMON_TIMEOUT' | 'UNEXPECTED_RESPONSE' | 'INTERNAL_ERROR'
   | 'VALIDATION_FAILED' | 'UNAUTHENTICATED' | 'ORIGIN_DENIED' | 'PAIRING_DENIED' | 'GRANT_DENIED'
@@ -41,6 +52,9 @@ const FORWARDED_CODES: ReadonlySet<string> = new Set([
 export type PanelMessage =
   | { type: 'PAIR'; port: number; challengeId: string; code: string }
   | { type: 'PREPARE'; projectId: string; pluginId: string; operationId: string; prompt: string }
+  | { type: 'CAPTURE'; tabId: number; userActivation: boolean }
+  | { type: 'GET_CAPTURE' }
+  | { type: 'DISPATCH'; captureId: string; projectId: string; pluginId: string; operationId: string }
   | { type: 'GET_STATUS'; runId: string }
   | { type: 'APPROVE'; runId: string; approvalId: string; approvalCode: string }
   | { type: 'CANCEL'; runId: string; reason: string }
@@ -48,7 +62,9 @@ export type PanelMessage =
 
 export type Reply =
   | { ok: true; type: 'PAIRED'; port: number; expiresAt: string }
-  | { ok: true; type: 'PREPARED'; runId: string; lifecycleState: string; duplicate: boolean }
+  | { ok: true; type: 'CAPTURED'; view: CaptureView }
+  | { ok: true; type: 'NO_CAPTURE_HELD' }
+  | { ok: true; type: 'PREPARED'; runId: string; lifecycleState: string; duplicate: boolean; captureSha256?: string }
   | { ok: true; type: 'CANCEL_ACCEPTED'; runId: string; lifecycleState: string; updatedAt: string }
   | { ok: true; type: 'STATUS'; runId: string; lifecycleState: string; updatedAt: string }
   | { ok: true; type: 'DECISION'; runId: string; lifecycleState: string; updatedAt: string; duplicate: boolean }
@@ -58,6 +74,9 @@ export type Reply =
 const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> = {
   PAIR: ['challengeId', 'code', 'port', 'type'],
   PREPARE: ['operationId', 'pluginId', 'projectId', 'prompt', 'type'],
+  CAPTURE: ['tabId', 'type', 'userActivation'],
+  GET_CAPTURE: ['type'],
+  DISPATCH: ['captureId', 'operationId', 'pluginId', 'projectId', 'type'],
   GET_STATUS: ['runId', 'type'],
   APPROVE: ['approvalCode', 'approvalId', 'runId', 'type'],
   CANCEL: ['reason', 'runId', 'type'],
@@ -114,6 +133,18 @@ function parseMessage(raw: unknown): PanelMessage | undefined {
       if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(prompt)) return undefined;
       if (new TextEncoder().encode(prompt).length > PROMPT_MAX_UTF8_BYTES_STDIN_V1) return undefined;
       return { type, projectId, pluginId, operationId, prompt };
+    }
+    case 'CAPTURE': {
+      const { tabId, userActivation } = raw;
+      if (typeof tabId !== 'number' || !Number.isInteger(tabId) || tabId < 0 || tabId > 0x7fffffff || typeof userActivation !== 'boolean') return undefined;
+      return { type, tabId, userActivation };
+    }
+    case 'GET_CAPTURE':
+      return { type };
+    case 'DISPATCH': {
+      const { captureId, projectId, pluginId, operationId } = raw;
+      if (!idOk(captureId) || !idOk(projectId) || !idOk(pluginId) || !idOk(operationId)) return undefined;
+      return { type, captureId, projectId, pluginId, operationId };
     }
     case 'GET_STATUS': {
       if (!idOk(raw.runId)) return undefined;
@@ -279,17 +310,21 @@ async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>): Promise<Reply> 
 }
 
 async function prepare(m: Extract<PanelMessage, { type: 'PREPARE' }>): Promise<Reply> {
+  return sendPrepare(m.projectId, m.pluginId, m.operationId, m.prompt);
+}
+
+async function sendPrepare(projectId: string, pluginId: string, operationId: string, prompt: string): Promise<Reply> {
   const s = authedSession();
   if (!s) return fail('NOT_PAIRED');
   const requestId = `req.${crypto.randomUUID()}`;
   const r = await http(s.endpoint, 'POST', '/v1/runs/prepare', s.bearer, {
     schemaVersion: SCHEMA_VERSION_V1,
     requestId,
-    projectId: m.projectId,
-    pluginId: m.pluginId,
-    operationId: m.operationId,
+    projectId,
+    pluginId,
+    operationId,
     idempotencyKey: `idem.${crypto.randomUUID()}`,
-    params: { prompt: m.prompt },
+    params: { prompt },
     requestedAt: new Date().toISOString(),
     requiresUserApproval: true,
   });
@@ -298,6 +333,157 @@ async function prepare(m: Extract<PanelMessage, { type: 'PREPARE' }>): Promise<R
   const parsed = PrepareIntentResponseV1Schema.safeParse(r.json);
   if (!parsed.success || parsed.data.requestId !== requestId) return fail('UNEXPECTED_RESPONSE');
   return { ok: true, type: 'PREPARED', runId: parsed.data.runId, lifecycleState: parsed.data.lifecycleState, duplicate: parsed.data.duplicate };
+}
+
+// ---------------------------------------------------------------------------
+// Selected-text departure (SW-055): CAPTURE -> PREVIEW (GET_CAPTURE) -> DISPATCH, each a separate explicit message.
+// The snapshot lives ONLY in worker memory (a suspended worker loses it: fail closed). The panel can never supply or alter the text.
+// ---------------------------------------------------------------------------
+
+export interface CaptureView {
+  readonly captureId: string;
+  readonly text: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly source: string;
+  readonly capturedAt: string;
+  readonly expiresAt: string;
+  readonly state: 'CAPTURED' | 'DISPATCHED';
+  /** What the bytes ARE: the rendered text of the user's DOM selection. NOT the assistant's original Markdown source. */
+  readonly fidelity: 'CAPTURED_RENDERED_TEXT';
+  /** Nothing proves the selected node is an assistant message; the user's explicit action is the only attestation. */
+  readonly attestation: 'USER_ATTESTED_ONLY';
+  readonly warnings: readonly string[];
+}
+
+interface Snapshot extends CaptureView {
+  readonly tabId: number;
+  readonly windowId: number;
+  readonly documentId: string;
+  readonly nonce: string;
+  readonly expiresAtMs: number;
+  consumed: boolean;
+}
+
+let held: Snapshot | undefined;
+
+interface PageResult {
+  ok: boolean;
+  code?: string;
+  text?: string;
+  href?: string;
+  origin?: string;
+  nonce?: string;
+  isTop?: boolean;
+}
+
+/**
+ * Runs INSIDE the target page's isolated world (serialised by Chrome; it must be self-contained). Returns the exact selection string and
+ * the document identity (a per-document random nonce kept in the isolated world: a new document, including after navigation, has a new one).
+ * It refuses empty, ambiguous, editable, hidden and non-top-frame selections. It never modifies the page or the selection.
+ */
+function captureInPage(): PageResult {
+  const w = window as unknown as Record<string, unknown>;
+  if (typeof w.__centcomDocNonce !== 'string') w.__centcomDocNonce = crypto.randomUUID();
+  const base = { href: location.href, origin: location.origin, nonce: w.__centcomDocNonce as string, isTop: window === window.top };
+  if (!base.isTop) return { ok: false, code: 'NOT_TOP_FRAME', ...base };
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return { ok: false, code: 'EMPTY_SELECTION', ...base };
+  if (sel.rangeCount !== 1) return { ok: false, code: 'AMBIGUOUS_SELECTION', ...base };
+  const text = sel.toString();
+  if (text.trim().length === 0) return { ok: false, code: 'EMPTY_SELECTION', ...base };
+  const range = sel.getRangeAt(0);
+  for (const n of [sel.anchorNode, sel.focusNode, range.commonAncestorContainer]) {
+    const el = n === null ? null : n.nodeType === 1 ? (n as Element) : n.parentElement;
+    if (el === null) return { ok: false, code: 'AMBIGUOUS_SELECTION', ...base };
+    if (el.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]') !== null || (el as HTMLElement).isContentEditable) {
+      return { ok: false, code: 'EDITABLE_SELECTION', ...base };
+    }
+  }
+  const host = range.commonAncestorContainer.nodeType === 1 ? (range.commonAncestorContainer as Element) : range.commonAncestorContainer.parentElement;
+  if (host === null || host.getClientRects().length === 0 || getComputedStyle(host).visibility === 'hidden') return { ok: false, code: 'HIDDEN_SELECTION', ...base };
+  return { ok: true, text, ...base };
+}
+
+const toHex = (buf: ArrayBuffer): string => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+function viewOf(s: Snapshot): CaptureView {
+  return { captureId: s.captureId, text: s.text, sha256: s.sha256, bytes: s.bytes, source: s.source, capturedAt: s.capturedAt, expiresAt: s.expiresAt, state: s.consumed ? 'DISPATCHED' : 'CAPTURED', fidelity: s.fidelity, attestation: s.attestation, warnings: s.warnings };
+}
+
+const originOfUrl = (u: unknown): string | undefined => {
+  if (typeof u !== 'string') return undefined;
+  try { const p = new URL(u); return p.username === '' && p.password === '' && p.hash === '' ? p.origin : undefined; } catch { return undefined; }
+};
+
+/** The target must be an allowlisted top-level tab that is the active tab right now. Returns the tab or a refusal. */
+async function targetTab(tabId: number): Promise<{ tab: chrome.tabs.Tab; origin: string } | Reply> {
+  let tab: chrome.tabs.Tab;
+  try { tab = await chrome.tabs.get(tabId); } catch { return fail('TAB_UNAVAILABLE'); }
+  const origin = originOfUrl(tab.url);
+  if (origin === undefined || !captureOrigins().includes(origin)) return fail('ORIGIN_NOT_ALLOWED');
+  if (tab.active !== true) return fail('TAB_NOT_ACTIVE');
+  return { tab, origin };
+}
+
+async function inject(tabId: number): Promise<{ result: PageResult; documentId: string; frameId: number } | Reply> {
+  let out: Array<{ result?: unknown; documentId?: string; frameId?: number }>;
+  try {
+    out = await chrome.scripting.executeScript({ target: { tabId, allFrames: false }, func: captureInPage, world: 'ISOLATED' }) as typeof out;
+  } catch { return fail('CAPTURE_NOT_PERMITTED'); } // no activeTab/host grant for this tab: fail closed
+  if (!Array.isArray(out) || out.length !== 1 || out[0].frameId !== 0 || typeof out[0].documentId !== 'string' || !isPlainObject(out[0].result)) return fail('CAPTURE_NOT_PERMITTED');
+  return { result: out[0].result as unknown as PageResult, documentId: out[0].documentId, frameId: 0 };
+}
+
+const PAGE_CODES: ReadonlySet<string> = new Set(['EMPTY_SELECTION', 'AMBIGUOUS_SELECTION', 'EDITABLE_SELECTION', 'HIDDEN_SELECTION', 'NOT_TOP_FRAME']);
+
+async function capture(m: Extract<PanelMessage, { type: 'CAPTURE' }>): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION');
+  held = undefined; // a new capture attempt always discards the previous snapshot
+  const t = await targetTab(m.tabId);
+  if ('ok' in t) return t;
+  const injected = await inject(m.tabId);
+  if ('ok' in injected) return injected;
+  const r = injected.result;
+  if (r.ok !== true) return fail(typeof r.code === 'string' && PAGE_CODES.has(r.code) ? (r.code as ErrorCode) : 'CAPTURE_NOT_PERMITTED');
+  if (typeof r.text !== 'string' || typeof r.href !== 'string' || typeof r.nonce !== 'string' || r.isTop !== true || originOfUrl(r.href) !== t.origin || r.href !== t.tab.url) return fail('DOCUMENT_CHANGED');
+  const bytes = new TextEncoder().encode(r.text);
+  if (bytes.length > CAPTURE_MAX_BYTES) return fail('SELECTION_TOO_LARGE');
+  const now = Date.now();
+  const snap: Snapshot = {
+    captureId: `cap.${crypto.randomUUID()}`, text: r.text, sha256: toHex(await crypto.subtle.digest('SHA-256', bytes)), bytes: bytes.length,
+    source: r.href, capturedAt: new Date(now).toISOString(), expiresAt: new Date(now + CAPTURE_TTL_MS).toISOString(), state: 'CAPTURED',
+    fidelity: 'CAPTURED_RENDERED_TEXT', attestation: 'USER_ATTESTED_ONLY',
+    warnings: ['RENDERED_TEXT_NOT_SOURCE_MARKDOWN: code fences or formatting in the original message may not be present in the captured text', 'USER_ATTESTED_ONLY: the page is not verified to be an assistant message'],
+    tabId: m.tabId, windowId: t.tab.windowId, documentId: injected.documentId, nonce: r.nonce, expiresAtMs: now + CAPTURE_TTL_MS, consumed: false,
+  };
+  held = snap;
+  return { ok: true, type: 'CAPTURED', view: viewOf(snap) };
+}
+
+function getCapture(): Reply {
+  if (held && held.expiresAtMs <= Date.now()) held = undefined;
+  return held ? { ok: true, type: 'CAPTURED', view: viewOf(held) } : { ok: true, type: 'NO_CAPTURE_HELD' };
+}
+
+async function dispatchCapture(m: Extract<PanelMessage, { type: 'DISPATCH' }>): Promise<Reply> {
+  const snap = held;
+  if (!snap || snap.captureId !== m.captureId) return fail('NO_CAPTURE');
+  if (snap.consumed) return fail('ALREADY_DISPATCHED');
+  if (snap.expiresAtMs <= Date.now()) { held = undefined; return fail('CAPTURE_EXPIRED'); }
+  if (!authedSession()) return fail('NOT_PAIRED');
+  // Revalidate against the SAME tab, window, document, URL and exact selection. Anything changed or unverifiable needs a fresh capture.
+  const t = await targetTab(snap.tabId);
+  if ('ok' in t) return !t.ok && t.code === 'TAB_NOT_ACTIVE' ? fail('TAB_CHANGED') : t;
+  if (t.tab.windowId !== snap.windowId || t.tab.url !== snap.source) return fail('TAB_CHANGED');
+  const now = await inject(snap.tabId);
+  if ('ok' in now) return now;
+  if (now.documentId !== snap.documentId || now.result.nonce !== snap.nonce || now.result.href !== snap.source) return fail('DOCUMENT_CHANGED');
+  if (now.result.ok !== true || now.result.text !== snap.text) return fail('SELECTION_CHANGED');
+  if (snap.consumed) return fail('ALREADY_DISPATCHED'); // re-checked after the awaits above
+  snap.consumed = true; // spent BEFORE the network call: a lost reply can never become a second durable intent
+  const reply = await sendPrepare(m.projectId, m.pluginId, m.operationId, snap.text);
+  return reply.ok && reply.type === 'PREPARED' ? { ...reply, captureSha256: snap.sha256 } : reply;
 }
 
 async function getStatus(m: Extract<PanelMessage, { type: 'GET_STATUS' }>): Promise<Reply> {
@@ -340,12 +526,15 @@ export async function handleMessage(raw: unknown, sender: chrome.runtime.Message
     return { ok: true, type: 'DISCONNECTED' };
   }
   if (m.type === 'GET_STATUS') return getStatus(m); // read-only; may overlap with other calls
+  if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   // Pairing and decisions are serialised: one in flight at a time, never auto-retried.
   if (busy) return fail('BUSY');
   busy = true;
   try {
     if (m.type === 'PAIR') return await pair(m);
     if (m.type === 'PREPARE') return await prepare(m);
+    if (m.type === 'CAPTURE') return await capture(m);
+    if (m.type === 'DISPATCH') return await dispatchCapture(m);
     if (m.type === 'APPROVE') return await decide(m.runId, 'approve', { approvalId: m.approvalId, approvalCode: m.approvalCode });
     return await decide(m.runId, 'cancel', { reason: m.reason });
   } finally {

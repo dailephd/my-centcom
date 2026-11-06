@@ -59,8 +59,12 @@ export interface SecureDaemonOptions {
   approvedProject?: { projectId: string; root: string };
   /** Creates the attended operator console in this process. Never reachable over HTTP; never created implicitly. */
   operatorConsole?: { input: NodeJS.ReadableStream & OperatorStream; output: NodeJS.WritableStream & OperatorStream; allowInjectedTestStreams?: boolean };
-  /** TRUSTED (SW-053): opaque port that runs approved work, supplied by the caller's composition. Omitted = this daemon launches nothing. */
-  runLauncher?: QueuedRunLauncher;
+  /**
+   * TRUSTED construction-time seam (SW-055), in-process only: builds the opaque port that runs approved work from THIS daemon's own
+   * already-created owners, so the launcher shares the single ledger writer instead of opening a second one. Not reachable over HTTP,
+   * not derived from an environment variable, flag or message, and not set by the ordinary entry point. Omitted = this daemon launches nothing.
+   */
+  createRunLauncher?: (owners: { ledger: SqliteLedger; authority: PairedAuthority; coordinator: DurableIntentCoordinator; now: () => number }) => QueuedRunLauncher;
   /** TRUSTED (SW-053): per-operation prompt ceiling in UTF-8 bytes (default 16384; above that only for stdin-transport operations). */
   promptCapBytes?: (pluginId: string, operationId: string) => number;
   /** 0 (ephemeral) .. 65535; loopback only. */
@@ -242,7 +246,9 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     }
     const coordinator = new DurableIntentCoordinator(ledger, now, authority);
     const recovered = coordinator.recoverOnStartup(); // exactly once, before any request is accepted
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(options.runLauncher ? { launcher: options.runLauncher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : {}) } });
+    const launcher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : undefined;
+    if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;

@@ -29,9 +29,10 @@ describe('SW-036 static control-boundary restrictions', () => {
   const panelHtml = read('src', 'sidepanel', 'index.html');
   const build = read('scripts', 'build.mjs');
 
-  it('manifest is a narrow MV3 secure variant with no web-page or ChatGPT reach', () => {
+  it('manifest is a narrow MV3 secure variant: exactly sidePanel + activeTab + scripting (SW-056 B04 migration), loopback host only, no persistent page reach', () => {
     assert.equal(manifest.manifest_version, 3);
-    assert.deepEqual(manifest.permissions, ['sidePanel']);
+    // B02 pinned ['sidePanel'] for a control-only variant (SW-036 deferred activeTab/scripting to B04 DOM capture). B04 needs exactly these three, no more.
+    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'scripting', 'sidePanel']);
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
     assert.deepEqual(manifest.side_panel, { default_path: 'sidepanel/index.html' });
     assert.equal(manifest.background.service_worker, 'background.js');
@@ -39,17 +40,25 @@ describe('SW-036 static control-boundary restrictions', () => {
       assert.equal(forbidden in manifest, false, forbidden);
     }
     const text = JSON.stringify(manifest).toLowerCase();
-    for (const bad of ['chatgpt', 'openai', 'activetab', 'scripting', '"tabs"', 'webrequest', 'cookies', 'storage', '<all_urls>', '*://', 'localhost']) {
+    // 'activetab' and 'scripting' are now the two approved additions; every other escalation stays forbidden (and a few more are now named explicitly).
+    for (const bad of ['chatgpt', 'openai', '"tabs"', 'webrequest', 'cookies', 'storage', '<all_urls>', '*://', 'localhost', 'debugger', 'unlimitedstorage', 'nativemessaging']) {
       assert.equal(text.includes(bad), false, bad);
     }
+    // no persistent ChatGPT or wildcard host reach: capture of a page needs a per-gesture grant, never a standing host permission
+    assert.equal(manifest.host_permissions.every((h) => h === 'http://127.0.0.1/*'), true);
+    assert.equal(manifest.host_permissions.length, 1);
   });
 
-  it('worker owns HTTP with redirect refusal, no credentials, and exactly six message types (PREPARE added in SW-054)', () => {
+  it('worker owns HTTP with redirect refusal, no credentials, and an exact nine-message allowlist (PREPARE added in SW-054; CAPTURE, GET_CAPTURE, DISPATCH added in SW-056)', () => {
     assert.match(worker, /redirect: 'error'/);
     assert.match(worker, /credentials: 'omit'/);
     assert.match(worker, /sender\.id !== chrome\.runtime\.id/);
     const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'DISCONNECT', 'GET_STATUS', 'PAIR', 'PREPARE']);
+    // still an exact allowlist, not a count: the six B02/SW-054 messages plus ONLY the three B04 capture/preview/dispatch messages
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISPATCH', 'GET_CAPTURE', 'GET_STATUS', 'PAIR', 'PREPARE']);
+    // no message can carry replacement text: DISPATCH names a capture id and ids only
+    assert.equal(/text|prompt/i.test(/DISPATCH: \[([^\]]*)\]/.exec(worker)[1]), false);
+    assert.equal(/CAPTURE: \[([^\]]*)\]/.exec(worker)[1].includes('text'), false);
     assert.equal((worker.match(/chrome\.runtime\.onMessage\.addListener/g) ?? []).length, 1);
     assert.equal(/onMessageExternal|onConnect|onConnectExternal/.test(worker), false);
     // the browser, not the worker, supplies Origin; status goes by JSON POST (SW-037)
@@ -58,12 +67,36 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.match(worker, /\/status`, s\.bearer, \{ schemaVersion: SCHEMA_VERSION_V1 \}/);
   });
 
-  it('no sources touch storage, tabs, scripting, cookies, eval or ChatGPT', () => {
-    for (const [name, src] of [['worker', worker], ['panel', panelTs], ['html', panelHtml]]) {
-      for (const bad of ['chrome.storage', 'localStorage', 'sessionStorage', 'indexedDB', 'chrome.tabs', 'chrome.scripting', 'executeScript', 'chrome.cookies', 'eval(', 'new Function', 'chatgpt', 'document.cookie', 'innerHTML', 'insertAdjacentHTML', 'chrome.debugger', 'nativeMessaging', 'child_process']) {
+  it('no sources touch storage, cookies, eval or injected HTML; privileged tab/scripting use is confined to one hardened worker call (SW-056 B04 migration)', () => {
+    // B02 banned chrome.tabs / chrome.scripting / executeScript everywhere. B04 DOM capture legitimately needs them in the worker (and chrome.tabs.query in
+    // the panel). The ban is therefore narrowed to an EXACT per-file API allowlist; everything else that was banned stays banned in all three sources.
+    // strips block comments and line comments that start a line or follow whitespace; a '//' inside a URL string (https://...) is NOT a comment
+    const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const workerCode = strip(worker);
+    const panelCode = strip(panelTs);
+    for (const [name, src] of [['worker', workerCode], ['panel', panelCode], ['html', panelHtml]]) {
+      for (const bad of ['chrome.storage', 'localStorage', 'sessionStorage', 'indexedDB', 'chrome.cookies', 'eval(', 'new Function', 'document.cookie', 'innerHTML', 'insertAdjacentHTML', 'chrome.debugger', 'nativeMessaging', 'child_process', 'chrome.webRequest', 'chrome.declarativeNetRequest', 'chrome.windows', 'chrome.history', 'chrome.downloads', 'chrome.tabCapture']) {
         assert.equal(src.includes(bad), false, `${name} must not contain ${bad}`);
       }
     }
+    // ChatGPT is named only by the worker's single capture-allowlist literal; never by the panel or the page
+    assert.equal(/chatgpt/i.test(panelTs + panelHtml), false);
+    assert.equal((workerCode.match(/'https:\/\/chatgpt\.com'/g) ?? []).length, 1);
+    assert.equal(/chatgpt/i.test(workerCode.replace(/'https:\/\/chatgpt\.com'/, '')), false);
+    // exact Chrome API surface per file (type-only references such as chrome.runtime.MessageSender and chrome.tabs.Tab included)
+    const apis = (src) => [...new Set(src.match(/chrome\.[A-Za-z]+\.[A-Za-z]+/g) ?? [])].sort();
+    assert.deepEqual(apis(workerCode), ['chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.onMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
+    assert.deepEqual(apis(panelCode), ['chrome.runtime.sendMessage', 'chrome.tabs.query']);
+    assert.deepEqual(apis(panelHtml), []);
+    // exactly ONE injection, single tab, main frame only, isolated world, a function (never files or a code string), never all frames
+    assert.equal((workerCode.match(/executeScript/g) ?? []).length, 1);
+    assert.match(workerCode, /chrome\.scripting\.executeScript\(\{ target: \{ tabId, allFrames: false \}, func: captureInPage, world: 'ISOLATED' \}\)/);
+    // (the exact call above already excludes files:/code: parameters; 'code:' is also a legitimate key in the page function's result objects)
+    assert.equal(/allFrames:\s*true|frameIds|documentIds|world:\s*'MAIN'|injectImmediately|func:\s*new Function/.test(workerCode), false);
+    // the worker reads exactly one tab by id; it never enumerates, opens, navigates or edits tabs; the panel only asks which tab is active
+    assert.equal(/chrome\.tabs\.(query|create|update|remove|reload|executeScript|captureVisibleTab|sendMessage|connect)/.test(workerCode), false);
+    assert.equal(/chrome\.tabs\.(get|create|update|remove|reload|executeScript|captureVisibleTab|sendMessage|connect)/.test(panelCode), false);
+    assert.equal(/chrome\.scripting|executeScript/.test(panelCode + panelHtml), false, 'the panel never injects or scrapes a page');
   });
 
   it('side panel performs no HTTP and its page has no inline script, handler or remote URL', () => {

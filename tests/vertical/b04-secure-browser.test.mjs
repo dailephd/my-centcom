@@ -197,12 +197,25 @@ describe('SW-054 real secure MV3 extension in headless Chromium -> real loopback
   it('loads the secure build in a task-owned profile; native side panel is not exercised', async () => {
     assert.equal(context.serviceWorkers().length, 1);
     assert.equal(new URL(sw.url()).pathname, '/background.js');
-    // the worker has no storage or scripting reach; the manifest grants only sidePanel and loopback host access (chrome.tabs exists as a
-    // limited object in every extension context, so the manifest is the authoritative statement of granted permissions)
-    const caps = await sw.evaluate(() => ({ storage: typeof chrome.storage, scripting: typeof chrome.scripting }));
-    assert.deepEqual(caps, { storage: 'undefined', scripting: 'undefined' });
+    // SW-057 (B04 migration of two B02-era pins; same intent: the worker has no more reach than this secure variant needs).
+    // Right after the worker appears every chrome.* API (chrome.runtime too) is still 'undefined' for ~80 ms, so an absence check made then is vacuous.
+    // Wait for the extension bindings, then assert the live manifest, the actual scripting capability and the absence of everything outside the approved set.
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i += 1) { ready = await sw.evaluate(() => typeof chrome?.runtime?.getManifest === 'function').catch(() => false); if (!ready) await sleep(50); }
+    assert.equal(ready, true, 'extension API bindings must be installed before capabilities are measured');
+    const caps = await sw.evaluate(() => ({
+      name: chrome.runtime.getManifest().name,
+      permissions: [...chrome.runtime.getManifest().permissions].sort(),
+      executeScript: typeof chrome.scripting?.executeScript,
+      absent: Object.fromEntries(['storage', 'cookies', 'webRequest', 'debugger'].map((k) => [k, typeof chrome[k]])),
+    }));
+    assert.deepEqual(caps.permissions, ['activeTab', 'scripting', 'sidePanel'], 'exactly the approved B04 permission set (not a subset, superset or substring)');
+    assert.equal(caps.executeScript, 'function', 'scripting.executeScript exists because the manifest grants scripting');
+    assert.deepEqual(caps.absent, { storage: 'undefined', cookies: 'undefined', webRequest: 'undefined', debugger: 'undefined' });
     const manifest = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
-    assert.deepEqual(manifest.permissions, ['sidePanel']);
+    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'scripting', 'sidePanel']);
+    assert.equal(manifest.name, caps.name, 'the loaded extension is the built secure manifest');
+    assert.notEqual(manifest.name, 'my-centcom M03 Walking Skeleton', 'this is the secure variant, not the default fixture extension');
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
     assert.equal('content_scripts' in manifest, false);
     console.log(`BROWSER=${cdpVersion} EXTENSION_ID=${extId} PANEL_LOADED_AS_EXTENSION_PAGE_NOT_NATIVE_SIDE_PANEL`);

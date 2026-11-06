@@ -245,9 +245,28 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
       : JSON.stringify(await chrome.sidePanel.getPanelBehavior())));
     console.log(`SIDE_PANEL_API=${sidePanel}`);
     if (sidePanel !== 'API_UNAVAILABLE_IN_HEADLESS') assert.equal(JSON.parse(sidePanel).openPanelOnActionClick, true);
-    // the worker has no storage permission and no tabs/scripting reach
-    const caps = await sw.evaluate(() => ({ storage: typeof chrome.storage, tabs: typeof chrome.tabs, scripting: typeof chrome.scripting }));
-    assert.deepEqual(caps, { storage: 'undefined', tabs: 'undefined', scripting: 'undefined' });
+    // SW-056 (B04 migration of a B02-era API ceiling, same intent: the worker has no more reach than this variant needs).
+    // B02 asserted storage/tabs/scripting were ALL 'undefined'. Measured in SW-056: right after the worker appears every chrome.* API (chrome.runtime too) is still
+    // 'undefined' for ~80 ms before the bindings install, so that assertion passed VACUOUSLY and failed intermittently (1 run in 4) once tabs/scripting became
+    // legitimately granted for B04 selected-text capture. Now: wait for the bindings, then assert the live manifest's exact permissions and that every
+    // privileged API outside them is genuinely absent.
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i += 1) {
+      ready = await sw.evaluate(() => typeof chrome?.runtime?.getManifest === 'function').catch(() => false);
+      if (!ready) await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal(ready, true, 'extension API bindings must be installed before capabilities are measured');
+    const caps = await sw.evaluate(() => ({
+      permissions: [...chrome.runtime.getManifest().permissions].sort(),
+      host: chrome.runtime.getManifest().host_permissions,
+      executeScript: typeof chrome.scripting?.executeScript,
+      tabsGet: typeof chrome.tabs?.get,
+      absent: Object.fromEntries(['storage', 'cookies', 'webRequest', 'debugger', 'history', 'downloads', 'declarativeNetRequest', 'tabCapture'].map((k) => [k, typeof chrome[k]])),
+    }));
+    assert.deepEqual(caps.permissions, ['activeTab', 'scripting', 'sidePanel']);
+    assert.deepEqual(caps.host, ['http://127.0.0.1/*']);
+    assert.deepEqual([caps.executeScript, caps.tabsGet], ['function', 'function'], 'scripting.executeScript and tabs.get are present only because the manifest grants them');
+    assert.deepEqual(caps.absent, { storage: 'undefined', cookies: 'undefined', webRequest: 'undefined', debugger: 'undefined', history: 'undefined', downloads: 'undefined', declarativeNetRequest: 'undefined', tabCapture: 'undefined' });
     console.log(`BROWSER_VERSION=${cdpVersion} EXTENSION_ID=${extId} NATIVE_SIDE_PANEL_ACTION_NOT_VERIFIED`);
   });
 

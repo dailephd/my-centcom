@@ -33,7 +33,24 @@
   </fieldset>
 
   <fieldset>
-    <legend>1b. Prepare a run (the text below is sent exactly as shown; nothing starts until it is approved)</legend>
+    <legend>1a. Capture the instruction you selected on the page, then preview it</legend>
+    <button id="capture-btn" type="button">Capture selection</button>
+    <div id="cap-meta" class="out" role="status" aria-live="polite">Nothing captured.</div>
+    <pre id="cap-text" class="out" aria-label="Captured text (read-only preview)"></pre>
+    <label>Project id
+      <input id="cap-project" autocomplete="off" maxlength="128">
+    </label>
+    <label>Plugin id
+      <input id="cap-plugin" autocomplete="off" maxlength="128">
+    </label>
+    <label>Operation id
+      <input id="cap-operation" autocomplete="off" maxlength="128">
+    </label>
+    <button id="dispatch-btn" type="button">Send captured text for approval</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>1b. NON-QUALIFYING manual entry (test only): the text typed here is not a captured selection. Nothing starts until it is approved.</legend>
     <label>Project id
       <input id="prep-project" autocomplete="off" maxlength="128">
     </label>

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "my-centcom Secure Control",
   "version": "0.3.0",
-  "description": "my-centcom secure control surface: pair with the local daemon, check run status, approve and cancel. Never launches an agent.",
+  "description": "my-centcom secure control surface: capture a user-selected instruction, pair with the local daemon, check run status, approve and cancel. Never launches an agent.",
   "action": {
     "default_title": "my-centcom control"
   },
@@ -14,7 +14,9 @@
     "type": "module"
   },
   "permissions": [
-    "sidePanel"
+    "sidePanel",
+    "activeTab",
+    "scripting"
   ],
   "host_permissions": [
     "http://127.0.0.1/*"

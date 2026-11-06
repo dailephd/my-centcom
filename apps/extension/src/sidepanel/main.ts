@@ -21,6 +21,10 @@ interface WorkerReply {
   lifecycleState?: string;
   duplicate?: boolean;
   updatedAt?: string;
+  view?: {
+    captureId?: string; text?: string; sha256?: string; bytes?: number; source?: string; state?: string; fidelity?: string;
+    attestation?: string; expiresAt?: string; warnings?: string[];
+  };
 }
 
 async function send(message: Record<string, unknown>): Promise<WorkerReply> {
@@ -41,6 +45,8 @@ const describe = (r: WorkerReply): string => {
   if (!r.ok) return `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`;
   switch (r.type) {
     case 'PAIRED': return `PAIRED 127.0.0.1:${r.port}`;
+    case 'CAPTURED': return `CAPTURED ${r.view?.bytes} bytes sha256=${r.view?.sha256} ${r.view?.state}`;
+    case 'NO_CAPTURE_HELD': return 'NO_CAPTURE_HELD';
     case 'PREPARED': return `${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate request, same run)' : ''}`;
     case 'CANCEL_ACCEPTED': return `${r.runId} ${r.lifecycleState} (accepted; check status for the final state)`;
     case 'STATUS': return `${r.runId} ${r.lifecycleState}`;
@@ -51,7 +57,7 @@ const describe = (r: WorkerReply): string => {
 };
 
 /** One in-flight action at a time: the buttons are disabled until the worker answers. */
-const buttons = ['pair-btn', 'disconnect-btn', 'prepare-btn', 'status-btn', 'approve-btn', 'cancel-btn'];
+const buttons = ['pair-btn', 'disconnect-btn', 'capture-btn', 'dispatch-btn', 'prepare-btn', 'status-btn', 'approve-btn', 'cancel-btn'];
 let inFlight = false;
 
 async function act(message: Record<string, unknown>, target: string, after?: (r: WorkerReply) => void): Promise<void> {
@@ -83,6 +89,38 @@ $('pair-btn').addEventListener('click', () => {
   };
   input('pair-code').value = ''; // the one-time code is never kept in the page
   void act(message, 'conn-status');
+});
+
+/** Inert preview of the worker-held snapshot: textContent only, a read-only <pre>, never an input. */
+function renderCapture(r: WorkerReply): void {
+  const v = r.view;
+  if (!r.ok || !v) {
+    show('cap-meta', r.ok ? 'Nothing captured.' : `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`);
+    show('cap-text', '');
+    return;
+  }
+  show('cap-text', String(v.text ?? ''));
+  show('cap-meta', [
+    `captureId=${v.captureId}`, `${v.bytes} bytes`, `sha256=${v.sha256}`, `source=${v.source}`, `state=${v.state}`, `expires=${v.expiresAt}`,
+    `fidelity=${v.fidelity}`, `attestation=${v.attestation}`, ...(v.warnings ?? []).map((w) => `WARNING ${w}`),
+  ].join('\n'));
+}
+
+$('capture-btn').addEventListener('click', () => {
+  // The target is whichever tab is active in the last focused window. The worker re-validates it (allowlisted origin, active, top frame).
+  void (async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const message = { type: 'CAPTURE', tabId: typeof tab?.id === 'number' ? tab.id : -1, userActivation: navigator.userActivation.isActive };
+    await act(message, 'run-status', renderCapture);
+  })();
+});
+
+$('dispatch-btn').addEventListener('click', () => {
+  const id = /^captureId=(\S+)/m.exec($('cap-meta').textContent ?? '')?.[1] ?? '';
+  const message = { type: 'DISPATCH', captureId: id, projectId: input('cap-project').value.trim(), pluginId: input('cap-plugin').value.trim(), operationId: input('cap-operation').value.trim() };
+  void act(message, 'run-status', (r) => {
+    if (r.ok && r.type === 'PREPARED' && typeof r.runId === 'string') input('run-id').value = r.runId;
+  });
 });
 
 $('prepare-btn').addEventListener('click', () => {
