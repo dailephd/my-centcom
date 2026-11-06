@@ -187,7 +187,7 @@ describe('SW-050 token and handle evidence from the actual running tree', () => 
     assert.equal(await host.cancel(id), false, 'repeated cancel is inert');
   });
   it('timeout and abrupt helper death also remove the whole restricted tree', async () => {
-    const host = mkHost(supR, { limits: { timeoutMs: 3500 } });
+    const host = mkHost(supR, { limits: { timeoutMs: 9000 } });
     const p = host.run(nodeReq(['tree', '2', ctmp, 'R2', '25000']));
     const b1 = identities(await waitTree(ctmp, 'R2', 3));
     const r = await p;

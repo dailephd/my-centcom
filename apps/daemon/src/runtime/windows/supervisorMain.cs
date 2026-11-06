@@ -16,13 +16,17 @@
 // restricted PRIMARY token derived from the caller's own token (DISABLE_MAX_PRIVILEGE, a fixed restricting-SID set, a corrected default
 // DACL, Low integrity). The token is verified after creation and the CHILD's actual token is verified again before it can run; any
 // mismatch aborts the suspended child. There is no fallback to the caller token.
+// Optional bounded stdin (SW-052): request tag 7 carries the approved prompt bytes (UTF-8, 1..32768 bytes, no NUL) and tag 8 their SHA-256; the
+// helper re-hashes them before any process exists. The target's stdin is a PRIVATE anonymous pipe with a small default buffer (real backpressure)
+// written ONCE by a helper thread after the target is resumed and then closed (EOF). The bytes never appear in argv, the environment, any output
+// frame or any file, and they are a different channel from the control frames. The 'N' frame reports only status and byte counts.
 // What it does NOT prove: atomic image identity (the owner reaches this helper by path), filesystem write confinement,
 // private-database isolation, or behavior/safety of the target. A Job Object restricts none of those.
 //
 // Wire format (both directions): 'M' 'C' version(1) type(1) length(u32 little endian) payload. length <= 65536.
-//   in : 'L' launch (once, first)  payload = fields [tag u8][len u32][utf8]  tags 1 exe, 2 sha256, 3 cwd, 4 arg*, 5 env*, 6 identity (optional)
+//   in : 'L' launch (once, first)  payload = fields [tag u8][len u32][utf8]  tags 1 exe, 2 sha256, 3 cwd, 4 arg*, 5 env*, 6 identity (optional), 7 stdin bytes + 8 stdin sha256 (optional, together)
 //        'C' cancel (payload empty)
-//   out: 'H' held, 'I' identity (restricted mode only), 'S' started, 'O' stdout bytes, 'E' stderr bytes, 'X' root exit, 'T' tree report, 'F' failure, 'Z' end
+//   out: 'H' held, 'I' identity (restricted mode only), 'S' started, 'N' stdin report (stdin mode only), 'O' stdout bytes, 'E' stderr bytes, 'X' root exit, 'T' tree report, 'F' failure, 'Z' end
 // Text payloads are key=value lines. Raw handles, pointers, environment values and paths are never emitted.
 using System;
 using System.Collections.Generic;
@@ -75,6 +79,7 @@ namespace MyCentcom.Supervisor
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetProcessTimes(IntPtr h, out FILETIME c, out FILETIME e, out FILETIME k, out FILETIME u);
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool CreatePipe(out IntPtr r, out IntPtr w, ref SECURITY_ATTRIBUTES sa, uint size);
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetHandleInformation(IntPtr h, uint mask, uint flags);
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern bool WriteFile(IntPtr h, byte[] buf, uint n, out uint written, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)] public static extern bool ReadFile(IntPtr h, byte[] buf, uint n, out uint read, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr CreateFileW(string name, uint acc, uint share, ref SECURITY_ATTRIBUTES sa, uint disp, uint fl, IntPtr tmpl);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageNameW(IntPtr h, int flags, StringBuilder name, ref int size);
@@ -82,7 +87,7 @@ namespace MyCentcom.Supervisor
 
     internal static class Program
     {
-        const int MaxFrame = 65536, MaxControlFrames = 1024, Chunk = 16384, MaxArgs = 64, MaxArgvBytes = 16384, MaxEnv = 8, MaxPath = 1024, MaxEnvValue = 2048;
+        const int MaxStdin = 32768, MaxFrame = 65536, MaxControlFrames = 1024, Chunk = 16384, MaxArgs = 64, MaxArgvBytes = 16384, MaxEnv = 8, MaxPath = 1024, MaxEnvValue = 2048;
         const uint CREATE_SUSPENDED = 0x4, CREATE_UNICODE_ENVIRONMENT = 0x400, EXTENDED_STARTUPINFO_PRESENT = 0x80000, CREATE_NO_WINDOW = 0x08000000;
         const uint STILL_ACTIVE = 259, WAIT_TIMEOUT = 0x102;
         static readonly UTF8Encoding Strict = new UTF8Encoding(false, true);
@@ -94,6 +99,7 @@ namespace MyCentcom.Supervisor
         static bool cancelFlag, ownerGone, protocolViolation, running, cancelEffective;
         static string cancelReason = "";
         static TermResult term;
+        static string stdinStatus = "none"; static uint stdinWritten, stdinErr; static bool stdinEof;
 #if TESTHOOKS
         static string injectHook = "";
         static IntPtr Hook(string name, IntPtr real) { return injectHook == name ? new IntPtr(-1) : real; }
@@ -139,7 +145,7 @@ namespace MyCentcom.Supervisor
         }
 
         // ---------- request ----------
-        sealed class Request { public bool Restricted; public string Exe, Sha, Cwd; public List<string> Args = new List<string>(); public List<string[]> Env = new List<string[]>(); }
+        sealed class Request { public byte[] Stdin; public string StdinSha; public bool Restricted; public string Exe, Sha, Cwd; public List<string> Args = new List<string>(); public List<string[]> Env = new List<string[]>(); }
 
         static string Clean(byte[] b, int max)
         {
@@ -180,6 +186,13 @@ namespace MyCentcom.Supervisor
                         if (eq < 1 || !Regex.IsMatch(kv.Substring(0, eq), "^[A-Za-z_][A-Za-z0-9_]*$") || kv.Length - eq - 1 > MaxEnvValue || kv.Length - eq - 1 < 1) throw new Fail("REQUEST_INVALID", 0);
                         foreach (string[] e in r.Env) if (string.Equals(e[0], kv.Substring(0, eq), StringComparison.OrdinalIgnoreCase)) throw new Fail("REQUEST_INVALID", 0);
                         r.Env.Add(new string[] { kv.Substring(0, eq), kv.Substring(eq + 1) }); break;
+                    case 7:
+                        if (r.Stdin != null || v.Length < 1 || v.Length > MaxStdin) throw new Fail("REQUEST_INVALID", 0);
+                        try { if (Strict.GetString(v).IndexOf('\u0000') >= 0) throw new Fail("REQUEST_INVALID", 0); } catch (ArgumentException) { throw new Fail("REQUEST_INVALID", 0); }
+                        r.Stdin = v; break;
+                    case 8:
+                        if (r.StdinSha != null) throw new Fail("REQUEST_INVALID", 0);
+                        r.StdinSha = Clean(v, 64); if (!Regex.IsMatch(r.StdinSha, "^[0-9a-fA-F]{64}$")) throw new Fail("REQUEST_INVALID", 0); break;
                     case 6:
                         if (r.Restricted) throw new Fail("REQUEST_INVALID", 0);
                         if (Clean(v, 64) != "RESTRICTED_LOW_INTEGRITY") throw new Fail("REQUEST_INVALID", 0);
@@ -191,6 +204,11 @@ namespace MyCentcom.Supervisor
                 }
             }
             if (r.Exe == null || r.Sha == null || r.Cwd == null) throw new Fail("REQUEST_INVALID", 0);
+            if ((r.Stdin == null) != (r.StdinSha == null)) throw new Fail("REQUEST_INVALID", 0);
+            if (r.Stdin != null)
+            {
+                using (SHA256 sha = SHA256.Create()) if (!string.Equals(Hex(sha.ComputeHash(r.Stdin)), r.StdinSha, StringComparison.OrdinalIgnoreCase)) throw new Fail("STDIN_DIGEST_MISMATCH", 0);
+            }
             return r;
         }
 
@@ -261,6 +279,22 @@ namespace MyCentcom.Supervisor
         {
             object[] st = (object[])o; IntPtr h = (IntPtr)st[0]; byte type = (byte)st[1]; byte[] buf = new byte[Chunk]; uint n;
             while (W.ReadFile(h, buf, (uint)buf.Length, out n, IntPtr.Zero) && n > 0) Send(type, buf, 0, (int)n); // blocking write = backpressure
+        }
+
+        // Writes the approved bytes once to the private stdin pipe, then closes it (EOF). Blocks under backpressure; a dead reader ends it.
+        static void StdinWriter(object o)
+        {
+            object[] st = (object[])o; IntPtr h = (IntPtr)st[0]; byte[] data = (byte[])st[1]; uint total = 0; string status = "delivered"; uint err = 0;
+            while (total < (uint)data.Length)
+            {
+                byte[] buf = data; uint n; byte[] chunk = new byte[Math.Min(data.Length - (int)total, 1024)]; Buffer.BlockCopy(data, (int)total, chunk, 0, chunk.Length); buf = chunk;
+                if (!W.WriteFile(h, buf, (uint)chunk.Length, out n, IntPtr.Zero)) { err = (uint)Marshal.GetLastWin32Error(); status = (err == 109 || err == 232) ? "early_exit" : "error"; break; }
+                if (n == 0) { status = "error"; break; }
+                total += n;
+            }
+            bool closed = W.CloseHandle(h);
+            if (status == "delivered" && !closed) status = "error";
+            lock (stateLock) { stdinStatus = status; stdinWritten = total; stdinErr = err; stdinEof = closed && status == "delivered"; }
         }
 
         static void Control(object o)
@@ -355,13 +389,21 @@ namespace MyCentcom.Supervisor
                 W.SetHandleInformation(outR, 1, 0); W.SetHandleInformation(errR, 1, 0);
                 IntPtr nul = W.CreateFileW("NUL", 0x80000000, 3, ref sa, 3, 0x80, IntPtr.Zero);
                 if (nul == invalid) throw new Fail("NUL_FAILED", Marshal.GetLastWin32Error());
+                IntPtr inR = IntPtr.Zero, inW = IntPtr.Zero;
+                if (req.Stdin != null)
+                {
+                    // Private stdin pipe, DEFAULT (small) buffer so a reader that stops reading really applies backpressure. The write end is not inheritable.
+                    if (!W.CreatePipe(out inR, out inW, ref sa, 0)) throw new Fail("PIPE_FAILED", Marshal.GetLastWin32Error());
+                    W.SetHandleInformation(inW, 1, 0);
+                }
+                IntPtr stdinHandle = inR != IntPtr.Zero ? inR : nul;
 
                 W.STARTUPINFOEX six = new W.STARTUPINFOEX(); six.si.cb = Marshal.SizeOf(typeof(W.STARTUPINFOEX));
-                six.si.dwFlags = 0x100; six.si.hStdInput = nul; six.si.hStdOutput = outW; six.si.hStdError = errW;
+                six.si.dwFlags = 0x100; six.si.hStdInput = stdinHandle; six.si.hStdOutput = outW; six.si.hStdError = errW;
                 IntPtr sz = IntPtr.Zero; W.InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref sz);
                 IntPtr al = Marshal.AllocHGlobal(sz);
                 if (!W.InitializeProcThreadAttributeList(al, 1, 0, ref sz)) throw new Fail("ATTR_FAILED", Marshal.GetLastWin32Error());
-                IntPtr hl = Marshal.AllocHGlobal(24); Marshal.WriteIntPtr(hl, 0, nul); Marshal.WriteIntPtr(hl, 8, outW); Marshal.WriteIntPtr(hl, 16, errW);
+                IntPtr hl = Marshal.AllocHGlobal(24); Marshal.WriteIntPtr(hl, 0, stdinHandle); Marshal.WriteIntPtr(hl, 8, outW); Marshal.WriteIntPtr(hl, 16, errW);
                 if (!W.UpdateProcThreadAttribute(al, 0, (IntPtr)0x00020002, hl, (IntPtr)24, IntPtr.Zero, IntPtr.Zero)) throw new Fail("ATTR_FAILED", Marshal.GetLastWin32Error());
                 six.attrs = al;
 
@@ -386,7 +428,7 @@ namespace MyCentcom.Supervisor
                     : W.CreateProcessAsUserW(rtok, req.Exe, cmd, IntPtr.Zero, IntPtr.Zero, true, cflags, envp, req.Cwd, ref six, out pi);
                 int le = Marshal.GetLastWin32Error();
                 if (rtok != IntPtr.Zero) W.CloseHandle(rtok);
-                W.CloseHandle(outW); W.CloseHandle(errW); W.CloseHandle(nul); W.DeleteProcThreadAttributeList(al);
+                W.CloseHandle(outW); W.CloseHandle(errW); W.CloseHandle(nul); if (inR != IntPtr.Zero) W.CloseHandle(inR); W.DeleteProcThreadAttributeList(al);
                 if (!ok) throw new Fail("CREATE_PROCESS_FAILED", le);
                 hProc = pi.hProcess; hThread = pi.hThread;
                 if (req.Restricted)
@@ -440,11 +482,19 @@ namespace MyCentcom.Supervisor
 
                 Thread to = new Thread(Reader); Thread te = new Thread(Reader);
                 to.Start(new object[] { outR, (byte)'O' }); te.Start(new object[] { errR, (byte)'E' });
+                Thread tw = null;
+                if (req.Stdin != null) { tw = new Thread(StdinWriter); tw.Start(new object[] { inW, req.Stdin }); }
 
                 W.WaitForSingleObject(hProc, 0xFFFFFFFF);
                 uint code; W.GetExitCodeProcess(hProc, out code);
                 TermResult tr = Terminate(cancelReason.Length > 0 ? cancelReason : "root-exit"); // also removes any descendants still running
                 bool j1 = to.Join(5000), j2 = te.Join(5000);
+                if (tw != null)
+                {
+                    bool jw = tw.Join(5000); string st; uint wr, er; bool eof; lock (stateLock) { st = stdinStatus; wr = stdinWritten; er = stdinErr; eof = stdinEof; }
+                    if (!jw) { st = "error"; eof = false; }
+                    SendText((byte)'N', "status=" + st + "\nbytesExpected=" + req.Stdin.Length + "\nbytesWritten=" + wr + "\nwin32=" + er + "\neofClosed=" + (eof ? 1 : 0) + "\n");
+                }
                 bool cancelled, owner, proto; lock (stateLock) { cancelled = cancelEffective; owner = ownerGone; proto = protocolViolation; }
                 SendText((byte)'X', "exitCode=" + code + "\ncancelled=" + (cancelled ? 1 : 0) + "\nownerGone=" + (owner ? 1 : 0) + "\nprotocolViolation=" + (proto ? 1 : 0) + "\nreadersJoined=" + ((j1 && j2) ? 1 : 0) + "\n");
                 SendText((byte)'T', "total=" + tr.Total + "\nsnapshot=" + tr.Snapshot + "\nallGone=" + (tr.AllGone ? 1 : 0) + "\nactiveAfter=" + tr.ActiveAfter + "\nwaitMs=" + tr.WaitMs + "\nreason=" + tr.Reason + "\n");

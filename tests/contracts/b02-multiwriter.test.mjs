@@ -64,10 +64,22 @@ function counts(filter = '') {
     };
   } finally { db.close(); }
 }
-const reset = () => {
-  const db = new DatabaseSync(dbFile);
-  try { db.exec('PRAGMA foreign_keys=ON; DELETE FROM approval_challenges; DELETE FROM run_events; DELETE FROM run_intents;'); } finally { db.close(); }
-};
+// SW-052: accepted prompts are immutable snapshots (database triggers forbid UPDATE/DELETE of prompt_snapshots), so a test cannot "clear" runs
+// by deleting rows any more. Each test starts from a brand-new database file with the same project and principal setup instead.
+let repoDir;
+function buildFreshDatabase() {
+  for (const suffix of ['', '-wal', '-shm']) rmSync(dbFile + suffix, { force: true });
+  const ledger = new SqliteLedger(dbFile);
+  try {
+    const authority = new PairedAuthority({ ledger, resolveVerifiedOperationEffect: () => ({ effectClass: 'read', verified: true }) });
+    authority.registerApprovedProject('project.disposable', repoDir);
+    const ch = authority.issuePairingChallenge(ORIGIN);
+    const paired = authority.completePairing(ch.challengeId, ch.code, ORIGIN);
+    assert.ok(paired.ok);
+    principalId = paired.principalId;
+  } finally { ledger.close(); }
+}
+const reset = () => buildFreshDatabase();
 
 before(() => {
   mkdirSync(BASE, { recursive: true });
@@ -78,16 +90,9 @@ before(() => {
   const repo = join(dir, 'repo');
   mkdirSync(repo);
   execFileSync('git', ['init'], { cwd: repo, windowsHide: true, stdio: 'ignore' });
+  repoDir = repo;
   dbFile = join(dir, 'ledger.db');
-  const ledger = new SqliteLedger(dbFile);
-  try {
-    const authority = new PairedAuthority({ ledger, resolveVerifiedOperationEffect: () => ({ effectClass: 'read', verified: true }) });
-    authority.registerApprovedProject('project.disposable', repo);
-    const ch = authority.issuePairingChallenge(ORIGIN);
-    const paired = authority.completePairing(ch.challengeId, ch.code, ORIGIN);
-    assert.ok(paired.ok);
-    principalId = paired.principalId;
-  } finally { ledger.close(); }
+  buildFreshDatabase();
 });
 after(() => {
   for (const c of live) c.kill('SIGKILL');

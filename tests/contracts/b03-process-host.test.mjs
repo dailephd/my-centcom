@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, existsSync, rmSync, realpathSync, symlinkSync
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
-import { createBoundedProcessHost, ProcessHostError, DEFAULT_PROCESS_HOST_LIMITS } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
+import { createBoundedProcessHost, ProcessHostError, DEFAULT_PROCESS_HOST_LIMITS, MAX_PROCESS_HOST_TIMEOUT_MS } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
 
 /**
  * SW-041 B03-A contract tests for the C06 bounded process host, extended by SW-044 with the pre-launch executable
@@ -64,7 +64,9 @@ describe('SW-041 host construction: limits, approved root and pinned executable'
   it('has the literal default limits and only accepts smaller positive integer overrides', async () => {
     assert.deepEqual({ ...DEFAULT_PROCESS_HOST_LIMITS }, { timeoutMs: 30000, maxStdoutBytes: 1048576, maxStderrBytes: 1048576, maxArgvBytes: 16384, maxArguments: 64 });
     const make = (limits) => () => createBoundedProcessHost({ approvedProjectRoot: repo, approvedExecutablePath: EXE, approvedExecutableSha256: EXE_SHA, limits });
-    for (const bad of [{ timeoutMs: 30001 }, { maxStdoutBytes: 1048577 }, { maxStderrBytes: 2 ** 30 }, { maxArgvBytes: 16385 }, { maxArguments: 65 },
+    // SW-052: the DEFAULT stays 30000 and a trusted constructor may raise the timeout only up to the 120000 ceiling (never above, never from a request).
+    assert.equal(MAX_PROCESS_HOST_TIMEOUT_MS, 120000);
+    for (const bad of [{ timeoutMs: 120001 }, { timeoutMs: 2 ** 31 }, { maxStdoutBytes: 1048577 }, { maxStderrBytes: 2 ** 30 }, { maxArgvBytes: 16385 }, { maxArguments: 65 },
       { timeoutMs: 0 }, { maxStdoutBytes: -1 }, { maxArguments: NaN }, { timeoutMs: Infinity }, { maxStdoutBytes: 1.5 }, { timeoutMs: '100' },
       { timeoutMs: null }, { unknownLimit: 1 }, [], null, 5]) {
       let c = 'NO_ERROR';
@@ -73,6 +75,8 @@ describe('SW-041 host construction: limits, approved root and pinned executable'
     }
     make({ timeoutMs: 1, maxStdoutBytes: 1, maxStderrBytes: 1, maxArgvBytes: 1, maxArguments: 1 })();
     make({ timeoutMs: 30000, maxArguments: 64 })();
+    make({ timeoutMs: 30001 })(); // SW-052: now legal, within the trusted ceiling
+    make({ timeoutMs: 120000 })();
     make(undefined)();
   });
 

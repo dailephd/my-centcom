@@ -56,6 +56,8 @@ export type RevalidationReason =
   | 'UNKNOWN_OPERATION'
   | 'EXECUTABLE_MISSING'
   | 'EXECUTABLE_CHANGED'
+  | 'CODE_INPUT_MISSING'
+  | 'CODE_INPUT_CHANGED'
   | 'MANIFEST_CHANGED'
   | 'INPUT_INVALID';
 
@@ -70,6 +72,8 @@ export interface DeclaredOperationSummary {
   readonly argumentCount: number;
   /** SW-051: frozen copy of the manifest's fixed argument-vector template (part of the pinned fingerprint). Data only; never executed here. */
   readonly argvTemplate: readonly string[];
+  /** SW-052: the operation's declared input transport (inside the pinned fingerprint), or null = V1 behaviour (stdin ignored). */
+  readonly inputTransport: Readonly<{ kind: 'stdin_utf8'; maxBytes: number }> | null;
   /** Declared by the manifest only. */
   readonly declared: true;
   /** Never true in C04: no behavioral probe exists here. */
@@ -97,6 +101,14 @@ export interface PinnedExecutableIdentity {
   readonly pinnedAt: string;
 }
 
+/** SW-052: identity of one code-bearing input (for example the script an interpreter executes), supplied by trusted composition only. */
+export interface PinnedCodeInput {
+  readonly canonicalPath: string;
+  readonly sha256: string;
+  readonly sizeBytes: number;
+  readonly fileId: string;
+}
+
 export interface PinnedPluginRecord {
   readonly pluginId: string;
   readonly kind: 'command' | 'agent';
@@ -106,6 +118,10 @@ export interface PinnedPluginRecord {
   /** SHA-256 over the documented canonical encoding of the validated manifest (see fingerprintManifest). */
   readonly manifestFingerprint: string;
   readonly executable: PinnedExecutableIdentity;
+  /** SW-052: pinned code-bearing inputs, sorted by canonical path (empty when none were supplied). */
+  readonly codeInputs: readonly PinnedCodeInput[];
+  /** SW-052: SHA-256 over the canonical encoding of codeInputs, or null when there are none. */
+  readonly codeInputsSha256: string | null;
   /** Declaration order of the manifest. */
   readonly operations: readonly DeclaredOperationSummary[];
   /** Declared only; null when the manifest declared none. */
@@ -126,6 +142,8 @@ export interface RegisterInput {
   readonly manifestJson: string | Uint8Array;
   /** Absolute path of the installed executable, supplied by trusted local composition only. */
   readonly executablePath: string;
+  /** SW-052: optional absolute paths of code-bearing files the operation executes through the interpreter (at most 8). Trusted composition only. */
+  readonly codeInputPaths?: readonly string[];
 }
 
 export interface VerifiedCapabilityRegistry {
@@ -289,7 +307,8 @@ function assertKeys(o: Record<string, unknown>, allowed: readonly string[]): voi
 }
 
 const TOP = ['schemaVersion', 'id', 'kind', 'name', 'version', 'description', 'state', 'operations', 'capabilities'];
-const OP = ['id', 'name', 'description', 'effectClass', 'inputSchema', 'executablePolicy', 'timeoutMs', 'outputBounds', 'projectCwdRequired'];
+const OP = ['id', 'name', 'description', 'effectClass', 'inputSchema', 'executablePolicy', 'timeoutMs', 'outputBounds', 'projectCwdRequired', 'inputTransport'];
+const INPUT_TRANSPORT = ['kind', 'maxBytes'];
 const POLICY = ['executable', 'args', 'allowShell', 'windowsHide', 'stdio'];
 const BOUNDS = ['maxOutputBytes', 'maxLineCount'];
 const CAPS = ['supportsSession', 'supportsApproval', 'supportsResume', 'supportsStreaming'];
@@ -312,6 +331,10 @@ function strictPrecheck(raw: unknown): void {
     assertKeys(op, OP);
     if (op.id !== k) return fail('MANIFEST_DUPLICATE_OPERATION'); // key and declared id must be the one identity
     if (isObj(op.outputBounds)) assertKeys(op.outputBounds, BOUNDS);
+    if (op.inputTransport !== undefined) {
+      if (!isObj(op.inputTransport)) return fail('MANIFEST_INVALID');
+      assertKeys(op.inputTransport, INPUT_TRANSPORT);
+    }
     if (isObj(op.executablePolicy)) {
       assertKeys(op.executablePolicy, POLICY);
       if (op.executablePolicy.allowShell !== false || op.executablePolicy.windowsHide !== true) return fail('MANIFEST_UNSAFE_POLICY');
@@ -402,6 +425,15 @@ async function hashExecutable(canonical: string, maxBytes: number): Promise<File
   }
 }
 
+const MAX_CODE_INPUTS = 8;
+
+/** Canonical encoding hashed into codeInputsSha256: sorted by path, one line per input. Never includes content. */
+function codeInputsDigest(list: readonly PinnedCodeInput[]): string | null {
+  if (list.length === 0) return null;
+  const body = list.map((c) => c.canonicalPath.toLowerCase() + '\t' + c.sha256 + '\t' + c.sizeBytes + '\t' + c.fileId + '\n').join('');
+  return createHash('sha256').update('my-centcom/c04/code-inputs/v1\n' + body, 'utf8').digest('hex');
+}
+
 /** A per-operation declared executable must name THIS file: its exact canonical path, or its bare file name. Never searched on PATH. */
 function reconcileDeclaredExecutable(declared: string, canonical: string): void {
   if (CONTROL.test(declared) || LONE_SURROGATE.test(declared)) return fail('EXECUTABLE_POLICY_MISMATCH');
@@ -445,6 +477,7 @@ function summarize(m: PluginManifestV1): DeclaredOperationSummary[] {
     declaredExecutable: op.executablePolicy.executable,
     argumentCount: op.executablePolicy.args.length,
     argvTemplate: [...op.executablePolicy.args],
+    inputTransport: op.inputTransport ? { kind: op.inputTransport.kind, maxBytes: op.inputTransport.maxBytes } : null,
     declared: true as const,
     verified: false as const,
   }));
@@ -476,7 +509,9 @@ export function createVerifiedCapabilityRegistry(options: {
   async function registerNow(input: RegisterInput): Promise<PinnedPluginRecord> {
     if (!isObj(input)) return fail('REGISTER_INPUT_INVALID');
     // Exactly two inputs. A caller-supplied verified/enabled/authorized/state flag is refused, never ignored silently.
-    for (const k of Object.keys(input)) if (k !== 'manifestJson' && k !== 'executablePath') return fail('REGISTER_INPUT_INVALID');
+    for (const k of Object.keys(input)) if (k !== 'manifestJson' && k !== 'executablePath' && k !== 'codeInputPaths') return fail('REGISTER_INPUT_INVALID');
+    const rawCode = input.codeInputPaths;
+    if (rawCode !== undefined && (!Array.isArray(rawCode) || rawCode.length > MAX_CODE_INPUTS)) return fail('REGISTER_INPUT_INVALID');
     const { manifest, fingerprint } = parseManifest(input.manifestJson, maxManifest);
     const canonical = canonicalFile(input.executablePath);
     for (const op of Object.values(manifest.operations)) reconcileDeclaredExecutable(op.executablePolicy.executable, canonical);
@@ -484,9 +519,19 @@ export function createVerifiedCapabilityRegistry(options: {
     const existing = records.get(manifest.id);
     if (!existing && records.size >= MAX_PLUGINS) return fail('REGISTRY_FULL');
     const facts = await hashExecutable(canonical, maxExe);
+    const codeInputs: PinnedCodeInput[] = [];
+    for (const raw of (rawCode ?? []) as readonly unknown[]) {
+      const cp = canonicalFile(raw); // existing regular file, not a link or junction alias, drive-letter path
+      if (codeInputs.some((c) => sameFs(c.canonicalPath, cp))) return fail('REGISTER_INPUT_INVALID');
+      const f = await hashExecutable(cp, maxExe);
+      codeInputs.push({ canonicalPath: cp, sha256: f.sha256, sizeBytes: Number(f.size), fileId: f.fileId });
+    }
+    codeInputs.sort((a, b) => (a.canonicalPath.toLowerCase() < b.canonicalPath.toLowerCase() ? -1 : 1));
+    const codeDigest = codeInputsDigest(codeInputs);
     if (existing) {
       if (existing.manifestFingerprint !== fingerprint) return fail('PLUGIN_CONFLICT');
       if (!sameFs(existing.executable.canonicalPath, canonical) || existing.executable.sha256 !== facts.sha256) return fail('EXECUTABLE_CONFLICT');
+      if (existing.codeInputsSha256 !== codeDigest) return fail('EXECUTABLE_CONFLICT');
       return existing; // idempotent
     }
     const declaredCaps = manifest.capabilities ? { ...manifest.capabilities } : null;
@@ -504,6 +549,8 @@ export function createVerifiedCapabilityRegistry(options: {
         fileId: facts.fileId,
         pinnedAt: new Date(now()).toISOString(),
       },
+      codeInputs,
+      codeInputsSha256: codeDigest,
       operations: summarize(manifest),
       declaredDriverCapabilities: declaredCaps,
       status: { ...STATUS, capabilitiesDeclared: true }, // operations are always declared (at least one is required)
@@ -539,6 +586,14 @@ export function createVerifiedCapabilityRegistry(options: {
     // Hash first, identity second: replaced-with-identical-bytes is reported too (fail closed), because the file is not the one that was pinned.
     if (facts.sha256 !== record.executable.sha256 || Number(facts.size) !== record.executable.sizeBytes || facts.fileId !== record.executable.fileId) {
       return { ok: false, reason: 'EXECUTABLE_CHANGED' };
+    }
+    for (const ci of record.codeInputs) {
+      let cp: string;
+      try { cp = canonicalFile(ci.canonicalPath); } catch { return { ok: false, reason: 'CODE_INPUT_MISSING' }; }
+      if (!sameFs(cp, ci.canonicalPath)) return { ok: false, reason: 'CODE_INPUT_CHANGED' };
+      let f: FileFacts;
+      try { f = await hashExecutable(cp, maxExe); } catch (e) { return { ok: false, reason: e instanceof CapabilityRegistryError && e.code === 'EXECUTABLE_PATH_INVALID' ? 'CODE_INPUT_MISSING' : 'CODE_INPUT_CHANGED' }; }
+      if (f.sha256 !== ci.sha256 || Number(f.size) !== ci.sizeBytes || f.fileId !== ci.fileId) return { ok: false, reason: 'CODE_INPUT_CHANGED' };
     }
     return { ok: true, record };
   }

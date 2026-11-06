@@ -430,3 +430,37 @@ describe('Contracts Schema Validation Suite', () => {
     assert.equal(typeof dummyAgentDriver.probe, 'function');
   });
 });
+
+describe('SW-052 additive opt-in inputTransport (stdin) compatibility', () => {
+  const baseOp = (extra: Record<string, unknown> = {}) => ({
+    id: createOperationId('exec'),
+    name: 'Execute task',
+    description: 'Executes turn in project',
+    effectClass: 'read' as const,
+    inputSchema: {},
+    executablePolicy: { executable: 'node.exe', args: ['a.js'], allowShell: false as const, windowsHide: true as const, stdio: ['ignore', 'pipe', 'pipe'] as const },
+    timeoutMs: 1000,
+    outputBounds: { maxOutputBytes: 1024 },
+    projectCwdRequired: true,
+    ...extra,
+  });
+  const manifest = (op: Record<string, unknown>) => ({
+    schemaVersion: SCHEMA_VERSION_V1, id: createPluginId('plugin.x'), kind: 'agent' as const, name: 'x', version: '1', description: 'x', state: 'registered' as const,
+    operations: { [createOperationId('exec')]: op },
+  });
+
+  it('a V1 operation without the field parses unchanged and has no inputTransport', () => {
+    const parsed = PluginManifestV1Schema.parse(manifest(baseOp()));
+    assert.equal(parsed.operations['exec'].inputTransport, undefined);
+  });
+  it('the frozen V1 stdio tuple still rejects a pipe stdin; stdin delivery is only expressible through the new field', () => {
+    assert.throws(() => ExecutablePolicyV1Schema.parse({ executable: 'x', args: [], allowShell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }));
+    const parsed = PluginManifestV1Schema.parse(manifest(baseOp({ inputTransport: { kind: 'stdin_utf8', maxBytes: 32768 } })));
+    assert.deepEqual(parsed.operations['exec'].inputTransport, { kind: 'stdin_utf8', maxBytes: 32768 });
+  });
+  it('the field is strict: other kinds, zero, fractional and over-ceiling sizes are rejected', () => {
+    for (const bad of [{ kind: 'argv', maxBytes: 10 }, { kind: 'stdin_utf8', maxBytes: 0 }, { kind: 'stdin_utf8', maxBytes: 1.5 }, { kind: 'stdin_utf8', maxBytes: 32769 }, { kind: 'stdin_utf8' }, 'stdin_utf8']) {
+      assert.throws(() => PluginManifestV1Schema.parse(manifest(baseOp({ inputTransport: bad }))), JSON.stringify(bad));
+    }
+  });
+});

@@ -4,7 +4,7 @@ import { lstatSync, realpathSync, statSync, existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join, isAbsolute, normalize, sep } from 'node:path';
 import { RunIdSchema } from '@my-centcom/contracts';
-import { isWindowsJobSupervisor, type SupervisionEvidence, type SupervisedChild, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
+import { isWindowsJobSupervisor, STDIN_MAX_BYTES, type SupervisionEvidence, type SupervisedChild, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 
 /**
  * C06 bounded subprocess host (B03-A). A provider-neutral, process-local MECHANISM.
@@ -47,6 +47,11 @@ export type ProcessHostRequest = Readonly<{
   args: readonly string[];
   cwd: string;
   environment: Readonly<Record<string, string>>;
+  /**
+   * SW-052: approved UTF-8 text delivered once on a private stdin pipe, then EOF. Honoured only when the host was constructed with
+   * stdin enabled; the bytes are exactly the UTF-8 encoding of this string (no newline conversion, no truncation).
+   */
+  stdinUtf8?: string;
 }>;
 
 /**
@@ -84,6 +89,8 @@ export type ProcessHostErrorCode =
   | 'HOST_BUSY'
   | 'DUPLICATE_RUN_ID'
   | 'RUN_HISTORY_FULL'
+  | 'STDIN_NOT_ENABLED'
+  | 'STDIN_INVALID'
   | 'HOST_CLOSED'
   | 'SUPERVISOR_UNAVAILABLE'
   | 'UNSUPPORTED_PLATFORM';
@@ -95,6 +102,12 @@ export class ProcessHostError extends Error {
     this.name = 'ProcessHostError';
   }
 }
+
+/**
+ * SW-052: the largest per-run timeout a trusted constructor may configure. The DEFAULT stays 30 s; only the trusted owner (never a
+ * request) can raise it, and never above this ceiling.
+ */
+export const MAX_PROCESS_HOST_TIMEOUT_MS = 120000;
 
 export const DEFAULT_PROCESS_HOST_LIMITS: ProcessHostLimits = Object.freeze({
   timeoutMs: 30000,
@@ -115,6 +128,8 @@ const MAX_RUN_HISTORY = 4096;
 const MAX_EXECUTABLE_BYTES = 1024n * 1024n * 1024n;
 const SHA256_HEX = /^[0-9a-fA-F]{64}$/;
 const REQUEST_KEYS = new Set(['runId', 'executablePath', 'args', 'cwd', 'environment']);
+/** SW-052: accepted ONLY by a host whose trusted constructor enabled stdin; otherwise any request carrying it is refused. */
+const STDIN_REQUEST_KEY = 'stdinUtf8';
 const KILL_ESCALATION_MS = 3000;
 const PIPE_DRAIN_GRACE_MS = 1000;
 
@@ -132,7 +147,8 @@ function resolveLimits(over: unknown): ProcessHostLimits {
   for (const [key, value] of Object.entries(over as Record<string, unknown>)) {
     if (!Object.prototype.hasOwnProperty.call(defaults, key)) return fail('LIMITS_INVALID');
     if (value === undefined) continue;
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > defaults[key]) return fail('LIMITS_INVALID');
+    const ceiling = key === 'timeoutMs' ? MAX_PROCESS_HOST_TIMEOUT_MS : defaults[key];
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > ceiling) return fail('LIMITS_INVALID');
     out[key] = value;
   }
   return Object.freeze(out) as unknown as ProcessHostLimits;
@@ -356,6 +372,18 @@ function validateTrustedEnvironment(cfg: unknown): TrustedEnv | undefined {
   return Object.freeze({ root, entries: Object.freeze(entries.map((e) => Object.freeze(e))) });
 }
 
+/**
+ * Exact-bytes policy for delivered input. Empty input, a NUL, a lone surrogate (which would silently become U+FFFD in UTF-8), or more than
+ * the smaller of the host's and the shared ceiling is refused; every other character, including CR, LF, tab, quotes, backslashes, code
+ * fences and any Unicode, is allowed and preserved byte for byte.
+ */
+function validateStdin(v: unknown, maxBytes: number): Buffer {
+  if (typeof v !== 'string' || v.length === 0 || LONE_SURROGATE.test(v) || v.includes('\u0000')) return fail('STDIN_INVALID');
+  const b = Buffer.from(v, 'utf8');
+  if (b.length < 1 || b.length > maxBytes) return fail('STDIN_INVALID');
+  return b;
+}
+
 type ChildLike = Pick<ChildProcess, 'stdout' | 'stderr' | 'once' | 'removeAllListeners' | 'kill'>;
 
 interface ActiveRun {
@@ -375,6 +403,8 @@ export function createBoundedProcessHost(config: {
   supervisor?: WindowsJobSupervisor;
   /** TRUSTED, in-process only (SW-048): fixed extra environment entries; see validateTrustedEnvironment. Absent = unchanged behavior. */
   trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>> };
+  /** TRUSTED, in-process only (SW-052): enables bounded stdin delivery; requires a supervisor. Absent = a request carrying stdin is refused. */
+  stdin?: { maxBytes: number };
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
   cancel(runId: string): Promise<boolean>;
@@ -394,6 +424,14 @@ export function createBoundedProcessHost(config: {
   const exePinned = pinnedIdentityOf(exeCanon);
   const exeDir = trimSep(normalize(join(exeCanon, '..')));
   const trustedEnv = validateTrustedEnvironment(config.trustedEnvironment); // frozen copy; later mutation of config has no effect
+  let stdinMax = 0; // 0 = stdin not enabled
+  if (config.stdin !== undefined) {
+    const c = config.stdin as unknown;
+    if (c === null || typeof c !== 'object' || Object.keys(c as object).length !== 1 || !supervisor) return fail('CONFIG_INVALID');
+    const mb = (c as { maxBytes?: unknown }).maxBytes;
+    if (typeof mb !== 'number' || !Number.isSafeInteger(mb) || mb < 1 || mb > STDIN_MAX_BYTES) return fail('CONFIG_INVALID');
+    stdinMax = mb;
+  }
 
   const used = new Set<string>();
   let active: ActiveRun | undefined;
@@ -433,7 +471,10 @@ export function createBoundedProcessHost(config: {
     if (request === null || typeof request !== 'object' || Array.isArray(request)) return fail('REQUEST_INVALID');
     // The expected digest is trusted configuration. A request that carries any key beyond the five known ones (for
     // example an attempted digest override) is refused outright.
-    for (const key of Object.keys(request)) if (!REQUEST_KEYS.has(key)) return fail('REQUEST_INVALID');
+    for (const key of Object.keys(request)) {
+      if (key === STDIN_REQUEST_KEY) { if (stdinMax === 0) return fail('STDIN_NOT_ENABLED'); continue; }
+      if (!REQUEST_KEYS.has(key)) return fail('REQUEST_INVALID');
+    }
     const runId = validateRunId(request.runId);
     if (used.has(runId) || active?.runId === runId) return fail('DUPLICATE_RUN_ID');
     if (active) return fail('HOST_BUSY');
@@ -446,6 +487,12 @@ export function createBoundedProcessHost(config: {
     if (!sameFs(cwd, rootCanon)) return fail('CWD_NOT_APPROVED_ROOT');
     const args = validateArgs(request.args, limits);
     const env = withTrustedEnvironment(buildEnvironment(request.environment, exeDir));
+    let stdinBytes: Buffer | undefined;
+    if (request.stdinUtf8 !== undefined) {
+      stdinBytes = validateStdin(request.stdinUtf8, stdinMax);
+      // Dry-run the helper request now so an input that cannot be carried is refused BEFORE the slot and before any process.
+      try { (supervisor as WindowsJobSupervisor).checkLaunchRequest({ exe, sha256: config.approvedExecutableSha256, cwd, args, env, stdin: stdinBytes }); } catch { return fail('STDIN_INVALID'); }
+    }
 
     // Single-flight slot is taken NOW, synchronously, before the asynchronous content check below.
     const startedAt = process.hrtime.bigint();
@@ -553,7 +600,7 @@ export function createBoundedProcessHost(config: {
 
       try {
         if (supervisor) {
-          supervised = supervisor.spawn({ exe, sha256: config.approvedExecutableSha256, cwd, args, env });
+          supervised = supervisor.spawn({ exe, sha256: config.approvedExecutableSha256, cwd, args, env, ...(stdinBytes ? { stdin: stdinBytes } : {}) });
           child = supervised as unknown as ChildLike;
         } else {
           child = spawn(exe, args, {

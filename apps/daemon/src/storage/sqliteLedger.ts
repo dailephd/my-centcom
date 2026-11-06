@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 3;
+export const LEDGER_SCHEMA_VERSION = 4;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -153,6 +153,30 @@ CREATE TABLE git_observations (
 );
 `;
 
+/**
+ * Additive migration 3 -> 4 (SW-052): the approved prompt becomes an immutable, digest-bound snapshot. run_intents is deliberately NOT
+ * altered. Existing rows are backfilled by the constructor (SQLite has no SHA-256). The triggers make the stored prompt text and its
+ * snapshot immutable at the database level, so the digest recorded at acceptance is the digest verified at launch. The launch record
+ * gains the prompt digest/length, the input transport actually used and the pinned code-input digest; the outcome gains the stdin status.
+ */
+export const MIGRATION_V4_SQL = `
+CREATE TABLE prompt_snapshots (
+  run_id TEXT PRIMARY KEY REFERENCES run_intents(run_id),
+  prompt_sha256 TEXT NOT NULL CHECK (length(prompt_sha256) = 64),
+  prompt_bytes INTEGER NOT NULL CHECK (prompt_bytes > 0),
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER prompt_snapshots_no_update BEFORE UPDATE ON prompt_snapshots BEGIN SELECT RAISE(ABORT, 'PROMPT_SNAPSHOT_IMMUTABLE'); END;
+CREATE TRIGGER prompt_snapshots_no_delete BEFORE DELETE ON prompt_snapshots BEGIN SELECT RAISE(ABORT, 'PROMPT_SNAPSHOT_IMMUTABLE'); END;
+CREATE TRIGGER run_intents_prompt_immutable BEFORE UPDATE OF prompt_text ON run_intents BEGIN SELECT RAISE(ABORT, 'PROMPT_IMMUTABLE'); END;
+ALTER TABLE run_launches ADD COLUMN prompt_sha256 TEXT CHECK (prompt_sha256 IS NULL OR length(prompt_sha256) = 64);
+ALTER TABLE run_launches ADD COLUMN prompt_bytes INTEGER;
+ALTER TABLE run_launches ADD COLUMN input_transport TEXT CHECK (input_transport IS NULL OR input_transport IN ('ARGV','STDIN'));
+ALTER TABLE run_launches ADD COLUMN code_inputs_sha256 TEXT CHECK (code_inputs_sha256 IS NULL OR length(code_inputs_sha256) = 64);
+ALTER TABLE run_outcomes ADD COLUMN stdin_status TEXT CHECK (stdin_status IS NULL OR stdin_status IN ('NOT_REQUESTED','NOT_ATTEMPTED','DELIVERED_EOF','EARLY_EXIT','ERROR'));
+ALTER TABLE run_outcomes ADD COLUMN stdin_bytes_written INTEGER;
+`;
+
 export type GitObservationRow =
   | { status: 'OBSERVED'; branch: string; headCommit: string; clean: boolean; dirtyFiles: readonly string[]; untrackedFiles: readonly string[]; observedAt: string }
   | { status: 'FAILED'; failureCode: string; observedAt: string };
@@ -163,6 +187,11 @@ export interface LaunchRecordInput {
   executableSha256: string;
   executionIdentity: 'RESTRICTED_LOW_INTEGRITY';
   securityTier: 'PATH_CHECKS_ONLY';
+  /** SW-052 (all optional so SW-051-shaped callers still work; the executor always supplies them). */
+  promptSha256?: string;
+  promptBytes?: number;
+  inputTransport?: 'ARGV' | 'STDIN';
+  codeInputsSha256?: string | null;
 }
 
 export interface OutputEventRow {
@@ -188,11 +217,17 @@ export interface RunOutcomeInput {
   finalMessage: string | null;
   validationStatus: 'PASS' | 'NEEDS_CORRECTION' | 'BLOCKED' | 'NOT_VERIFIED';
   cancellationRacing: boolean;
+  /** SW-052 */
+  stdinStatus?: 'NOT_REQUESTED' | 'NOT_ATTEMPTED' | 'DELIVERED_EOF' | 'EARLY_EXIT' | 'ERROR' | null;
+  stdinBytesWritten?: number | null;
 }
 
 export interface RunExecutionInput {
   run: RunDetail;
   promptText: string;
+  /** SW-052: digest recorded at acceptance (immutable snapshot); undefined if the run has none (fail closed at launch). */
+  promptSnapshotSha256?: string;
+  promptSnapshotBytes?: number;
   idempotencyKey: string;
   projectRoot: string;
 }
@@ -200,6 +235,9 @@ export interface RunExecutionInput {
 /** Context handed to a launch decision, evaluated INSIDE the BEGIN IMMEDIATE transaction on committed rows. */
 export interface LaunchContext {
   run: RunDetail;
+  /** SW-052: SHA-256 of the prompt text as stored NOW, and the digest/length of the immutable acceptance-time snapshot (undefined if none). */
+  storedPromptSha256: string;
+  promptSnapshot: { sha256: string; bytes: number } | undefined;
   alreadyLaunched: boolean;
   otherActiveRunsOnProject: number;
 }
@@ -222,6 +260,7 @@ export type OutcomeDecision =
 export interface RunEvidence {
   lifecycle: Array<{ sequenceNo: number; state: LifecycleStateName; reason: string | null; occurredAt: string }>;
   launch: (LaunchRecordInput & { committedAt: string }) | undefined;
+  promptSnapshot: { sha256: string; bytes: number } | undefined;
   outputEvents: Array<{ sequenceNo: number; eventId: string; eventKind: string; payload: Record<string, unknown>; nativeSessionId: string | null }>;
   outcome: (RunOutcomeInput & { recordedAt: string }) | undefined;
   git: { before: GitObservationRow | undefined; after: GitObservationRow | undefined };
@@ -333,6 +372,12 @@ export class SqliteLedger {
           if (from < 1) this.db.exec(SCHEMA_V1_SQL);
           if (from < 2) this.db.exec(MIGRATION_V2_SQL);
           if (from < 3) this.db.exec(MIGRATION_V3_SQL);
+          if (from < 4) {
+            this.db.exec(MIGRATION_V4_SQL);
+            const old = this.db.prepare('SELECT run_id, prompt_text, created_at FROM run_intents').all() as Array<{ run_id: string; prompt_text: string; created_at: string }>;
+            const ins = this.db.prepare('INSERT INTO prompt_snapshots (run_id, prompt_sha256, prompt_bytes, created_at) VALUES (?, ?, ?, ?)');
+            for (const r of old) ins.run(r.run_id, sha256Hex(r.prompt_text), Math.max(1, Buffer.byteLength(r.prompt_text, 'utf8')), r.created_at);
+          }
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -506,6 +551,9 @@ export class SqliteLedger {
           input.projectId, input.pluginId, input.operationId, input.promptText, last.state, input.nowIso, input.nowIso);
       const ev = this.db.prepare('INSERT INTO run_events (run_id, sequence_no, state, occurred_at, reason) VALUES (?, ?, ?, ?, ?)');
       input.states.forEach((s, i) => ev.run(input.runId, i + 1, s.state, input.nowIso, s.reason));
+      this.db
+        .prepare('INSERT INTO prompt_snapshots (run_id, prompt_sha256, prompt_bytes, created_at) VALUES (?, ?, ?, ?)')
+        .run(input.runId, sha256Hex(input.promptText), Math.max(1, Buffer.byteLength(input.promptText, 'utf8')), input.nowIso);
       return {
         kind: 'CREATED',
         run: {
@@ -662,7 +710,11 @@ export class SqliteLedger {
     const r = this.db.prepare('SELECT prompt_text, idempotency_key FROM run_intents WHERE run_id = ?').get(runId) as { prompt_text: string; idempotency_key: string };
     const root = this.getProjectRoot(run.projectId);
     if (root === undefined) return undefined;
-    return { run, promptText: r.prompt_text, idempotencyKey: r.idempotency_key, projectRoot: root };
+    const snap = this.db.prepare('SELECT prompt_sha256, prompt_bytes FROM prompt_snapshots WHERE run_id = ?').get(runId) as { prompt_sha256: string; prompt_bytes: number } | undefined;
+    return {
+      run, promptText: r.prompt_text, idempotencyKey: r.idempotency_key, projectRoot: root,
+      ...(snap ? { promptSnapshotSha256: snap.prompt_sha256, promptSnapshotBytes: snap.prompt_bytes } : {}),
+    };
   }
 
   private insertGit(runId: string, phase: 'BEFORE' | 'AFTER', g: GitObservationRow): void {
@@ -688,15 +740,21 @@ export class SqliteLedger {
       const other = this.db
         .prepare(`SELECT COUNT(*) AS n FROM run_intents WHERE project_id = ? AND run_id <> ? AND lifecycle_state IN (${placeholders})`)
         .get(run.projectId, runId, ...ACTIVE_STATES) as { n: number };
-      const plan = decide({ run, alreadyLaunched, otherActiveRunsOnProject: other.n });
+      const pr = this.db.prepare('SELECT prompt_text FROM run_intents WHERE run_id = ?').get(runId) as { prompt_text: string };
+      const sn = this.db.prepare('SELECT prompt_sha256, prompt_bytes FROM prompt_snapshots WHERE run_id = ?').get(runId) as { prompt_sha256: string; prompt_bytes: number } | undefined;
+      const plan = decide({
+        run, alreadyLaunched, otherActiveRunsOnProject: other.n,
+        storedPromptSha256: sha256Hex(pr.prompt_text), promptSnapshot: sn ? { sha256: sn.prompt_sha256, bytes: sn.prompt_bytes } : undefined,
+      });
       if (plan.kind === 'REJECT') return { kind: 'REJECTED', code: plan.code };
       for (const s of plan.states) this.appendState(runId, s.state, s.reason, nowIso);
       if (plan.gitBefore) this.insertGit(runId, 'BEFORE', plan.gitBefore);
       if (plan.kind === 'LAUNCH') {
         const l = plan.launch;
         this.db
-          .prepare('INSERT INTO run_launches (run_id, authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(runId, l.authorizationGrantId, l.manifestFingerprint, l.executableSha256, l.executionIdentity, l.securityTier, nowIso);
+          .prepare('INSERT INTO run_launches (run_id, authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at, prompt_sha256, prompt_bytes, input_transport, code_inputs_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(runId, l.authorizationGrantId, l.manifestFingerprint, l.executableSha256, l.executionIdentity, l.securityTier, nowIso,
+            l.promptSha256 ?? null, l.promptBytes ?? null, l.inputTransport ?? null, l.codeInputsSha256 ?? null);
       }
       const updated = this.getRunDetailForPrincipal(principalId, runId) as RunDetail;
       return plan.kind === 'LAUNCH' ? { kind: 'LAUNCH_COMMITTED', run: updated } : { kind: 'FAILED', run: updated };
@@ -721,9 +779,9 @@ export class SqliteLedger {
       const o = plan.outcome;
       const b = (v: boolean | null): number | null => (v === null ? null : v ? 1 : 0);
       this.db
-        .prepare('INSERT INTO run_outcomes (run_id, process_outcome, process_launched, exit_code, tree_terminated, child_token_verified, stdout_sha256, stdout_bytes, stdout_truncated, stderr_bytes, stderr_truncated, duration_ms, final_message, validation_status, cancellation_racing, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .prepare('INSERT INTO run_outcomes (run_id, process_outcome, process_launched, exit_code, tree_terminated, child_token_verified, stdout_sha256, stdout_bytes, stdout_truncated, stderr_bytes, stderr_truncated, duration_ms, final_message, validation_status, cancellation_racing, recorded_at, stdin_status, stdin_bytes_written) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(runId, o.processOutcome, o.processLaunched ? 1 : 0, o.exitCode, b(o.treeTerminated), o.childTokenVerified ? 1 : 0, o.stdoutSha256, o.stdoutBytes,
-          b(o.stdoutTruncated), o.stderrBytes, b(o.stderrTruncated), o.durationMs, o.finalMessage, o.validationStatus, o.cancellationRacing ? 1 : 0, nowIso);
+          b(o.stdoutTruncated), o.stderrBytes, b(o.stderrTruncated), o.durationMs, o.finalMessage, o.validationStatus, o.cancellationRacing ? 1 : 0, nowIso, o.stdinStatus ?? null, o.stdinBytesWritten ?? null);
       if (plan.gitAfter) this.insertGit(runId, 'AFTER', plan.gitAfter);
       return { kind: 'RECORDED' as const, run: this.getRunForPrincipal(owner, runId) as RunRow };
     });
@@ -733,8 +791,9 @@ export class SqliteLedger {
   getRunEvidence(runId: string): RunEvidence {
     const lifecycle = (this.db.prepare('SELECT sequence_no, state, reason, occurred_at FROM run_events WHERE run_id = ? ORDER BY sequence_no').all(runId) as Array<{ sequence_no: number; state: LifecycleStateName; reason: string | null; occurred_at: string }>)
       .map((r) => ({ sequenceNo: r.sequence_no, state: r.state, reason: r.reason, occurredAt: r.occurred_at }));
-    const l = this.db.prepare('SELECT authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at FROM run_launches WHERE run_id = ?').get(runId) as
-      | { authorization_grant_id: string; manifest_fingerprint: string; executable_sha256: string; execution_identity: 'RESTRICTED_LOW_INTEGRITY'; security_tier: 'PATH_CHECKS_ONLY'; committed_at: string } | undefined;
+    const l = this.db.prepare('SELECT authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at, prompt_sha256, prompt_bytes, input_transport, code_inputs_sha256 FROM run_launches WHERE run_id = ?').get(runId) as
+      | { authorization_grant_id: string; manifest_fingerprint: string; executable_sha256: string; execution_identity: 'RESTRICTED_LOW_INTEGRITY'; security_tier: 'PATH_CHECKS_ONLY'; committed_at: string; prompt_sha256: string | null; prompt_bytes: number | null; input_transport: 'ARGV' | 'STDIN' | null; code_inputs_sha256: string | null } | undefined;
+    const sn = this.db.prepare('SELECT prompt_sha256, prompt_bytes FROM prompt_snapshots WHERE run_id = ?').get(runId) as { prompt_sha256: string; prompt_bytes: number } | undefined;
     const outputEvents = (this.db.prepare('SELECT sequence_no, event_id, event_kind, payload_json, native_session_id FROM run_output_events WHERE run_id = ? ORDER BY sequence_no').all(runId) as Array<{ sequence_no: number; event_id: string; event_kind: string; payload_json: string; native_session_id: string | null }>)
       .map((r) => ({ sequenceNo: r.sequence_no, eventId: r.event_id, eventKind: r.event_kind, payload: JSON.parse(r.payload_json) as Record<string, unknown>, nativeSessionId: r.native_session_id }));
     const o = this.db.prepare('SELECT * FROM run_outcomes WHERE run_id = ?').get(runId) as Record<string, unknown> | undefined;
@@ -748,7 +807,9 @@ export class SqliteLedger {
     };
     return {
       lifecycle,
-      launch: l && { authorizationGrantId: l.authorization_grant_id, manifestFingerprint: l.manifest_fingerprint, executableSha256: l.executable_sha256, executionIdentity: l.execution_identity, securityTier: l.security_tier, committedAt: l.committed_at },
+      launch: l && { authorizationGrantId: l.authorization_grant_id, manifestFingerprint: l.manifest_fingerprint, executableSha256: l.executable_sha256, executionIdentity: l.execution_identity, securityTier: l.security_tier, committedAt: l.committed_at,
+        promptSha256: l.prompt_sha256 ?? undefined, promptBytes: l.prompt_bytes ?? undefined, inputTransport: l.input_transport ?? undefined, codeInputsSha256: l.code_inputs_sha256 },
+      promptSnapshot: sn ? { sha256: sn.prompt_sha256, bytes: sn.prompt_bytes } : undefined,
       outputEvents,
       outcome: o && {
         processOutcome: String(o.process_outcome), processLaunched: o.process_launched === 1, exitCode: (o.exit_code as number | null) ?? null,
@@ -756,6 +817,7 @@ export class SqliteLedger {
         stdoutBytes: (o.stdout_bytes as number | null) ?? null, stdoutTruncated: nb(o.stdout_truncated), stderrBytes: (o.stderr_bytes as number | null) ?? null,
         stderrTruncated: nb(o.stderr_truncated), durationMs: (o.duration_ms as number | null) ?? null, finalMessage: (o.final_message as string | null) ?? null,
         validationStatus: o.validation_status as RunOutcomeInput['validationStatus'], cancellationRacing: o.cancellation_racing === 1, recordedAt: String(o.recorded_at),
+        stdinStatus: (o.stdin_status as RunOutcomeInput['stdinStatus']) ?? null, stdinBytesWritten: (o.stdin_bytes_written as number | null) ?? null,
       },
       git: { before: git('BEFORE'), after: git('AFTER') },
     };

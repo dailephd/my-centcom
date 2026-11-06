@@ -32,6 +32,23 @@ export const PluginStateSchema = z.enum([
 export type PluginState = z.infer<typeof PluginStateSchema>;
 
 /**
+ * Hard ceiling (UTF-8 bytes) for a prompt delivered on a supervised process's stdin (SW-052).
+ */
+export const STDIN_MAX_BYTES_V1 = 32768;
+
+/**
+ * OPTIONAL, additive input transport for an operation (SW-052). Absent means V1 behaviour: the target's stdin is 'ignore' and
+ * ExecutablePolicyV1.stdio is unchanged. When present the trusted driver delivers the approved prompt (UTF-8 bytes, at most maxBytes,
+ * never more than STDIN_MAX_BYTES_V1) on a private pipe, written once and closed. It is a declaration inside the pinned manifest, so
+ * it is covered by the manifest fingerprint; it is never read from a run request.
+ */
+export const InputTransportV1Schema = z.object({
+  kind: z.literal('stdin_utf8'),
+  maxBytes: z.number().int().positive().max(STDIN_MAX_BYTES_V1),
+});
+export type InputTransportV1 = z.infer<typeof InputTransportV1Schema>;
+
+/**
  * Declaration of a single plugin operation.
  */
 export const PluginOperationV1Schema = z.object({
@@ -44,6 +61,7 @@ export const PluginOperationV1Schema = z.object({
   timeoutMs: z.number().int().positive(),
   outputBounds: OutputBoundsV1Schema,
   projectCwdRequired: z.boolean(),
+  inputTransport: InputTransportV1Schema.optional(),
 });
 export type PluginOperationV1 = z.infer<typeof PluginOperationV1Schema>;
 

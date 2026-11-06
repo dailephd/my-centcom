@@ -15,8 +15,9 @@ import {
   type RunReceipt,
 } from '@my-centcom/contracts';
 import { createHash } from 'node:crypto';
-import { createBoundedProcessHost, DEFAULT_PROCESS_HOST_LIMITS, ProcessHostError, type ProcessHostResult } from '../../runtime/boundedProcessHost.js';
-import type { ExecutionIdentity, WindowsJobSupervisor } from '../../runtime/windows/windowsJobSupervisor.js';
+import { basename } from 'node:path';
+import { createBoundedProcessHost, DEFAULT_PROCESS_HOST_LIMITS, MAX_PROCESS_HOST_TIMEOUT_MS, ProcessHostError, type ProcessHostResult } from '../../runtime/boundedProcessHost.js';
+import type { ExecutionIdentity, StdinStatus, WindowsJobSupervisor } from '../../runtime/windows/windowsJobSupervisor.js';
 import type { VerifiedCapabilityRegistry } from '../registry/verifiedCapabilityRegistry.js';
 
 /**
@@ -32,6 +33,16 @@ import type { VerifiedCapabilityRegistry } from '../registry/verifiedCapabilityR
  *  - The prompt is substituted into exactly one whole template element equal to PROMPT_PLACEHOLDER. A prompt the host cannot carry
  *    as one argument (control characters such as newlines, oversize) or that could be parsed as an option is refused before any
  *    process exists (PROMPT_UNREPRESENTABLE). This is a recorded limitation, not a silent rewrite.
+ *  - SW-052 stdin transport: an operation whose PINNED manifest declares inputTransport {kind:'stdin_utf8'} (and only when this driver was
+ *    constructed with enableStdinTransport=true) receives the approved prompt as UTF-8 bytes on a private pipe, written once and closed. Its
+ *    argv template must NOT contain the prompt placeholder, so the prompt can never also reach argv. The prompt's SHA-256 must equal the digest
+ *    the coordinator took from the immutable acceptance-time snapshot. Operations without the field are exactly the SW-051 argv operations.
+ *  - SW-052 script identity: an interpreter (node, python, powershell, cmd, ...) executes code the interpreter's own digest does not describe.
+ *    Such an operation is DISABLED (SCRIPT_UNPINNED) unless trusted composition pinned every code-bearing file, and every pinned file must be
+ *    an exact element of the argv template. Pinning is by content digest, size and file id (revalidated at prepare and at invoke); the OS
+ *    does not give an atomic launch identity, so a residual race between the check and the interpreter opening the file stays NOT_VERIFIED.
+ *  - SW-052 timeout: the pinned operation's timeoutMs is honoured up to MAX_PROCESS_HOST_TIMEOUT_MS (120 s); above that the operation is
+ *    refused (TIMEOUT_EXCEEDS_LIMIT), never silently clamped. A request cannot supply a timeout.
  *  - securityTier must be PATH_CHECKS_ONLY. This driver never claims OS enforcement or filesystem confinement.
  *
  * Output: stdout is buffered by the host and parsed after exit (supportsStreaming=false). The provider-specific parser lives here
@@ -54,7 +65,9 @@ export type DriverErrorCode =
   | 'EXECUTABLE_CHANGED'
   | 'OPERATION_UNKNOWN'
   | 'TEMPLATE_UNSAFE'
-  | 'PROMPT_UNREPRESENTABLE';
+  | 'PROMPT_UNREPRESENTABLE'
+  | 'INPUT_INVALID'
+  | 'PROMPT_DIGEST_MISMATCH';
 
 export class DriverError extends Error {
   constructor(public readonly code: DriverErrorCode) {
@@ -65,7 +78,7 @@ export class DriverError extends Error {
 
 export type PrepareResult =
   | { readonly ok: true; readonly plan: LaunchPlan }
-  | { readonly ok: false; readonly code: 'EXECUTABLE_CHANGED' | 'OPERATION_UNKNOWN' | 'TEMPLATE_UNSAFE' | 'PLUGIN_MISMATCH' | 'DUPLICATE_RUN' };
+  | { readonly ok: false; readonly code: 'EXECUTABLE_CHANGED' | 'OPERATION_UNKNOWN' | 'TEMPLATE_UNSAFE' | 'PLUGIN_MISMATCH' | 'DUPLICATE_RUN' | 'TRANSPORT_NOT_ENABLED' | 'TIMEOUT_EXCEEDS_LIMIT' | 'SCRIPT_UNPINNED' | 'CODE_INPUT_NOT_IN_TEMPLATE' };
 
 export type LaunchPlan = Readonly<{
   runId: string;
@@ -77,6 +90,11 @@ export type LaunchPlan = Readonly<{
   timeoutMs: number;
   maxOutputBytes: number;
   executionIdentity: ExecutionIdentity;
+  /** SW-052: how the prompt reaches the CLI for this operation (from the pinned manifest). */
+  inputTransport: 'ARGV' | 'STDIN';
+  stdinMaxBytes: number | null;
+  /** SW-052: digest over the pinned code-bearing inputs, or null when none are pinned. */
+  codeInputsSha256: string | null;
 }>;
 
 export type DriverRunOutcome =
@@ -96,6 +114,9 @@ export type DriverRunOutcome =
       stdoutTruncated: boolean;
       stderrBytes: number;
       stderrTruncated: boolean;
+      stdinStatus: StdinStatus;
+      stdinBytesWritten: number | null;
+      stdinBytesExpected: number | null;
       durationMs: number;
       finalMessage: string | null;
       unparsedLines: number;
@@ -111,6 +132,7 @@ export interface FiniteCliDriver extends PluginDriver {
   outcome(runId: string): Promise<DriverRunOutcome>;
 }
 
+const INTERPRETERS = new Set(['node', 'nodejs', 'python', 'python3', 'pythonw', 'py', 'powershell', 'pwsh', 'cmd', 'wscript', 'cscript', 'mshta', 'bash', 'sh', 'deno', 'bun', 'ruby', 'perl', 'java', 'javaw', 'php', 'lua']);
 const FORBIDDEN_TEMPLATE = /dangerous|yolo|full-auto|danger-full-access|bypass|skip-permissions|--add-dir|allow-all/i;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const MAX_EVENTS = 1000;
@@ -140,10 +162,13 @@ export function createFiniteCliDriver(config: {
   /** TRUSTED extra environment (see the host's trustedEnvironment). */
   trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>> };
   outputProfile: OutputProfile;
+  /** TRUSTED (SW-052): allow operations that declare the stdin_utf8 input transport. Default false = such operations are refused at prepare. */
+  enableStdinTransport?: boolean;
   now?: () => number;
 }): FiniteCliDriver {
   if (config === null || typeof config !== 'object') throw new DriverError('DRIVER_CONFIG_INVALID');
   const { pluginId, registry, supervisor, childTempDirectory, trustedEnvironment, outputProfile } = config;
+  const stdinEnabled = config.enableStdinTransport === true;
   const now = config.now ?? Date.now;
   if (typeof pluginId !== 'string' || pluginId.length === 0) throw new DriverError('DRIVER_CONFIG_INVALID');
   if (!registry || typeof registry.inspectOperation !== 'function') throw new DriverError('DRIVER_CONFIG_INVALID');
@@ -158,8 +183,9 @@ export function createFiniteCliDriver(config: {
 
   const runs = new Map<string, RunEntry>();
 
-  function templateIsSafe(template: readonly string[]): boolean {
-    if (template.filter((a) => a === PROMPT_PLACEHOLDER).length !== 1) return false;
+  function templateIsSafe(template: readonly string[], stdinTransport: boolean): boolean {
+    // argv transport: the prompt is exactly one whole element. stdin transport: the prompt can NEVER be in argv, so no placeholder at all.
+    if (template.filter((a) => a === PROMPT_PLACEHOLDER).length !== (stdinTransport ? 0 : 1)) return false;
     return !template.some((a) => FORBIDDEN_TEMPLATE.test(a) || (a !== PROMPT_PLACEHOLDER && a.includes('{{')));
   }
 
@@ -169,7 +195,14 @@ export function createFiniteCliDriver(config: {
     if (runs.get(runId)?.invoked) return { ok: false, code: 'DUPLICATE_RUN' };
     const ins = await registry.inspectOperation(pluginId, operationId);
     if (!ins.ok) return { ok: false, code: ins.reason === 'UNKNOWN_OPERATION' || ins.reason === 'UNKNOWN_PLUGIN' ? 'OPERATION_UNKNOWN' : 'EXECUTABLE_CHANGED' };
-    if (!templateIsSafe(ins.operation.argvTemplate)) return { ok: false, code: 'TEMPLATE_UNSAFE' };
+    const transport = ins.operation.inputTransport;
+    if (transport !== null && !stdinEnabled) return { ok: false, code: 'TRANSPORT_NOT_ENABLED' };
+    if (!templateIsSafe(ins.operation.argvTemplate, transport !== null)) return { ok: false, code: 'TEMPLATE_UNSAFE' };
+    if (ins.operation.timeoutMs > MAX_PROCESS_HOST_TIMEOUT_MS) return { ok: false, code: 'TIMEOUT_EXCEEDS_LIMIT' };
+    const interp = basename(ins.record.executable.canonicalPath).toLowerCase().replace(/\.exe$/, '');
+    if (INTERPRETERS.has(interp) && ins.record.codeInputs.length === 0) return { ok: false, code: 'SCRIPT_UNPINNED' };
+    const lowerTemplate = ins.operation.argvTemplate.map((a) => a.toLowerCase());
+    for (const ci of ins.record.codeInputs) if (!lowerTemplate.includes(ci.canonicalPath.toLowerCase())) return { ok: false, code: 'CODE_INPUT_NOT_IN_TEMPLATE' };
     const plan: LaunchPlan = Object.freeze({
       runId,
       pluginId,
@@ -177,9 +210,12 @@ export function createFiniteCliDriver(config: {
       manifestFingerprint: ins.record.manifestFingerprint,
       executableSha256: ins.record.executable.sha256,
       effectClass: ins.operation.effectClass,
-      timeoutMs: Math.min(ins.operation.timeoutMs, DEFAULT_PROCESS_HOST_LIMITS.timeoutMs),
+      timeoutMs: ins.operation.timeoutMs,
       maxOutputBytes: Math.min(ins.operation.maxOutputBytes, DEFAULT_PROCESS_HOST_LIMITS.maxStdoutBytes),
       executionIdentity: supervisor.executionIdentity,
+      inputTransport: transport === null ? 'ARGV' : 'STDIN',
+      stdinMaxBytes: transport === null ? null : transport.maxBytes,
+      codeInputsSha256: ins.record.codeInputsSha256,
     });
     if (runs.get(runId)?.invoked) return { ok: false, code: 'DUPLICATE_RUN' }; // re-checked after the await
     runs.set(runId, { plan, invoked: false, cancelRequested: false });
@@ -216,15 +252,27 @@ export function createFiniteCliDriver(config: {
       }
       // Re-inspect: the pinned identity must still be exactly what was durably recorded at prepare time.
       const ins = await registry.inspectOperation(pluginId, inv.operationId);
-      if (!ins.ok || ins.record.manifestFingerprint !== entry.plan.manifestFingerprint || ins.record.executable.sha256 !== entry.plan.executableSha256) {
+      if (!ins.ok || ins.record.manifestFingerprint !== entry.plan.manifestFingerprint || ins.record.executable.sha256 !== entry.plan.executableSha256 || ins.record.codeInputsSha256 !== entry.plan.codeInputsSha256) {
         entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'EXECUTABLE_CHANGED' });
         return receipt(inv);
       }
       const prompt = inv.params.prompt;
+      const stdinMode = entry.plan.inputTransport === 'STDIN';
       let args: string[];
       try {
-        if (typeof prompt !== 'string') throw new DriverError('PROMPT_UNREPRESENTABLE');
-        args = buildArgs(ins.operation.argvTemplate, prompt, DEFAULT_PROCESS_HOST_LIMITS.maxArgvBytes);
+        if (typeof prompt !== 'string') throw new DriverError(stdinMode ? 'INPUT_INVALID' : 'PROMPT_UNREPRESENTABLE');
+        // The prompt must be exactly the one the coordinator took from the immutable acceptance-time snapshot.
+        const digest = inv.params.promptSha256;
+        if (stdinMode || digest !== undefined) {
+          if (typeof digest !== 'string' || digest !== createHash('sha256').update(prompt, 'utf8').digest('hex')) throw new DriverError('PROMPT_DIGEST_MISMATCH');
+        }
+        if (stdinMode) {
+          if (prompt.length === 0 || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(prompt) || prompt.includes('\u0000')) throw new DriverError('INPUT_INVALID');
+          if (Buffer.byteLength(prompt, 'utf8') > (entry.plan.stdinMaxBytes as number)) throw new DriverError('INPUT_INVALID');
+          args = [...ins.operation.argvTemplate]; // fixed template: the prompt is never part of argv
+        } else {
+          args = buildArgs(ins.operation.argvTemplate, prompt, DEFAULT_PROCESS_HOST_LIMITS.maxArgvBytes);
+        }
       } catch (e) {
         entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof DriverError ? e.code : 'PROMPT_UNREPRESENTABLE' });
         return receipt(inv);
@@ -242,6 +290,7 @@ export function createFiniteCliDriver(config: {
             maxStderrBytes: entry.plan.maxOutputBytes,
           },
           ...(trustedEnvironment ? { trustedEnvironment } : {}),
+          ...(stdinMode ? { stdin: { maxBytes: entry.plan.stdinMaxBytes as number } } : {}),
         });
       } catch (e) {
         entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof ProcessHostError ? e.code : 'HOST_UNAVAILABLE' });
@@ -257,6 +306,7 @@ export function createFiniteCliDriver(config: {
         args,
         cwd: inv.workingDirectory,
         environment: { SystemRoot: systemRoot as string, TEMP: childTempDirectory, TMP: childTempDirectory },
+        ...(stdinMode ? { stdinUtf8: prompt as string } : {}),
       });
       entry.cancel = () => host.cancel(inv.runId);
       entry.settled = running.then(
@@ -289,6 +339,9 @@ export function createFiniteCliDriver(config: {
       stdoutTruncated: r.stdoutTruncated,
       stderrBytes: Buffer.byteLength(r.stderrUtf8, 'utf8'),
       stderrTruncated: r.stderrTruncated,
+      stdinStatus: sev ? sev.stdinStatus : 'NOT_REQUESTED',
+      stdinBytesWritten: sev ? sev.stdinBytesWritten : null,
+      stdinBytesExpected: sev ? sev.stdinBytesExpected : null,
       durationMs: r.durationMs,
       finalMessage: parsed.finalMessage,
       unparsedLines: parsed.unparsedLines,

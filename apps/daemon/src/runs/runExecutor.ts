@@ -25,7 +25,7 @@ export interface ExecutionDriverPort {
   readonly pluginId: string;
   readonly executionIdentity: string;
   prepare(runId: string, operationId: string): Promise<
-    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string } }
+    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN'; codeInputsSha256: string | null } }
     | { ok: false; code: string }
   >;
   invoke(request: AuthorizedInvocation): Promise<RunReceipt>;
@@ -48,6 +48,8 @@ export type DriverOutcomePort =
       stdoutTruncated: boolean;
       stderrBytes: number;
       stderrTruncated: boolean;
+      stdinStatus: 'NOT_REQUESTED' | 'NOT_ATTEMPTED' | 'DELIVERED_EOF' | 'EARLY_EXIT' | 'ERROR';
+      stdinBytesWritten: number | null;
       durationMs: number;
       finalMessage: string | null;
       events: readonly NormalizedEvent[];
@@ -94,6 +96,8 @@ export function classifyOutcome(current: LifecycleStateName, o: DriverOutcomePor
   if (!confirmed) return { hops: [{ state: 'UNKNOWN', reason: o.childTokenVerified ? 'TREE_NOT_CONFIRMED' : 'IDENTITY_NOT_CONFIRMED' }], racing: false };
   switch (o.processOutcome) {
     case 'EXITED':
+      // SW-052: when stdin delivery was requested, a zero exit is NOT a completion unless every byte was written and EOF was signalled.
+      if (o.exitCode === 0 && o.stdinStatus !== 'NOT_REQUESTED' && o.stdinStatus !== 'DELIVERED_EOF') return { hops: run([{ state: 'FAILED', reason: 'INPUT_NOT_DELIVERED_' + o.stdinStatus }]), racing: false };
       if (o.exitCode === 0) return cancelReq ? { hops: [{ state: 'COMPLETED', reason: 'COMPLETED_RACED_CANCEL' }], racing: true } : { hops: run([{ state: 'COMPLETED', reason: 'PROCESS_EXITED_ZERO' }]), racing: false };
       return { hops: run([{ state: 'FAILED', reason: 'PROCESS_EXITED_NONZERO' }]), racing: false };
     case 'CANCELLED':
@@ -146,6 +150,7 @@ export class RunExecutor {
       if (ctx.run.lifecycleState !== 'QUEUED') return { kind: 'REJECT', code: 'NOT_QUEUED' };
       if (ctx.alreadyLaunched) return { kind: 'REJECT', code: 'ALREADY_LAUNCHED' };
       if (ctx.otherActiveRunsOnProject > 0) return { kind: 'REJECT', code: 'WORKTREE_BUSY' };
+      const promptOk = ctx.promptSnapshot !== undefined && ctx.promptSnapshot.sha256 === ctx.storedPromptSha256 && ctx.promptSnapshot.sha256 === input.promptSnapshotSha256;
       const fail = (reason: string, gitBefore?: GitObservationRow) => ({
         kind: 'FAIL' as const,
         states: validatedPath('QUEUED', [{ state: 'STARTING', reason: 'LAUNCH_EVALUATED' }, { state: 'FAILED', reason }]),
@@ -154,6 +159,7 @@ export class RunExecutor {
       const grant = this.authority.authorizeLaunch(ctx.run.principalId, ctx.run.projectId, ctx.run.pluginId, ctx.run.operationId);
       if (!grant) return fail('GRANT_DENIED_AT_LAUNCH');
       if (!prep.ok) return fail(`PREPARE_${prep.code}`);
+      if (!promptOk) return fail(ctx.promptSnapshot === undefined ? 'PROMPT_SNAPSHOT_MISSING' : 'PROMPT_DIGEST_MISMATCH');
       if (prep.plan.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY' || this.driver.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY') return fail('IDENTITY_UNSUPPORTED');
       if (!before || !before.ok) return fail('GIT_OBSERVATION_FAILED', before ? toGitRow(before, nowIso) : undefined);
       grantId = grant.grantId;
@@ -166,6 +172,10 @@ export class RunExecutor {
           executableSha256: prep.plan.executableSha256,
           executionIdentity: 'RESTRICTED_LOW_INTEGRITY',
           securityTier: 'PATH_CHECKS_ONLY',
+          promptSha256: (ctx.promptSnapshot as { sha256: string }).sha256,
+          promptBytes: (ctx.promptSnapshot as { bytes: number }).bytes,
+          inputTransport: prep.plan.inputTransport,
+          codeInputsSha256: prep.plan.codeInputsSha256,
         },
         gitBefore: toGitRow(before, nowIso),
       };
@@ -187,7 +197,7 @@ export class RunExecutor {
       operationId: run.operationId,
       authorizationGrantId: grantId,
       idempotencyKey: input.idempotencyKey,
-      params: { prompt: input.promptText },
+      params: { prompt: input.promptText, promptSha256: input.promptSnapshotSha256 },
       workingDirectory: projectRoot,
       securityTier: 'PATH_CHECKS_ONLY',
       timeoutMs: prep.plan.timeoutMs,
@@ -225,6 +235,8 @@ export class RunExecutor {
         finalMessage: f ? f.finalMessage : null,
         validationStatus: 'NOT_VERIFIED',
         cancellationRacing: racing,
+        stdinStatus: f ? f.stdinStatus : null,
+        stdinBytesWritten: f ? f.stdinBytesWritten : null,
       };
       const events: OutputEventRow[] = (f ? f.events : []).map((e) => ({
         eventId: e.eventId, eventKind: e.eventKind, payload: e.payload, ...(e.nativeSessionId ? { nativeSessionId: e.nativeSessionId } : {}), occurredAt: e.timestamp,

@@ -102,8 +102,8 @@ before(async () => {
     op('op.unsafe', 'answer', { args: [...NODE_FLAGS, fixture, 'exec', '--json', '--dangerously-bypass-approvals-and-sandbox', '--', PROMPT_PLACEHOLDER] }),
     op('op.nodashdash', 'answer', { args: [...NODE_FLAGS, fixture, 'exec', '--json', '--mode', 'answer', PROMPT_PLACEHOLDER] }),
     op('op.writeeffect', 'answer', { effectClass: 'write_project' }),
-  ]), executablePath: NODE });
-  await registry.register({ manifestJson: manifest(PLUGIN_CHANGED, [op('op.sleep', 'sleep')]), executablePath: nodeCopy });
+  ]), executablePath: NODE, codeInputPaths: [fixture] }); // SW-052: an interpreter operation must pin its script
+  await registry.register({ manifestJson: manifest(PLUGIN_CHANGED, [op('op.sleep', 'sleep')]), executablePath: nodeCopy, codeInputPaths: [fixture] });
   const ops = ['op.answer', 'op.trywrite', 'op.sleep', 'op.sleepshort', 'op.fail', 'op.unsafe', 'op.nodashdash', 'op.writeeffect'];
   const catalog = await createOperationCatalogFromRegistry(registry, [...ops.map((operationId) => ({ pluginId: PLUGIN, operationId })), { pluginId: PLUGIN_CHANGED, operationId: 'op.sleep' }]);
 
@@ -332,7 +332,7 @@ describe('SW-051 cancel, busy worktree, timeout and restart reconciliation', () 
 });
 
 describe('SW-051 outcome classification (pure)', () => {
-  const fin = (o) => ({ kind: 'FINISHED', processOutcome: 'EXITED', processLaunched: true, exitCode: 0, treeTerminated: true, childTokenVerified: true, supervisionProtocol: 'OK', stdoutSha256: '', stdoutBytes: 0, stdoutTruncated: false, stderrBytes: 0, stderrTruncated: false, durationMs: 1, finalMessage: null, events: [], ...o });
+  const fin = (o) => ({ kind: 'FINISHED', processOutcome: 'EXITED', processLaunched: true, exitCode: 0, treeTerminated: true, childTokenVerified: true, supervisionProtocol: 'OK', stdoutSha256: '', stdoutBytes: 0, stdoutTruncated: false, stderrBytes: 0, stderrTruncated: false, stdinStatus: 'NOT_REQUESTED', stdinBytesWritten: null, durationMs: 1, finalMessage: null, events: [], ...o });
   const last = (cur, o) => { const c = classifyOutcome(cur, o); return [c.hops.map((h) => h.state).join('>'), c.hops.at(-1).reason, c.racing]; };
   it('maps evidence to lifecycle truthfully', () => {
     assert.deepEqual(last('STARTING', fin({})), ['RUNNING>COMPLETED', 'PROCESS_EXITED_ZERO', false]);
@@ -345,6 +345,13 @@ describe('SW-051 outcome classification (pure)', () => {
     assert.deepEqual(last('STARTING', fin({ processOutcome: 'SUPERVISION_FAILED' })), ['UNKNOWN', 'UNCLASSIFIED_SUPERVISION_FAILED', false]);
     assert.deepEqual(last('STARTING', fin({ processOutcome: 'SPAWN_FAILED', processLaunched: false })), ['FAILED', 'NOT_LAUNCHED_SPAWN_FAILED', false]);
     assert.deepEqual(last('CANCEL_REQUESTED', { kind: 'NOT_LAUNCHED', code: 'CANCELLED_BEFORE_LAUNCH' }), ['CANCELLED', 'CANCELLED_BEFORE_LAUNCH', false]);
+    // SW-052: with stdin requested, a zero exit completes only when every byte was written and EOF signalled
+    assert.deepEqual(last('STARTING', fin({ stdinStatus: 'DELIVERED_EOF' })), ['RUNNING>COMPLETED', 'PROCESS_EXITED_ZERO', false]);
+    assert.deepEqual(last('STARTING', fin({ stdinStatus: 'EARLY_EXIT' })), ['RUNNING>FAILED', 'INPUT_NOT_DELIVERED_EARLY_EXIT', false]);
+    assert.deepEqual(last('STARTING', fin({ stdinStatus: 'ERROR' })), ['RUNNING>FAILED', 'INPUT_NOT_DELIVERED_ERROR', false]);
+    assert.deepEqual(last('STARTING', fin({ stdinStatus: 'NOT_ATTEMPTED' })), ['RUNNING>FAILED', 'INPUT_NOT_DELIVERED_NOT_ATTEMPTED', false]);
+    assert.deepEqual(last('STARTING', fin({ stdinStatus: undefined })), ['RUNNING>FAILED', 'INPUT_NOT_DELIVERED_undefined', false], 'a missing stdin field never counts as delivered');
+    assert.deepEqual(last('CANCEL_REQUESTED', fin({ stdinStatus: 'EARLY_EXIT' })), ['FAILED', 'INPUT_NOT_DELIVERED_EARLY_EXIT', false]);
   });
 });
 
@@ -395,8 +402,11 @@ describe('SW-051 C07 Git observation and C09 migration', () => {
     raw.close();
     // the schema itself refuses a launch record under any identity other than the restricted one
     const l3 = new DatabaseSync(ok);
-    assert.throws(() => l3.prepare("INSERT INTO run_launches VALUES ('r','g',?,?,'CALLER_TOKEN','PATH_CHECKS_ONLY','t')").run('a'.repeat(64), 'b'.repeat(64)));
-    assert.throws(() => l3.prepare("INSERT INTO run_launches VALUES ('r','g',?,?,'RESTRICTED_LOW_INTEGRITY','OS_ENFORCED','t')").run('a'.repeat(64), 'b'.repeat(64)));
+    const cols = '(run_id, authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at)';
+    l3.exec('PRAGMA foreign_keys=OFF'); // isolate the CHECK constraints from the run_intents reference
+    assert.throws(() => l3.prepare("INSERT INTO run_launches " + cols + " VALUES ('r','g',?,?,'CALLER_TOKEN','PATH_CHECKS_ONLY','t')").run('a'.repeat(64), 'b'.repeat(64)), /CHECK/);
+    assert.throws(() => l3.prepare("INSERT INTO run_launches " + cols + " VALUES ('r','g',?,?,'RESTRICTED_LOW_INTEGRITY','OS_ENFORCED','t')").run('a'.repeat(64), 'b'.repeat(64)), /CHECK/);
+    l3.prepare("INSERT INTO run_launches " + cols + " VALUES ('r','g',?,?,'RESTRICTED_LOW_INTEGRITY','PATH_CHECKS_ONLY','t')").run('a'.repeat(64), 'b'.repeat(64)); // control: the same statement with legal values succeeds
     l3.close();
   });
 });

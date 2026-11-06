@@ -29,6 +29,8 @@ import { PassThrough } from 'node:stream';
  * files, same-user IPC and the network stay exposed) and the security tier is never claimed as enforced.
  */
 
+export type StdinStatus = 'NOT_REQUESTED' | 'NOT_ATTEMPTED' | 'DELIVERED_EOF' | 'EARLY_EXIT' | 'ERROR';
+
 export type SupervisorErrorCode =
   | 'UNSUPPORTED_PLATFORM'
   | 'HELPER_CONFIG_INVALID'
@@ -69,6 +71,15 @@ export type SupervisionEvidence = Readonly<{
   ownerLossObserved: boolean;
   helperFailureCode: string | null;
   protocol: 'OK' | 'VIOLATION' | 'TRUNCATED' | 'NO_TERMINAL_FRAME';
+  /**
+   * SW-052 stdin delivery. NOT_REQUESTED: no stdin was asked for. NOT_ATTEMPTED: asked for, but the target never ran (or the report never came).
+   * DELIVERED_EOF: every byte was accepted by the private pipe and the write end was closed (EOF); this is NOT proof the target consumed it
+   * (it does prove the target read all but the pipe's small buffer). EARLY_EXIT: the target stopped reading first; bytesWritten < expected.
+   */
+  stdinStatus: StdinStatus;
+  stdinBytesExpected: number | null;
+  stdinBytesWritten: number | null;
+  stdinEofClosed: boolean;
   /** The identity the trusted owner asked for. */
   executionIdentity: ExecutionIdentity;
   /** True only when the helper verified the created token AND the child's own primary token (restricted mode); always false for CALLER_TOKEN. */
@@ -85,6 +96,8 @@ export interface SupervisedLaunchSpec {
   args: readonly string[];
   /** Already validated, allowlisted environment (non-empty strings). */
   env: Readonly<Record<string, string>>;
+  /** SW-052: already validated approved UTF-8 input bytes (1..STDIN_MAX), delivered once on a private pipe. Absent = stdin ignored. */
+  stdin?: Uint8Array;
 }
 
 /** The subset of ChildProcess that boundedProcessHost uses, plus the evidence accessor. */
@@ -102,6 +115,8 @@ export interface WindowsJobSupervisor {
   readonly executionIdentity: ExecutionIdentity;
   /** Re-hashes the helper executable; rejects with SupervisorError unless it equals the trusted digest. */
   verifyHelper(): Promise<void>;
+  /** SW-052: throws SupervisorError('HELPER_CONFIG_INVALID') if this exact launch (including the identity and stdin this supervisor adds) cannot be encoded. Starts nothing. */
+  checkLaunchRequest(spec: SupervisedLaunchSpec): void;
   spawn(spec: SupervisedLaunchSpec): SupervisedChild;
 }
 
@@ -115,17 +130,25 @@ export function encodeFrame(type: string, payload: Buffer): Buffer {
   h.writeUInt32LE(payload.length, 4);
   return Buffer.concat([h, payload]);
 }
-function field(tag: number, text: string): Buffer {
-  const b = Buffer.from(text, 'utf8');
+function rawField(tag: number, b: Uint8Array): Buffer {
   const h = Buffer.alloc(5);
   h[0] = tag; h.writeUInt32LE(b.length, 1);
   return Buffer.concat([h, b]);
 }
+function field(tag: number, text: string): Buffer {
+  return rawField(tag, Buffer.from(text, 'utf8'));
+}
+/** Hard ceiling mirrored from the helper and the shared contract (STDIN_MAX_BYTES_V1). */
+export const STDIN_MAX_BYTES = 32768;
 export function encodeLaunchRequest(spec: SupervisedLaunchSpec, identity: ExecutionIdentity = 'CALLER_TOKEN'): Buffer {
   const parts: Buffer[] = [field(1, spec.exe), field(2, spec.sha256.toLowerCase()), field(3, spec.cwd)];
   for (const a of spec.args) parts.push(field(4, a));
   for (const [k, v] of Object.entries(spec.env)) parts.push(field(5, `${k}=${v}`));
   if (identity === 'RESTRICTED_LOW_INTEGRITY') parts.push(field(6, identity));
+  if (spec.stdin !== undefined) {
+    if (spec.stdin.length < 1 || spec.stdin.length > STDIN_MAX_BYTES) throw new SupervisorError('HELPER_CONFIG_INVALID');
+    parts.push(rawField(7, spec.stdin), field(8, createHash('sha256').update(spec.stdin).digest('hex')));
+  }
   const payload = Buffer.concat(parts);
   if (payload.length > MAX_REQUEST_BYTES) throw new SupervisorError('HELPER_CONFIG_INVALID');
   return encodeFrame('L', payload);
@@ -134,6 +157,7 @@ export function encodeLaunchRequest(spec: SupervisedLaunchSpec, identity: Execut
 // ---------- strict text-frame schemas ----------
 const SCHEMAS: Readonly<Record<string, readonly string[]>> = {
   H: ['digestPrecheck', 'shareMode'],
+  N: ['status', 'bytesExpected', 'bytesWritten', 'win32', 'eofClosed'],
   I: ['identity', 'tokenType', 'restrictingSids', 'integrity', 'privileges', 'childTokenVerified'],
   S: ['pid', 'createTime', 'assignedBeforeResume', 'inJobConfirmed', 'resumePrevCount', 'activeBeforeResume', 'imageVerified', 'digestPrecheck'],
   X: ['exitCode', 'cancelled', 'ownerGone', 'protocolViolation', 'readersJoined'],
@@ -194,14 +218,16 @@ export class HelperProtocolDecoder {
     terminationWaitMs: null as number | null, terminationReason: null as string | null, cancelRequestedWhileRunning: false,
     ownerLossObserved: false, helperFailureCode: null as string | null, protocol: 'OK' as SupervisionEvidence['protocol'],
     executionIdentity: 'CALLER_TOKEN' as ExecutionIdentity, childTokenVerified: false,
+    stdinStatus: 'NOT_REQUESTED' as StdinStatus, stdinBytesExpected: null as number | null, stdinBytesWritten: null as number | null, stdinEofClosed: false,
   };
-  sawI = false; sawS = false; sawX = false; sawT = false; sawZ = false; sawF = false; sawH = false;
+  sawN = false; sawI = false; sawS = false; sawX = false; sawT = false; sawZ = false; sawF = false; sawH = false;
   exitCode: number | null = null; cancelled = false;
   private controlFrames = 0;
   private pending: Buffer = Buffer.alloc(0);
 
-  constructor(private readonly sink: DecoderSink, private readonly expectedIdentity: ExecutionIdentity = 'CALLER_TOKEN') {
+  constructor(private readonly sink: DecoderSink, private readonly expectedIdentity: ExecutionIdentity = 'CALLER_TOKEN', private readonly expectedStdinBytes: number | null = null) {
     this.ev.executionIdentity = expectedIdentity;
+    if (expectedStdinBytes !== null) { this.ev.stdinStatus = 'NOT_ATTEMPTED'; this.ev.stdinBytesExpected = expectedStdinBytes; }
   }
 
   get pendingBytes(): number { return this.pending.length; }
@@ -273,8 +299,24 @@ export class HelperProtocolDecoder {
         this.sink.data(type, payload);
         return;
       }
+      case 'N': {
+        // Stdin report: only when the trusted owner asked for stdin delivery, once, after S and before X.
+        if (this.expectedStdinBytes === null || !this.sawS || this.sawX || this.sawN) throw new Violation('order');
+        const m = parseKv('N', payload);
+        const status = m.get('status');
+        const expected = num(m, 'bytesExpected'); const written = num(m, 'bytesWritten'); num(m, 'win32'); const eof = flag(m, 'eofClosed');
+        if (expected !== this.expectedStdinBytes || written > expected) throw new Violation('N');
+        if (status === 'delivered') { if (written !== expected || !eof) throw new Violation('N'); }
+        else if (status === 'early_exit' || status === 'error') { if (eof) throw new Violation('N'); }
+        else throw new Violation('N');
+        this.sawN = true;
+        ev.stdinStatus = status === 'delivered' ? 'DELIVERED_EOF' : status === 'early_exit' ? 'EARLY_EXIT' : 'ERROR';
+        ev.stdinBytesWritten = written; ev.stdinEofClosed = eof;
+        return;
+      }
       case 'X': {
         if (!this.sawS || this.sawX) throw new Violation('order');
+        if (this.expectedStdinBytes !== null && !this.sawN) throw new Violation('stdin-not-reported');
         const m = parseKv('X', payload);
         this.exitCode = num(m, 'exitCode') | 0;
         this.cancelled = flag(m, 'cancelled');
@@ -306,7 +348,7 @@ export class HelperProtocolDecoder {
       case 'Z': {
         const m = parseKv('Z', payload);
         const ok = flag(m, 'ok');
-        if (ok ? !(this.sawS && this.sawX && this.sawT && !this.sawF) : !this.sawF) throw new Violation('Z');
+        if (ok ? !(this.sawS && this.sawX && this.sawT && !this.sawF && (this.expectedStdinBytes === null || this.sawN)) : !this.sawF) throw new Violation('Z');
         this.sawZ = true;
         this.sink.terminal(this.sawS);
         return;
@@ -411,7 +453,7 @@ export function createWindowsJobSupervisor(config: { helperPath: string; helperS
       started: () => { setImmediate(() => em.emit('spawn')); },
       terminal: (launched) => { if (launched) finishStreams(); else failBeforeStart(); },
       violation: () => killHelper(), // closing the helper closes the Job (KILL_ON_JOB_CLOSE)
-    }, identity);
+    }, identity, spec.stdin === undefined ? null : spec.stdin.length);
 
     helper.stdout?.on('data', (c: Buffer) => dec.feed(c));
     helper.stdout?.on('error', () => undefined);
@@ -448,6 +490,7 @@ export function createWindowsJobSupervisor(config: { helperPath: string; helperS
     kind: 'WINDOWS_JOB_SUPERVISOR' as const,
     executionIdentity: identity,
     verifyHelper,
+    checkLaunchRequest: (spec: SupervisedLaunchSpec): void => { encodeLaunchRequest(spec, identity); },
     spawn: spawnSupervised,
   });
   BRANDED.add(supervisor);
