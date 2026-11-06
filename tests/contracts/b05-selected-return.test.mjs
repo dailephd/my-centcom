@@ -108,11 +108,11 @@ function seededLedger() {
 }
 
 describe('SW-058 C09 return_snapshots (real SQLite)', () => {
-  it('schema v5 adds the table and its two immutability triggers; an older database migrates additively and a newer one fails closed', () => {
-    assert.equal(LEDGER_SCHEMA_VERSION, 5);
+  it('schema v5 added the return table and its two immutability triggers (still present at v6); a v4 database migrates additively and a newer one fails closed', () => {
+    assert.equal(LEDGER_SCHEMA_VERSION, 6);
     const s = seededLedger();
     try {
-      assert.equal(s.raw.prepare('PRAGMA user_version').get().user_version, 5);
+      assert.equal(s.raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
       assert.ok(s.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='return_snapshots'").get());
       assert.deepEqual(s.raw.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='return_snapshots' ORDER BY name").all().map((r) => r.name), ['return_snapshots_no_delete', 'return_snapshots_no_update']);
       // a v4 database (no return table) migrates to v5 without touching existing rows
@@ -120,9 +120,9 @@ describe('SW-058 C09 return_snapshots (real SQLite)', () => {
       try {
         const f = path.join(dir, 'v4.db');
         new SqliteLedger(f).close();
-        const r = new DatabaseSync(f); r.exec('DROP TABLE return_snapshots; PRAGMA user_version=4'); r.close();
+        const r = new DatabaseSync(f); r.exec('DROP TABLE return_snapshots; DROP TABLE provisioned_operations; PRAGMA user_version=4'); r.close();
         const again = new SqliteLedger(f); again.close();
-        const c = new DatabaseSync(f); assert.equal(c.prepare('PRAGMA user_version').get().user_version, 5); assert.ok(c.prepare("SELECT 1 x FROM sqlite_master WHERE name='return_snapshots'").get()); c.exec('PRAGMA user_version=6'); c.close();
+        const c = new DatabaseSync(f); assert.equal(c.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION); assert.ok(c.prepare("SELECT 1 x FROM sqlite_master WHERE name='return_snapshots'").get()); c.exec('PRAGMA user_version=7'); c.close();
         assert.throws(() => new SqliteLedger(f), /LEDGER_SCHEMA_TOO_NEW/);
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     } finally { s.close(); }
@@ -217,7 +217,7 @@ function makeWorker() {
 const jsonResponse = (status, body, url) => { const res = new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }); Object.defineProperty(res, 'url', { value: url }); return res; };
 const TAB = { id: 7, windowId: 3, active: true, url: `${TEST_ORIGIN}/a` };
 const page = (over = {}) => [{ frameId: 0, documentId: 'DOC-1', result: { ok: true, text: 'select me', href: TAB.url, origin: TEST_ORIGIN, nonce: 'N-1', isTop: true, ...over.result }, ...over.frame }];
-const insertOk = (text, over = {}) => [{ frameId: 0, documentId: 'DOC-1', result: { ok: true, readback: text, ...over.result }, ...over.frame }];
+const insertOk = (text, over = {}) => [{ frameId: 0, documentId: 'DOC-1', result: { ok: true, readback: text, editor: 'TEXTAREA', ...over.result }, ...over.frame }];
 const insertRefuse = (code) => [{ frameId: 0, documentId: 'DOC-1', result: { ok: false, code } }];
 const RUN = 'run.cap1';
 const snapJson = (text, over = {}) => ({ schemaVersion: 1, returnId: 'ret.' + sha(RUN + text).slice(0, 32), runId: RUN, text, sha256: sha(text), bytes: Buffer.byteLength(text, 'utf8'), provenance: 'RUN_FINAL_MESSAGE_AGENT_REPORTED', createdAt: new Date().toISOString(), duplicate: false, ...over });
@@ -327,7 +327,7 @@ describe('SW-058 worker INSERT_RETURN', () => {
     w.state.scriptQueue.push(insertOk(FINAL));
     const r = await w.send(insertMsg(view));
     assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.type, 'INSERTED');
-    assert.deepEqual(r.receipt, { returnId: view.returnId, runId: RUN, sha256: sha(FINAL), bytes: Buffer.byteLength(FINAL, 'utf8'), insertionMode: 'DOM_TEXTAREA', readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' });
+    assert.deepEqual(r.receipt, { returnId: view.returnId, runId: RUN, sha256: sha(FINAL), bytes: Buffer.byteLength(FINAL, 'utf8'), insertionMode: 'DOM_TEXTAREA', editor: 'TEXTAREA', readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' });
     assert.equal(w.state.calls.length, 1, 'one daemon re-check before touching the page'); assert.equal(w.state.calls[0].url, `${ENDPOINT}/v1/runs/${RUN}/return`);
     assert.equal(w.state.injected.length, 1);
     const inj = w.state.injected[0];
@@ -419,6 +419,21 @@ describe('SW-058 worker INSERT_RETURN', () => {
     assert.equal(c.w.state.injected.length, 1, 'exactly one injection for two simultaneous clicks');
   });
 
+  it('SW-060 editor class: the receipt names the editor that took the draft; an unknown or missing editor in the page result is never reported as inserted', async () => {
+    for (const [label, over, expect] of [['textarea', { result: { editor: 'TEXTAREA' } }, 'TEXTAREA'], ['rich contenteditable', { result: { editor: 'CONTENTEDITABLE' } }, 'CONTENTEDITABLE']]) {
+      const { w, view } = await prepared();
+      w.state.queue.push(returnOk(FINAL, {}, 200)); w.state.scriptQueue.push(insertOk(FINAL, over));
+      const r = await w.send(insertMsg(view));
+      assert.equal(r.type, 'INSERTED', label); assert.equal(r.receipt.editor, expect, label); assert.equal(r.receipt.readback, 'MATCH'); assert.equal(r.receipt.submission, 'NOT_SUBMITTED_BY_EXTENSION');
+    }
+    for (const [label, over] of [['unknown editor', { result: { editor: 'WYSIWYG' } }], ['no editor reported', { result: { editor: undefined } }]]) {
+      const { w, view } = await prepared();
+      w.state.queue.push(returnOk(FINAL, {}, 200)); w.state.scriptQueue.push(insertOk(FINAL, over));
+      assert.deepEqual(await w.send(insertMsg(view)), { ok: false, code: 'INSERT_FAILED' }, label);
+      assert.equal((await w.send({ type: 'GET_RETURN' })).view.state, 'PREPARED', label);
+    }
+  });
+
   it('a restarted worker holds no return and no origin: insert and prepare both fail closed', async () => {
     const fresh = makeWorker();
     assert.deepEqual(await fresh.send({ type: 'INSERT_RETURN', returnId: 'ret.' + 'c'.repeat(32), userActivation: true }), { ok: false, code: 'NO_RETURN' });
@@ -446,8 +461,8 @@ describe('SW-058 static boundaries', () => {
       'KeyboardEvent', 'MouseEvent', '.click(', '.submit(', 'requestSubmit', 'form.', "'keydown'", "'keypress'", "'Enter'", '.focus(', 'location.', 'window.open', 'postMessage']) {
       assert.equal(insertTs.includes(bad), false, bad);
     }
-    assert.equal((insertTs.match(/dispatchEvent/g) ?? []).length, 2, 'only the two input events (write and rollback)');
-    assert.equal((insertTs.match(/new Event\('input', \{ bubbles: true \}\)/g) ?? []).length, 2);
+    assert.equal((insertTs.match(/dispatchEvent/g) ?? []).length, 1, 'one dispatch site, firing only the input event (write and rollback share it)');
+    assert.equal((insertTs.match(/new Event\('input', \{ bubbles: true \}\)/g) ?? []).length, 1); assert.equal((insertTs.match(/new [A-Za-z]*Event\(/g) ?? []).length, 1, 'no other event type is ever constructed'); assert.equal(/innerHTML|outerHTML|DOMParser|createContextualFragment/.test(insertTs), false, 'text nodes only: no HTML parsing');
     assert.match(insertTs, /window !== window\.top/); assert.match(insertTs, /__centcomDocNonce/); assert.match(insertTs, /el\.value !== ''/); assert.match(insertTs, /readback !== text/);
   });
 

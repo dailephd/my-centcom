@@ -21,7 +21,7 @@ interface WorkerReply {
   lifecycleState?: string;
   duplicate?: boolean;
   updatedAt?: string;
-  receipt?: { returnId?: string; runId?: string; sha256?: string; bytes?: number; insertionMode?: string; readback?: string; submission?: string };
+  receipt?: { returnId?: string; runId?: string; sha256?: string; bytes?: number; insertionMode?: string; editor?: string; readback?: string; submission?: string };
   view?: {
     returnId?: string; provenance?: string;
     captureId?: string; text?: string; sha256?: string; bytes?: number; source?: string; state?: string; fidelity?: string;

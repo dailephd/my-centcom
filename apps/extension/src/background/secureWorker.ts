@@ -556,6 +556,8 @@ export interface InsertReceipt {
   readonly sha256: string;
   readonly bytes: number;
   readonly insertionMode: 'DOM_TEXTAREA';
+  /** Which editor class took the draft (both are DOM writes of literal text; the real site's editor is NOT verified). */
+  readonly editor: 'TEXTAREA' | 'CONTENTEDITABLE';
   readonly readback: 'MATCH';
   /** The extension never submits. USER_SUBMITTED is something only the user can do and this worker never observes. */
   readonly submission: 'NOT_SUBMITTED_BY_EXTENSION';
@@ -623,16 +625,17 @@ async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>)
     out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, allFrames: false }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
   } catch { return fail('INSERT_NOT_PERMITTED'); }
   if (!Array.isArray(out) || out.length !== 1 || out[0].frameId !== 0 || typeof out[0].documentId !== 'string' || !isPlainObject(out[0].result)) return fail('INSERT_FAILED');
-  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown };
+  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown; editor?: unknown };
   if (r.ok !== true) return fail(typeof r.code === 'string' && INSERT_CODES.has(r.code) ? (r.code as ErrorCode) : 'INSERT_FAILED');
   // INSERTED is claimed only after the draft read back byte-for-byte, in the document the run departed from
   if (r.readback !== h.text || out[0].documentId !== h.binding.documentId) return fail('READBACK_MISMATCH');
+  if (r.editor !== 'TEXTAREA' && r.editor !== 'CONTENTEDITABLE') return fail('INSERT_FAILED');
   h.state = 'INSERTED';
   const nowIso = new Date().toISOString();
   const cargo = ReturnCargoV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, shipmentId: `ship.${h.returnId}`, runId: h.runId, conversationId: h.binding.source, userApproved: true, markdownSnippet: h.text, selectedArtifactIds: [], generatedAt: nowIso });
   const insertion = cargo.success ? ComposerInsertionV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, cargo: cargo.data, insertionMode: 'DOM_TEXTAREA', status: 'INSERTED', timestamp: nowIso }) : cargo;
   if (!insertion.success) return fail('INTERNAL_ERROR');
-  return { ok: true, type: 'INSERTED', receipt: { returnId: h.returnId, runId: h.runId, sha256: h.sha256, bytes: h.bytes, insertionMode: 'DOM_TEXTAREA', readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' } };
+  return { ok: true, type: 'INSERTED', receipt: { returnId: h.returnId, runId: h.runId, sha256: h.sha256, bytes: h.bytes, insertionMode: 'DOM_TEXTAREA', editor: r.editor, readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' } };
 }
 
 async function getStatus(m: Extract<PanelMessage, { type: 'GET_STATUS' }>): Promise<Reply> {

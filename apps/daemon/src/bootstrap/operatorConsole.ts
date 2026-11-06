@@ -16,6 +16,10 @@ export interface OperatorActions {
   grantVerifiedOperation(principalId: string, pluginId: string, operationId: string): { expiresAt: string };
   revokeOperationGrant(principalId: string, pluginId: string, operationId: string): { revoked: number };
   issuePendingRunApproval(runId: string): { approvalId: string; approvalCode: string; expiresAt: string };
+  /** SW-060 (optional: absent means the console answers ERR NOT_AVAILABLE). Provisioning is an attended-operator action only. */
+  provisionOperation?(a: { pluginId: string; operationId: string; profileId: string; executablePath: string; codeInputPath?: string }): Promise<{ executableSha256: string; manifestFingerprint: string }>;
+  listProvisioned?(): ReadonlyArray<{ pluginId: string; operationId: string; profileId: string; enabled: boolean; executableSha256: string; disabledReason: string | null }>;
+  disableProvisioned?(pluginId: string, operationId: string): boolean;
 }
 
 export type OperatorStream = { isTTY?: boolean };
@@ -44,7 +48,10 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const EXTENSION_ID = /^[a-p]{32}$/;
 const LINE = /^[\x21-\x7e]+( [\x21-\x7e]+)*$/; // printable ASCII, single spaces, no control or escape characters
 const SAFE_FIELD = /^[A-Za-z0-9._:+-]{1,200}$/;
-const ARITY: Readonly<Record<string, number>> = { help: 0, pair: 1, grant: 3, revoke: 3, approve: 1, quit: 0 };
+const ARITY: Readonly<Record<string, readonly [number, number]>> = { help: [0, 0], pair: [1, 1], grant: [3, 3], revoke: [3, 3], approve: [1, 1], quit: [0, 0], provision: [4, 5], provisioned: [0, 0], disable: [2, 2] };
+/** An absolute Windows path with no spaces or quotes (the console line language is single-spaced printable ASCII). */
+const PATH_FIELD = /^[A-Za-z]:\\[A-Za-z0-9._\\+@~#$%&()=,;-]{1,230}$/;
+const PROFILE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const idOk = (v: string): boolean => ID.test(v);
 
@@ -70,13 +77,40 @@ export function createOperatorConsole(options: OperatorConsoleOptions): Operator
     const tokens = line.split(' ');
     const cmd = tokens[0];
     if (!Object.prototype.hasOwnProperty.call(ARITY, cmd)) { write('ERR UNKNOWN_COMMAND'); return undefined; }
-    if (tokens.length - 1 !== ARITY[cmd]) { write('ERR BAD_ARITY'); return undefined; }
-    const [, a, b, c] = tokens;
+    const [minArgs, maxArgs] = ARITY[cmd];
+    if (tokens.length - 1 < minArgs || tokens.length - 1 > maxArgs) { write('ERR BAD_ARITY'); return undefined; }
+    const [, a, b, c, d, e] = tokens;
     try {
       switch (cmd) {
         case 'help':
-          write('COMMANDS help | pair <extension-id> | grant <principal-id> <plugin-id> <operation-id> | revoke <principal-id> <plugin-id> <operation-id> | approve <run-id> | quit');
+          write('COMMANDS help | pair <extension-id> | grant <principal-id> <plugin-id> <operation-id> | revoke <principal-id> <plugin-id> <operation-id> | approve <run-id> | provision <plugin-id> <operation-id> <profile-id> <exe-path> [<code-path>] | provisioned | disable <plugin-id> <operation-id> | quit');
           return undefined;
+        case 'provision': {
+          if (!actions.provisionOperation) { write('ERR NOT_AVAILABLE'); return undefined; }
+          // a path may contain spaces only as the exact three-character sequence %20 (the line language is single-spaced); any other % is refused
+          const decode = (s: string): string | undefined => (/%(?!20)/.test(s) ? undefined : s.split('%20').join(' '));
+          const exe = decode(d); const code = e === undefined ? undefined : decode(e);
+          if (!idOk(a) || !idOk(b) || !PluginIdSchema.safeParse(a).success || !OperationIdSchema.safeParse(b).success || !PROFILE_ID.test(c) || !PATH_FIELD.test(d) || (e !== undefined && !PATH_FIELD.test(e))
+            || exe === undefined || (e !== undefined && code === undefined) || exe.includes('..') || (code ?? '').includes('..')) { write('ERR BAD_ARGUMENT'); return undefined; }
+          actions.provisionOperation({ pluginId: a, operationId: b, profileId: c, executablePath: exe, ...(code !== undefined ? { codeInputPath: code } : {}) }).then(
+            (r) => write(`PROVISION OK exe-sha256=${r.executableSha256} manifest=${r.manifestFingerprint.slice(0, 16)} (enabled; grants and per-run approval are still required)`),
+            (err) => write(`PROVISION ERR ${codeOf(err)}`)
+          );
+          return undefined;
+        }
+        case 'provisioned': {
+          if (!actions.listProvisioned) { write('ERR NOT_AVAILABLE'); return undefined; }
+          const list = actions.listProvisioned();
+          for (const r of list) write(`PROVISIONED ${r.pluginId} ${r.operationId} profile=${r.profileId} enabled=${r.enabled ? 1 : 0} exe-sha256=${r.executableSha256.slice(0, 16)}${r.disabledReason ? ` reason=${r.disabledReason}` : ''}`);
+          write(`PROVISIONED COUNT=${list.length}`);
+          return undefined;
+        }
+        case 'disable': {
+          if (!actions.disableProvisioned) { write('ERR NOT_AVAILABLE'); return undefined; }
+          if (!idOk(a) || !idOk(b)) { write('ERR BAD_ARGUMENT'); return undefined; }
+          write(actions.disableProvisioned(a, b) ? 'DISABLE OK (one-way: provision again under a new plugin id after restart)' : 'ERR NOT_FOUND');
+          return undefined;
+        }
         case 'quit':
           write('BYE');
           return 'QUIT';

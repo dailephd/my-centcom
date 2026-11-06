@@ -40,12 +40,19 @@ const ox = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = functi
 if (navigator.sendBeacon) { const ob = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = function () { window.__net.beacon++; return ob.apply(null, arguments); }; }
 window.pick = (id) => { const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(document.getElementById(id)); s.addRange(r); };
 window.clearPick = () => getSelection().removeAllRanges();
-window.composerValue = () => { const el = document.querySelector('[id="prompt-textarea"]'); return el ? (el.value !== undefined ? el.value : el.textContent) : null; };
+window.composerValue = () => { const el = document.querySelector('[id="prompt-textarea"]'); if (!el) return null; if (el.value !== undefined) return el.value; return Array.from(el.children).map((b) => b.textContent).join('\\n'); };
+window.composerHtmlShape = () => { const el = document.querySelector('[id="prompt-textarea"]'); return el ? { children: Array.from(el.children).map((c) => c.tagName), imgs: el.querySelectorAll('img').length, nodes: el.childNodes.length } : null; };
 window.typeDraft = (text) => { document.getElementById('prompt-textarea').value = text; };
 window.hide = () => { document.getElementById('prompt-textarea').style.display = 'none'; };
 window.kind = (k) => {
   const slot = document.getElementById('slot');
-  if (k === 'rich') slot.innerHTML = '<div id="prompt-textarea" contenteditable="true" style="min-height:3em;border:1px solid #888"></div>';
+  // ProseMirror-LIKE shape only (a block editor with an empty placeholder paragraph). It is NOT the real site's editor.
+  const ED = (attrs, inner) => '<div id="prompt-textarea" class="ProseMirror" ' + attrs + ' style="min-height:3em;border:1px solid #888">' + inner + '</div>';
+  if (k === 'rich') slot.innerHTML = ED('contenteditable="true"', '<p data-placeholder="Ask anything"><br class="ProseMirror-trailingBreak"></p>');
+  else if (k === 'plain') slot.innerHTML = ED('contenteditable="plaintext-only"', '');
+  else if (k === 'richdraft') slot.innerHTML = ED('contenteditable="true"', '<p>existing draft</p>');
+  else if (k === 'richro') slot.innerHTML = ED('contenteditable="true" aria-readonly="true"', '<p><br></p>');
+  else if (k === 'twin') slot.innerHTML = ED('contenteditable="true"', '<p><br></p>') + ED('contenteditable="true"', '<p><br></p>');
   else if (k === 'frame') slot.innerHTML = '<iframe id="fr" srcdoc="&lt;textarea id=&quot;prompt-textarea&quot;&gt;&lt;/textarea&gt;"></iframe>';
   else if (k === 'none') slot.innerHTML = '';
 };

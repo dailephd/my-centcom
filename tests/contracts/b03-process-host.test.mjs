@@ -566,7 +566,18 @@ describe('SW-041 static boundary: no shell, no inherited environment, no sandbox
   it('nothing in the secure daemon, HTTP, coordinator, extension or contracts imports the host', () => {
     const files = ['bootstrap/secureMain.ts', 'bootstrap/main.ts', 'bootstrap/app.ts', 'bootstrap/operatorConsole.ts', 'bootstrap/privateDataRoot.ts', 'transports/http/secureRoutes.ts',
       'runs/durableIntentCoordinator.ts', 'projects/pairedAuthority.ts', 'storage/sqliteLedger.ts', 'plugins/registry/operationCatalog.ts'];
-    for (const f of files) assert.doesNotMatch(readFileSync(join(ROOT, 'apps', 'daemon', 'src', ...f.split('/')), 'utf8'), /boundedProcessHost|runtime\//, f);
+    // SW-060: secureMain is the trusted startup and may import EXACTLY ONE runtime module, the C06 provisioned-execution composition (which owns every
+    // host/supervisor/driver reference). Every other file still may not reference the host or any runtime module, and secureMain never names the host.
+    const ALLOWED_IMPORT = "from '../runtime/provisionedExecution.js'";
+    for (const f of files) {
+      const text = readFileSync(join(ROOT, 'apps', 'daemon', 'src', ...f.split('/')), 'utf8');
+      if (f === 'bootstrap/secureMain.ts') {
+        assert.equal(text.split(ALLOWED_IMPORT).length - 1, 1, 'exactly one import of the provisioned-execution composition');
+        assert.doesNotMatch(text.split(ALLOWED_IMPORT).join(''), /boundedProcessHost|runtime\//, f);
+      } else {
+        assert.doesNotMatch(text, /boundedProcessHost|runtime\//, f);
+      }
+    }
     for (const f of ['secureMain.js', 'main.js']) assert.doesNotMatch(readFileSync(join(ROOT, 'apps', 'daemon', 'dist', 'bootstrap', f), 'utf8'), /boundedProcessHost/, f);
   });
 });

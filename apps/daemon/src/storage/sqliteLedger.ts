@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 5;
+export const LEDGER_SCHEMA_VERSION = 6;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -195,6 +195,44 @@ CREATE TABLE return_snapshots (
 CREATE TRIGGER return_snapshots_no_update BEFORE UPDATE ON return_snapshots BEGIN SELECT RAISE(ABORT, 'RETURN_SNAPSHOT_IMMUTABLE'); END;
 CREATE TRIGGER return_snapshots_no_delete BEFORE DELETE ON return_snapshots BEGIN SELECT RAISE(ABORT, 'RETURN_SNAPSHOT_IMMUTABLE'); END;
 `;
+
+/**
+ * Additive migration 5 -> 6 (SW-060): operator-provisioned operations. NON-SECRET configuration only: which reviewed profile, which absolute executable and
+ * code inputs, and the digests the operator saw when provisioning. The row is data, not authority: every start and every launch re-verifies the files against it,
+ * and a failed re-verification disables the row for good (it is never re-enabled automatically). No prompt, token or credential is ever stored here.
+ */
+export const MIGRATION_V6_SQL = `
+CREATE TABLE provisioned_operations (
+  plugin_id TEXT NOT NULL CHECK (length(plugin_id) > 0),
+  operation_id TEXT NOT NULL CHECK (length(operation_id) > 0),
+  profile_id TEXT NOT NULL CHECK (length(profile_id) > 0),
+  executable_path TEXT NOT NULL CHECK (length(executable_path) > 0),
+  executable_sha256 TEXT NOT NULL CHECK (length(executable_sha256) = 64),
+  code_inputs_json TEXT NOT NULL,
+  code_inputs_sha256 TEXT CHECK (code_inputs_sha256 IS NULL OR length(code_inputs_sha256) = 64),
+  manifest_fingerprint TEXT NOT NULL CHECK (length(manifest_fingerprint) = 64),
+  enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+  disabled_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, operation_id)
+);
+`;
+
+export interface ProvisionedOperationRow {
+  pluginId: string;
+  operationId: string;
+  profileId: string;
+  executablePath: string;
+  executableSha256: string;
+  codeInputs: readonly string[];
+  /** Digest over the pinned code-bearing inputs as the operator saw them (null when the profile has none). */
+  codeInputsSha256: string | null;
+  manifestFingerprint: string;
+  enabled: boolean;
+  disabledReason: string | null;
+  createdAt: string;
+}
 
 export interface ReturnSnapshotRow {
   returnId: string;
@@ -417,6 +455,7 @@ export class SqliteLedger {
             for (const r of old) ins.run(r.run_id, sha256Hex(r.prompt_text), Math.max(1, Buffer.byteLength(r.prompt_text, 'utf8')), r.created_at);
           }
           if (from < 5) this.db.exec(MIGRATION_V5_SQL);
+          if (from < 6) this.db.exec(MIGRATION_V6_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -889,6 +928,31 @@ export class SqliteLedger {
         .run(plan.returnId, runId, principalId, run.projectId, sha, bytes, plan.text, nowIso);
       return { kind: 'OK', snapshot: { returnId: plan.returnId, runId, projectId: run.projectId, text: plan.text, sha256: sha, bytes, createdAt: nowIso }, duplicate: false };
     });
+  }
+
+  // ---- operator provisioning (SW-060) -------------------------------------
+
+  insertProvisionedOperation(r: Omit<ProvisionedOperationRow, 'enabled' | 'disabledReason'>, nowIso: string): void {
+    this.db
+      .prepare('INSERT INTO provisioned_operations (plugin_id, operation_id, profile_id, executable_path, executable_sha256, code_inputs_json, code_inputs_sha256, manifest_fingerprint, enabled, disabled_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)')
+      .run(r.pluginId, r.operationId, r.profileId, r.executablePath, r.executableSha256, JSON.stringify(r.codeInputs), r.codeInputsSha256, r.manifestFingerprint, r.createdAt, nowIso);
+  }
+
+  listProvisionedOperations(): ProvisionedOperationRow[] {
+    const rows = this.db.prepare('SELECT * FROM provisioned_operations ORDER BY plugin_id, operation_id').all() as Array<Record<string, unknown>>;
+    return rows.map((x) => ({
+      pluginId: String(x.plugin_id), operationId: String(x.operation_id), profileId: String(x.profile_id), executablePath: String(x.executable_path),
+      executableSha256: String(x.executable_sha256), codeInputs: JSON.parse(String(x.code_inputs_json)) as string[], codeInputsSha256: (x.code_inputs_sha256 as string | null) ?? null, manifestFingerprint: String(x.manifest_fingerprint),
+      enabled: x.enabled === 1, disabledReason: (x.disabled_reason as string | null) ?? null, createdAt: String(x.created_at),
+    }));
+  }
+
+  /** Disabling is one-way: there is no SQL path that sets enabled back to 1. */
+  disableProvisionedOperation(pluginId: string, operationId: string, reason: string, nowIso: string): boolean {
+    const res = this.db
+      .prepare('UPDATE provisioned_operations SET enabled = 0, disabled_reason = ?, updated_at = ? WHERE plugin_id = ? AND operation_id = ? AND enabled = 1')
+      .run(reason, nowIso, pluginId, operationId);
+    return Number(res.changes) === 1;
   }
 
   countEvents(runId: string): number {

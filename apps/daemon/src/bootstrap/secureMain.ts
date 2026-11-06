@@ -5,6 +5,8 @@ import { createDaemonApp } from './app.js';
 import { createOperatorConsole, type OperatorActions, type OperatorConsole, type OperatorStream } from './operatorConsole.js';
 import { PrivateDataRootError, assertOrInitializePrivateDataRoot, verifyPrivateDataFiles } from './privateDataRoot.js';
 import { createOperationCatalog, type OperationCatalog } from '../plugins/registry/operationCatalog.js';
+import { createProvisionedExecution, type ProvisionedExecution } from '../runtime/provisionedExecution.js';
+import type { OperationEffectResolver } from '../projects/pairedAuthority.js';
 import { PairedAuthority } from '../projects/pairedAuthority.js';
 import { DurableIntentCoordinator } from '../runs/durableIntentCoordinator.js';
 import { SqliteLedger } from '../storage/sqliteLedger.js';
@@ -82,6 +84,8 @@ export interface SecureDaemon {
   operator?: OperatorConsole;
   /** Number of uncertain runs moved to UNKNOWN before listening. */
   recovered: number;
+  /** SW-060: provisioned operations re-verified and enabled at startup, and the ones whose re-verification failed (disabled for good). Absent when a test seam supplied the launcher. */
+  provisioned?: { enabled: number; invalidated: readonly string[] };
   close: () => Promise<void>;
 }
 
@@ -160,9 +164,9 @@ function ensureApprovedProject(authority: PairedAuthority, ledger: SqliteLedger,
  * of "verified"; the ledger only answers exact-id lookups.
  */
 function createOperatorActions(deps: {
-  authority: PairedAuthority; ledger: SqliteLedger; catalog: OperationCatalog; projectId: string | undefined; now: () => number;
+  authority: PairedAuthority; ledger: SqliteLedger; resolve: OperationEffectResolver; projectId: string | undefined; now: () => number; provisioned: () => ProvisionedExecution | undefined;
 }): OperatorActions {
-  const { authority, ledger, catalog, projectId, now } = deps;
+  const { authority, ledger, resolve, projectId, now, provisioned } = deps;
   return {
     issuePairingCodeForExtension(extensionId) {
       const c = authority.issuePairingChallenge(`chrome-extension://${extensionId}`);
@@ -171,7 +175,7 @@ function createOperatorActions(deps: {
     grantVerifiedOperation(principalId, pluginId, operationId) {
       if (!projectId) throw new Error('NO_APPROVED_PROJECT');
       if (!ledger.principalIsEnabled(principalId)) throw new Error('PRINCIPAL_NOT_ACTIVE');
-      const def = catalog.resolve({ pluginId, operationId });
+      const def = resolve({ pluginId, operationId });
       if (!def || def.verified !== true || def.effectClass !== 'read') throw new Error('OPERATION_NOT_VERIFIED');
       const expires = new Date(now() + OPERATOR_GRANT_TTL_MS);
       authority.grantOperation(principalId, projectId, pluginId, operationId, 'read', expires, true);
@@ -191,6 +195,10 @@ function createOperatorActions(deps: {
       const a = authority.issueLocalApprovalChallenge({ principalId: owner, runId });
       return { approvalId: a.approvalId, approvalCode: a.approvalCode, expiresAt: a.expiresAt };
     },
+    // SW-060: attended-operator provisioning. These only forward to the C06 composition owner, which validates and persists; nothing here decides policy.
+    provisionOperation: (a) => { const p = provisioned(); return p ? p.provisionOperation(a) : Promise.reject(new Error('NOT_AVAILABLE')); },
+    listProvisioned: () => provisioned()?.listProvisioned() ?? [],
+    disableProvisioned: (pluginId, operationId) => provisioned()?.disableProvisioned(pluginId, operationId) ?? false,
   };
 }
 
@@ -228,10 +236,12 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   let operator: OperatorConsole | undefined;
   try {
     let consoleRef: OperatorConsole | undefined;
+    let provisionedRef: ProvisionedExecution | undefined; // set after the owners exist; a static catalog entry always wins over a provisioned one
+    const resolveOperation: OperationEffectResolver = (op) => catalog.resolve(op) ?? provisionedRef?.resolve(op);
     const authority = new PairedAuthority({
       ledger,
       now,
-      resolveVerifiedOperationEffect: catalog.resolve,
+      resolveVerifiedOperationEffect: resolveOperation,
       onPairingCompleted: (r) => consoleRef?.notify(`NOTICE paired principal-id=${r.principalId} extension-id=${r.origin.slice('chrome-extension://'.length)}`),
     });
     const projectId = options.approvedProject ? ensureApprovedProject(authority, ledger, options.approvedProject) : undefined;
@@ -240,15 +250,17 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
         input: consoleOpts.input,
         output: consoleOpts.output,
         allowInjectedTestStreams: consoleOpts.allowInjectedTestStreams === true,
-        actions: createOperatorActions({ authority, ledger, catalog, projectId, now }),
+        actions: createOperatorActions({ authority, ledger, resolve: resolveOperation, projectId, now, provisioned: () => provisionedRef }),
       });
       consoleRef = operator;
     }
     const coordinator = new DurableIntentCoordinator(ledger, now, authority);
     const recovered = coordinator.recoverOnStartup(); // exactly once, before any request is accepted
-    const launcher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : undefined;
+    // SW-060: with no injected test seam, execution comes ONLY from operator-provisioned, re-verified ledger rows (none = launches nothing).
+    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root });
+    const launcher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : {}) } });
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;
@@ -261,6 +273,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       authority,
       operator,
       recovered,
+      ...(provisionedRef ? { provisioned: { enabled: provisionedRef.enabledAtStartup, invalidated: provisionedRef.invalidatedAtStartup } } : {}),
       close: async () => {
         if (closed) return;
         closed = true;

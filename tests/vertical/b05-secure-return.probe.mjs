@@ -21,17 +21,24 @@ import { RETURN_PAGE_TEXT, CRLF_PAGE_TEXT, startReturnPageServer } from '../fixt
  * composer. Capture -> dispatch -> operator approval -> completed run -> Prepare Return -> preview -> Insert as a DRAFT into the ORIGINAL composer only.
  * Programmatic selection and Playwright clicks are AUTOMATED_TEST_GESTUREs, not a physical gesture. The panel is an extension page, NOT the native side panel.
  * Nothing here is chatgpt.com, a real model, a real CLI, or the real site's editor.
+ *
+ * SW-060: set B05_COMPOSITION=production to run the SAME gates through the PRODUCTION composition: tests/fixtures/b06ProductionStartupFixture.mjs injects no launcher,
+ * catalog or prompt cap, and the operator PROVISIONS the benign reference operations through the real console command before anything can run. Without it the
+ * test-owned seam of tests/fixtures/b04SecureStartupFixture.mjs is used (the SW-058 behaviour).
  */
 
 const root = fs.realpathSync.native(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const SCRATCH = path.join(root, '.switchyard-dev', 'cache', 'sw058');
 const DATA_PARENT = path.join(root, '.switchyard-data', 'sw058');
 const FIXTURE_SRC = path.join(root, 'tests', 'fixtures', 'b05SecureReturnFixture.mjs');
-const BOOTSTRAP = path.join(root, 'tests', 'fixtures', 'b04SecureStartupFixture.mjs');
+const PRODUCTION = process.env.B05_COMPOSITION === 'production';
+const BOOTSTRAP = path.join(root, 'tests', 'fixtures', PRODUCTION ? 'b06ProductionStartupFixture.mjs' : 'b04SecureStartupFixture.mjs');
 const SYSTEM_ROOT = process.env.SystemRoot;
 const ICACLS = path.join(SYSTEM_ROOT, 'System32', 'icacls.exe');
 const PS = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const P = 'plugin.sw058';
+const P2 = 'plugin.sw058s'; // production composition: the stall reference operation is its own provisioned plugin (one operation per plugin)
+const pluginFor = (op) => (PRODUCTION && op === 'op.stall' ? P2 : P);
 const PROJECT = 'project.sw058';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rid = () => crypto.randomBytes(6).toString('hex');
@@ -71,7 +78,7 @@ function startDaemon(label) {
     const hit = lines.find((l) => re.test(l)); if (hit) return Promise.resolve(hit);
     return new Promise((resolve, reject) => { const w = { re, resolve }; waiters.push(w); setTimeout(() => { const k = waiters.indexOf(w); if (k >= 0) { waiters.splice(k, 1); reject(new Error(`${label}: timeout waiting for ${re} (lines: ${lines.join(' | ').slice(0, 300)}; stderr: ${stderr.slice(0, 200)})`)); } }, ms); });
   };
-  const send = async (line) => { const before = lines.length; child.stdin.write(line + '\n'); const end = Date.now() + 15000; while (Date.now() < end) { const fresh = lines.slice(before).find((l) => /^(PAIR|GRANT|REVOKE|APPROVE|ERR|BYE)/.test(l)); if (fresh) return fresh; await sleep(40); } throw new Error(`${label}: no console answer to "${line.split(' ')[0]}"`); };
+  const send = async (line) => { const before = lines.length; child.stdin.write(line + '\n'); const end = Date.now() + 90000; while (Date.now() < end) { const fresh = lines.slice(before).find((l) => /^(PAIR|GRANT|REVOKE|APPROVE|ERR|BYE|PROVISION |DISABLE)/.test(l)); if (fresh) return fresh; await sleep(40); } throw new Error(`${label}: no console answer to "${line.split(' ')[0]}"`); };
   return { child, lines, waitLine, send, exited, pid: child.pid };
 }
 
@@ -84,7 +91,7 @@ async function call(method, urlPath, { origin, token, body } = {}) {
   const raw = await res.text(); let json; try { json = JSON.parse(raw); } catch { json = undefined; }
   return { status: res.status, json, raw, headers: res.headers };
 }
-const prepBody = (operationId, prompt) => ({ schemaVersion: 1, requestId: 'req.' + rid(), projectId: PROJECT, pluginId: P, operationId, idempotencyKey: 'idem.' + rid(), params: { prompt }, requestedAt: new Date().toISOString(), requiresUserApproval: true });
+const prepBody = (operationId, prompt) => ({ schemaVersion: 1, requestId: 'req.' + rid(), projectId: PROJECT, pluginId: pluginFor(operationId), operationId, idempotencyKey: 'idem.' + rid(), params: { prompt }, requestedAt: new Date().toISOString(), requiresUserApproval: true });
 const status = (who, runId) => call('POST', `/v1/runs/${runId}/status`, { origin: who.origin, token: who.token, body: { schemaVersion: 1 } });
 async function pollState(who, runId, terminal, ms = 60000) {
   const seen = []; const end = Date.now() + ms;
@@ -115,6 +122,38 @@ async function completedRun(d, who, prompt, op = 'op.stdin') {
   const seen = await pollState(who, pr.json.runId, TERMINAL);
   assert.equal(seen.at(-1), 'COMPLETED', seen.join('>'));
   return pr.json.runId;
+}
+
+/** PRODUCTION composition only: refusal matrix, then the real provisioning of the two benign reference operations through the attended console. */
+const NODE_ARG = () => fs.realpathSync.native(process.execPath).split(' ').join('%20');
+async function consoleList(d) {
+  const before = d.lines.length; d.child.stdin.write('provisioned\n');
+  const end = Date.now() + 15000;
+  while (Date.now() < end) { const i = d.lines.findIndex((l, k) => k >= before && /^PROVISIONED COUNT=/.test(l)); if (i >= 0) return d.lines.slice(before, i + 1).filter((l) => /^PROVISIONED/.test(l)); await sleep(40); }
+  throw new Error('no list answer');
+}
+async function provisionThroughConsole(d) {
+  assert.deepEqual(await consoleList(d), ['PROVISIONED COUNT=0'], 'nothing is provisioned at first start: the daemon can launch nothing');
+  const node = NODE_ARG(); const script = fixture;
+  const bad = [
+    [`provision plugin.x op.x no-such-profile ${node} ${script}`, 'PROVISION ERR PROFILE_UNKNOWN'],
+    [`provision plugin.x op.x reference-script-stdin node.exe ${script}`, 'ERR BAD_ARGUMENT'],
+    [`provision plugin.x op.x reference-script-stdin ${node}%2Fx ${script}`, 'ERR BAD_ARGUMENT'],
+    [`provision plugin.x op.x reference-script-stdin ${node} ${script}\\..\\x.mjs`, 'ERR BAD_ARGUMENT'],
+    [`provision plugin.x op.x reference-script-stdin C:\\Windows\\System32\\notepad.exe ${script}`, 'PROVISION ERR EXECUTABLE_REFUSED'],
+    [`provision plugin.x op.x reference-script-stdin ${node}`, 'PROVISION ERR ARGUMENT_INVALID'],
+    [`provision plugin.x op.x reference-script-stdin ${node} ${script}.missing`, 'PROVISION ERR REGISTRATION_REFUSED'],
+    [`provision plugin.x op.x codex-exec-readonly-stdin ${node}`, 'PROVISION ERR EXECUTABLE_REFUSED'],
+  ];
+  for (const [cmd, expect] of bad) assert.equal(await d.send(cmd), expect, cmd);
+  assert.deepEqual(await consoleList(d), ['PROVISIONED COUNT=0'], 'no refused request left anything behind');
+  const ok = await d.send(`provision ${P} op.stdin reference-script-stdin ${node} ${script}`);
+  assert.match(ok, /^PROVISION OK exe-sha256=[0-9a-f]{64} manifest=[0-9a-f]{16} /, ok);
+  assert.equal(await d.send(`provision ${P} op.stdin reference-script-stdin ${node} ${script}`), 'PROVISION ERR ALREADY_PROVISIONED');
+  assert.match(await d.send(`provision ${P2} op.stall reference-script-stall ${node} ${script}`), /^PROVISION OK /);
+  const list = await consoleList(d);
+  assert.equal(list.at(-1), 'PROVISIONED COUNT=2'); assert.ok(list.slice(0, 2).every((l) => /enabled=1/.test(l)), list.join(' | '));
+  assert.equal(rawQuery('SELECT COUNT(*) n FROM provisioned_operations')[0].n, 2);
 }
 
 before(async () => {
@@ -167,9 +206,10 @@ describe('SW-058 GATE A: immutable final-text snapshot over real HTTP, real SQLi
   it('process A: READY from the real factory; two principals pair through the real operator console; grants go to the first only', { timeout: 120000 }, async () => {
     S.A = startDaemon('A');
     const ready = await S.A.waitLine(/^READY port=/);
-    assert.match(ready, new RegExp(`^READY port=${port} pid=${S.A.pid} recovered=0$`));
+    assert.match(ready, new RegExp(`^READY port=${port} pid=${S.A.pid} recovered=0${PRODUCTION ? ' provisioned=0 invalidated=0' : ''}$`));
+    if (PRODUCTION) await provisionThroughConsole(S.A);
     S.p1 = await pairDirect(S.A, 'a'.repeat(32)); S.p2 = await pairDirect(S.A, 'b'.repeat(32));
-    for (const o of ['op.stdin', 'op.stall']) assert.match(await S.A.send(`grant ${S.p1.principalId} ${P} ${o}`), /^GRANT OK expires=/);
+    for (const o of ['op.stdin', 'op.stall']) assert.match(await S.A.send(`grant ${S.p1.principalId} ${pluginFor(o)} ${o}`), /^GRANT OK expires=/);
     assert.equal(returnRows(), 0);
   });
 
@@ -269,7 +309,7 @@ describe('SW-058 GATE A: immutable final-text snapshot over real HTTP, real SQLi
     assert.notEqual(await Promise.race([S.A.exited, sleep(15000).then(() => 'TIMEOUT')]), 'TIMEOUT');
     await sleep(2500);
     S.B = startDaemon('B');
-    assert.match(await S.B.waitLine(/^READY port=/), new RegExp(`^READY port=${port} pid=${S.B.pid} recovered=1$`));
+    assert.match(await S.B.waitLine(/^READY port=/), new RegExp(`^READY port=${port} pid=${S.B.pid} recovered=1${PRODUCTION ? ' provisioned=2 invalidated=0' : ''}$`));
     assert.notEqual(S.B.pid, S.pidA);
     assert.equal((await status(S.p1, stall)).json.lifecycleState, 'UNKNOWN');
     const refused = await returnCall(S.p1, stall); assert.equal(refused.status, 409); assert.deepEqual(refused.json, { error: { code: 'RETURN_NOT_AVAILABLE' } });
@@ -442,7 +482,10 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
     await refusal('navigated away', { mutate: async (p) => { await p.goto(baseUrl('/nav'), { waitUntil: 'load' }); }, expect: 'TAB_CHANGED' });
     await refusal('the user already has a draft: it is never erased', { mutate: async (p) => { await p.evaluate(() => window.typeDraft('my own draft, do not erase')); }, expect: 'COMPOSER_NOT_EMPTY', composerAfter: 'my own draft, do not erase' });
     await refusal('composer is hidden', { mutate: async (p) => { await p.evaluate(() => window.hide()); }, expect: 'COMPOSER_UNAVAILABLE' });
-    await refusal('composer is a rich contenteditable (unsupported editor)', { mutate: async (p) => { await p.evaluate(() => window.kind('rich')); }, expect: 'COMPOSER_UNSUPPORTED', composerAfter: '' });
+    await refusal('composer is a plaintext-only contenteditable (not a supported editor class)', { mutate: async (p) => { await p.evaluate(() => window.kind('plain')); }, expect: 'COMPOSER_UNSUPPORTED', composerAfter: '' });
+    await refusal('rich composer already holds a draft: never erased', { mutate: async (p) => { await p.evaluate(() => window.kind('richdraft')); }, expect: 'COMPOSER_NOT_EMPTY', composerAfter: 'existing draft' });
+    await refusal('rich composer is read-only', { mutate: async (p) => { await p.evaluate(() => window.kind('richro')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: '' });
+    await refusal('two composers match: ambiguous target', { mutate: async (p) => { await p.evaluate(() => window.kind('twin')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: '' });
     await refusal('composer exists only inside an iframe', { mutate: async (p) => { await p.evaluate(() => window.kind('frame')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: null });
     await refusal('no composer at all', { mutate: async (p) => { await p.evaluate(() => window.kind('none')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: null });
     // a final text whose bytes a textarea cannot hold exactly (CR LF is normalised to LF): rolled back, refused, never reported as inserted
@@ -455,6 +498,26 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
       assert.equal(await composer(crlfPage), '', 'the page rolled the draft back to empty');
     } finally { await crlfPage.close(); }
     void CRLF_PAGE_TEXT;
+  });
+
+  it('B2b RICH EDITOR CLASS: the same vertical into a ProseMirror-LIKE contenteditable composer: literal text nodes, one block per line, exact readback, nothing submitted, no HTML from the text', { timeout: 240000 }, async () => {
+    const page = await openPage('/a', 'lit');
+    try {
+      await page.evaluate(() => window.kind('rich'));
+      const runId = await depart(page);
+      await prepareReturn(runId);
+      assert.equal(await composer(page), '', 'the empty placeholder block reads as an empty draft');
+      const inserted = await insertClick(page);
+      assert.equal(inserted, `INSERTED ${Buffer.byteLength(EXPECTED, 'utf8')} bytes sha256=${EXPECTED_SHA} readback=MATCH NOT_SUBMITTED_BY_EXTENSION`);
+      assert.equal(await composer(page), EXPECTED, 'blocks joined by LF read back as exactly the approved text');
+      const shape = await page.evaluate(() => window.composerHtmlShape());
+      assert.deepEqual(shape, { children: Array(EXPECTED.split('\n').length).fill('P'), imgs: 0, nodes: EXPECTED.split('\n').length }, 'one paragraph per line and no element created from the literal <img> text');
+      assert.equal(await page.evaluate(() => document.title), 'ChatGPT-like return fixture /a', 'the literal onerror markup did not execute');
+      const log = await page.evaluate(() => window.__log);
+      for (const bad of ['submit', 'keydown', 'keypress', 'keyup', 'SEND_CLICKED']) assert.equal(log.some((x) => x.startsWith(bad)), false, bad);
+      assert.deepEqual(await page.evaluate(() => window.__net), { fetch: 0, xhr: 0, beacon: 0 });
+      assert.equal(await insertClick(page), 'FAILED ALREADY_INSERTED');
+    } finally { await page.close(); }
   });
 
   it('B3 REFUSALS at the daemon: revoked grant and tampered snapshot are refused at insert time, even though the preview was already on screen', { timeout: 300000 }, async () => {
@@ -529,5 +592,56 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
     assert.equal(left, '0');
     const real = path.join(root, '.switchyard-data', 'secure-ledger.db');
     assert.equal(fs.existsSync(real) ? fs.statSync(real).mtimeMs : null, SHARED.realLedger, 'the existing real ledger file mtime is unchanged');
+  });
+});
+
+// ======================================================================================================================================
+// SW-060 PRODUCTION RE-VERIFICATION (only with B05_COMPOSITION=production): restart keeps a valid provision, operator disable is one-way, a changed pinned
+// file disables the row at startup and nothing re-enables it automatically.
+// ======================================================================================================================================
+describe('SW-060 PRODUCTION: restart re-verification, operator disable, tamper', { skip: !PRODUCTION }, () => {
+  const T = {};
+  const prepareStatus = async (op) => (await call('POST', '/v1/runs/prepare', { origin: SHARED.p1.origin, token: SHARED.p1.token, body: prepBody(op, 'probe only; never approved') })).status;
+  const startAndReady = async (label) => { const d = startDaemon(label); procs.add(d.child); const ready = await d.waitLine(/^READY port=/); return { d, ready }; };
+  const killAndWait = async (d) => { d.child.kill('SIGKILL'); await Promise.race([d.exited, sleep(15000)]); await sleep(1500); };
+
+  it('C: a restart re-verifies both provisions and keeps them enabled; the operator disables one (one-way); only that one stops being admitted', { timeout: 120000 }, async () => {
+    for (const c of procs) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
+    await sleep(2000);
+    const { d, ready } = await startAndReady('C');
+    T.C = d;
+    assert.match(ready, new RegExp(`^READY port=${port} pid=${d.pid} recovered=0 provisioned=2 invalidated=0$`));
+    const list = await consoleList(d); assert.equal(list.at(-1), 'PROVISIONED COUNT=2'); assert.ok(list.slice(0, 2).every((l) => /enabled=1/.test(l)));
+    assert.equal(await prepareStatus('op.stdin'), 202); assert.equal(await prepareStatus('op.stall'), 202);
+    assert.equal(await d.send(`disable ${P2} op.stall`), 'DISABLE OK (one-way: provision again under a new plugin id after restart)');
+    assert.equal(await d.send(`disable ${P2} op.stall`), 'ERR NOT_FOUND', 'a second disable finds nothing to disable');
+    assert.equal(await prepareStatus('op.stall'), 403, 'the disabled operation is no longer admitted although the grant row still exists');
+    assert.equal(await prepareStatus('op.stdin'), 202, 'the other provision is unaffected');
+    const after = await consoleList(d);
+    assert.ok(after.some((l) => l.startsWith(`PROVISIONED ${P2} op.stall`) && /enabled=0 .*reason=DISABLED_BY_OPERATOR/.test(l)), after.join(' | '));
+  });
+
+  it('D: after the pinned script changes by one appended line, the next startup finds the digest mismatch, disables the row permanently and admits nothing', { timeout: 120000 }, async () => {
+    await killAndWait(T.C);
+    fs.appendFileSync(fixture, '\n// tampered after provisioning\n');
+    const { d, ready } = await startAndReady('D');
+    T.D = d;
+    assert.match(ready, new RegExp(`^READY port=${port} pid=${d.pid} recovered=0 provisioned=0 invalidated=1$`));
+    assert.equal(await d.waitLine(/^INVALIDATED /), `INVALIDATED ${P}/op.stdin`);
+    const list = await consoleList(d);
+    assert.ok(list.some((l) => l.startsWith(`PROVISIONED ${P} op.stdin`) && /enabled=0 .*reason=RECHECK_FAILED_AT_STARTUP/.test(l)), list.join(' | '));
+    assert.equal(await prepareStatus('op.stdin'), 403);
+    assert.match(await d.send(`grant ${SHARED.p1.principalId} ${P} op.stdin`), /^ERR OPERATION_NOT_VERIFIED/, 'the operator cannot even grant an operation that failed its recheck');
+  });
+
+  it('E: restoring the original bytes does NOT re-enable the row: re-verification is never automatic', { timeout: 120000 }, async () => {
+    await killAndWait(T.D);
+    fs.copyFileSync(FIXTURE_SRC, fixture);
+    const { d, ready } = await startAndReady('E');
+    assert.match(ready, new RegExp(`^READY port=${port} pid=${d.pid} recovered=0 provisioned=0 invalidated=0$`));
+    const list = await consoleList(d);
+    assert.ok(list.every((l) => l.startsWith('PROVISIONED COUNT') || /enabled=0/.test(l)), list.join(' | '));
+    assert.equal(await prepareStatus('op.stdin'), 403);
+    for (const c of procs) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
   });
 });

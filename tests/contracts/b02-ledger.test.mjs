@@ -53,18 +53,18 @@ const intent = (over = {}) => ({
 });
 
 describe('B02-A SQLite ledger (C09)', () => {
-  it('initializes the current schema version (5 since SW-058) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
+  it('initializes the current schema version (6 since SW-060) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
     const p = dbPath('schema.db');
     const l = L(p);
     l.close();
     const l2 = L(p);
     l2.close();
     const raw = R(p);
-    assert.equal(LEDGER_SCHEMA_VERSION, 5, 'SW-051/SW-052/SW-058 additive migrations; a further bump must update this oracle deliberately');
+    assert.equal(LEDGER_SCHEMA_VERSION, 6, 'SW-051/SW-052/SW-058/SW-060 additive migrations; a further bump must update this oracle deliberately');
     assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
     assert.equal(raw.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
     const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
-    for (const t of ['projects', 'principals', 'grants', 'pairing_challenges', 'run_intents', 'run_events', 'approval_challenges', 'run_launches', 'run_output_events', 'run_outcomes', 'git_observations', 'prompt_snapshots', 'return_snapshots']) {
+    for (const t of ['projects', 'principals', 'grants', 'pairing_challenges', 'run_intents', 'run_events', 'approval_challenges', 'run_launches', 'run_output_events', 'run_outcomes', 'git_observations', 'prompt_snapshots', 'return_snapshots', 'provisioned_operations']) {
       assert.ok(tables.includes(t), 'missing table ' + t);
     }
     raw.close();
