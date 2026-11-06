@@ -53,7 +53,7 @@ export function computeRequestFingerprint(
 }
 
 /** Validates each hop through the shared lifecycle table and returns the ordered states to record. */
-function validatedPath(
+export function validatedPath(
   from: RunLifecycleState, hops: ReadonlyArray<{ state: RunLifecycleState; reason: string }>
 ): Array<{ state: LifecycleStateName; reason: string }> {
   let cur = from;

@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 2;
+export const LEDGER_SCHEMA_VERSION = 3;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -93,6 +93,141 @@ CREATE TABLE approval_challenges (
 );
 CREATE INDEX approval_challenges_run_idx ON approval_challenges(run_id);
 `;
+
+/**
+ * Additive migration 2 -> 3 (SW-051): execution evidence. A run has at most ONE launch record (primary key), committed in the same
+ * transaction as QUEUED -> STARTING and before any process can exist, so an uncertain run can never be relaunched. Output events,
+ * the outcome and Git observations reference it. Agent text is stored as untrusted data; no secret, bearer or path of the database is
+ * ever part of a row written here.
+ */
+export const MIGRATION_V3_SQL = `
+CREATE TABLE run_launches (
+  run_id TEXT PRIMARY KEY REFERENCES run_intents(run_id),
+  authorization_grant_id TEXT NOT NULL CHECK (length(authorization_grant_id) > 0),
+  manifest_fingerprint TEXT NOT NULL CHECK (length(manifest_fingerprint) = 64),
+  executable_sha256 TEXT NOT NULL CHECK (length(executable_sha256) = 64),
+  execution_identity TEXT NOT NULL CHECK (execution_identity IN ('RESTRICTED_LOW_INTEGRITY')),
+  security_tier TEXT NOT NULL CHECK (security_tier = 'PATH_CHECKS_ONLY'),
+  committed_at TEXT NOT NULL
+);
+CREATE TABLE run_output_events (
+  run_id TEXT NOT NULL REFERENCES run_launches(run_id),
+  sequence_no INTEGER NOT NULL CHECK (sequence_no >= 1),
+  event_id TEXT NOT NULL UNIQUE,
+  event_kind TEXT NOT NULL,
+  payload_json TEXT NOT NULL CHECK (length(payload_json) <= 65536),
+  native_session_id TEXT,
+  occurred_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, sequence_no)
+);
+CREATE TABLE run_outcomes (
+  run_id TEXT PRIMARY KEY REFERENCES run_launches(run_id),
+  process_outcome TEXT NOT NULL,
+  process_launched INTEGER NOT NULL CHECK (process_launched IN (0,1)),
+  exit_code INTEGER,
+  tree_terminated INTEGER CHECK (tree_terminated IN (0,1)),
+  child_token_verified INTEGER NOT NULL CHECK (child_token_verified IN (0,1)),
+  stdout_sha256 TEXT,
+  stdout_bytes INTEGER,
+  stdout_truncated INTEGER CHECK (stdout_truncated IN (0,1)),
+  stderr_bytes INTEGER,
+  stderr_truncated INTEGER CHECK (stderr_truncated IN (0,1)),
+  duration_ms INTEGER,
+  final_message TEXT CHECK (final_message IS NULL OR length(final_message) <= 8192),
+  validation_status TEXT NOT NULL CHECK (validation_status IN ('PASS','NEEDS_CORRECTION','BLOCKED','NOT_VERIFIED')),
+  cancellation_racing INTEGER NOT NULL CHECK (cancellation_racing IN (0,1)),
+  recorded_at TEXT NOT NULL
+);
+CREATE TABLE git_observations (
+  run_id TEXT NOT NULL REFERENCES run_intents(run_id),
+  phase TEXT NOT NULL CHECK (phase IN ('BEFORE','AFTER')),
+  status TEXT NOT NULL CHECK (status IN ('OBSERVED','FAILED')),
+  failure_code TEXT,
+  branch TEXT,
+  head_commit TEXT CHECK (head_commit IS NULL OR length(head_commit) = 40),
+  clean INTEGER CHECK (clean IN (0,1)),
+  dirty_json TEXT,
+  untracked_json TEXT,
+  observed_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, phase)
+);
+`;
+
+export type GitObservationRow =
+  | { status: 'OBSERVED'; branch: string; headCommit: string; clean: boolean; dirtyFiles: readonly string[]; untrackedFiles: readonly string[]; observedAt: string }
+  | { status: 'FAILED'; failureCode: string; observedAt: string };
+
+export interface LaunchRecordInput {
+  authorizationGrantId: string;
+  manifestFingerprint: string;
+  executableSha256: string;
+  executionIdentity: 'RESTRICTED_LOW_INTEGRITY';
+  securityTier: 'PATH_CHECKS_ONLY';
+}
+
+export interface OutputEventRow {
+  eventId: string;
+  eventKind: string;
+  payload: Readonly<Record<string, unknown>>;
+  nativeSessionId?: string;
+  occurredAt: string;
+}
+
+export interface RunOutcomeInput {
+  processOutcome: string;
+  processLaunched: boolean;
+  exitCode: number | null;
+  treeTerminated: boolean | null;
+  childTokenVerified: boolean;
+  stdoutSha256: string | null;
+  stdoutBytes: number | null;
+  stdoutTruncated: boolean | null;
+  stderrBytes: number | null;
+  stderrTruncated: boolean | null;
+  durationMs: number | null;
+  finalMessage: string | null;
+  validationStatus: 'PASS' | 'NEEDS_CORRECTION' | 'BLOCKED' | 'NOT_VERIFIED';
+  cancellationRacing: boolean;
+}
+
+export interface RunExecutionInput {
+  run: RunDetail;
+  promptText: string;
+  idempotencyKey: string;
+  projectRoot: string;
+}
+
+/** Context handed to a launch decision, evaluated INSIDE the BEGIN IMMEDIATE transaction on committed rows. */
+export interface LaunchContext {
+  run: RunDetail;
+  alreadyLaunched: boolean;
+  otherActiveRunsOnProject: number;
+}
+
+export type LaunchDecision =
+  | { kind: 'REJECT'; code: string }
+  | { kind: 'FAIL'; states: ReadonlyArray<{ state: LifecycleStateName; reason: string }>; gitBefore?: GitObservationRow }
+  | { kind: 'LAUNCH'; states: ReadonlyArray<{ state: LifecycleStateName; reason: string }>; launch: LaunchRecordInput; gitBefore: GitObservationRow };
+
+export type LaunchCommitResult =
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'REJECTED'; code: string }
+  | { kind: 'FAILED'; run: RunRow }
+  | { kind: 'LAUNCH_COMMITTED'; run: RunRow };
+
+export type OutcomeDecision =
+  | { kind: 'REJECT'; code: string }
+  | { kind: 'APPLY'; states: ReadonlyArray<{ state: LifecycleStateName; reason: string }>; outcome: RunOutcomeInput; events: readonly OutputEventRow[]; gitAfter?: GitObservationRow };
+
+export interface RunEvidence {
+  lifecycle: Array<{ sequenceNo: number; state: LifecycleStateName; reason: string | null; occurredAt: string }>;
+  launch: (LaunchRecordInput & { committedAt: string }) | undefined;
+  outputEvents: Array<{ sequenceNo: number; eventId: string; eventKind: string; payload: Record<string, unknown>; nativeSessionId: string | null }>;
+  outcome: (RunOutcomeInput & { recordedAt: string }) | undefined;
+  git: { before: GitObservationRow | undefined; after: GitObservationRow | undefined };
+}
+
+const ACTIVE_STATES = ['STARTING', 'RUNNING', 'WAITING_AGENT_APPROVAL', 'CANCEL_REQUESTED'];
 
 export interface RunDetail extends RunRow {
   fingerprint: string;
@@ -197,6 +332,7 @@ export class SqliteLedger {
           const from = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
           if (from < 1) this.db.exec(SCHEMA_V1_SQL);
           if (from < 2) this.db.exec(MIGRATION_V2_SQL);
+          if (from < 3) this.db.exec(MIGRATION_V3_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -515,6 +651,114 @@ export class SqliteLedger {
       const updated = this.getRunDetailForPrincipal(principalId, runId) as RunDetail;
       return { kind: 'APPLIED', run: updated };
     });
+  }
+
+  // ---- execution evidence (SW-051) -----------------------------------------
+
+  /** Trusted in-process read of what a launch needs. Principal-bound; never exposed over HTTP. */
+  getRunExecutionInput(principalId: string, runId: string): RunExecutionInput | undefined {
+    const run = this.getRunDetailForPrincipal(principalId, runId);
+    if (!run) return undefined;
+    const r = this.db.prepare('SELECT prompt_text, idempotency_key FROM run_intents WHERE run_id = ?').get(runId) as { prompt_text: string; idempotency_key: string };
+    const root = this.getProjectRoot(run.projectId);
+    if (root === undefined) return undefined;
+    return { run, promptText: r.prompt_text, idempotencyKey: r.idempotency_key, projectRoot: root };
+  }
+
+  private insertGit(runId: string, phase: 'BEFORE' | 'AFTER', g: GitObservationRow): void {
+    const ok = g.status === 'OBSERVED';
+    this.db
+      .prepare('INSERT INTO git_observations (run_id, phase, status, failure_code, branch, head_commit, clean, dirty_json, untracked_json, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(runId, phase, g.status, ok ? null : g.failureCode, ok ? g.branch : null, ok ? g.headCommit : null, ok ? (g.clean ? 1 : 0) : null,
+        ok ? JSON.stringify(g.dirtyFiles) : null, ok ? JSON.stringify(g.untrackedFiles) : null, g.observedAt);
+  }
+
+  /**
+   * The launch commit point. In one BEGIN IMMEDIATE transaction: reads the committed run, whether it was ever launched and how many
+   * other runs are active on the same project, asks `decide` (C05 policy, including the C03 recheck) and applies the plan. A LAUNCH
+   * plan writes the lifecycle hops, the single launch record and the BEFORE Git observation together; only after this returns
+   * LAUNCH_COMMITTED may a process be created. If anything throws, nothing is written.
+   */
+  commitLaunch(principalId: string, runId: string, nowIso: string, decide: (ctx: LaunchContext) => LaunchDecision): LaunchCommitResult {
+    return this.immediate<LaunchCommitResult>(() => {
+      const run = this.getRunDetailForPrincipal(principalId, runId);
+      if (!run) return { kind: 'NOT_FOUND' };
+      const alreadyLaunched = Boolean(this.db.prepare('SELECT 1 AS x FROM run_launches WHERE run_id = ?').get(runId));
+      const placeholders = ACTIVE_STATES.map(() => '?').join(',');
+      const other = this.db
+        .prepare(`SELECT COUNT(*) AS n FROM run_intents WHERE project_id = ? AND run_id <> ? AND lifecycle_state IN (${placeholders})`)
+        .get(run.projectId, runId, ...ACTIVE_STATES) as { n: number };
+      const plan = decide({ run, alreadyLaunched, otherActiveRunsOnProject: other.n });
+      if (plan.kind === 'REJECT') return { kind: 'REJECTED', code: plan.code };
+      for (const s of plan.states) this.appendState(runId, s.state, s.reason, nowIso);
+      if (plan.gitBefore) this.insertGit(runId, 'BEFORE', plan.gitBefore);
+      if (plan.kind === 'LAUNCH') {
+        const l = plan.launch;
+        this.db
+          .prepare('INSERT INTO run_launches (run_id, authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(runId, l.authorizationGrantId, l.manifestFingerprint, l.executableSha256, l.executionIdentity, l.securityTier, nowIso);
+      }
+      const updated = this.getRunDetailForPrincipal(principalId, runId) as RunDetail;
+      return plan.kind === 'LAUNCH' ? { kind: 'LAUNCH_COMMITTED', run: updated } : { kind: 'FAILED', run: updated };
+    });
+  }
+
+  /**
+   * Records the end of a launched run atomically: lifecycle hops, normalized output events, the outcome row and the AFTER Git
+   * observation. `decide` sees the committed state (a cancel may have been recorded meanwhile). A second outcome for the same run
+   * violates the primary key and rolls back.
+   */
+  commitRunOutcome(runId: string, nowIso: string, decide: (run: RunRow) => OutcomeDecision): { kind: 'NOT_FOUND' } | { kind: 'REJECTED'; code: string } | { kind: 'RECORDED'; run: RunRow } {
+    return this.immediate(() => {
+      const owner = this.getRunOwnerPrincipalId(runId);
+      if (owner === undefined) return { kind: 'NOT_FOUND' as const };
+      const run = this.getRunForPrincipal(owner, runId) as RunRow;
+      const plan = decide(run);
+      if (plan.kind === 'REJECT') return { kind: 'REJECTED' as const, code: plan.code };
+      for (const s of plan.states) this.appendState(runId, s.state, s.reason, nowIso);
+      const ev = this.db.prepare('INSERT INTO run_output_events (run_id, sequence_no, event_id, event_kind, payload_json, native_session_id, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      plan.events.forEach((e, i) => ev.run(runId, i + 1, e.eventId, e.eventKind, JSON.stringify(e.payload), e.nativeSessionId ?? null, e.occurredAt));
+      const o = plan.outcome;
+      const b = (v: boolean | null): number | null => (v === null ? null : v ? 1 : 0);
+      this.db
+        .prepare('INSERT INTO run_outcomes (run_id, process_outcome, process_launched, exit_code, tree_terminated, child_token_verified, stdout_sha256, stdout_bytes, stdout_truncated, stderr_bytes, stderr_truncated, duration_ms, final_message, validation_status, cancellation_racing, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(runId, o.processOutcome, o.processLaunched ? 1 : 0, o.exitCode, b(o.treeTerminated), o.childTokenVerified ? 1 : 0, o.stdoutSha256, o.stdoutBytes,
+          b(o.stdoutTruncated), o.stderrBytes, b(o.stderrTruncated), o.durationMs, o.finalMessage, o.validationStatus, o.cancellationRacing ? 1 : 0, nowIso);
+      if (plan.gitAfter) this.insertGit(runId, 'AFTER', plan.gitAfter);
+      return { kind: 'RECORDED' as const, run: this.getRunForPrincipal(owner, runId) as RunRow };
+    });
+  }
+
+  /** Trusted local evidence read for one exact run id (operator/report use; not exposed over HTTP). */
+  getRunEvidence(runId: string): RunEvidence {
+    const lifecycle = (this.db.prepare('SELECT sequence_no, state, reason, occurred_at FROM run_events WHERE run_id = ? ORDER BY sequence_no').all(runId) as Array<{ sequence_no: number; state: LifecycleStateName; reason: string | null; occurred_at: string }>)
+      .map((r) => ({ sequenceNo: r.sequence_no, state: r.state, reason: r.reason, occurredAt: r.occurred_at }));
+    const l = this.db.prepare('SELECT authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at FROM run_launches WHERE run_id = ?').get(runId) as
+      | { authorization_grant_id: string; manifest_fingerprint: string; executable_sha256: string; execution_identity: 'RESTRICTED_LOW_INTEGRITY'; security_tier: 'PATH_CHECKS_ONLY'; committed_at: string } | undefined;
+    const outputEvents = (this.db.prepare('SELECT sequence_no, event_id, event_kind, payload_json, native_session_id FROM run_output_events WHERE run_id = ? ORDER BY sequence_no').all(runId) as Array<{ sequence_no: number; event_id: string; event_kind: string; payload_json: string; native_session_id: string | null }>)
+      .map((r) => ({ sequenceNo: r.sequence_no, eventId: r.event_id, eventKind: r.event_kind, payload: JSON.parse(r.payload_json) as Record<string, unknown>, nativeSessionId: r.native_session_id }));
+    const o = this.db.prepare('SELECT * FROM run_outcomes WHERE run_id = ?').get(runId) as Record<string, unknown> | undefined;
+    const nb = (v: unknown): boolean | null => (v === null || v === undefined ? null : v === 1);
+    const git = (phase: 'BEFORE' | 'AFTER'): GitObservationRow | undefined => {
+      const g = this.db.prepare('SELECT * FROM git_observations WHERE run_id = ? AND phase = ?').get(runId, phase) as Record<string, unknown> | undefined;
+      if (!g) return undefined;
+      return g.status === 'OBSERVED'
+        ? { status: 'OBSERVED', branch: String(g.branch), headCommit: String(g.head_commit), clean: g.clean === 1, dirtyFiles: JSON.parse(String(g.dirty_json)), untrackedFiles: JSON.parse(String(g.untracked_json)), observedAt: String(g.observed_at) }
+        : { status: 'FAILED', failureCode: String(g.failure_code), observedAt: String(g.observed_at) };
+    };
+    return {
+      lifecycle,
+      launch: l && { authorizationGrantId: l.authorization_grant_id, manifestFingerprint: l.manifest_fingerprint, executableSha256: l.executable_sha256, executionIdentity: l.execution_identity, securityTier: l.security_tier, committedAt: l.committed_at },
+      outputEvents,
+      outcome: o && {
+        processOutcome: String(o.process_outcome), processLaunched: o.process_launched === 1, exitCode: (o.exit_code as number | null) ?? null,
+        treeTerminated: nb(o.tree_terminated), childTokenVerified: o.child_token_verified === 1, stdoutSha256: (o.stdout_sha256 as string | null) ?? null,
+        stdoutBytes: (o.stdout_bytes as number | null) ?? null, stdoutTruncated: nb(o.stdout_truncated), stderrBytes: (o.stderr_bytes as number | null) ?? null,
+        stderrTruncated: nb(o.stderr_truncated), durationMs: (o.duration_ms as number | null) ?? null, finalMessage: (o.final_message as string | null) ?? null,
+        validationStatus: o.validation_status as RunOutcomeInput['validationStatus'], cancellationRacing: o.cancellation_racing === 1, recordedAt: String(o.recorded_at),
+      },
+      git: { before: git('BEFORE'), after: git('AFTER') },
+    };
   }
 
   countEvents(runId: string): number {

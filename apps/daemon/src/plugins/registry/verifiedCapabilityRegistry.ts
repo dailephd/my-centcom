@@ -68,6 +68,8 @@ export interface DeclaredOperationSummary {
   readonly projectCwdRequired: boolean;
   readonly declaredExecutable: string;
   readonly argumentCount: number;
+  /** SW-051: frozen copy of the manifest's fixed argument-vector template (part of the pinned fingerprint). Data only; never executed here. */
+  readonly argvTemplate: readonly string[];
   /** Declared by the manifest only. */
   readonly declared: true;
   /** Never true in C04: no behavioral probe exists here. */
@@ -442,6 +444,7 @@ function summarize(m: PluginManifestV1): DeclaredOperationSummary[] {
     projectCwdRequired: op.projectCwdRequired,
     declaredExecutable: op.executablePolicy.executable,
     argumentCount: op.executablePolicy.args.length,
+    argvTemplate: [...op.executablePolicy.args],
     declared: true as const,
     verified: false as const,
   }));

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { SqliteLedger, sha256Hex, SCHEMA_V1_SQL } from '../../apps/daemon/dist/storage/sqliteLedger.js';
+import { SqliteLedger, sha256Hex, SCHEMA_V1_SQL, LEDGER_SCHEMA_VERSION } from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import { DurableIntentCoordinator } from '../../apps/daemon/dist/runs/durableIntentCoordinator.js';
 
 const BASE = resolve('.switchyard-dev/cache/sw031-b02');
@@ -53,17 +53,18 @@ const intent = (over = {}) => ({
 });
 
 describe('B02-A SQLite ledger (C09)', () => {
-  it('initializes the current schema version (2) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
+  it('initializes the current schema version (3 since SW-051) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
     const p = dbPath('schema.db');
     const l = L(p);
     l.close();
     const l2 = L(p);
     l2.close();
     const raw = R(p);
-    assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 2);
+    assert.equal(LEDGER_SCHEMA_VERSION, 3, 'SW-051 additive migration; a further bump must update this oracle deliberately');
+    assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
     assert.equal(raw.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
     const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
-    for (const t of ['projects', 'principals', 'grants', 'pairing_challenges', 'run_intents', 'run_events', 'approval_challenges']) {
+    for (const t of ['projects', 'principals', 'grants', 'pairing_challenges', 'run_intents', 'run_events', 'approval_challenges', 'run_launches', 'run_output_events', 'run_outcomes', 'git_observations']) {
       assert.ok(tables.includes(t), 'missing table ' + t);
     }
     raw.close();
@@ -201,7 +202,7 @@ describe('SW-032 schema migration v1 -> v2 and atomic decisions (C09)', () => {
     return p;
   }
 
-  it('migrates a real v1 database to v2 without losing pending run, token, grant or idempotency data', () => {
+  it('migrates a real v1 database to the current version without losing pending run, token, grant or idempotency data', () => {
     const p = makeV1('mig.db');
     let l = L(p);
     assert.equal(l.findPrincipalByTokenSha256(sha256Hex('TOKEN-1')).principalId, 'prin.1');
@@ -215,8 +216,9 @@ describe('SW-032 schema migration v1 -> v2 and atomic decisions (C09)', () => {
     assert.equal(l.countEvents('run.old'), 2);
     l.close();
     const raw = R(p);
-    assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 2);
+    assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
     assert.ok(raw.prepare("SELECT 1 FROM sqlite_master WHERE name='approval_challenges'").get());
+    assert.ok(raw.prepare("SELECT 1 FROM sqlite_master WHERE name='run_launches'").get());
     raw.close();
   });
 
@@ -236,7 +238,7 @@ describe('SW-032 schema migration v1 -> v2 and atomic decisions (C09)', () => {
   it('a database with a newer schema version fails closed', () => {
     const p = dbPath('future.db');
     const raw = R(p);
-    raw.exec('PRAGMA user_version=3');
+    raw.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION + 1}`);
     raw.close();
     assert.throws(() => L(p), /LEDGER_SCHEMA_TOO_NEW/);
   });

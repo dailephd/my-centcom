@@ -197,20 +197,30 @@ export class PairedAuthority {
    * every other class is denied. The request's own approval flag is never consulted here.
    */
   authorize(principalId: string, projectId: string, pluginId: string, operationId: string): boolean {
+    return this.authorizeLaunch(principalId, projectId, pluginId, operationId) !== undefined;
+  }
+
+  /**
+   * SW-051: the same admission rules as authorize(), evaluated again at launch time, returning the id of one stored grant that
+   * satisfies them (for the AuthorizedInvocation) or undefined. A revoked grant, disabled principal, unknown or non-read operation,
+   * or a project root that is no longer its own canonical path all deny. This decides nothing about processes or containment.
+   */
+  authorizeLaunch(principalId: string, projectId: string, pluginId: string, operationId: string): { grantId: string } | undefined {
     const def = this.resolver({ pluginId, operationId });
-    if (!def || def.verified !== true || def.effectClass !== 'read') return false;
-    if (!this.ledger.principalIsEnabled(principalId)) return false;
+    if (!def || def.verified !== true || def.effectClass !== 'read') return undefined;
+    if (!this.ledger.principalIsEnabled(principalId)) return undefined;
     const root = this.ledger.getProjectRoot(projectId);
-    if (!root) return false;
+    if (!root) return undefined;
     try {
-      if (!existsSync(root) || !sameCanonical(realpathSync.native(root), root)) return false;
+      if (!existsSync(root) || !sameCanonical(realpathSync.native(root), root)) return undefined;
     } catch {
-      return false;
+      return undefined;
     }
     const nowMs = this.now();
-    return this.ledger.findGrants(principalId, projectId, pluginId, operationId).some(
+    const hit = this.ledger.findGrants(principalId, projectId, pluginId, operationId).find(
       (g) => Date.parse(g.expiresAt) > nowMs && g.maxEffectClass === 'read' && g.requiresConfirmation === true
     );
+    return hit ? { grantId: hit.grantId } : undefined;
   }
 
   /**

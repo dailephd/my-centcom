@@ -552,7 +552,14 @@ describe('SW-046 static integration: nothing in production code reaches the new 
     const hits = [];
     const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|mjs|js|json)$/.test(e.name)) { const t = readFileSync(p, 'utf8'); if (/windowsJobSupervisor|supervisorMain|buildSupervisor|boundedProcessHost/.test(t)) hits.push(p.slice(ROOT.length + 1)); } } };
     for (const r of roots) if (existsSync(join(ROOT, r))) walk(join(ROOT, r));
-    assert.deepEqual(hits.filter((h) => !h.includes('verifiedCapabilityRegistry')), [], 'only the registry source may mention a runtime name in a comment');
+    // SW-051: the one selected C06 driver is the single authorized consumer; bootstrap, HTTP, C03, C05, contracts and extension still are not.
+    const DRIVER = join('apps', 'daemon', 'src', 'plugins', 'drivers', 'finiteCliDriver.ts');
+    assert.deepEqual(hits.filter((h) => !h.includes('verifiedCapabilityRegistry') && h !== DRIVER), [], 'only the registry comment and the selected C06 driver may mention a runtime name');
+    const driver = readFileSync(join(ROOT, DRIVER), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.ok(!/child_process|\bspawn\(|execFile|\bfork\(/.test(driver), 'the driver has no process capability of its own (no plain-spawn fallback)');
+    assert.match(driver, /supervisor\.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY'\) \{\s*throw new DriverError\('DRIVER_CONFIG_INVALID'\)/, 'the driver refuses any supervisor that is not the restricted identity');
+    assert.equal((driver.match(/createBoundedProcessHost\(\{/g) ?? []).length, 1, 'one host construction');
+    assert.match(driver, /createBoundedProcessHost\(\{[^}]*?\n\s*supervisor,/, 'the host is always constructed with the supervisor');
   });
   it('the adapter and helper import no daemon module, and the host selects the backend only from constructor config', () => {
     const adapter = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runtime', 'windows', 'windowsJobSupervisor.ts'), 'utf8');

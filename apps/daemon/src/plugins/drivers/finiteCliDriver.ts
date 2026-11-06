@@ -1,0 +1,436 @@
+import {
+  AuthorizedInvocationSchema,
+  CancelReceiptSchema,
+  CapabilityReportSchema,
+  NormalizedEventV1Schema,
+  NormalizedResultSchema,
+  RunReceiptSchema,
+  type AuthorizedInvocation,
+  type CancelReceipt,
+  type CapabilityReport,
+  type NormalizedEvent,
+  type NormalizedResult,
+  type PluginDriver,
+  type RunId,
+  type RunReceipt,
+} from '@my-centcom/contracts';
+import { createHash } from 'node:crypto';
+import { createBoundedProcessHost, DEFAULT_PROCESS_HOST_LIMITS, ProcessHostError, type ProcessHostResult } from '../../runtime/boundedProcessHost.js';
+import type { ExecutionIdentity, WindowsJobSupervisor } from '../../runtime/windows/windowsJobSupervisor.js';
+import type { VerifiedCapabilityRegistry } from '../registry/verifiedCapabilityRegistry.js';
+
+/**
+ * C06 generic finite-CLI driver (SW-051): the single selected driver, conforming to PluginDriver (probe, invoke, observe, cancel,
+ * collect). It runs ONE operation of ONE pinned plugin through the shared bounded process host and the Windows Job supervisor.
+ *
+ * Fixed security posture (not configurable by any invocation):
+ *  - There is no plain-spawn path. The trusted constructor must pass a supervisor whose fixed identity is RESTRICTED_LOW_INTEGRITY;
+ *    anything else is refused at construction, so a failed or absent restricted identity can never fall back to the caller token.
+ *  - The executable, its SHA-256 and the argument vector come ONLY from the C04 pinned record, re-inspected at invoke time and
+ *    required to equal the fingerprint and digest the coordinator durably recorded at prepare time. The host re-hashes the file
+ *    immediately before creation. A template containing a known permission-bypass flag is refused.
+ *  - The prompt is substituted into exactly one whole template element equal to PROMPT_PLACEHOLDER. A prompt the host cannot carry
+ *    as one argument (control characters such as newlines, oversize) or that could be parsed as an option is refused before any
+ *    process exists (PROMPT_UNREPRESENTABLE). This is a recorded limitation, not a silent rewrite.
+ *  - securityTier must be PATH_CHECKS_ONLY. This driver never claims OS enforcement or filesystem confinement.
+ *
+ * Output: stdout is buffered by the host and parsed after exit (supportsStreaming=false). The provider-specific parser lives here
+ * only: 'codex-exec-jsonl-v1' maps the frame shapes recorded by SW-024/SW-025 (thread.started, turn.started, item.started /
+ * item.completed with agent_message or command_execution, turn.completed). Any other line is kept as a bounded stdout_chunk.
+ * Agent prose is untrusted data; a final message is reported, never treated as validation.
+ */
+
+export const PROMPT_PLACEHOLDER = '{{prompt}}';
+export type OutputProfile = 'codex-exec-jsonl-v1';
+
+export type DriverErrorCode =
+  | 'DRIVER_CONFIG_INVALID'
+  | 'INVOCATION_INVALID'
+  | 'PLUGIN_MISMATCH'
+  | 'SECURITY_TIER_UNSUPPORTED'
+  | 'NOT_PREPARED'
+  | 'DUPLICATE_RUN'
+  | 'UNKNOWN_RUN'
+  | 'EXECUTABLE_CHANGED'
+  | 'OPERATION_UNKNOWN'
+  | 'TEMPLATE_UNSAFE'
+  | 'PROMPT_UNREPRESENTABLE';
+
+export class DriverError extends Error {
+  constructor(public readonly code: DriverErrorCode) {
+    super(code);
+    this.name = 'DriverError';
+  }
+}
+
+export type PrepareResult =
+  | { readonly ok: true; readonly plan: LaunchPlan }
+  | { readonly ok: false; readonly code: 'EXECUTABLE_CHANGED' | 'OPERATION_UNKNOWN' | 'TEMPLATE_UNSAFE' | 'PLUGIN_MISMATCH' | 'DUPLICATE_RUN' };
+
+export type LaunchPlan = Readonly<{
+  runId: string;
+  pluginId: string;
+  operationId: string;
+  manifestFingerprint: string;
+  executableSha256: string;
+  effectClass: string;
+  timeoutMs: number;
+  maxOutputBytes: number;
+  executionIdentity: ExecutionIdentity;
+}>;
+
+export type DriverRunOutcome =
+  | Readonly<{ kind: 'NOT_LAUNCHED'; code: string }>
+  | Readonly<{
+      kind: 'FINISHED';
+      processOutcome: ProcessHostResult['outcome'];
+      processLaunched: boolean;
+      exitCode: number | null;
+      treeTerminated: boolean | null;
+      executionIdentity: ExecutionIdentity | null;
+      childTokenVerified: boolean;
+      jobAssignedBeforeResume: boolean;
+      supervisionProtocol: string | null;
+      stdoutSha256: string;
+      stdoutBytes: number;
+      stdoutTruncated: boolean;
+      stderrBytes: number;
+      stderrTruncated: boolean;
+      durationMs: number;
+      finalMessage: string | null;
+      unparsedLines: number;
+      events: readonly NormalizedEvent[];
+    }>;
+
+export interface FiniteCliDriver extends PluginDriver {
+  readonly pluginId: string;
+  readonly executionIdentity: ExecutionIdentity;
+  /** No process. Re-inspects the pinned operation and returns the identity the coordinator must durably record before invoke. */
+  prepare(runId: string, operationId: string): Promise<PrepareResult>;
+  /** Settles once the run is over (or was never launched). */
+  outcome(runId: string): Promise<DriverRunOutcome>;
+}
+
+const FORBIDDEN_TEMPLATE = /dangerous|yolo|full-auto|danger-full-access|bypass|skip-permissions|--add-dir|allow-all/i;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const MAX_EVENTS = 1000;
+const MAX_TEXT = 8192;
+const MAX_SUMMARY = 8192;
+
+const bounded = (s: string, max = MAX_TEXT): { text: string; truncated: boolean } =>
+  s.length > max ? { text: s.slice(0, max), truncated: true } : { text: s, truncated: false };
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
+
+interface RunEntry {
+  plan: LaunchPlan;
+  invoked: boolean;
+  cancelRequested: boolean;
+  projectId?: string;
+  settled?: Promise<DriverRunOutcome>;
+  cancel?: () => Promise<boolean>;
+}
+
+export function createFiniteCliDriver(config: {
+  pluginId: string;
+  registry: VerifiedCapabilityRegistry;
+  supervisor: WindowsJobSupervisor;
+  /** TRUSTED canonical directory for the child's TEMP/TMP (must be usable by the restricted identity). */
+  childTempDirectory: string;
+  /** TRUSTED extra environment (see the host's trustedEnvironment). */
+  trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>> };
+  outputProfile: OutputProfile;
+  now?: () => number;
+}): FiniteCliDriver {
+  if (config === null || typeof config !== 'object') throw new DriverError('DRIVER_CONFIG_INVALID');
+  const { pluginId, registry, supervisor, childTempDirectory, trustedEnvironment, outputProfile } = config;
+  const now = config.now ?? Date.now;
+  if (typeof pluginId !== 'string' || pluginId.length === 0) throw new DriverError('DRIVER_CONFIG_INVALID');
+  if (!registry || typeof registry.inspectOperation !== 'function') throw new DriverError('DRIVER_CONFIG_INVALID');
+  // No fallback: only the verified restricted identity is acceptable for this driver.
+  if (!supervisor || supervisor.kind !== 'WINDOWS_JOB_SUPERVISOR' || supervisor.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY') {
+    throw new DriverError('DRIVER_CONFIG_INVALID');
+  }
+  if (typeof childTempDirectory !== 'string' || childTempDirectory.length === 0) throw new DriverError('DRIVER_CONFIG_INVALID');
+  if (outputProfile !== 'codex-exec-jsonl-v1') throw new DriverError('DRIVER_CONFIG_INVALID');
+  const systemRoot = process.env.SystemRoot;
+  if (typeof systemRoot !== 'string') throw new DriverError('DRIVER_CONFIG_INVALID');
+
+  const runs = new Map<string, RunEntry>();
+
+  function templateIsSafe(template: readonly string[]): boolean {
+    if (template.filter((a) => a === PROMPT_PLACEHOLDER).length !== 1) return false;
+    return !template.some((a) => FORBIDDEN_TEMPLATE.test(a) || (a !== PROMPT_PLACEHOLDER && a.includes('{{')));
+  }
+
+  async function prepare(runId: string, operationId: string): Promise<PrepareResult> {
+    if (typeof runId !== 'string' || runId.length === 0 || typeof operationId !== 'string') return { ok: false, code: 'OPERATION_UNKNOWN' };
+    // A plan may be refreshed until the run is invoked (e.g. a launch refused for a busy worktree); never after.
+    if (runs.get(runId)?.invoked) return { ok: false, code: 'DUPLICATE_RUN' };
+    const ins = await registry.inspectOperation(pluginId, operationId);
+    if (!ins.ok) return { ok: false, code: ins.reason === 'UNKNOWN_OPERATION' || ins.reason === 'UNKNOWN_PLUGIN' ? 'OPERATION_UNKNOWN' : 'EXECUTABLE_CHANGED' };
+    if (!templateIsSafe(ins.operation.argvTemplate)) return { ok: false, code: 'TEMPLATE_UNSAFE' };
+    const plan: LaunchPlan = Object.freeze({
+      runId,
+      pluginId,
+      operationId,
+      manifestFingerprint: ins.record.manifestFingerprint,
+      executableSha256: ins.record.executable.sha256,
+      effectClass: ins.operation.effectClass,
+      timeoutMs: Math.min(ins.operation.timeoutMs, DEFAULT_PROCESS_HOST_LIMITS.timeoutMs),
+      maxOutputBytes: Math.min(ins.operation.maxOutputBytes, DEFAULT_PROCESS_HOST_LIMITS.maxStdoutBytes),
+      executionIdentity: supervisor.executionIdentity,
+    });
+    if (runs.get(runId)?.invoked) return { ok: false, code: 'DUPLICATE_RUN' }; // re-checked after the await
+    runs.set(runId, { plan, invoked: false, cancelRequested: false });
+    return { ok: true, plan };
+  }
+
+  function buildArgs(template: readonly string[], prompt: string, maxArgvBytes: number): string[] {
+    if (prompt.length === 0 || CONTROL.test(prompt)) throw new DriverError('PROMPT_UNREPRESENTABLE');
+    const at = template.indexOf(PROMPT_PLACEHOLDER);
+    if (prompt.startsWith('-') && template[at - 1] !== '--') throw new DriverError('PROMPT_UNREPRESENTABLE'); // could be read as an option
+    const args = template.map((a) => (a === PROMPT_PLACEHOLDER ? prompt : a));
+    const bytes = args.reduce((n, a) => n + Buffer.byteLength(a, 'utf8') + 1, 0);
+    if (bytes > maxArgvBytes) throw new DriverError('PROMPT_UNREPRESENTABLE');
+    return args;
+  }
+
+  function invoke(request: AuthorizedInvocation): Promise<RunReceipt> {
+    return (async () => {
+      const parsed = AuthorizedInvocationSchema.safeParse(request);
+      if (!parsed.success) throw new DriverError('INVOCATION_INVALID');
+      const inv = parsed.data;
+      if (inv.pluginId !== pluginId) throw new DriverError('PLUGIN_MISMATCH');
+      if (inv.securityTier !== 'PATH_CHECKS_ONLY') throw new DriverError('SECURITY_TIER_UNSUPPORTED');
+      const entry = runs.get(inv.runId);
+      if (!entry) throw new DriverError('NOT_PREPARED');
+      if (entry.invoked) throw new DriverError('DUPLICATE_RUN');
+      if (entry.plan.operationId !== inv.operationId) throw new DriverError('INVOCATION_INVALID');
+      entry.invoked = true; // spent before any await: a run id is invoked at most once
+      entry.projectId = inv.projectId;
+      const settle = (o: DriverRunOutcome): Promise<DriverRunOutcome> => Promise.resolve(Object.freeze(o));
+      if (entry.cancelRequested) {
+        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'CANCELLED_BEFORE_LAUNCH' });
+        return receipt(inv);
+      }
+      // Re-inspect: the pinned identity must still be exactly what was durably recorded at prepare time.
+      const ins = await registry.inspectOperation(pluginId, inv.operationId);
+      if (!ins.ok || ins.record.manifestFingerprint !== entry.plan.manifestFingerprint || ins.record.executable.sha256 !== entry.plan.executableSha256) {
+        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'EXECUTABLE_CHANGED' });
+        return receipt(inv);
+      }
+      const prompt = inv.params.prompt;
+      let args: string[];
+      try {
+        if (typeof prompt !== 'string') throw new DriverError('PROMPT_UNREPRESENTABLE');
+        args = buildArgs(ins.operation.argvTemplate, prompt, DEFAULT_PROCESS_HOST_LIMITS.maxArgvBytes);
+      } catch (e) {
+        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof DriverError ? e.code : 'PROMPT_UNREPRESENTABLE' });
+        return receipt(inv);
+      }
+      let host: ReturnType<typeof createBoundedProcessHost>;
+      try {
+        host = createBoundedProcessHost({
+          approvedProjectRoot: inv.workingDirectory,
+          approvedExecutablePath: ins.record.executable.canonicalPath,
+          approvedExecutableSha256: entry.plan.executableSha256,
+          supervisor,
+          limits: {
+            timeoutMs: Math.min(inv.timeoutMs, entry.plan.timeoutMs),
+            maxStdoutBytes: entry.plan.maxOutputBytes,
+            maxStderrBytes: entry.plan.maxOutputBytes,
+          },
+          ...(trustedEnvironment ? { trustedEnvironment } : {}),
+        });
+      } catch (e) {
+        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof ProcessHostError ? e.code : 'HOST_UNAVAILABLE' });
+        return receipt(inv);
+      }
+      if (entry.cancelRequested) { // a cancel that arrived during the awaits above; nothing between here and run() yields
+        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'CANCELLED_BEFORE_LAUNCH' });
+        return receipt(inv);
+      }
+      const running = host.run({
+        runId: inv.runId,
+        executablePath: ins.record.executable.canonicalPath,
+        args,
+        cwd: inv.workingDirectory,
+        environment: { SystemRoot: systemRoot as string, TEMP: childTempDirectory, TMP: childTempDirectory },
+      });
+      entry.cancel = () => host.cancel(inv.runId);
+      entry.settled = running.then(
+        (r) => Object.freeze(toOutcome(inv, r)),
+        (e) => Object.freeze({ kind: 'NOT_LAUNCHED' as const, code: e instanceof ProcessHostError ? e.code : 'HOST_FAILED' })
+      ).finally(() => { void host.close(); });
+      return receipt(inv);
+    })();
+  }
+
+  function receipt(inv: AuthorizedInvocation): RunReceipt {
+    return RunReceiptSchema.parse({ runId: inv.runId, pluginId: inv.pluginId, operationId: inv.operationId, startedAt: new Date(now()).toISOString() });
+  }
+
+  function toOutcome(inv: AuthorizedInvocation, r: ProcessHostResult): DriverRunOutcome {
+    const sev = r.supervision;
+    const parsed = parseCodexExecJsonl(inv, r, now);
+    return {
+      kind: 'FINISHED',
+      processOutcome: r.outcome,
+      processLaunched: sev ? sev.processLaunched : false,
+      exitCode: r.exitCode,
+      treeTerminated: r.processTreeTerminated,
+      executionIdentity: sev ? sev.executionIdentity : null,
+      childTokenVerified: sev ? sev.childTokenVerified : false,
+      jobAssignedBeforeResume: sev ? sev.jobAssignedBeforeResume : false,
+      supervisionProtocol: sev ? sev.protocol : null,
+      stdoutSha256: createHash('sha256').update(r.stdoutUtf8, 'utf8').digest('hex'),
+      stdoutBytes: Buffer.byteLength(r.stdoutUtf8, 'utf8'),
+      stdoutTruncated: r.stdoutTruncated,
+      stderrBytes: Buffer.byteLength(r.stderrUtf8, 'utf8'),
+      stderrTruncated: r.stderrTruncated,
+      durationMs: r.durationMs,
+      finalMessage: parsed.finalMessage,
+      unparsedLines: parsed.unparsedLines,
+      events: Object.freeze(parsed.events),
+    };
+  }
+
+  async function outcome(runId: string): Promise<DriverRunOutcome> {
+    const entry = runs.get(runId);
+    if (!entry || !entry.settled) throw new DriverError('UNKNOWN_RUN');
+    return entry.settled;
+  }
+
+  async function* observe(runId: RunId): AsyncIterable<NormalizedEvent> {
+    const o = await outcome(runId);
+    if (o.kind === 'FINISHED') for (const e of o.events) yield e;
+  }
+
+  async function cancel(runId: RunId, reason: string): Promise<CancelReceipt> {
+    const entry = runs.get(runId);
+    const at = (): string => new Date(now()).toISOString();
+    if (!entry) return CancelReceiptSchema.parse({ runId, cancelledAt: at(), acknowledged: false, processTerminated: false, reason });
+    entry.cancelRequested = true;
+    if (!entry.settled) return CancelReceiptSchema.parse({ runId, cancelledAt: at(), acknowledged: true, processTerminated: false, reason }); // never launched
+    if (entry.cancel) await entry.cancel();
+    const o = await entry.settled;
+    const terminated = o.kind === 'FINISHED' && o.processOutcome === 'CANCELLED' && (o.treeTerminated === true || !o.processLaunched);
+    return CancelReceiptSchema.parse({ runId, cancelledAt: at(), acknowledged: true, processTerminated: terminated, reason });
+  }
+
+  async function collect(runId: RunId): Promise<NormalizedResult> {
+    const o = await outcome(runId);
+    if (o.kind !== 'FINISHED' || !o.processLaunched) throw new DriverError('UNKNOWN_RUN'); // never manufacture a result for a run that did not execute
+    return NormalizedResultSchema.parse({
+      runId,
+      exitCode: o.exitCode ?? -1,
+      durationMs: Math.max(0, Math.round(o.durationMs)),
+      outputSummary: bounded(o.finalMessage ?? '', MAX_SUMMARY).text,
+      completedAt: new Date(now()).toISOString(),
+    });
+  }
+
+  async function probe(): Promise<CapabilityReport> {
+    const rec = registry.get(pluginId);
+    const live = rec ? await registry.revalidate(pluginId) : undefined;
+    return CapabilityReportSchema.parse({
+      pluginId,
+      installed: live?.ok === true,
+      ...(rec ? { installedVersion: rec.version } : {}),
+      capabilities: { supportsSession: false, supportsApproval: false, supportsResume: false, supportsStreaming: false },
+      details: {
+        driverType: 'FINITE_CLI',
+        outputProfile,
+        versionSource: 'MANIFEST_DECLARED',
+        behavioralProbe: 'NOT_PERFORMED',
+        executionIdentity: supervisor.executionIdentity,
+        securityTier: 'PATH_CHECKS_ONLY',
+      },
+    });
+  }
+
+  return Object.freeze({
+    pluginId,
+    executionIdentity: supervisor.executionIdentity,
+    prepare,
+    outcome,
+    probe,
+    invoke,
+    observe,
+    cancel,
+    collect,
+  });
+}
+
+/** Provider-specific parser (codex-exec-jsonl-v1). Bounded; every unrecognized line is kept as data, never executed or trusted. */
+function parseCodexExecJsonl(inv: AuthorizedInvocation, r: ProcessHostResult, now: () => number): { events: NormalizedEvent[]; finalMessage: string | null; unparsedLines: number } {
+  const events: NormalizedEvent[] = [];
+  let session: string | undefined;
+  let finalMessage: string | null = null;
+  let unparsedLines = 0;
+  let dropped = 0;
+  const ts = new Date(now()).toISOString();
+  const push = (eventKind: NormalizedEvent['eventKind'], payload: Record<string, unknown>): void => {
+    if (events.length >= MAX_EVENTS - 1) { dropped += 1; return; } // keep room for the terminal event
+    events.push(NormalizedEventV1Schema.parse({
+      schemaVersion: 1, eventId: `evt.${inv.runId}.${events.length + 1}`, runId: inv.runId, projectId: inv.projectId, pluginId: inv.pluginId,
+      timestamp: ts, eventKind, payload: { sequence: events.length + 1, ...payload }, ...(session ? { nativeSessionId: session } : {}),
+    }));
+  };
+  push('run_started', { operationId: inv.operationId, observation: 'RECONSTRUCTED_AFTER_EXIT' });
+  for (const raw of r.stdoutUtf8.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    if (line.trim().length === 0) continue;
+    let frame: unknown;
+    try { frame = JSON.parse(line); } catch { frame = undefined; }
+    if (!isObj(frame) || typeof frame.type !== 'string') {
+      unparsedLines += 1;
+      const b = bounded(line);
+      push('stdout_chunk', { text: b.text, truncated: b.truncated });
+      continue;
+    }
+    const item = isObj(frame.item) ? frame.item : undefined;
+    switch (frame.type) {
+      case 'thread.started':
+        if (typeof frame.thread_id === 'string' && frame.thread_id.length > 0 && frame.thread_id.length <= 128 && !CONTROL.test(frame.thread_id)) session = frame.thread_id;
+        break;
+      case 'turn.started':
+        push('agent_turn_started', {});
+        break;
+      case 'turn.completed': {
+        const u = isObj(frame.usage) ? frame.usage : {};
+        push('agent_turn_completed', { usage: { inputTokens: num(u.input_tokens), cachedInputTokens: num(u.cached_input_tokens), outputTokens: num(u.output_tokens) } });
+        break;
+      }
+      case 'item.started':
+      case 'item.completed':
+        if (item?.type === 'agent_message' && frame.type === 'item.completed' && typeof item.text === 'string') {
+          const b = bounded(item.text);
+          finalMessage = b.text;
+          push('agent_message', { text: b.text, truncated: b.truncated });
+        } else if (item?.type === 'command_execution') {
+          const cmd = bounded(typeof item.command === 'string' ? item.command : '', 2048);
+          push('tool_call', {
+            phase: frame.type === 'item.started' ? 'started' : 'completed',
+            command: cmd.text, commandTruncated: cmd.truncated,
+            status: typeof item.status === 'string' ? item.status.slice(0, 32) : null,
+            exitCode: typeof item.exit_code === 'number' && Number.isSafeInteger(item.exit_code) ? item.exit_code : null,
+          });
+        } else {
+          push('stdout_chunk', { frameType: frame.type, itemType: typeof item?.type === 'string' ? item.type.slice(0, 64) : null });
+        }
+        break;
+      default:
+        push('stdout_chunk', { frameType: frame.type.slice(0, 64) });
+    }
+  }
+  const terminal: NormalizedEvent['eventKind'] = r.outcome === 'EXITED' && r.exitCode === 0 ? 'run_completed' : r.outcome === 'CANCELLED' ? 'run_cancelled' : 'run_failed';
+  events.push(NormalizedEventV1Schema.parse({
+    schemaVersion: 1, eventId: `evt.${inv.runId}.${events.length + 1}`, runId: inv.runId, projectId: inv.projectId, pluginId: inv.pluginId,
+    timestamp: ts, eventKind: terminal,
+    payload: { sequence: events.length + 1, processOutcome: r.outcome, exitCode: r.exitCode, eventsDropped: dropped, unparsedLines },
+    ...(session ? { nativeSessionId: session } : {}),
+  }));
+  return { events, finalMessage, unparsedLines };
+}
