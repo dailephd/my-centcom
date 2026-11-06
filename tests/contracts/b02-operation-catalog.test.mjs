@@ -11,7 +11,9 @@ import { createOperationCatalog } from '../../apps/daemon/dist/plugins/registry/
 import { startSecureDaemon } from '../../apps/daemon/dist/bootstrap/secureMain.js';
 
 const ROOT = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'));
-const BASE = join(ROOT, '.switchyard-dev', 'cache', 'sw034-b02c');
+// SW-040: repos live in task scratch; data roots must be verified-private children of .switchyard-data.
+const BASE = join(ROOT, '.switchyard-dev', 'cache', 'sw040');
+const PRIVATE_BASE = join(ROOT, '.switchyard-data', 'sw040');
 const ORIGIN = 'chrome-extension://' + 'c'.repeat(32);
 const PLUGIN = 'plugin.b02-neutral';
 const defs = () => [
@@ -99,7 +101,7 @@ describe('SW-034 operation catalog (unit)', () => {
 });
 
 describe('SW-034 catalog + C03 grant decision through the real secure daemon (TEST SETUP uses trusted in-process hooks)', () => {
-  let dir, repo, daemon, token, principalId;
+  let dir, pdir, repo, daemon, token, principalId;
   const hdr = () => ({ origin: ORIGIN, authorization: 'Bearer ' + token });
   const body = (op, over = {}) => ({
     schemaVersion: 1, requestId: 'req.' + op + randomBytes(3).toString('hex'), projectId: 'project.disposable',
@@ -107,19 +109,24 @@ describe('SW-034 catalog + C03 grant decision through the real secure daemon (TE
     params: { prompt: 'hello' }, requestedAt: new Date().toISOString(), requiresUserApproval: true, ...over,
   });
   const dbCount = (table) => {
-    const db = new DatabaseSync(join(dir, 'data', 'secure-ledger.db'), { readOnly: true });
+    const db = new DatabaseSync(join(pdir, 'data', 'secure-ledger.db'), { readOnly: true });
     try { return db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n; } finally { db.close(); }
   };
 
   before(async () => {
     mkdirSync(BASE, { recursive: true });
-    dir = join(BASE, 'catalog-' + randomBytes(6).toString('hex'));
+    mkdirSync(PRIVATE_BASE, { recursive: true });
+    const id = randomBytes(6).toString('hex');
+    dir = join(BASE, 'catalog-' + id);
+    pdir = join(PRIVATE_BASE, 'catalog-' + id);
     mkdirSync(dir);
-    writeFileSync(join(dir, '.sw034-owner'), 'owned by b02-operation-catalog.test.mjs\n', { flag: 'wx' });
+    mkdirSync(pdir);
+    writeFileSync(join(dir, '.sw040-owner'), 'owned by b02-operation-catalog.test.mjs\n', { flag: 'wx' });
+    writeFileSync(join(pdir, '.sw040-owner'), 'owned by b02-operation-catalog.test.mjs\n', { flag: 'wx' });
     repo = join(dir, 'repo');
     mkdirSync(repo);
     execFileSync('git', ['init'], { cwd: repo, windowsHide: true, stdio: 'ignore' });
-    daemon = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(dir, 'data'), operationCatalog: createOperationCatalog(defs()) });
+    daemon = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(pdir, 'data'), operationCatalog: createOperationCatalog(defs()) });
     daemon.authority.registerApprovedProject('project.disposable', repo);
     const ch = daemon.authority.issuePairingChallenge(ORIGIN);
     const r = await call(daemon.url, 'POST', '/v1/pairing/complete', { headers: { origin: ORIGIN }, body: { schemaVersion: 1, challengeId: ch.challengeId, code: ch.code } });
@@ -133,7 +140,7 @@ describe('SW-034 catalog + C03 grant decision through the real secure daemon (TE
   });
   after(async () => {
     try { await daemon?.close(); } finally {
-      if (dir && existsSync(join(dir, '.sw034-owner'))) rmSync(dir, { recursive: true, force: true });
+      for (const d of [dir, pdir]) if (d && existsSync(join(d, '.sw040-owner'))) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   });
 
@@ -161,7 +168,7 @@ describe('SW-034 catalog + C03 grant decision through the real secure daemon (TE
   });
 
   it('a grant alone does not admit an operation the catalog does not define, and an empty catalog admits nothing', async () => {
-    const empty = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(dir, 'data-empty') });
+    const empty = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(pdir, 'data-empty') });
     try {
       assert.equal(empty.recovered, 0);
       empty.authority.registerApprovedProject('project.disposable', repo);

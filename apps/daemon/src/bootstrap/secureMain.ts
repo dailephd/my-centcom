@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, normalize, sep } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createDaemonApp } from './app.js';
@@ -14,16 +14,14 @@ import { SqliteLedger } from '../storage/sqliteLedger.js';
  * createDaemonApp factory in 'secure' mode. No driver, subprocess host, fixture token or
  * environment-derived credential is involved, and nothing here can launch a process.
  *
- * Data roots: a child of <projectRoot>\.switchyard-data is the PRODUCTION location and must pass the private
- * data root check (Windows DACL exactly {current user, SYSTEM}) before SQLite is opened and again for the
- * database files afterwards. The SW-034 scratch prefix remains permitted for bounded noninteractive tests and is
- * NOT claimed private. The attended operator console is created only when the caller passes operatorConsole.
+ * Data roots: there is exactly ONE policy for every invocation (compiled main.js, tests, any local caller). The data
+ * root must be a strict canonical child of <projectRoot>\.switchyard-data that passes the private data root check
+ * (Windows DACL exactly {current user, SYSTEM}) before SQLite is opened, and the database files are verified again
+ * afterwards. There is no scratch, test or skip mode: the SW-034 scratch location is not a secure data root. The
+ * attended operator console is created only when the caller passes operatorConsole.
  */
 
 export const SECURE_DB_FILE_NAME = 'secure-ledger.db';
-export const SCRATCH_OWNER_MARKER = '.sw034-owner';
-/** Non-production test scratch location, relative to the project root (unchanged since SW-034). */
-export const SCRATCH_DATA_PREFIX = join('.switchyard-dev', 'cache', 'sw034-b02c');
 /** Default production data root, relative to the project root. A NEW directory so existing data is never rewritten. */
 export const DEFAULT_PRIVATE_DATA_RELATIVE = join('.switchyard-data', 'private');
 /** Operator grants are short-lived read grants that always require user confirmation. */
@@ -32,7 +30,6 @@ export const OPERATOR_GRANT_TTL_MS = 60 * 60 * 1000;
 export type SecureStartupErrorCode =
   | 'PROJECT_ROOT_INVALID'
   | 'DATA_ROOT_INVALID'
-  | 'DATA_ROOT_NOT_OWNED'
   | 'PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED'
   | 'APPROVED_PROJECT_INVALID'
   | 'OPERATOR_CONSOLE_INVALID'
@@ -53,7 +50,7 @@ export class SecureStartupError extends Error {
 export interface SecureDaemonOptions {
   /** Absolute canonical root of the my-centcom checkout. */
   projectRoot: string;
-  /** Optional; defaults to <projectRoot>\.switchyard-data\private. Otherwise a .switchyard-data child or the sw034 scratch prefix. */
+  /** Optional; defaults to <projectRoot>\.switchyard-data\private. Otherwise a strict child of <projectRoot>\.switchyard-data; always verified private. */
   dataRoot?: string;
   /** Trusted local catalog; defaults to EMPTY (admits nothing). */
   operationCatalog?: OperationCatalog;
@@ -108,51 +105,26 @@ function verifyProjectRoot(projectRoot: unknown): string {
   return root;
 }
 
-interface PreparedDataRoot { dir: string; production: boolean }
-
-function prepareDataRoot(root: string, requested: string | undefined): PreparedDataRoot {
+/**
+ * The single data-root policy. Returns the canonical, verified-private directory or throws a sanitized code.
+ * Nothing is created or opened before the checks pass; a rejected path leaves no trace.
+ */
+function prepareDataRoot(root: string, requested: string | undefined): string {
   const dataParent = join(root, '.switchyard-data');
   const target = requested === undefined ? join(root, DEFAULT_PRIVATE_DATA_RELATIVE) : requested;
   if (typeof target !== 'string' || !isAbsolute(target) || target.split(/[\\/]+/).includes('..')) throw new SecureStartupError('DATA_ROOT_INVALID');
   const normalized = trimSep(normalize(target));
-  const isDataParent = same(normalized, dataParent);
-  const underProduction = normalized.length > dataParent.length && same(normalized.slice(0, dataParent.length + 1), dataParent + sep);
-  const scratchPrefix = join(root, SCRATCH_DATA_PREFIX);
-  const underScratch = normalized.length > scratchPrefix.length && same(normalized.slice(0, scratchPrefix.length + 1), scratchPrefix + sep);
-  if (!isDataParent && !underProduction && !underScratch) throw new SecureStartupError('DATA_ROOT_INVALID');
-
-  if (isDataParent) {
+  if (same(normalized, dataParent)) {
     // The shared runtime-data directory (and any database already in it) inherits broad permissions and is never rewritten.
     throw new SecureStartupError('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
   }
-  if (underProduction) {
-    try {
-      return { dir: assertOrInitializePrivateDataRoot({ projectRoot: root, dataRoot: normalized }).canonicalDataRoot, production: true };
-    } catch (e) {
-      if (e instanceof PrivateDataRootError) throw new SecureStartupError(e.code);
-      throw new SecureStartupError('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
-    }
+  try {
+    // Strict-child, real-directory and exact-DACL checks all live in the private data root owner.
+    return assertOrInitializePrivateDataRoot({ projectRoot: root, dataRoot: normalized }).canonicalDataRoot;
+  } catch (e) {
+    if (e instanceof PrivateDataRootError) throw new SecureStartupError(e.code);
+    throw new SecureStartupError('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
   }
-
-  // Test scratch (unchanged SW-034 behavior): every existing ancestor must be a real directory.
-  const rel = normalized.slice(root.length + 1).split(sep);
-  let cur = root;
-  for (const part of rel) {
-    cur = join(cur, part);
-    if (existsSync(cur)) {
-      canonicalExistingDir(cur, 'DATA_ROOT_INVALID');
-    } else {
-      mkdirSync(cur); // non-recursive: parents were verified one level at a time
-    }
-  }
-  const dataDir = canonicalExistingDir(normalized, 'DATA_ROOT_INVALID');
-  // Scratch is reusable only by its owner: an unmarked, non-empty directory is never touched.
-  const marker = join(dataDir, SCRATCH_OWNER_MARKER);
-  if (!existsSync(marker)) {
-    if (readdirSync(dataDir).length > 0) throw new SecureStartupError('DATA_ROOT_NOT_OWNED');
-    writeFileSync(marker, 'owned by SW-034 secure daemon scratch\n', { flag: 'wx' });
-  }
-  return { dir: dataDir, production: false };
 }
 
 const PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -221,7 +193,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   if (consoleOpts !== undefined && (typeof consoleOpts?.input?.on !== 'function' || typeof consoleOpts?.output?.write !== 'function')) {
     throw new SecureStartupError('OPERATOR_CONSOLE_INVALID');
   }
-  const data = prepareDataRoot(root, options.dataRoot); // production roots are verified private BEFORE SQLite is opened
+  const dataDir = prepareDataRoot(root, options.dataRoot); // verified private BEFORE SQLite is opened or a port is bound
   let catalog: OperationCatalog;
   try {
     catalog = options.operationCatalog ?? createOperationCatalog();
@@ -232,17 +204,15 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
 
   let ledger: SqliteLedger;
   try {
-    ledger = new SqliteLedger(join(data.dir, SECURE_DB_FILE_NAME)); // reopens and migrates; never resets
+    ledger = new SqliteLedger(join(dataDir, SECURE_DB_FILE_NAME)); // reopens and migrates; never resets
   } catch {
     throw new SecureStartupError('LEDGER_OPEN_FAILED');
   }
-  if (data.production) {
-    try {
-      verifyPrivateDataFiles(data.dir); // database, WAL and SHM as created
-    } catch {
-      ledger.close();
-      throw new SecureStartupError('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
-    }
+  try {
+    verifyPrivateDataFiles(dataDir); // database, WAL and SHM as created
+  } catch {
+    ledger.close();
+    throw new SecureStartupError('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
   }
   const now = options.now ?? Date.now;
   let app: FastifyInstance | undefined;

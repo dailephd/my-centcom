@@ -156,7 +156,7 @@ describe('SW-038 startSecureDaemon production data-root policy', () => {
     await d2.close();
   });
 
-  it('keeps the SW-034 scratch whitelist and rejects everything else, including traversal and outside paths', async () => {
+  it('rejects every non-.switchyard-data child, including other cache paths, traversal and outside paths (the SW-034 scratch exception was removed by SW-040)', async () => {
     await rejects(opts(join(ROOT, '.switchyard-dev', 'cache', 'other-place')), 'DATA_ROOT_INVALID');
     await rejects(opts(base + '\\a\\..\\b'), 'DATA_ROOT_INVALID');
     await rejects(opts(join(ROOT, '..', 'outside-sw038')), 'DATA_ROOT_INVALID');

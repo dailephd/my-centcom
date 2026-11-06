@@ -11,18 +11,22 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { startSecureDaemon, SecureStartupError } from '../../apps/daemon/dist/bootstrap/secureMain.js';
 import { createOperationCatalog } from '../../apps/daemon/dist/plugins/registry/operationCatalog.js';
+import { assertOrInitializePrivateDataRoot } from '../../apps/daemon/dist/bootstrap/privateDataRoot.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = realpathSync.native(resolve(HERE, '..', '..'));
 const MAIN_JS = join(ROOT, 'apps', 'daemon', 'dist', 'bootstrap', 'main.js');
-const BASE = join(ROOT, '.switchyard-dev', 'cache', 'sw034-b02c');
+// SW-040: the secure entry accepts only verified-private strict children of .switchyard-data. Repos and other
+// non-data fixtures live in task scratch; every DATA root lives under the private test tree.
+const BASE = join(ROOT, '.switchyard-dev', 'cache', 'sw040');
+const PRIVATE_BASE = join(ROOT, '.switchyard-data', 'sw040');
 const ORIGIN = 'chrome-extension://' + 'e'.repeat(32);
 const ORIGIN_OTHER = 'chrome-extension://' + 'f'.repeat(32);
 const PLUGIN = 'plugin.b02-neutral';
 const OP = 'op.b02-read';
 const catalog = () => createOperationCatalog([{ pluginId: PLUGIN, operationId: OP, effectClass: 'read', verified: true }]);
 
-let dir, repo;
+let dir, pdir, repo;
 const started = [];
 const children = new Set();
 
@@ -53,7 +57,7 @@ const prep = (n, over = {}) => ({
 const handles = () => process.getActiveResourcesInfo().filter((n) => n === 'ProcessWrap').length;
 
 async function boot(name, extra = {}) {
-  const dataRoot = join(dir, name);
+  const dataRoot = join(pdir, name);
   const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot, operationCatalog: catalog(), ...extra });
   started.push(d);
   return { d, dataRoot, db: join(dataRoot, 'secure-ledger.db') };
@@ -100,9 +104,14 @@ function runMain(env, { wantListen = false } = {}) {
 
 before(() => {
   mkdirSync(BASE, { recursive: true });
-  dir = join(BASE, 'startup-' + randomBytes(6).toString('hex'));
+  mkdirSync(PRIVATE_BASE, { recursive: true });
+  const id = randomBytes(6).toString('hex');
+  dir = join(BASE, 'startup-' + id);
+  pdir = join(PRIVATE_BASE, 'startup-' + id);
   mkdirSync(dir);
-  writeFileSync(join(dir, '.sw034-owner'), 'owned by b02-secure-startup.test.mjs\n', { flag: 'wx' });
+  mkdirSync(pdir);
+  writeFileSync(join(dir, '.sw040-owner'), 'owned by b02-secure-startup.test.mjs\n', { flag: 'wx' });
+  writeFileSync(join(pdir, '.sw040-owner'), 'owned by b02-secure-startup.test.mjs\n', { flag: 'wx' });
   repo = join(dir, 'repo');
   mkdirSync(repo);
   execFileSync('git', ['init'], { cwd: repo, windowsHide: true, stdio: 'ignore' });
@@ -112,12 +121,12 @@ after(async () => {
   for (const d of started) { try { await d.close(); } catch { /* already closed */ } }
   const link = join(dir ?? '', 'junction');
   try { if (lstatSync(link).isSymbolicLink()) rmdirSync(link); } catch { /* absent */ }
-  if (dir && existsSync(join(dir, '.sw034-owner'))) rmSync(dir, { recursive: true, force: true });
+  for (const d of [dir, pdir]) if (d && existsSync(join(d, '.sw040-owner'))) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 describe('SW-034 startSecureDaemon: loopback-only, fail-closed, no process, no fixture surface', () => {
   it('starts with an EMPTY default catalog, binds 127.0.0.1 only, and /health is noninformative', async () => {
-    const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(dir, 'empty') });
+    const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(pdir, 'empty') });
     started.push(d);
     assert.equal(d.app.server.address().address, '127.0.0.1');
     assert.match(d.url, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -131,7 +140,7 @@ describe('SW-034 startSecureDaemon: loopback-only, fail-closed, no process, no f
   });
 
   it('a non-loopback interface cannot reach the listener', async () => {
-    const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(dir, 'loopback') });
+    const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(pdir, 'loopback') });
     started.push(d);
     const external = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal);
     if (!external) { await d.close(); return; } // no external IPv4 interface: recorded as NOT_VERIFIED in the report
@@ -146,7 +155,7 @@ describe('SW-034 startSecureDaemon: loopback-only, fail-closed, no process, no f
   });
 
   it('rejects invalid ports, unsafe or unverified project roots, unexpected data roots and an unowned data directory, without deleting anything', async () => {
-    for (const port of [-1, 65536, 1.5, '80', NaN, null]) await rejects({ projectRoot: ROOT, dataRoot: join(dir, 'p'), port }, 'PORT_INVALID');
+    for (const port of [-1, 65536, 1.5, '80', NaN, null]) await rejects({ projectRoot: ROOT, dataRoot: join(pdir, 'p'), port }, 'PORT_INVALID');
     await rejects({ projectRoot: 'relative/path' }, 'PROJECT_ROOT_INVALID');
     await rejects({ projectRoot: '' }, 'PROJECT_ROOT_INVALID');
     await rejects({ projectRoot: join(ROOT, 'does-not-exist') }, 'PROJECT_ROOT_INVALID');
@@ -158,26 +167,31 @@ describe('SW-034 startSecureDaemon: loopback-only, fail-closed, no process, no f
     await rejects({ projectRoot: ROOT, dataRoot: join(link, 'x') }, 'DATA_ROOT_INVALID');
     await rejects({ projectRoot: ROOT, dataRoot: dir + '\\a\\..\\b' }, 'DATA_ROOT_INVALID');
     await rejects({ projectRoot: ROOT, dataRoot: join(ROOT, '.switchyard-dev', 'cache', 'other-place') }, 'DATA_ROOT_INVALID');
+    // The historical SW-034 scratch location is no longer a secure data root (SW-040); nothing is created there.
+    const legacy = join(ROOT, '.switchyard-dev', 'cache', 'sw034-b02c');
+    const legacyList = () => (existsSync(legacy) ? readdirSync(legacy).join('|') : 'ABSENT');
+    const legacyBefore = legacyList();
+    await rejects({ projectRoot: ROOT, dataRoot: join(legacy, 'x') }, 'DATA_ROOT_INVALID');
+    assert.equal(legacyList(), legacyBefore);
     await rejects({ projectRoot: ROOT, dataRoot: join(dirname(ROOT), 'sw034-outside') }, 'DATA_ROOT_INVALID');
     await rejects({ projectRoot: ROOT, dataRoot: 'relative' }, 'DATA_ROOT_INVALID');
     await rejects({ projectRoot: ROOT, dataRoot: ROOT }, 'DATA_ROOT_INVALID');
-    // A junction inside the scratch tree that points elsewhere is not followed.
-    await rejects({ projectRoot: ROOT, dataRoot: join(link, '.switchyard-dev', 'cache', 'sw034-b02c', 'x') }, 'DATA_ROOT_INVALID');
+    // A junction in the project path that points elsewhere is not followed.
+    await rejects({ projectRoot: ROOT, dataRoot: join(link, '.switchyard-data', 'sw040', 'x') }, 'DATA_ROOT_INVALID');
     try { rmdirSync(link); } catch { /* removed in after() */ }
-    // Unowned, non-empty directory: refused and left untouched.
-    const unowned = join(dir, 'unowned');
+    // Unowned, non-empty directory with an ordinary inherited ACL: refused (not private) and left untouched.
+    const unowned = join(pdir, 'unowned');
     mkdirSync(unowned);
     writeFileSync(join(unowned, 'precious.txt'), 'keep me');
-    await rejects({ projectRoot: ROOT, dataRoot: unowned }, 'DATA_ROOT_NOT_OWNED');
+    await rejects({ projectRoot: ROOT, dataRoot: unowned }, 'PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
     assert.deepEqual(readdirSync(unowned), ['precious.txt']);
     assert.equal(readFileSync(join(unowned, 'precious.txt'), 'utf8'), 'keep me');
-    await rejects({ projectRoot: ROOT, dataRoot: join(dir, 'c'), operationCatalog: {} }, 'CATALOG_INVALID');
+    await rejects({ projectRoot: ROOT, dataRoot: join(pdir, 'c'), operationCatalog: {} }, 'CATALOG_INVALID');
   });
 
   it('never overwrites existing data: a future-schema or non-database file fails closed and is left as found', async () => {
-    const future = join(dir, 'future');
-    mkdirSync(future);
-    writeFileSync(join(future, '.sw034-owner'), 'owned\n');
+    const future = join(pdir, 'future');
+    assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot: future }); // the real helper; the database inherits its private ACL
     const dbp = join(future, 'secure-ledger.db');
     const raw = new DatabaseSync(dbp);
     raw.exec('CREATE TABLE marker (v TEXT); INSERT INTO marker VALUES (\'keep\'); PRAGMA user_version=99');
@@ -189,9 +203,8 @@ describe('SW-034 startSecureDaemon: loopback-only, fail-closed, no process, no f
       assert.equal(check.prepare('SELECT v FROM marker').get().v, 'keep');
     } finally { check.close(); }
 
-    const junk = join(dir, 'junk');
-    mkdirSync(junk);
-    writeFileSync(join(junk, '.sw034-owner'), 'owned\n');
+    const junk = join(pdir, 'junk');
+    assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot: junk });
     const bytes = Buffer.from('this is not a sqlite database, do not overwrite');
     writeFileSync(join(junk, 'secure-ledger.db'), bytes);
     await rejects({ projectRoot: ROOT, dataRoot: junk }, 'LEDGER_OPEN_FAILED');
@@ -199,12 +212,12 @@ describe('SW-034 startSecureDaemon: loopback-only, fail-closed, no process, no f
   });
 
   it('a port already in use fails closed with a sanitized code and closes the ledger', async () => {
-    const first = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(dir, 'busy') });
+    const first = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(pdir, 'busy') });
     started.push(first);
-    await rejects({ projectRoot: ROOT, dataRoot: join(dir, 'busy2'), port: first.port }, 'LISTEN_FAILED');
+    await rejects({ projectRoot: ROOT, dataRoot: join(pdir, 'busy2'), port: first.port }, 'LISTEN_FAILED');
     await first.close();
     // The failed attempt released its database handle: the directory can be reused immediately.
-    const again = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(dir, 'busy2') });
+    const again = await startSecureDaemon({ projectRoot: ROOT, dataRoot: join(pdir, 'busy2') });
     started.push(again);
     await again.close();
   });
@@ -349,8 +362,8 @@ describe('SW-034 direct entry (real child processes, bounded to 15 s / 256 KiB, 
     assert.match(c.err, /MODE_INVALID/);
   });
 
-  it('explicit verified root + scratch data root starts the secure daemon; fixture token and /v1/dispatch are absent; invalid PORT fails', async () => {
-    const dataRoot = join(dir, 'direct-data');
+  it('explicit verified root + private .switchyard-data child starts the secure daemon; fixture token and /v1/dispatch are absent; invalid PORT fails', async () => {
+    const dataRoot = join(pdir, 'direct-data');
     const st = runMain({ MY_CENTCOM_PROJECT_ROOT: ROOT, MY_CENTCOM_DATA_ROOT: dataRoot, PORT: '0' });
     try {
       const port = await st.port();
