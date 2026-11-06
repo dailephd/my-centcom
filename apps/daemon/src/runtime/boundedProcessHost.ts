@@ -288,6 +288,74 @@ function decodeBounded(chunks: Buffer[], truncated: boolean): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(buf);
 }
 
+/**
+ * Trusted runtime environment (SW-048). A trusted in-process owner may approve a small, fixed set of EXTRA environment
+ * entries at construction time (for example a scratch-isolated per-process home directory that a CLI needs to start). It is
+ * not part of the run request: the request schema and its environment allowlist are unchanged, and a request can never
+ * add, replace or shadow one of these entries (a case-insensitive collision is ENV_INVALID).
+ *
+ * Every entry is validated when the host is built AND again before each run: the name must be a plain identifier that is
+ * not request-controlled, not a loader/interpreter/shell/home hook and not credential-shaped; the value must be either the
+ * machine's own SystemDrive or an existing canonical directory (no link, junction, short-name alias) that lies inside a
+ * trusted containment root. Nothing is read from the process environment except the machine's own SystemDrive/SystemRoot.
+ * The OS may still add variables of its own to a child; this host cannot remove those and does not claim to.
+ */
+const TRUSTED_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const TRUSTED_ENV_MAX_ENTRIES = 6;
+const TRUSTED_ENV_RESERVED = new Set([
+  'systemroot', 'windir', 'temp', 'tmp', 'path', 'pathext', 'comspec', 'psmodulepath', 'prompt', 'home', 'homedrive', 'homepath', 'userprofile',
+  'username', 'userdomain', 'logonserver', 'programdata', 'programfiles', 'allusersprofile', 'public', 'computername',
+  'java_tool_options', '_java_options', 'jdk_java_options', 'pythonstartup', 'pythonpath', 'pythonhome', 'perl5opt', 'perllib', 'rubyopt', 'rubylib',
+  'electron_run_as_node', 'ld_preload', 'ld_library_path', 'dyld_insert_libraries', 'cmd',
+]);
+const TRUSTED_ENV_DENY = [/^node_/i, /^npm_/i, /^git_/i, /^dyld_/i, /^ld_/i, /token|secret|passw|credential|api_?key|bearer|approval|pairing|cookie|session/i];
+
+interface TrustedEnvEntry { key: string; value: string; kind: 'drive' | 'dir' }
+interface TrustedEnv { root: string; entries: readonly TrustedEnvEntry[] }
+
+const within = (path: string, root: string): boolean => sameFs(path, root) || (WIN ? path.toLowerCase().startsWith((root + sep).toLowerCase()) : path.startsWith(root + sep));
+
+function hostSystemDrive(): string | undefined {
+  const d = process.env.SystemDrive ?? (typeof process.env.SystemRoot === 'string' ? process.env.SystemRoot.slice(0, 2) : undefined);
+  return typeof d === 'string' && /^[A-Za-z]:$/.test(d) ? d : undefined;
+}
+
+function validateTrustedEnvironment(cfg: unknown): TrustedEnv | undefined {
+  if (cfg === undefined) return undefined;
+  if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) return fail('CONFIG_INVALID');
+  const proto = Object.getPrototypeOf(cfg);
+  if (proto !== Object.prototype && proto !== null) return fail('CONFIG_INVALID');
+  const top = Object.keys(cfg as Record<string, unknown>);
+  if (top.length !== 2 || !top.includes('containmentRoot') || !top.includes('entries')) return fail('CONFIG_INVALID');
+  const root = canonicalReal((cfg as { containmentRoot: unknown }).containmentRoot, 'dir', 'CONFIG_INVALID');
+  const raw = (cfg as { entries: unknown }).entries;
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return fail('CONFIG_INVALID');
+  const rproto = Object.getPrototypeOf(raw);
+  if (rproto !== Object.prototype && rproto !== null) return fail('CONFIG_INVALID');
+  const keys = Object.keys(raw as Record<string, unknown>);
+  if (keys.length === 0 || keys.length > TRUSTED_ENV_MAX_ENTRIES) return fail('CONFIG_INVALID');
+  const seen = new Set<string>();
+  const entries: TrustedEnvEntry[] = [];
+  for (const key of keys) {
+    const lower = key.toLowerCase();
+    if (!TRUSTED_ENV_NAME.test(key) || seen.has(lower)) return fail('CONFIG_INVALID');
+    seen.add(lower);
+    if (lower !== 'systemdrive' && (TRUSTED_ENV_RESERVED.has(lower) || TRUSTED_ENV_DENY.some((re) => re.test(key)))) return fail('CONFIG_INVALID');
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value !== 'string' || value.length === 0 || Buffer.byteLength(value, 'utf8') > MAX_ENV_VALUE_BYTES || CONTROL.test(value) || LONE_SURROGATE.test(value)) return fail('CONFIG_INVALID');
+    if (lower === 'systemdrive') {
+      const d = hostSystemDrive();
+      if (d === undefined || value.toLowerCase() !== d.toLowerCase()) return fail('CONFIG_INVALID'); // a reference to the real runtime, never a substitute
+      entries.push({ key, value, kind: 'drive' });
+    } else {
+      const real = canonicalReal(value, 'dir', 'CONFIG_INVALID');
+      if (!within(real, root) || value.includes(';')) return fail('CONFIG_INVALID');
+      entries.push({ key, value: real, kind: 'dir' });
+    }
+  }
+  return Object.freeze({ root, entries: Object.freeze(entries.map((e) => Object.freeze(e))) });
+}
+
 type ChildLike = Pick<ChildProcess, 'stdout' | 'stderr' | 'once' | 'removeAllListeners' | 'kill'>;
 
 interface ActiveRun {
@@ -305,6 +373,8 @@ export function createBoundedProcessHost(config: {
   limits?: Partial<ProcessHostLimits>;
   /** TRUSTED, in-process only; never derived from a run request. Absent = the original plain spawn behavior. */
   supervisor?: WindowsJobSupervisor;
+  /** TRUSTED, in-process only (SW-048): fixed extra environment entries; see validateTrustedEnvironment. Absent = unchanged behavior. */
+  trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>> };
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
   cancel(runId: string): Promise<boolean>;
@@ -323,11 +393,31 @@ export function createBoundedProcessHost(config: {
   const exeIdentity = identityOf(exeCanon);
   const exePinned = pinnedIdentityOf(exeCanon);
   const exeDir = trimSep(normalize(join(exeCanon, '..')));
+  const trustedEnv = validateTrustedEnvironment(config.trustedEnvironment); // frozen copy; later mutation of config has no effect
 
   const used = new Set<string>();
   let active: ActiveRun | undefined;
   let closed = false;
   let closePromise: Promise<void> | undefined;
+
+  /** Merges the frozen trusted entries after re-validating them against the live filesystem; a request key can never collide. */
+  function withTrustedEnvironment(base: Record<string, string>): Record<string, string> {
+    if (!trustedEnv) return base;
+    const rootNow = canonicalReal(trustedEnv.root, 'dir', 'ENV_INVALID');
+    if (!sameFs(rootNow, trustedEnv.root)) return fail('ENV_INVALID');
+    const out: Record<string, string> = { ...base };
+    const present = new Set(Object.keys(base).map((k) => k.toLowerCase()));
+    for (const e of trustedEnv.entries) {
+      if (present.has(e.key.toLowerCase())) return fail('ENV_INVALID');
+      if (e.kind === 'dir') {
+        const real = canonicalReal(e.value, 'dir', 'ENV_INVALID');
+        if (!sameFs(real, e.value) || !within(real, rootNow)) return fail('ENV_INVALID');
+      }
+      out[e.key] = e.value;
+    }
+    if (supervisor && Object.keys(out).length > 8) return fail('ENV_INVALID'); // the Windows helper accepts at most 8 entries
+    return out;
+  }
 
   function run(request: ProcessHostRequest): Promise<ProcessHostResult> {
     // Everything up to the spawn is synchronous, so the single-flight slot is taken atomically.
@@ -355,7 +445,7 @@ export function createBoundedProcessHost(config: {
     const cwd = canonicalReal(request.cwd, 'dir', 'CWD_NOT_APPROVED_ROOT');
     if (!sameFs(cwd, rootCanon)) return fail('CWD_NOT_APPROVED_ROOT');
     const args = validateArgs(request.args, limits);
-    const env = buildEnvironment(request.environment, exeDir);
+    const env = withTrustedEnvironment(buildEnvironment(request.environment, exeDir));
 
     // Single-flight slot is taken NOW, synchronously, before the asynchronous content check below.
     const startedAt = process.hrtime.bigint();

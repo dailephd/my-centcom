@@ -48,6 +48,12 @@ switch (mode) {
       process.stdout.write('héllo € 😀\n');
     } else if (what === 'argv') {
       process.stdout.write(JSON.stringify(extra) + '\n');
+    } else if (what === 'envvalue') {
+      // SW-048: read-only; prints one variable's value (or <unset>) so tests can prove what the host passed. No write, no exec.
+      const name = extra[0];
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name ?? '')) usage('env-name');
+      const found = Object.keys(process.env).find((k) => k.toLowerCase() === name.toLowerCase());
+      process.stdout.write(`${name}=${found === undefined ? '<unset>' : process.env[found]}\n`);
     } else if (what === 'cwd') {
       process.stdout.write(process.cwd() + '\n');
     } else usage('what');
