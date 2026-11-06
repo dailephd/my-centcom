@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 4;
+export const LEDGER_SCHEMA_VERSION = 5;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -176,6 +176,44 @@ ALTER TABLE run_launches ADD COLUMN code_inputs_sha256 TEXT CHECK (code_inputs_s
 ALTER TABLE run_outcomes ADD COLUMN stdin_status TEXT CHECK (stdin_status IS NULL OR stdin_status IN ('NOT_REQUESTED','NOT_ATTEMPTED','DELIVERED_EOF','EARLY_EXIT','ERROR'));
 ALTER TABLE run_outcomes ADD COLUMN stdin_bytes_written INTEGER;
 `;
+
+/**
+ * Additive migration 4 -> 5 (SW-058, B05): the immutable final-text return snapshot of ONE completed run (UNIQUE run_id). Rows can be inserted once and are
+ * then undeletable and unupdatable at the database level; the digest is checked again on every read. Existing tables are not altered.
+ */
+export const MIGRATION_V5_SQL = `
+CREATE TABLE return_snapshots (
+  return_id TEXT PRIMARY KEY CHECK (return_id GLOB 'ret.????????????????????????????????'),
+  run_id TEXT NOT NULL UNIQUE REFERENCES run_intents(run_id),
+  principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+  project_id TEXT NOT NULL REFERENCES projects(project_id),
+  text_sha256 TEXT NOT NULL CHECK (length(text_sha256) = 64),
+  text_bytes INTEGER NOT NULL CHECK (text_bytes BETWEEN 1 AND 16384),
+  text_content TEXT NOT NULL CHECK (length(text_content) > 0),
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER return_snapshots_no_update BEFORE UPDATE ON return_snapshots BEGIN SELECT RAISE(ABORT, 'RETURN_SNAPSHOT_IMMUTABLE'); END;
+CREATE TRIGGER return_snapshots_no_delete BEFORE DELETE ON return_snapshots BEGIN SELECT RAISE(ABORT, 'RETURN_SNAPSHOT_IMMUTABLE'); END;
+`;
+
+export interface ReturnSnapshotRow {
+  returnId: string;
+  runId: string;
+  projectId: string;
+  text: string;
+  sha256: string;
+  bytes: number;
+  createdAt: string;
+}
+
+/** C08 policy answer, computed by the artifacts owner from committed evidence; the ledger only stores and verifies. */
+export type ReturnDecision = { kind: 'REFUSE'; code: string } | { kind: 'SNAPSHOT'; text: string; returnId: string };
+
+export type ReturnPrepareResult =
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'REFUSED'; code: string }
+  | { kind: 'CONFLICT'; code: string }
+  | { kind: 'OK'; snapshot: ReturnSnapshotRow; duplicate: boolean };
 
 export type GitObservationRow =
   | { status: 'OBSERVED'; branch: string; headCommit: string; clean: boolean; dirtyFiles: readonly string[]; untrackedFiles: readonly string[]; observedAt: string }
@@ -378,6 +416,7 @@ export class SqliteLedger {
             const ins = this.db.prepare('INSERT INTO prompt_snapshots (run_id, prompt_sha256, prompt_bytes, created_at) VALUES (?, ?, ?, ?)');
             for (const r of old) ins.run(r.run_id, sha256Hex(r.prompt_text), Math.max(1, Buffer.byteLength(r.prompt_text, 'utf8')), r.created_at);
           }
+          if (from < 5) this.db.exec(MIGRATION_V5_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -821,6 +860,35 @@ export class SqliteLedger {
       },
       git: { before: git('BEFORE'), after: git('AFTER') },
     };
+  }
+
+  /**
+   * SW-058: creates (once) or re-reads (idempotently) the immutable return snapshot of one run owned by `principalId`. Everything happens in one BEGIN
+   * IMMEDIATE transaction on committed rows. `decide` is the C08 policy (completed, clean, bounded, untruncated); a stored snapshot whose digest no longer
+   * matches its bytes, or that differs from what the committed evidence now yields, is a CONFLICT and is never overwritten or returned.
+   */
+  prepareReturnSnapshot(principalId: string, runId: string, nowIso: string, decide: (run: RunDetail, evidence: RunEvidence) => ReturnDecision): ReturnPrepareResult {
+    return this.immediate<ReturnPrepareResult>(() => {
+      const run = this.getRunDetailForPrincipal(principalId, runId);
+      if (!run) return { kind: 'NOT_FOUND' };
+      const plan = decide(run, this.getRunEvidence(runId));
+      const row = this.db.prepare('SELECT return_id, run_id, project_id, text_sha256, text_bytes, text_content, created_at FROM return_snapshots WHERE run_id = ?').get(runId) as
+        | { return_id: string; run_id: string; project_id: string; text_sha256: string; text_bytes: number; text_content: string; created_at: string } | undefined;
+      if (row) {
+        const snapshot: ReturnSnapshotRow = { returnId: row.return_id, runId: row.run_id, projectId: row.project_id, text: row.text_content, sha256: row.text_sha256, bytes: row.text_bytes, createdAt: row.created_at };
+        if (sha256Hex(snapshot.text) !== snapshot.sha256 || Buffer.byteLength(snapshot.text, 'utf8') !== snapshot.bytes) return { kind: 'CONFLICT', code: 'RETURN_SNAPSHOT_TAMPERED' };
+        if (plan.kind === 'REFUSE') return { kind: 'REFUSED', code: plan.code };
+        if (plan.returnId !== snapshot.returnId || sha256Hex(plan.text) !== snapshot.sha256) return { kind: 'CONFLICT', code: 'RETURN_SNAPSHOT_CONFLICT' };
+        return { kind: 'OK', snapshot, duplicate: true };
+      }
+      if (plan.kind === 'REFUSE') return { kind: 'REFUSED', code: plan.code };
+      const sha = sha256Hex(plan.text);
+      const bytes = Buffer.byteLength(plan.text, 'utf8');
+      this.db
+        .prepare('INSERT INTO return_snapshots (return_id, run_id, principal_id, project_id, text_sha256, text_bytes, text_content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(plan.returnId, runId, principalId, run.projectId, sha, bytes, plan.text, nowIso);
+      return { kind: 'OK', snapshot: { returnId: plan.returnId, runId, projectId: run.projectId, text: plan.text, sha256: sha, bytes, createdAt: nowIso }, duplicate: false };
+    });
   }
 
   countEvents(runId: string): number {

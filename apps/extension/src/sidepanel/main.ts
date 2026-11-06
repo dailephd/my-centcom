@@ -21,7 +21,9 @@ interface WorkerReply {
   lifecycleState?: string;
   duplicate?: boolean;
   updatedAt?: string;
+  receipt?: { returnId?: string; runId?: string; sha256?: string; bytes?: number; insertionMode?: string; readback?: string; submission?: string };
   view?: {
+    returnId?: string; provenance?: string;
     captureId?: string; text?: string; sha256?: string; bytes?: number; source?: string; state?: string; fidelity?: string;
     attestation?: string; expiresAt?: string; warnings?: string[];
   };
@@ -47,6 +49,9 @@ const describe = (r: WorkerReply): string => {
     case 'PAIRED': return `PAIRED 127.0.0.1:${r.port}`;
     case 'CAPTURED': return `CAPTURED ${r.view?.bytes} bytes sha256=${r.view?.sha256} ${r.view?.state}`;
     case 'NO_CAPTURE_HELD': return 'NO_CAPTURE_HELD';
+    case 'RETURN_PREPARED': return `RETURN_PREPARED ${r.view?.bytes} bytes sha256=${r.view?.sha256} ${r.view?.state}`;
+    case 'NO_RETURN_HELD': return 'NO_RETURN_HELD';
+    case 'INSERTED': return `INSERTED ${r.receipt?.bytes} bytes sha256=${r.receipt?.sha256} readback=${r.receipt?.readback} ${r.receipt?.submission}`;
     case 'PREPARED': return `${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate request, same run)' : ''}`;
     case 'CANCEL_ACCEPTED': return `${r.runId} ${r.lifecycleState} (accepted; check status for the final state)`;
     case 'STATUS': return `${r.runId} ${r.lifecycleState}`;
@@ -57,7 +62,7 @@ const describe = (r: WorkerReply): string => {
 };
 
 /** One in-flight action at a time: the buttons are disabled until the worker answers. */
-const buttons = ['pair-btn', 'disconnect-btn', 'capture-btn', 'dispatch-btn', 'prepare-btn', 'status-btn', 'approve-btn', 'cancel-btn'];
+const buttons = ['pair-btn', 'disconnect-btn', 'capture-btn', 'dispatch-btn', 'prepare-btn', 'status-btn', 'approve-btn', 'cancel-btn', 'prepare-return-btn', 'insert-return-btn'];
 let inFlight = false;
 
 async function act(message: Record<string, unknown>, target: string, after?: (r: WorkerReply) => void): Promise<void> {
@@ -113,6 +118,34 @@ $('capture-btn').addEventListener('click', () => {
     const message = { type: 'CAPTURE', tabId: typeof tab?.id === 'number' ? tab.id : -1, userActivation: navigator.userActivation.isActive };
     await act(message, 'run-status', renderCapture);
   })();
+});
+
+/** Inert preview of the worker-held return snapshot: textContent only, a read-only <pre>. */
+function renderReturn(r: WorkerReply): void {
+  const v = r.view;
+  if (!r.ok || !v) {
+    show('ret-meta', r.ok ? 'Nothing prepared.' : `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`);
+    show('ret-text', '');
+    return;
+  }
+  show('ret-text', String(v.text ?? ''));
+  show('ret-meta', [
+    `returnId=${v.returnId}`, `${v.bytes} bytes`, `sha256=${v.sha256}`, `source=${v.source}`, `state=${v.state}`, `provenance=${v.provenance}`,
+    ...(v.warnings ?? []).map((w) => `WARNING ${w}`),
+  ].join('\n'));
+}
+
+$('prepare-return-btn').addEventListener('click', () => {
+  void act({ type: 'PREPARE_RETURN', runId: input('run-id').value.trim() }, 'run-status', renderReturn);
+});
+
+$('insert-return-btn').addEventListener('click', () => {
+  // The user's own click is the only trigger; the worker re-validates everything and refuses without it.
+  const id = /^returnId=(\S+)/m.exec($('ret-meta').textContent ?? '')?.[1] ?? '';
+  const message = { type: 'INSERT_RETURN', returnId: id, userActivation: navigator.userActivation.isActive };
+  void act(message, 'run-status', (r) => {
+    if (r.ok && r.type === 'INSERTED') show('ret-meta', `${$('ret-meta').textContent ?? ''}\nINSERTED readback=${r.receipt?.readback} ${r.receipt?.submission}`);
+  });
 });
 
 $('dispatch-btn').addEventListener('click', () => {

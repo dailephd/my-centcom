@@ -94,6 +94,14 @@
     <button id="cancel-btn" type="button">Cancel run</button>
   </fieldset>
 
+  <fieldset>
+    <legend>5. Return the run's final text to the conversation it came from (two separate actions; it is only ever a draft, never sent)</legend>
+    <button id="prepare-return-btn" type="button">Prepare return of the run above</button>
+    <div id="ret-meta" class="out" role="status" aria-live="polite">Nothing prepared.</div>
+    <pre id="ret-text" class="out" aria-label="Final text to return (read-only preview)"></pre>
+    <button id="insert-return-btn" type="button">Insert into the original composer as a draft</button>
+  </fieldset>
+
   <div id="result" class="out" role="status" aria-live="polite"></div>
   <script type="module" src="main.js"></script>
 </body>

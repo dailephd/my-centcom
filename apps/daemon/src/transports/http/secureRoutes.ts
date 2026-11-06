@@ -12,11 +12,14 @@ import {
   PROMPT_MAX_UTF8_BYTES_STDIN_V1,
   RunStatusResponseV1Schema,
   RunStatusReadRequestV1Schema,
+  PrepareReturnRequestV1Schema,
+  ReturnSnapshotResponseV1Schema,
   SCHEMA_VERSION_V1,
 } from '@my-centcom/contracts';
 import { PairedAuthority } from '../../projects/pairedAuthority.js';
 import { DurableIntentCoordinator, IdempotencyConflictError } from '../../runs/durableIntentCoordinator.js';
 import type { SqliteLedger } from '../../storage/sqliteLedger.js';
+import { decideReturnSnapshot } from '../../artifacts/returnSnapshots.js';
 
 /** Secure-mode body limit (bytes). */
 export const SECURE_HTTP_BODY_LIMIT_BYTES = 65536;
@@ -81,7 +84,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
 
   app.get('/health', async (_req, reply) => reply.header('cache-control', 'no-store').send({ status: 'ok' }));
 
-  for (const path of ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel']) {
+  for (const path of ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel']) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
       // Pairing state must not be observable: every well-formed extension origin gets the identical
@@ -189,6 +192,33 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
     if (!body.success) return fail(reply, 400, 'VALIDATION_FAILED');
     const { runId } = req.params as { runId: string };
     return sendStatus(reply, principal.principalId, runId);
+  });
+
+  // B05: prepare (or idempotently re-read) the immutable return snapshot of one COMPLETED run owned by the caller. A JSON POST so Chromium attaches the
+  // exact extension Origin. It creates no run and starts nothing; it only stores and returns the run's reported final text, and only to its owner.
+  app.post('/v1/runs/:runId/return', async (req, reply) => {
+    const principal = authenticate(req, reply);
+    if (!principal) return reply;
+    const body = PrepareReturnRequestV1Schema.safeParse(req.body);
+    if (!body.success) return fail(reply, 400, 'VALIDATION_FAILED');
+    const { runId } = req.params as { runId: string };
+    const run = deps.ledger.getRunDetailForPrincipal(principal.principalId, runId);
+    if (!run) return fail(reply, 404, 'NOT_FOUND'); // foreign and unknown runs are indistinguishable
+    // The result is project data: the caller must STILL hold a current grant for the operation that produced it.
+    if (!authority.authorize(principal.principalId, run.projectId, run.pluginId, run.operationId)) return fail(reply, 403, 'GRANT_DENIED');
+    const out = deps.ledger.prepareReturnSnapshot(principal.principalId, runId, new Date().toISOString(), (r, ev) => decideReturnSnapshot(r.runId, r.lifecycleState, ev));
+    switch (out.kind) {
+      case 'NOT_FOUND': return fail(reply, 404, 'NOT_FOUND');
+      case 'REFUSED': return fail(reply, 409, 'RETURN_NOT_AVAILABLE');
+      case 'CONFLICT': return fail(reply, 409, 'RETURN_CONFLICT');
+      case 'OK':
+        return reply.code(out.duplicate ? 200 : 201).header('cache-control', 'no-store').send(
+          ReturnSnapshotResponseV1Schema.parse({
+            schemaVersion: SCHEMA_VERSION_V1, returnId: out.snapshot.returnId, runId: out.snapshot.runId, text: out.snapshot.text, sha256: out.snapshot.sha256,
+            bytes: out.snapshot.bytes, provenance: 'RUN_FINAL_MESSAGE_AGENT_REPORTED', createdAt: out.snapshot.createdAt, duplicate: out.duplicate,
+          })
+        );
+    }
   });
 
   function sendDecision(reply: FastifyReply, out: ReturnType<DurableIntentCoordinator['approveRun']>) {

@@ -49,13 +49,16 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.equal(manifest.host_permissions.length, 1);
   });
 
-  it('worker owns HTTP with redirect refusal, no credentials, and an exact nine-message allowlist (PREPARE added in SW-054; CAPTURE, GET_CAPTURE, DISPATCH added in SW-056)', () => {
+  it('worker owns HTTP with redirect refusal, no credentials, and an exact twelve-message allowlist (PREPARE added in SW-054; CAPTURE, GET_CAPTURE, DISPATCH in SW-056; PREPARE_RETURN, GET_RETURN, INSERT_RETURN in SW-058)', () => {
     assert.match(worker, /redirect: 'error'/);
     assert.match(worker, /credentials: 'omit'/);
     assert.match(worker, /sender\.id !== chrome\.runtime\.id/);
     const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
-    // still an exact allowlist, not a count: the six B02/SW-054 messages plus ONLY the three B04 capture/preview/dispatch messages
-    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISPATCH', 'GET_CAPTURE', 'GET_STATUS', 'PAIR', 'PREPARE']);
+    // still an exact allowlist, not a count: the six B02/SW-054 messages, the three B04 capture/preview/dispatch messages, plus ONLY the three B05
+    // return messages (SW-058): prepare a return snapshot of a run, preview the held one, insert it as a draft
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISPATCH', 'GET_CAPTURE', 'GET_RETURN', 'GET_STATUS', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN']);
+    // the new messages carry ids and a user-action flag only: no field can hold text to insert
+    for (const k of ['PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN']) assert.equal(/text|prompt|markdown|content/i.test(new RegExp(`${k}: \\[([^\\]]*)\\]`).exec(worker)[1]), false, k + ' carries no text field');
     // no message can carry replacement text: DISPATCH names a capture id and ids only
     assert.equal(/text|prompt/i.test(/DISPATCH: \[([^\]]*)\]/.exec(worker)[1]), false);
     assert.equal(/CAPTURE: \[([^\]]*)\]/.exec(worker)[1].includes('text'), false);
@@ -88,9 +91,10 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.deepEqual(apis(workerCode), ['chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.onMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
     assert.deepEqual(apis(panelCode), ['chrome.runtime.sendMessage', 'chrome.tabs.query']);
     assert.deepEqual(apis(panelHtml), []);
-    // exactly ONE injection, single tab, main frame only, isolated world, a function (never files or a code string), never all frames
-    assert.equal((workerCode.match(/executeScript/g) ?? []).length, 1);
+    // exactly TWO injections (SW-058 added the insertion), each single tab, main frame only, isolated world, a function (never files or a code string), never all frames
+    assert.equal((workerCode.match(/executeScript/g) ?? []).length, 2);
     assert.match(workerCode, /chrome\.scripting\.executeScript\(\{ target: \{ tabId, allFrames: false \}, func: captureInPage, world: 'ISOLATED' \}\)/);
+    assert.match(workerCode, /chrome\.scripting\.executeScript\(\{ target: \{ tabId: h\.binding\.tabId, allFrames: false \}, func: insertInPage, args: \[h\.text, h\.binding\.nonce\], world: 'ISOLATED' \}\)/);
     // (the exact call above already excludes files:/code: parameters; 'code:' is also a legitimate key in the page function's result objects)
     assert.equal(/allFrames:\s*true|frameIds|documentIds|world:\s*'MAIN'|injectImmediately|func:\s*new Function/.test(workerCode), false);
     // the worker reads exactly one tab by id; it never enumerates, opens, navigates or edits tabs; the panel only asks which tab is active

@@ -48,6 +48,9 @@ const survivors = (before) => { const now = identities([...before.keys()].map(Nu
 async function waitPids(tag, n) { const end = Date.now() + 40000; while (Date.now() < end) { const f = fs.readdirSync(ctmp).filter((x) => x.startsWith(tag + '-n') && x.endsWith('.pid')); if (f.length >= n) return f.map((x) => Number(fs.readFileSync(path.join(ctmp, x), 'utf8'))); await sleep(100); } throw new Error('tree did not form: ' + tag); }
 const clearPids = (tag) => { for (const f of fs.readdirSync(ctmp).filter((x) => x.startsWith(tag + '-n'))) fs.rmSync(path.join(ctmp, f), { force: true }); };
 const captures = () => fs.readdirSync(ctmp).filter((f) => /^stdin-\d+\.bin$/.test(f)).sort();
+// SW-059: the capture file of ONE specific run, found by CORRELATION and never by name order: the fixture child reports `file=stdin-<pid>.bin` in the final
+// message the daemon committed for that run. (Sorting names is not chronological: pids of different digit counts sort lexicographically, which made this oracle flaky.)
+const captureOf = (query, runId) => { const fm = query('SELECT final_message m FROM run_outcomes WHERE run_id=?', runId)[0]?.m ?? ''; const m = /file=(stdin-\d+\.bin)/.exec(fm); assert.ok(m, 'the run reported its capture file: ' + fm.slice(0, 80)); return m[1]; };
 const gitIn = (cwd, ...a) => execFileSync(gitExe, a, { cwd, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const rawQuery = (sql, ...args) => { const db = new DatabaseSync(dbFile, { readOnly: true }); try { return db.prepare(sql).all(...args).map((r) => ({ ...r })); } finally { db.close(); } };
 const events = (runId) => rawQuery('SELECT sequence_no n, state s, reason r FROM run_events WHERE run_id=? ORDER BY sequence_no', runId);
@@ -170,7 +173,7 @@ describe('SW-055 GATE B: real startSecureDaemon in its own OS process, operator 
     assert.equal(seen.at(-1), 'COMPLETED', seen.join('>'));
     const snap = rawQuery('SELECT prompt_sha256 h, prompt_bytes b FROM prompt_snapshots WHERE run_id=?', S.done)[0];
     assert.deepEqual(snap, { h: sha(Buffer.from(prompt, 'utf8')), b: Buffer.byteLength(prompt, 'utf8') });
-    const last = captures().at(-1);
+    const last = captureOf(rawQuery, S.done);
     assert.ok(fs.readFileSync(path.join(ctmp, last)).equals(Buffer.from(prompt, 'utf8')), 'the child received exactly the approved bytes');
     const launch = rawQuery('SELECT execution_identity i, input_transport t, prompt_sha256 h FROM run_launches WHERE run_id=?', S.done)[0];
     assert.deepEqual(launch, { i: 'RESTRICTED_LOW_INTEGRITY', t: 'STDIN', h: snap.h });
@@ -466,7 +469,7 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
     const end = Date.now() + 90000; let state = '';
     while (Date.now() < end && !['COMPLETED', 'FAILED', 'UNKNOWN', 'CANCELLED'].includes(state)) { await sleep(150); state = (await clickAndWait(panel, 'status-btn')).split(' ')[1]; }
     assert.equal(state, 'COMPLETED');
-    assert.ok(fs.readFileSync(path.join(ctmp, captures().at(-1))).equals(Buffer.from(PAGE_TEXT, 'utf8')), 'the restricted fixture child received exactly the captured bytes');
+    assert.ok(fs.readFileSync(path.join(ctmp, captureOf(qA, runId))).equals(Buffer.from(PAGE_TEXT, 'utf8')), 'the restricted fixture child received exactly the captured bytes');
     assert.deepEqual(qA('SELECT execution_identity i, input_transport t, prompt_sha256 h FROM run_launches WHERE run_id=?', runId)[0], { i: 'RESTRICTED_LOW_INTEGRITY', t: 'STDIN', h: A.sha });
     // a second DISPATCH of the same capture is refused locally: one capture can create at most one intent
     const again = await sendMsg({ type: 'DISPATCH', captureId: /^captureId=(\S+)/m.exec(await textOf(panel, 'cap-meta'))[1], projectId: PROJECT, pluginId: P, operationId: 'op.stdin' });

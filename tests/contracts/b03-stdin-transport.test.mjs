@@ -6,7 +6,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { SqliteLedger, SCHEMA_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL } from '../../apps/daemon/dist/storage/sqliteLedger.js';
+import { SqliteLedger, SCHEMA_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, LEDGER_SCHEMA_VERSION } from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import { PairedAuthority } from '../../apps/daemon/dist/projects/pairedAuthority.js';
 import { DurableIntentCoordinator } from '../../apps/daemon/dist/runs/durableIntentCoordinator.js';
 import { RunExecutor } from '../../apps/daemon/dist/runs/runExecutor.js';
@@ -598,7 +598,7 @@ describe('SW-052 durability: a crash after the launch commit is UNKNOWN on resta
     await sleep(800); assert.equal(captures().length, before);
     assert.equal(ledger.getRunEvidence(runId).launch.inputTransport, 'STDIN');
   });
-  it('a v3 database migrates to v4 with a backfilled prompt snapshot; a failed v4 migration leaves it at v3', () => {
+  it('a v3 database migrates through v4 (backfilled prompt snapshot) to the current schema; a failed v4 migration leaves it at v3', () => {
     const mk = (name) => {
       const p = join(run, 'db', name); const raw = new DatabaseSync(p);
       raw.exec('PRAGMA journal_mode=WAL');
@@ -611,7 +611,8 @@ describe('SW-052 durability: a crash after the launch commit is UNKNOWN on resta
     };
     const ok = mk('v3.sqlite'); const l = new SqliteLedger(ok); extraLedgers.push(l); l.close();
     let raw = new DatabaseSync(ok);
-    assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 4);
+    assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION, 'the whole chain v3 -> v4 -> v5 ran');
+    assert.ok(raw.prepare("SELECT 1 FROM sqlite_master WHERE name='return_snapshots'").get(), 'the v5 table exists after upgrading preexisting v3 data');
     const snap = raw.prepare('SELECT prompt_sha256, prompt_bytes FROM prompt_snapshots WHERE run_id = ?').get('run.old');
     assert.equal(snap.prompt_sha256, sha(Buffer.from('old prompt \u4e16'))); assert.equal(snap.prompt_bytes, Buffer.byteLength('old prompt \u4e16'));
     assert.throws(() => raw.prepare('UPDATE run_intents SET prompt_text = ? WHERE run_id = ?').run('x', 'run.old'), /PROMPT_IMMUTABLE/);

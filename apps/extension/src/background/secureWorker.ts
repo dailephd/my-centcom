@@ -5,8 +5,12 @@ import {
   RunDecisionResponseV1Schema,
   RunCancelAcceptedResponseV1Schema,
   PROMPT_MAX_UTF8_BYTES_STDIN_V1,
+  ReturnSnapshotResponseV1Schema,
+  ReturnCargoV1Schema,
+  ComposerInsertionV1Schema,
   SCHEMA_VERSION_V1,
 } from '@my-centcom/contracts';
+import { insertInPage } from '../content/secureInsert.js';
 
 /**
  * Secure control worker (C01, B02-D). The ONLY holder of the daemon bearer and the ONLY component that
@@ -38,6 +42,8 @@ export type ErrorCode =
   | 'NO_USER_ACTION' | 'TAB_UNAVAILABLE' | 'TAB_NOT_ACTIVE' | 'ORIGIN_NOT_ALLOWED' | 'CAPTURE_NOT_PERMITTED' | 'EMPTY_SELECTION'
   | 'SELECTION_TOO_LARGE' | 'EDITABLE_SELECTION' | 'AMBIGUOUS_SELECTION' | 'HIDDEN_SELECTION' | 'NOT_TOP_FRAME' | 'NO_CAPTURE'
   | 'CAPTURE_EXPIRED' | 'TAB_CHANGED' | 'DOCUMENT_CHANGED' | 'SELECTION_CHANGED' | 'ALREADY_DISPATCHED'
+  | 'NO_ORIGIN_BINDING' | 'NO_RETURN' | 'RETURN_EXPIRED' | 'ALREADY_INSERTED' | 'RETURN_NOT_AVAILABLE' | 'RETURN_CONFLICT' | 'RETURN_CHANGED' | 'INSERT_NOT_PERMITTED'
+  | 'COMPOSER_UNAVAILABLE' | 'COMPOSER_UNSUPPORTED' | 'COMPOSER_NOT_EMPTY' | 'READBACK_MISMATCH' | 'INSERT_FAILED'
   | 'SENDER_DENIED' | 'INVALID_REQUEST' | 'NOT_PAIRED' | 'BUSY'
   | 'DAEMON_UNREACHABLE' | 'DAEMON_TIMEOUT' | 'UNEXPECTED_RESPONSE' | 'INTERNAL_ERROR'
   | 'VALIDATION_FAILED' | 'UNAUTHENTICATED' | 'ORIGIN_DENIED' | 'PAIRING_DENIED' | 'GRANT_DENIED'
@@ -46,7 +52,7 @@ export type ErrorCode =
 /** Daemon error codes the panel may be told about; anything else is collapsed to a status-derived code. */
 const FORWARDED_CODES: ReadonlySet<string> = new Set([
   'VALIDATION_FAILED', 'UNAUTHENTICATED', 'ORIGIN_DENIED', 'PAIRING_DENIED', 'GRANT_DENIED',
-  'APPROVAL_DENIED', 'NOT_FOUND', 'STATE_CONFLICT', 'PAYLOAD_TOO_LARGE',
+  'APPROVAL_DENIED', 'NOT_FOUND', 'STATE_CONFLICT', 'PAYLOAD_TOO_LARGE', 'RETURN_NOT_AVAILABLE', 'RETURN_CONFLICT',
 ]);
 
 export type PanelMessage =
@@ -55,6 +61,9 @@ export type PanelMessage =
   | { type: 'CAPTURE'; tabId: number; userActivation: boolean }
   | { type: 'GET_CAPTURE' }
   | { type: 'DISPATCH'; captureId: string; projectId: string; pluginId: string; operationId: string }
+  | { type: 'PREPARE_RETURN'; runId: string }
+  | { type: 'GET_RETURN' }
+  | { type: 'INSERT_RETURN'; returnId: string; userActivation: boolean }
   | { type: 'GET_STATUS'; runId: string }
   | { type: 'APPROVE'; runId: string; approvalId: string; approvalCode: string }
   | { type: 'CANCEL'; runId: string; reason: string }
@@ -64,6 +73,9 @@ export type Reply =
   | { ok: true; type: 'PAIRED'; port: number; expiresAt: string }
   | { ok: true; type: 'CAPTURED'; view: CaptureView }
   | { ok: true; type: 'NO_CAPTURE_HELD' }
+  | { ok: true; type: 'RETURN_PREPARED'; view: ReturnView }
+  | { ok: true; type: 'NO_RETURN_HELD' }
+  | { ok: true; type: 'INSERTED'; receipt: InsertReceipt }
   | { ok: true; type: 'PREPARED'; runId: string; lifecycleState: string; duplicate: boolean; captureSha256?: string }
   | { ok: true; type: 'CANCEL_ACCEPTED'; runId: string; lifecycleState: string; updatedAt: string }
   | { ok: true; type: 'STATUS'; runId: string; lifecycleState: string; updatedAt: string }
@@ -77,6 +89,9 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   CAPTURE: ['tabId', 'type', 'userActivation'],
   GET_CAPTURE: ['type'],
   DISPATCH: ['captureId', 'operationId', 'pluginId', 'projectId', 'type'],
+  PREPARE_RETURN: ['runId', 'type'],
+  GET_RETURN: ['type'],
+  INSERT_RETURN: ['returnId', 'type', 'userActivation'],
   GET_STATUS: ['runId', 'type'],
   APPROVE: ['approvalCode', 'approvalId', 'runId', 'type'],
   CANCEL: ['reason', 'runId', 'type'],
@@ -145,6 +160,17 @@ function parseMessage(raw: unknown): PanelMessage | undefined {
       const { captureId, projectId, pluginId, operationId } = raw;
       if (!idOk(captureId) || !idOk(projectId) || !idOk(pluginId) || !idOk(operationId)) return undefined;
       return { type, captureId, projectId, pluginId, operationId };
+    }
+    case 'PREPARE_RETURN': {
+      if (!idOk(raw.runId)) return undefined;
+      return { type, runId: raw.runId };
+    }
+    case 'GET_RETURN':
+      return { type };
+    case 'INSERT_RETURN': {
+      const { returnId, userActivation } = raw;
+      if (typeof returnId !== 'string' || !/^ret\.[a-f0-9]{32}$/.test(returnId) || typeof userActivation !== 'boolean') return undefined;
+      return { type, returnId, userActivation };
     }
     case 'GET_STATUS': {
       if (!idOk(raw.runId)) return undefined;
@@ -483,7 +509,130 @@ async function dispatchCapture(m: Extract<PanelMessage, { type: 'DISPATCH' }>): 
   if (snap.consumed) return fail('ALREADY_DISPATCHED'); // re-checked after the awaits above
   snap.consumed = true; // spent BEFORE the network call: a lost reply can never become a second durable intent
   const reply = await sendPrepare(m.projectId, m.pluginId, m.operationId, snap.text);
-  return reply.ok && reply.type === 'PREPARED' ? { ...reply, captureSha256: snap.sha256 } : reply;
+  if (reply.ok && reply.type === 'PREPARED') {
+    // B05: remember WHICH tab/document this run departed from, in worker memory only, so a later return can be inserted nowhere else.
+    rememberOrigin(reply.runId, { tabId: snap.tabId, windowId: snap.windowId, documentId: snap.documentId, nonce: snap.nonce, source: snap.source, atMs: Date.now() });
+    return { ...reply, captureSha256: snap.sha256 };
+  }
+  return reply;
+}
+
+// ---------------------------------------------------------------------------
+// Immutable final-text return (SW-058, B05): PREPARE_RETURN -> preview (GET_RETURN) -> INSERT_RETURN, each a separate explicit message.
+// The text comes ONLY from the daemon's snapshot of the run, never from the panel or the page. It is inserted ONLY into the composer of the
+// tab/document the run departed from, as a DRAFT; this worker never submits, never presses Enter and never clicks anything on the page.
+// ---------------------------------------------------------------------------
+
+interface OriginBinding {
+  readonly tabId: number;
+  readonly windowId: number;
+  readonly documentId: string;
+  readonly nonce: string;
+  readonly source: string;
+  readonly atMs: number;
+}
+const ORIGIN_TTL_MS = 30 * 60_000;
+const MAX_ORIGINS = 8;
+const origins = new Map<string, OriginBinding>();
+function rememberOrigin(runId: string, b: OriginBinding): void {
+  origins.set(runId, b);
+  while (origins.size > MAX_ORIGINS) origins.delete(origins.keys().next().value as string);
+}
+
+export interface ReturnView {
+  readonly returnId: string;
+  readonly runId: string;
+  readonly text: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly source: string;
+  readonly state: 'PREPARED' | 'INSERTED';
+  readonly provenance: 'RUN_FINAL_MESSAGE_AGENT_REPORTED';
+  readonly warnings: readonly string[];
+}
+export interface InsertReceipt {
+  readonly returnId: string;
+  readonly runId: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly insertionMode: 'DOM_TEXTAREA';
+  readonly readback: 'MATCH';
+  /** The extension never submits. USER_SUBMITTED is something only the user can do and this worker never observes. */
+  readonly submission: 'NOT_SUBMITTED_BY_EXTENSION';
+}
+interface HeldReturn extends ReturnView {
+  readonly binding: OriginBinding;
+  state: 'PREPARED' | 'INSERTED';
+}
+let heldReturn: HeldReturn | undefined;
+
+const toReturnView = (h: HeldReturn): ReturnView => ({ returnId: h.returnId, runId: h.runId, text: h.text, sha256: h.sha256, bytes: h.bytes, source: h.source, state: h.state, provenance: h.provenance, warnings: h.warnings });
+
+/** Asks the daemon for the (idempotent) immutable snapshot and verifies it locally: same run, same digest, same byte length. */
+async function fetchReturn(s: Session, runId: string): Promise<{ snap: ReturnView } | Reply> {
+  const r = await http(s.endpoint, 'POST', `${runPath(runId)}/return`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1 });
+  if (r.kind === 'failure') return fail(r.code);
+  if (r.status !== 200 && r.status !== 201) { const e = errorFrom(r); dropSessionIfRejected(s, e); return e; }
+  const parsed = ReturnSnapshotResponseV1Schema.safeParse(r.json);
+  if (!parsed.success || parsed.data.runId !== runId) return fail('UNEXPECTED_RESPONSE');
+  const bytes = new TextEncoder().encode(parsed.data.text);
+  if (bytes.length !== parsed.data.bytes || toHex(await crypto.subtle.digest('SHA-256', bytes)) !== parsed.data.sha256) return fail('UNEXPECTED_RESPONSE'); // digest-checked before it is held or shown
+  return { snap: { returnId: parsed.data.returnId, runId, text: parsed.data.text, sha256: parsed.data.sha256, bytes: parsed.data.bytes, source: '', state: 'PREPARED', provenance: parsed.data.provenance, warnings: [] } };
+}
+
+async function prepareReturn(m: Extract<PanelMessage, { type: 'PREPARE_RETURN' }>): Promise<Reply> {
+  heldReturn = undefined; // a new preparation always discards the previous one
+  const s = authedSession();
+  if (!s) return fail('NOT_PAIRED');
+  const binding = origins.get(m.runId);
+  if (!binding || binding.atMs + ORIGIN_TTL_MS <= Date.now()) { origins.delete(m.runId); return fail('NO_ORIGIN_BINDING'); } // only runs dispatched from a captured tab, and only while this worker remembers it
+  const f = await fetchReturn(s, m.runId);
+  if ('ok' in f) return f;
+  heldReturn = {
+    ...f.snap, source: binding.source, state: 'PREPARED', binding,
+    warnings: ['AGENT_REPORTED_TEXT: the final message is what the agent said it produced; it is not verified output and not original Markdown source'],
+  };
+  return { ok: true, type: 'RETURN_PREPARED', view: toReturnView(heldReturn) };
+}
+
+function getReturn(): Reply {
+  return heldReturn ? { ok: true, type: 'RETURN_PREPARED', view: toReturnView(heldReturn) } : { ok: true, type: 'NO_RETURN_HELD' };
+}
+
+const INSERT_CODES: ReadonlySet<string> = new Set(['NOT_TOP_FRAME', 'DOCUMENT_CHANGED', 'COMPOSER_UNAVAILABLE', 'COMPOSER_UNSUPPORTED', 'COMPOSER_NOT_EMPTY', 'READBACK_MISMATCH']);
+
+async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION'); // a contemporaneous deliberate click, as for capture
+  const h = heldReturn;
+  if (!h || h.returnId !== m.returnId) return fail('NO_RETURN');
+  if (h.state === 'INSERTED') return fail('ALREADY_INSERTED');
+  const s = authedSession();
+  if (!s) return fail('NOT_PAIRED');
+  if (h.binding.atMs + ORIGIN_TTL_MS <= Date.now()) { heldReturn = undefined; return fail('RETURN_EXPIRED'); }
+  // 1. the daemon must still serve exactly these bytes to this paired, still-granted requester (revoked bearer/grant, tampered or changed snapshot => refuse)
+  const f = await fetchReturn(s, h.runId);
+  if ('ok' in f) return f;
+  if (f.snap.returnId !== h.returnId || f.snap.sha256 !== h.sha256 || f.snap.text !== h.text) return fail('RETURN_CHANGED');
+  // 2. the SAME tab, window and URL, still allowlisted and still the active tab, right now
+  const t = await targetTab(h.binding.tabId);
+  if ('ok' in t) return !t.ok && t.code === 'TAB_NOT_ACTIVE' ? fail('TAB_CHANGED') : t;
+  if (t.tab.windowId !== h.binding.windowId || t.tab.url !== h.binding.source) return fail('TAB_CHANGED');
+  // 3. insert into that document only (the page function re-checks the per-document nonce BEFORE changing anything) and read the draft back
+  let out: Array<{ result?: unknown; frameId?: number; documentId?: string }>;
+  try {
+    out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, allFrames: false }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
+  } catch { return fail('INSERT_NOT_PERMITTED'); }
+  if (!Array.isArray(out) || out.length !== 1 || out[0].frameId !== 0 || typeof out[0].documentId !== 'string' || !isPlainObject(out[0].result)) return fail('INSERT_FAILED');
+  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown };
+  if (r.ok !== true) return fail(typeof r.code === 'string' && INSERT_CODES.has(r.code) ? (r.code as ErrorCode) : 'INSERT_FAILED');
+  // INSERTED is claimed only after the draft read back byte-for-byte, in the document the run departed from
+  if (r.readback !== h.text || out[0].documentId !== h.binding.documentId) return fail('READBACK_MISMATCH');
+  h.state = 'INSERTED';
+  const nowIso = new Date().toISOString();
+  const cargo = ReturnCargoV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, shipmentId: `ship.${h.returnId}`, runId: h.runId, conversationId: h.binding.source, userApproved: true, markdownSnippet: h.text, selectedArtifactIds: [], generatedAt: nowIso });
+  const insertion = cargo.success ? ComposerInsertionV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, cargo: cargo.data, insertionMode: 'DOM_TEXTAREA', status: 'INSERTED', timestamp: nowIso }) : cargo;
+  if (!insertion.success) return fail('INTERNAL_ERROR');
+  return { ok: true, type: 'INSERTED', receipt: { returnId: h.returnId, runId: h.runId, sha256: h.sha256, bytes: h.bytes, insertionMode: 'DOM_TEXTAREA', readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' } };
 }
 
 async function getStatus(m: Extract<PanelMessage, { type: 'GET_STATUS' }>): Promise<Reply> {
@@ -523,10 +672,12 @@ export async function handleMessage(raw: unknown, sender: chrome.runtime.Message
   if (!m) return fail('INVALID_REQUEST');
   if (m.type === 'DISCONNECT') {
     session = undefined;
+    heldReturn = undefined; origins.clear();
     return { ok: true, type: 'DISCONNECTED' };
   }
   if (m.type === 'GET_STATUS') return getStatus(m); // read-only; may overlap with other calls
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
+  if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
   // Pairing and decisions are serialised: one in flight at a time, never auto-retried.
   if (busy) return fail('BUSY');
   busy = true;
@@ -535,6 +686,8 @@ export async function handleMessage(raw: unknown, sender: chrome.runtime.Message
     if (m.type === 'PREPARE') return await prepare(m);
     if (m.type === 'CAPTURE') return await capture(m);
     if (m.type === 'DISPATCH') return await dispatchCapture(m);
+    if (m.type === 'PREPARE_RETURN') return await prepareReturn(m);
+    if (m.type === 'INSERT_RETURN') return await insertReturn(m);
     if (m.type === 'APPROVE') return await decide(m.runId, 'approve', { approvalId: m.approvalId, approvalCode: m.approvalCode });
     return await decide(m.runId, 'cancel', { reason: m.reason });
   } finally {
