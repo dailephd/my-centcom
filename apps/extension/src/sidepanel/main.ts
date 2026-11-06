@@ -20,6 +20,7 @@ interface WorkerReply {
   runId?: string;
   lifecycleState?: string;
   duplicate?: boolean;
+  updatedAt?: string;
 }
 
 async function send(message: Record<string, unknown>): Promise<WorkerReply> {
@@ -40,6 +41,8 @@ const describe = (r: WorkerReply): string => {
   if (!r.ok) return `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`;
   switch (r.type) {
     case 'PAIRED': return `PAIRED 127.0.0.1:${r.port}`;
+    case 'PREPARED': return `${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate request, same run)' : ''}`;
+    case 'CANCEL_ACCEPTED': return `${r.runId} ${r.lifecycleState} (accepted; check status for the final state)`;
     case 'STATUS': return `${r.runId} ${r.lifecycleState}`;
     case 'DECISION': return `${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate, no new event)' : ''}`;
     case 'DISCONNECTED': return 'DISCONNECTED';
@@ -48,7 +51,7 @@ const describe = (r: WorkerReply): string => {
 };
 
 /** One in-flight action at a time: the buttons are disabled until the worker answers. */
-const buttons = ['pair-btn', 'disconnect-btn', 'status-btn', 'approve-btn', 'cancel-btn'];
+const buttons = ['pair-btn', 'disconnect-btn', 'prepare-btn', 'status-btn', 'approve-btn', 'cancel-btn'];
 let inFlight = false;
 
 async function act(message: Record<string, unknown>, target: string, after?: (r: WorkerReply) => void): Promise<void> {
@@ -80,6 +83,21 @@ $('pair-btn').addEventListener('click', () => {
   };
   input('pair-code').value = ''; // the one-time code is never kept in the page
   void act(message, 'conn-status');
+});
+
+$('prepare-btn').addEventListener('click', () => {
+  const textarea = $<HTMLTextAreaElement>('prep-prompt');
+  const message = {
+    type: 'PREPARE',
+    projectId: input('prep-project').value.trim(),
+    pluginId: input('prep-plugin').value.trim(),
+    operationId: input('prep-operation').value.trim(),
+    prompt: textarea.value, // exact text: no trimming, no rewriting
+  };
+  textarea.value = ''; // the prompt is not kept in the page once it has been handed to the worker
+  void act(message, 'run-status', (r) => {
+    if (r.ok && r.type === 'PREPARED' && typeof r.runId === 'string') input('run-id').value = r.runId;
+  });
 });
 
 $('disconnect-btn').addEventListener('click', () => {

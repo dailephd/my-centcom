@@ -14,7 +14,7 @@
 </head>
 <body>
   <h1>my-centcom control</h1>
-  <p>Nonexecuting control surface. Approving a run queues it; no agent is started.</p>
+  <p>Control surface. Approving a run queues it; whether anything is started is decided only by the local daemon, never by this page.</p>
 
   <fieldset>
     <legend>1. Pair with the local daemon</legend>
@@ -30,6 +30,23 @@
     <button id="pair-btn" type="button">Pair</button>
     <button id="disconnect-btn" type="button">Disconnect</button>
     <div id="conn-status" class="out" role="status" aria-live="polite">Not paired.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>1b. Prepare a run (the text below is sent exactly as shown; nothing starts until it is approved)</legend>
+    <label>Project id
+      <input id="prep-project" autocomplete="off" maxlength="128">
+    </label>
+    <label>Plugin id
+      <input id="prep-plugin" autocomplete="off" maxlength="128">
+    </label>
+    <label>Operation id
+      <input id="prep-operation" autocomplete="off" maxlength="128">
+    </label>
+    <label>Prompt (preview)
+      <textarea id="prep-prompt" rows="6" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
+    </label>
+    <button id="prepare-btn" type="button">Prepare</button>
   </fieldset>
 
   <fieldset>

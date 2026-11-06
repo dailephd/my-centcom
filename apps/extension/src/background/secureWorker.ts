@@ -1,15 +1,19 @@
 import {
   PairCompleteResponseV1Schema,
+  PrepareIntentResponseV1Schema,
   RunStatusResponseV1Schema,
   RunDecisionResponseV1Schema,
+  RunCancelAcceptedResponseV1Schema,
+  PROMPT_MAX_UTF8_BYTES_STDIN_V1,
   SCHEMA_VERSION_V1,
 } from '@my-centcom/contracts';
 
 /**
  * Secure control worker (C01, B02-D). The ONLY holder of the daemon bearer and the ONLY component that
- * performs loopback HTTP. The side panel is untrusted presentation: it sends five typed messages and
- * receives only sanitized results. There is no generic HTTP proxy action, no storage, no web-page
- * injection and no agent launch. The bearer lives in worker memory; if Chrome suspends the worker the
+ * performs loopback HTTP. The side panel is untrusted presentation: it sends six typed messages and
+ * receives only sanitized results. There is no generic HTTP proxy action, no storage and no web-page
+ * injection. The worker never chooses an executable, arguments, environment, sandbox or effect class: PREPARE names only a
+ * project, plugin and operation ID plus the prompt text, and the daemon decides everything else. The worker launches nothing. The bearer lives in worker memory; if Chrome suspends the worker the
  * user must pair again with a fresh one-time code.
  */
 
@@ -36,6 +40,7 @@ const FORWARDED_CODES: ReadonlySet<string> = new Set([
 
 export type PanelMessage =
   | { type: 'PAIR'; port: number; challengeId: string; code: string }
+  | { type: 'PREPARE'; projectId: string; pluginId: string; operationId: string; prompt: string }
   | { type: 'GET_STATUS'; runId: string }
   | { type: 'APPROVE'; runId: string; approvalId: string; approvalCode: string }
   | { type: 'CANCEL'; runId: string; reason: string }
@@ -43,6 +48,8 @@ export type PanelMessage =
 
 export type Reply =
   | { ok: true; type: 'PAIRED'; port: number; expiresAt: string }
+  | { ok: true; type: 'PREPARED'; runId: string; lifecycleState: string; duplicate: boolean }
+  | { ok: true; type: 'CANCEL_ACCEPTED'; runId: string; lifecycleState: string; updatedAt: string }
   | { ok: true; type: 'STATUS'; runId: string; lifecycleState: string; updatedAt: string }
   | { ok: true; type: 'DECISION'; runId: string; lifecycleState: string; updatedAt: string; duplicate: boolean }
   | { ok: true; type: 'DISCONNECTED' }
@@ -50,6 +57,7 @@ export type Reply =
 
 const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> = {
   PAIR: ['challengeId', 'code', 'port', 'type'],
+  PREPARE: ['operationId', 'pluginId', 'projectId', 'prompt', 'type'],
   GET_STATUS: ['runId', 'type'],
   APPROVE: ['approvalCode', 'approvalId', 'runId', 'type'],
   CANCEL: ['reason', 'runId', 'type'],
@@ -96,6 +104,16 @@ function parseMessage(raw: unknown): PanelMessage | undefined {
       if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
       if (!idOk(challengeId) || !secretOk(code)) return undefined;
       return { type, port, challengeId, code };
+    }
+    case 'PREPARE': {
+      const { projectId, pluginId, operationId, prompt } = raw;
+      if (!idOk(projectId) || !idOk(pluginId) || !idOk(operationId)) return undefined;
+      // The prompt is exact user text (line breaks, code fences, any Unicode). Only size, emptiness and well-formedness are checked here;
+      // the daemon applies the per-operation byte ceiling (16384 by default, up to 32768 for stdin operations) and the 64 KiB body limit.
+      if (typeof prompt !== 'string' || prompt.trim().length === 0) return undefined;
+      if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(prompt)) return undefined;
+      if (new TextEncoder().encode(prompt).length > PROMPT_MAX_UTF8_BYTES_STDIN_V1) return undefined;
+      return { type, projectId, pluginId, operationId, prompt };
     }
     case 'GET_STATUS': {
       if (!idOk(raw.runId)) return undefined;
@@ -260,6 +278,28 @@ async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>): Promise<Reply> 
   return { ok: true, type: 'PAIRED', port: m.port, expiresAt: parsed.data.expiresAt };
 }
 
+async function prepare(m: Extract<PanelMessage, { type: 'PREPARE' }>): Promise<Reply> {
+  const s = authedSession();
+  if (!s) return fail('NOT_PAIRED');
+  const requestId = `req.${crypto.randomUUID()}`;
+  const r = await http(s.endpoint, 'POST', '/v1/runs/prepare', s.bearer, {
+    schemaVersion: SCHEMA_VERSION_V1,
+    requestId,
+    projectId: m.projectId,
+    pluginId: m.pluginId,
+    operationId: m.operationId,
+    idempotencyKey: `idem.${crypto.randomUUID()}`,
+    params: { prompt: m.prompt },
+    requestedAt: new Date().toISOString(),
+    requiresUserApproval: true,
+  });
+  if (r.kind === 'failure') return fail(r.code);
+  if (r.status !== 200 && r.status !== 202) { const e = errorFrom(r); dropSessionIfRejected(s, e); return e; }
+  const parsed = PrepareIntentResponseV1Schema.safeParse(r.json);
+  if (!parsed.success || parsed.data.requestId !== requestId) return fail('UNEXPECTED_RESPONSE');
+  return { ok: true, type: 'PREPARED', runId: parsed.data.runId, lifecycleState: parsed.data.lifecycleState, duplicate: parsed.data.duplicate };
+}
+
 async function getStatus(m: Extract<PanelMessage, { type: 'GET_STATUS' }>): Promise<Reply> {
   const s = authedSession();
   if (!s) return fail('NOT_PAIRED');
@@ -277,6 +317,12 @@ async function decide(runId: string, action: 'approve' | 'cancel', body: Record<
   if (!s) return fail('NOT_PAIRED');
   const r = await http(s.endpoint, 'POST', `${runPath(runId)}/${action}`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1, ...body });
   if (r.kind === 'failure') return fail(r.code);
+  if (action === 'cancel' && r.status === 202) {
+    // A run that is already starting/running: the daemon persisted CANCEL_REQUESTED; the terminal state arrives via status.
+    const accepted = RunCancelAcceptedResponseV1Schema.safeParse(r.json);
+    if (!accepted.success || accepted.data.runId !== runId) return fail('UNEXPECTED_RESPONSE');
+    return { ok: true, type: 'CANCEL_ACCEPTED', runId: accepted.data.runId, lifecycleState: accepted.data.lifecycleState, updatedAt: accepted.data.updatedAt };
+  }
   if (r.status !== 200) { const e = errorFrom(r); dropSessionIfRejected(s, e); return e; }
   const parsed = RunDecisionResponseV1Schema.safeParse(r.json);
   const expectedState = action === 'approve' ? 'QUEUED' : 'CANCELLED';
@@ -299,6 +345,7 @@ export async function handleMessage(raw: unknown, sender: chrome.runtime.Message
   busy = true;
   try {
     if (m.type === 'PAIR') return await pair(m);
+    if (m.type === 'PREPARE') return await prepare(m);
     if (m.type === 'APPROVE') return await decide(m.runId, 'approve', { approvalId: m.approvalId, approvalCode: m.approvalCode });
     return await decide(m.runId, 'cancel', { reason: m.reason });
   } finally {

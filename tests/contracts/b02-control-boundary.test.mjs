@@ -44,12 +44,12 @@ describe('SW-036 static control-boundary restrictions', () => {
     }
   });
 
-  it('worker owns HTTP with redirect refusal, no credentials, and exactly five message types', () => {
+  it('worker owns HTTP with redirect refusal, no credentials, and exactly six message types (PREPARE added in SW-054)', () => {
     assert.match(worker, /redirect: 'error'/);
     assert.match(worker, /credentials: 'omit'/);
     assert.match(worker, /sender\.id !== chrome\.runtime\.id/);
     const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'DISCONNECT', 'GET_STATUS', 'PAIR']);
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'DISCONNECT', 'GET_STATUS', 'PAIR', 'PREPARE']);
     assert.equal((worker.match(/chrome\.runtime\.onMessage\.addListener/g) ?? []).length, 1);
     assert.equal(/onMessageExternal|onConnect|onConnectExternal/.test(worker), false);
     // the browser, not the worker, supplies Origin; status goes by JSON POST (SW-037)
@@ -113,7 +113,7 @@ function makeWorker() {
     if (!next) return Promise.reject(new TypeError('no scripted response'));
     return typeof next === 'function' ? next(url, init) : Promise.resolve(next);
   };
-  const sandbox = { chrome, fetch: fakeFetch, URL, AbortSignal, TextDecoder, TextEncoder, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout };
+  const sandbox = { chrome, fetch: fakeFetch, URL, AbortSignal, TextDecoder, TextEncoder, crypto: globalThis.crypto, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
   assert.equal(typeof state.listener, 'function', 'worker must register its onMessage listener');
@@ -370,5 +370,86 @@ describe('SW-036 secure worker daemon-response contract', () => {
     w.state.queue.push(() => Promise.reject(new TypeError('Failed to fetch')));
     assert.deepEqual(await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' }), { ok: false, code: 'DAEMON_UNREACHABLE' });
     assert.equal(w.state.calls.length, 2);
+  });
+});
+
+describe('SW-054 secure worker PREPARE and accepted-cancel contract', () => {
+  const prepOk = (requestId, runId = 'run.p1', duplicate = false) => jsonResponse(202, {
+    schemaVersion: SCHEMA, requestId, runId, lifecycleState: 'AWAITING_USER_APPROVAL', duplicate, createdAt: new Date().toISOString(),
+  }, { url: `${ENDPOINT}/v1/runs/prepare` });
+  const echoRequestId = (runId, duplicate) => (url, init) => Promise.resolve(prepOk(JSON.parse(init.body).requestId, runId, duplicate));
+  const PREP = { type: 'PREPARE', projectId: 'project.a', pluginId: 'plugin.b', operationId: 'op.c', prompt: 'line one\r\n```js\nconsole.log("héllo 世界 🚀");\n```\n' };
+
+  it('sends exactly one typed prepare request with the bearer, fresh ids and the exact prompt, and never echoes the prompt', async () => {
+    const w = await paired();
+    w.state.queue.push(echoRequestId('run.p1', false));
+    const r = await w.send(PREP);
+    assert.deepEqual([r.ok, r.type, r.runId, r.lifecycleState, r.duplicate], [true, 'PREPARED', 'run.p1', 'AWAITING_USER_APPROVAL', false]);
+    assert.equal(JSON.stringify(r).includes('console.log'), false, 'the prompt is never returned to the panel');
+    const c = w.state.calls[0];
+    assert.equal(c.url, `${ENDPOINT}/v1/runs/prepare`);
+    assert.equal(c.init.method, 'POST');
+    assert.equal(c.init.headers.authorization, 'Bearer SECRET_BEARER_VALUE_123');
+    assert.equal(c.init.redirect, 'error');
+    const body = JSON.parse(c.init.body);
+    assert.deepEqual(Object.keys(body).sort(), ['idempotencyKey', 'operationId', 'params', 'pluginId', 'projectId', 'requestId', 'requestedAt', 'requiresUserApproval', 'schemaVersion']);
+    assert.deepEqual(body.params, { prompt: PREP.prompt }, 'byte-exact: line breaks, fences and Unicode untouched');
+    assert.equal(body.requiresUserApproval, true);
+    assert.match(body.requestId, /^req\./);
+    assert.match(body.idempotencyKey, /^idem\./);
+    // no executable, argument, environment, identity or effect field can be supplied through the worker
+    for (const forbidden of ['executable', 'args', 'argv', 'env', 'environment', 'cwd', 'sandbox', 'identity', 'effectClass', 'command', 'timeoutMs']) assert.equal(forbidden in body, false, forbidden);
+    // two prepares never share request or idempotency ids
+    w.state.queue.push(echoRequestId('run.p2', false));
+    await w.send(PREP);
+    const b2 = JSON.parse(w.state.calls[1].init.body);
+    assert.notEqual(b2.requestId, body.requestId);
+    assert.notEqual(b2.idempotencyKey, body.idempotencyKey);
+  });
+
+  it('rejects malformed prepare messages before any network access', async () => {
+    const w = await paired();
+    const long = (n) => 'x'.repeat(n);
+    for (const bad of [
+      { ...PREP, extra: 1 }, { ...PREP, projectId: '' }, { ...PREP, projectId: 'a/b' }, { ...PREP, pluginId: '../x' }, { ...PREP, operationId: long(129) },
+      { ...PREP, prompt: '' }, { ...PREP, prompt: ' \n\t ' }, { ...PREP, prompt: 42 }, { ...PREP, prompt: 'a\ud800b' }, { ...PREP, prompt: 'a\udc00b' },
+      { ...PREP, prompt: long(32769) }, { ...PREP, prompt: '世'.repeat(10923) },
+      { type: 'PREPARE', projectId: 'project.a', pluginId: 'plugin.b', operationId: 'op.c' },
+      { ...PREP, executable: 'cmd.exe' }, { ...PREP, args: ['/c'] },
+    ]) assert.deepEqual(await w.send(bad), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(bad).slice(0, 80));
+    assert.equal(w.state.calls.length, 0);
+    // the exact 32768-byte boundary is passed on to the daemon, which applies the per-operation ceiling
+    const edge = '世'.repeat(10922) + 'é';
+    assert.equal(new TextEncoder().encode(edge).length, 32768);
+    w.state.queue.push(echoRequestId('run.p3', false));
+    assert.equal((await w.send({ ...PREP, prompt: edge })).ok, true);
+  });
+
+  it('maps daemon refusals to allowlisted codes and distrusts a mismatched response', async () => {
+    const w = await paired();
+    const err = (status, code) => jsonResponse(status, { error: { code } }, { url: `${ENDPOINT}/v1/runs/prepare` });
+    w.state.queue.push(err(403, 'GRANT_DENIED'));
+    assert.deepEqual(await w.send(PREP), { ok: false, code: 'GRANT_DENIED' });
+    w.state.queue.push(err(400, 'VALIDATION_FAILED'));
+    assert.deepEqual(await w.send(PREP), { ok: false, code: 'VALIDATION_FAILED' });
+    w.state.queue.push(err(413, 'PAYLOAD_TOO_LARGE'));
+    assert.deepEqual(await w.send(PREP), { ok: false, code: 'PAYLOAD_TOO_LARGE' });
+    w.state.queue.push(prepOk('req.someone-elses-request-id'));
+    assert.deepEqual(await w.send(PREP), { ok: false, code: 'UNEXPECTED_RESPONSE' });
+    const unpaired = makeWorker();
+    assert.deepEqual(await unpaired.send(PREP), { ok: false, code: 'NOT_PAIRED' });
+    assert.equal(unpaired.state.calls.length, 0);
+  });
+
+  it('accepts a 202 CANCEL_REQUESTED only for cancel, and only for the same run', async () => {
+    const w = await paired();
+    const accepted = (runId) => jsonResponse(202, { schemaVersion: SCHEMA, runId, lifecycleState: 'CANCEL_REQUESTED', updatedAt: new Date().toISOString() }, { url: `${ENDPOINT}/v1/runs/${runId}/cancel` });
+    w.state.queue.push(accepted('run.1'));
+    const c = await w.send({ type: 'CANCEL', runId: 'run.1', reason: 'user stop' });
+    assert.deepEqual([c.ok, c.type, c.runId, c.lifecycleState], [true, 'CANCEL_ACCEPTED', 'run.1', 'CANCEL_REQUESTED']);
+    w.state.queue.push(accepted('run.OTHER'));
+    assert.deepEqual(await w.send({ type: 'CANCEL', runId: 'run.1', reason: 'user stop' }), { ok: false, code: 'UNEXPECTED_RESPONSE' });
+    w.state.queue.push(accepted('run.1'));
+    assert.deepEqual(await w.send({ type: 'APPROVE', runId: 'run.1', approvalId: 'appr.1', approvalCode: 'c' }), { ok: false, code: 'UNEXPECTED_RESPONSE' }, 'a 202 is never an approval');
   });
 });

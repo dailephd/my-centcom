@@ -5,13 +5,26 @@ import esbuild from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const extRoot = path.resolve(__dirname, '..');
-const distDir = path.join(extRoot, 'dist');
+const projectRoot = path.resolve(extRoot, '..', '..');
 
 const args = process.argv.slice(2);
 const secure = args.includes('--secure');
-if (args.some((a) => a !== '--secure')) {
-  console.error('[extension:build] Unknown argument. Only --secure is supported.');
+// Optional (secure builds only): write to a task-local directory under .switchyard-dev/cache/ so a test can build the secure variant
+// WITHOUT replacing the default fixture build in dist/ that other suites load in parallel.
+const outArg = args.find((a) => a.startsWith('--out-dir='));
+if (args.some((a) => a !== '--secure' && a !== outArg) || (outArg !== undefined && !secure)) {
+  console.error('[extension:build] Unknown argument. Only --secure and (with --secure) --out-dir=<path> are supported.');
   process.exit(2);
+}
+let distDir = path.join(extRoot, 'dist');
+if (outArg !== undefined) {
+  const requested = path.resolve(outArg.slice('--out-dir='.length));
+  const allowedRoot = path.join(projectRoot, '.switchyard-dev', 'cache') + path.sep;
+  if (!requested.toLowerCase().startsWith(allowedRoot.toLowerCase()) || requested.split(path.sep).includes('..')) {
+    console.error('[extension:build] --out-dir must be a directory under .switchyard-dev/cache/.');
+    process.exit(2);
+  }
+  distDir = requested;
 }
 
 /**
