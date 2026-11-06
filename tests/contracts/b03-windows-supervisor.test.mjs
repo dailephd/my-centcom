@@ -47,10 +47,33 @@ function identities(pids) {
 /** true when a process with the SAME pid AND creation time still exists. */
 const stillThere = (before, nowMap) => [...before].filter(([p, t]) => nowMap.get(p) === t).map(([p]) => p);
 const treePids = (dir, tag) => readdirSync(dir).filter((f) => f.startsWith(tag + '-n') && f.endsWith('.pid')).map((f) => Number(readFileSync(join(dir, f), 'utf8')));
-async function waitForTree(dir, tag, n, ms = 12000) {
+async function waitForTree(dir, tag, n, ms) {
+  // default ceiling: the original 12 s, or 4x the measured formation latency + 6 s when this machine is slower (SW-054)
+  ms ??= Math.max(12000, (await measureFormationMs()) * 4 + 6000);
   const end = Date.now() + ms;
   while (Date.now() < end) { try { if (treePids(dir, tag).length >= n) return treePids(dir, tag); } catch { /* not yet */ } await sleep(100); }
   throw new Error('tree did not form: ' + (existsSync(dir) ? readdirSync(dir).join(',') : 'no dir'));
+}
+/**
+ * SW-054: measured (not guessed) time for THIS machine, under its CURRENT load, to form the 3-process detached tree. A host timeout that
+ * starts at launch must not race tree formation: when it did (fixed 3500 ms) the full suite failed with 'tree did not form' although the
+ * supervisor behaved correctly. The result is memoized per process; the calibration tree is cancelled (the Job removes it) as soon as it formed.
+ */
+let formationMs;
+async function measureFormationMs() {
+  if (formationMs !== undefined) return formationMs;
+  const dir = join(run, 'tr-calibrate'); mkdirSync(dir);
+  const host = mk(); const id = uid();
+  const t0 = Date.now();
+  const p = host.run(req(['tree', '2', dir, 'CAL', '25000'], { runId: id }));
+  const end = t0 + 60000;
+  while (Date.now() < end) { try { if (treePids(dir, 'CAL').length >= 3) break; } catch { /* not yet */ } await sleep(25); }
+  const took = Date.now() - t0;
+  assert.ok(treePids(dir, 'CAL').length >= 3, 'calibration tree must form within 60 s');
+  assert.equal(await host.cancel(id), true);
+  await p;
+  formationMs = took;
+  return took;
 }
 async function expectGone(before, label, waitMs = 6000) {
   const end = Date.now() + waitMs;
@@ -188,8 +211,11 @@ describe('SW-046 positive: host -> helper -> benign fixture', () => {
 describe('SW-046 detached descendants: natural exit, cancel, timeout, helper death, owner death', () => {
   it('root exits leaving DETACHED descendants: the Job removes them and the result proves it by pid+creation time', async () => {
     const dir = join(run, 'tr-leave'); mkdirSync(dir);
-    const host = mk();
-    const p = host.run(req(['leave', '2', dir, 'L1', '25000', '3500']));
+    // the root must outlive tree formation (it exits on its own after rootMs, leaving the detached descendants): scale from the measurement, never below 3.5 s;
+    // the host's own deadline must in turn exceed the root lifetime (it is not what this test is about), so it scales with it (host maximum is 120 s)
+    const rootMs = Math.min(20000, Math.max(3500, (await measureFormationMs()) * 2 + 2000));
+    const host = mk({ limits: { timeoutMs: Math.min(120000, rootMs + 60000) } });
+    const p = host.run(req(['leave', '2', dir, 'L1', '25000', String(rootMs)]));
     const pids = await waitForTree(dir, 'L1', 3);
     const before = identities(pids);
     assert.equal(before.size, 3, 'three tree members exist while the root is still running');
@@ -212,14 +238,20 @@ describe('SW-046 detached descendants: natural exit, cancel, timeout, helper dea
     await expectGone(before, 'cancel');
     assert.equal(await host.cancel(id), false, 'a terminal run cannot be cancelled again (repeated cancellation is inert)');
   });
-  it('timeout terminates the whole tree', async () => {
+  it('timeout terminates the whole tree', async (t) => {
     const dir = join(run, 'tr-timeout'); mkdirSync(dir);
-    const host = mk({ limits: { timeoutMs: 3500 } });
+    // The host timeout starts at launch, so it must be comfortably longer than the measured formation latency (see measureFormationMs):
+    // 3x the measurement plus 3 s, never below the original 3.5 s, capped below the fixture's 25 s tree life.
+    const formed = await measureFormationMs();
+    const timeoutMs = Math.min(20000, Math.max(3500, formed * 3 + 3000));
+    t.diagnostic(`tree formation measured ${formed} ms; host timeout ${timeoutMs} ms`);
+    const host = mk({ limits: { timeoutMs } });
     const p = host.run(req(['tree', '2', dir, 'T1', '25000']));
-    const before = identities(await waitForTree(dir, 'T1', 3));
+    const before = identities(await waitForTree(dir, 'T1', 3, timeoutMs));
     const r = await p;
     assert.equal(r.outcome, 'TIMEOUT');
     assert.equal(r.processTreeTerminated, true);
+    assert.equal(before.size, 3, 'the whole three-member tree existed when the timeout fired');
     await expectGone(before, 'timeout');
   });
   it('CONTROL: without the supervisor a root-only kill leaves detached descendants alive (the defect this backend removes)', async () => {
