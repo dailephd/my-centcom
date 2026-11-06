@@ -33,6 +33,9 @@ const ICACLS = join(SYSTEM_ROOT, 'System32', 'icacls.exe');
 const CODEX_SRC = join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
 const TRUSTED_CODEX_SHA256 = '9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42'; // codex-cli 0.166.0 as recorded by SW-022..050
 const CODEX_CAP = 6;
+// The six-invocation budget of SW-053 is fully spent (see .switchyard-dev/cache/sw053/logs/codex-invocations.txt). Real installed-CLI runs are OPT-IN
+// (SW053_RUN_INSTALLED_CLI=1) so that the regular suite never spends or exceeds it; every spawn-free refusal below always runs.
+const RUN_REAL = process.env.SW053_RUN_INSTALLED_CLI === '1';
 const ORIGIN = 'chrome-extension://' + 'd'.repeat(32);
 const P = 'plugin.codex-meta';
 const PROJECT = 'project.sw053a';
@@ -130,7 +133,7 @@ after(async () => {
 describe('SW-053 Track A: installed Codex CLI, non-model metadata operations through the production path', () => {
   for (const [label, opId, expect] of [['version', 'op.version', /codex-cli 0\.166\.0/], ['help', 'op.help', /Usage: codex/]]) {
     it(`${label}: pinned digest, fixed argv, restricted Job process, durable record, Git before/after`, async (t) => {
-      if (!installed) return t.skip('installed codex.exe not found');
+      if (!installed || !RUN_REAL) return t.skip('opt-in: set SW053_RUN_INSTALLED_CLI=1 (spends installed-CLI invocations)');
       const runId = await queue(P, opId);
       countCodexLaunch(label);
       const r = await executor.execute(principalId, runId);
@@ -152,7 +155,7 @@ describe('SW-053 Track A: installed Codex CLI, non-model metadata operations thr
   }
 
   it('a completed run cannot be replayed: no second launch, no extra installed-CLI process', async (t) => {
-    if (!installed) return t.skip('installed codex.exe not found');
+    if (!installed || !RUN_REAL) return t.skip('opt-in: set SW053_RUN_INSTALLED_CLI=1 (spends installed-CLI invocations)');
     const before = used();
     const runId = await queue(P, 'op.version');
     countCodexLaunch('replay-first');
