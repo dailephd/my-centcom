@@ -181,7 +181,7 @@ before(async () => {
   dbFile = path.join(dataRoot, 'secure-ledger.db');
   port = await freePort();
   cfgFile = path.join(run, 'bootstrap-config.json');
-  fs.writeFileSync(cfgFile, JSON.stringify({ root, dataRoot, port, pluginId: P, fixture, ctmp, stallTag: 'stallR', gitExe, helperPath: built.helperPath, helperSha256: built.helperSha256, approvedProject: { projectId: PROJECT, root: wt } }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ devSmokeProfiles: PRODUCTION, root, dataRoot, port, pluginId: P, fixture, ctmp, stallTag: 'stallR', gitExe, helperPath: built.helperPath, helperSha256: built.helperSha256, approvedProject: { projectId: PROJECT, root: wt } }));
 });
 
 after(async () => {
@@ -643,5 +643,26 @@ describe('SW-060 PRODUCTION: restart re-verification, operator disable, tamper',
     assert.ok(list.every((l) => l.startsWith('PROVISIONED COUNT') || /enabled=0/.test(l)), list.join(' | '));
     assert.equal(await prepareStatus('op.stdin'), 403);
     for (const c of procs) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
+  });
+});
+
+// SW-061: a NORMAL start (no dev-smoke flag) offers only the production profiles; the benign reference operations cannot be provisioned, and a row that uses one is
+// invalidated if the daemon is later started without the flag.
+describe('SW-061 PRODUCTION: reference profiles are dev-smoke only', { skip: !PRODUCTION }, () => {
+  it('F: a start without the dev-smoke flag refuses the reference profiles with PROFILE_UNKNOWN and provisions nothing', { timeout: 120000 }, async () => {
+    for (const c of procs) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
+    await sleep(2000);
+    const base = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+    const cfgNo = path.join(run, 'bootstrap-config-nodev.json');
+    fs.writeFileSync(cfgNo, JSON.stringify({ ...base, devSmokeProfiles: false }));
+    const saved = cfgFile; cfgFile = cfgNo;
+    let d; try { d = startDaemon('F'); } finally { cfgFile = saved; }
+    assert.match(await d.waitLine(/^READY port=/), new RegExp(`^READY port=${port} pid=${d.pid} recovered=0 provisioned=0 invalidated=0$`));
+    const before = rawQuery('SELECT COUNT(*) n FROM provisioned_operations')[0].n;
+    for (const profile of ['reference-script-stdin', 'reference-script-stall']) {
+      assert.equal(await d.send(`provision plugin.norm op.norm ${profile} ${NODE_ARG()} ${fixture}`), 'PROVISION ERR PROFILE_UNKNOWN', profile);
+    }
+    assert.equal(rawQuery('SELECT COUNT(*) n FROM provisioned_operations')[0].n, before, 'nothing was provisioned');
+    d.child.kill('SIGKILL');
   });
 });

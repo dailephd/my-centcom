@@ -69,6 +69,8 @@ export interface SecureDaemonOptions {
   createRunLauncher?: (owners: { ledger: SqliteLedger; authority: PairedAuthority; coordinator: DurableIntentCoordinator; now: () => number }) => QueuedRunLauncher;
   /** TRUSTED (SW-053): per-operation prompt ceiling in UTF-8 bytes (default 16384; above that only for stdin-transport operations). */
   promptCapBytes?: (pluginId: string, operationId: string) => number;
+  /** SW-061 TRUSTED startup flag: also offer the benign DEV_SMOKE_PROFILES to the operator console. Default false. */
+  devSmokeProfiles?: boolean;
   /** 0 (ephemeral) .. 65535; loopback only. */
   port?: number;
   now?: () => number;
@@ -257,7 +259,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     const coordinator = new DurableIntentCoordinator(ledger, now, authority);
     const recovered = coordinator.recoverOnStartup(); // exactly once, before any request is accepted
     // SW-060: with no injected test seam, execution comes ONLY from operator-provisioned, re-verified ledger rows (none = launches nothing).
-    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root });
+    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root, devSmokeProfiles: options.devSmokeProfiles === true });
     const launcher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
     app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });

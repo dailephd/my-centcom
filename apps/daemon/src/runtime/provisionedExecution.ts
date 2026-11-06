@@ -40,19 +40,18 @@ export interface ReviewedProfile {
   readonly codeInputs: 0 | 1;
   readonly buildArgs: (codeInputs: readonly string[]) => readonly string[];
   readonly timeoutMs: number;
+  /**
+   * SW-061: the CLI keeps per-user state (configuration, sign-in). It must NEVER see the real user profile, so it is given a disposable, task-owned,
+   * Low-integrity HOME-like set of directories under the daemon's child scratch area instead. The state starts EMPTY (no sign-in); how it would be
+   * signed in is a separate user decision. Names are fixed here, never operator input.
+   */
+  readonly agentHome?: Readonly<Record<string, string>>;
 }
 
-/** Reviewed profiles. Adding one is a code review, never a configuration value. */
-export const REVIEWED_PROFILES: Readonly<Record<string, ReviewedProfile>> = Object.freeze({
-  // Benign reference implementation: Node running ONE pinned script that speaks the documented JSONL frame shapes. Used for unattended engineering tests.
-  'reference-script-stdin': {
-    id: 'reference-script-stdin',
-    description: 'node.exe running one pinned script; prompt on stdin; JSONL frames',
-    executableName: 'node.exe',
-    codeInputs: 1,
-    buildArgs: (code) => ['--preserve-symlinks', '--preserve-symlinks-main', code[0], 'exec', '--json', '--mode', 'stdin-echo'],
-    timeoutMs: 40_000,
-  },
+/**
+ * PRODUCTION profiles. Adding one is a code review, never a configuration value. Only these are offered by a normal start.
+ */
+export const PRODUCTION_PROFILES: Readonly<Record<string, ReviewedProfile>> = Object.freeze({
   // Installed Codex CLI, read-only, prompt on stdin. Its behaviour under the restricted identity with a real model is NOT verified (REAL_MODEL_NOT_VERIFIED).
   'codex-exec-readonly-stdin': {
     id: 'codex-exec-readonly-stdin',
@@ -61,6 +60,24 @@ export const REVIEWED_PROFILES: Readonly<Record<string, ReviewedProfile>> = Obje
     codeInputs: 0,
     buildArgs: () => ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check'],
     timeoutMs: 120_000,
+    agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
+  },
+});
+
+/**
+ * DEV SMOKE profiles (SW-061): benign, non-network reference implementations (node.exe running ONE pinned script that speaks the JSONL frame shapes). They exist so the
+ * whole pipeline can be exercised without any agent or model. They are NOT offered by a normal start; they are available only when trusted startup is told so
+ * explicitly (devSmokeProfiles), and every start with that mode on announces it. A row that uses one is invalidated at the next start without the mode.
+ */
+export const DEV_SMOKE_PROFILES: Readonly<Record<string, ReviewedProfile>> = Object.freeze({
+  // Benign reference implementation: Node running ONE pinned script that speaks the documented JSONL frame shapes. Used for unattended engineering tests.
+  'reference-script-stdin': {
+    id: 'reference-script-stdin',
+    description: 'node.exe running one pinned script; prompt on stdin; JSONL frames',
+    executableName: 'node.exe',
+    codeInputs: 1,
+    buildArgs: (code) => ['--preserve-symlinks', '--preserve-symlinks-main', code[0], 'exec', '--json', '--mode', 'stdin-echo'],
+    timeoutMs: 40_000,
   },
   // Benign reference: same pinned-script shape, but the script stays alive and never reads stdin, so cancellation, timeout and crash behaviour can be tested.
   'reference-script-stall': {
@@ -72,6 +89,10 @@ export const REVIEWED_PROFILES: Readonly<Record<string, ReviewedProfile>> = Obje
     timeoutMs: 40_000,
   },
 });
+
+/** Every reviewed profile (the union). Use profilesFor() to know which are ACTIVE for a given start. */
+export const REVIEWED_PROFILES: Readonly<Record<string, ReviewedProfile>> = Object.freeze({ ...PRODUCTION_PROFILES, ...DEV_SMOKE_PROFILES });
+export const profilesFor = (devSmokeProfiles: boolean): Readonly<Record<string, ReviewedProfile>> => (devSmokeProfiles ? REVIEWED_PROFILES : PRODUCTION_PROFILES);
 
 export type ProvisionErrorCode =
   | 'PROFILE_UNKNOWN' | 'ARGUMENT_INVALID' | 'ALREADY_PROVISIONED' | 'EXECUTABLE_REFUSED' | 'HELPER_UNAVAILABLE' | 'GIT_UNAVAILABLE'
@@ -135,8 +156,11 @@ function findGit(): string {
 
 export async function createProvisionedExecution(owners: {
   ledger: SqliteLedger; authority: PairedAuthority; coordinator: DurableIntentCoordinator; now: () => number; projectRoot: string;
+  /** SW-061: offer the benign DEV_SMOKE_PROFILES. Default false. */
+  devSmokeProfiles?: boolean;
 }): Promise<ProvisionedExecution> {
   const { ledger, authority, now, projectRoot } = owners;
+  const active = profilesFor(owners.devSmokeProfiles === true);
   void owners.coordinator;
   const registry: VerifiedCapabilityRegistry = createVerifiedCapabilityRegistry({ now });
   let catalog: OperationCatalog = createOperationCatalog();
@@ -187,9 +211,17 @@ export async function createProvisionedExecution(owners: {
     catalog = selections.length === 0 ? createOperationCatalog() : await createOperationCatalogFromRegistry(registry, selections);
   }
 
-  function attachExecutor(pluginId: string): void {
+  function attachExecutor(pluginId: string, profile: ReviewedProfile): void {
+    let trustedEnvironment: { containmentRoot: string; entries: Record<string, string> } | undefined;
+    if (profile.agentHome) {
+      const base = join(childTemp as string, 'agent-home', pluginId);
+      const entries: Record<string, string> = {};
+      for (const [envName, sub] of Object.entries(profile.agentHome)) { const d = join(base, sub); mkdirSync(d, { recursive: true }); entries[envName] = realpathSync.native(d); }
+      trustedEnvironment = { containmentRoot: realpathSync.native(base), entries };
+    }
     const driver = createFiniteCliDriver({
       pluginId, registry, supervisor: supervisor as WindowsJobSupervisor, childTempDirectory: childTemp as string, outputProfile: 'codex-exec-jsonl-v1', enableStdinTransport: true, now,
+      ...(trustedEnvironment ? { trustedEnvironment } : {}),
     });
     executors.set(pluginId, new RunExecutor(ledger, authority, driver, git as GitObserver, now));
   }
@@ -197,7 +229,7 @@ export async function createProvisionedExecution(owners: {
   type Req = { pluginId: string; operationId: string; profileId: string; executablePath: string; codeInputPath?: string };
   /** Cheap, side-effect-free validation of a request against its reviewed profile. Runs BEFORE any helper, Git or filesystem preparation. */
   function validate(a: Req): { profile: ReviewedProfile; code: string[] } {
-    const profile = Object.prototype.hasOwnProperty.call(REVIEWED_PROFILES, a.profileId) ? REVIEWED_PROFILES[a.profileId] : undefined;
+    const profile = Object.prototype.hasOwnProperty.call(active, a.profileId) ? active[a.profileId] : undefined;
     if (!profile) throw new ProvisionError('PROFILE_UNKNOWN');
     if (!ID.test(a.pluginId) || !ID.test(a.operationId)) throw new ProvisionError('ARGUMENT_INVALID');
     const code = a.codeInputPath === undefined ? [] : [a.codeInputPath];
@@ -231,7 +263,7 @@ export async function createProvisionedExecution(owners: {
       const pinned = await pin({ pluginId: r.pluginId, operationId: r.operationId, profileId: r.profileId, executablePath: r.executablePath, ...(r.codeInputs[0] ? { codeInputPath: r.codeInputs[0] } : {}) });
       if (pinned.sha !== r.executableSha256 || pinned.fingerprint !== r.manifestFingerprint || pinned.codeSha !== r.codeInputsSha256) throw new ProvisionError('REGISTRATION_REFUSED');
       selections.push({ pluginId: r.pluginId, operationId: r.operationId });
-      attachExecutor(r.pluginId);
+      attachExecutor(r.pluginId, active[r.profileId]);
       enabledAtStartup += 1;
     } catch {
       ledger.disableProvisionedOperation(r.pluginId, r.operationId, 'RECHECK_FAILED_AT_STARTUP', iso());
@@ -254,8 +286,6 @@ export async function createProvisionedExecution(owners: {
       validate(a); // a malformed or unreviewed request is refused before the helper, Git or any directory is touched
       await ensureRuntime();
       const pinned = await pin(a);
-      const profile = REVIEWED_PROFILES[a.profileId];
-      void profile;
       try {
         ledger.insertProvisionedOperation({
           pluginId: a.pluginId, operationId: a.operationId, profileId: a.profileId, executablePath: registry.get(a.pluginId)!.executable.canonicalPath,
@@ -263,7 +293,7 @@ export async function createProvisionedExecution(owners: {
         }, iso());
       } catch { throw new ProvisionError('PERSIST_FAILED'); }
       selections.push({ pluginId: a.pluginId, operationId: a.operationId });
-      attachExecutor(a.pluginId);
+      attachExecutor(a.pluginId, active[a.profileId]);
       await rebuildCatalog();
       return { executableSha256: pinned.sha, manifestFingerprint: pinned.fingerprint };
     },

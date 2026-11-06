@@ -19,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const dist = (...p) => pathToFileURL(path.join(ROOT, 'apps', 'daemon', 'dist', ...p)).href;
 const { SqliteLedger, LEDGER_SCHEMA_VERSION } = await import(dist('storage', 'sqliteLedger.js'));
 const { createOperatorConsole } = await import(dist('bootstrap', 'operatorConsole.js'));
-const { REVIEWED_PROFILES } = await import(dist('runtime', 'provisionedExecution.js'));
+const { REVIEWED_PROFILES, PRODUCTION_PROFILES, DEV_SMOKE_PROFILES, profilesFor } = await import(dist('runtime', 'provisionedExecution.js'));
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 const src = (...p) => fs.readFileSync(path.join(ROOT, 'apps', 'daemon', 'src', ...p), 'utf8');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -127,6 +127,11 @@ describe('SW-060 reviewed profiles', () => {
   it('every profile is a fixed, prompt-less, stdin, read-only template; no shell, no bypass flag, no placeholder, no environment', () => {
     const names = Object.keys(REVIEWED_PROFILES).sort();
     assert.deepEqual(names, ['codex-exec-readonly-stdin', 'reference-script-stall', 'reference-script-stdin'], 'adding a profile is a code change that must update this list');
+    // SW-061: a normal start offers ONLY the production profile; the benign reference profiles exist only when trusted startup asks for them
+    assert.deepEqual(Object.keys(PRODUCTION_PROFILES), ['codex-exec-readonly-stdin']);
+    assert.deepEqual(Object.keys(DEV_SMOKE_PROFILES).sort(), ['reference-script-stall', 'reference-script-stdin']);
+    assert.deepEqual(Object.keys(profilesFor(false)), ['codex-exec-readonly-stdin']); assert.deepEqual(Object.keys(profilesFor(true)).sort(), names);
+    assert.equal(Object.isFrozen(PRODUCTION_PROFILES) && Object.isFrozen(DEV_SMOKE_PROFILES), true);
     for (const p of Object.values(REVIEWED_PROFILES)) {
       const args = p.buildArgs(p.codeInputs === 1 ? ['C:\\s.mjs'] : []);
       assert.ok(Array.isArray(args) && args.every((a) => typeof a === 'string' && a.length > 0), p.id);
@@ -152,6 +157,10 @@ describe('SW-060 static boundaries', () => {
     assert.equal(/provision|launcher/i.test(main), false, 'the ordinary entry point is unchanged and supplies no launcher');
     assert.equal(/process\.env/.test(pe.replace(/process\.env\.(SystemRoot|SystemDrive|ProgramFiles|ProgramW6432)/g, '')), false, 'only fixed Windows location variables are read; nothing selects an executable');
     assert.equal(/process\.env/.test(sm), false);
+    // SW-061: the dev-smoke switch is read by the ordinary entry point as a plain trusted-startup flag (never by secureMain, never over HTTP) and is announced on start
+    assert.match(main, /devSmokeProfiles: process\.env\.MY_CENTCOM_DEV_SMOKE === '1'/);
+    assert.match(main, /DEV_SMOKE profiles are ENABLED/);
+    assert.match(sm, /devSmokeProfiles: options\.devSmokeProfiles === true/);
   });
 
   it('secureMain constructs the composition only when no test seam is injected, and an injected seam still wins', () => {

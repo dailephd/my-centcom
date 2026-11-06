@@ -66,9 +66,11 @@ async function mainSecure() {
     dataRoot: process.env.MY_CENTCOM_DATA_ROOT || undefined,
     approvedProject: approvedRoot ? { projectId: process.env.MY_CENTCOM_APPROVED_PROJECT_ID || 'project.primary', root: approvedRoot } : undefined,
     operatorConsole: wantConsole ? { input: process.stdin, output: process.stdout } : undefined,
+    devSmokeProfiles: process.env.MY_CENTCOM_DEV_SMOKE === '1',
     port,
   });
   console.log(`[daemon] my-centcom secure nonexecuting daemon listening at ${server.url}`);
+  if (process.env.MY_CENTCOM_DEV_SMOKE === '1') console.log('[daemon] DEV_SMOKE profiles are ENABLED (benign reference operations are offered to the operator console). Not a production setting.');
   installShutdown(server.close);
   if (server.operator) {
     await server.operator.run(); // returns on quit, end of input, or close; then the daemon is closed through its normal path

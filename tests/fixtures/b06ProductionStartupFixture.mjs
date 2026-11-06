@@ -22,6 +22,7 @@ async function main() {
     dataRoot: cfg.dataRoot,
     approvedProject: cfg.approvedProject,
     operatorConsole: { input: process.stdin, output: process.stdout, allowInjectedTestStreams: true },
+    devSmokeProfiles: cfg.devSmokeProfiles === true, // SW-061: the benign reference profiles exist only when a start asks for them
     port: cfg.port,
   });
   console.log(`READY port=${server.port} pid=${process.pid} recovered=${server.recovered} provisioned=${server.provisioned?.enabled ?? -1} invalidated=${server.provisioned?.invalidated.length ?? -1}`);
