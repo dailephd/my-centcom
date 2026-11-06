@@ -25,7 +25,7 @@ export interface ExecutionDriverPort {
   readonly pluginId: string;
   readonly executionIdentity: string;
   prepare(runId: string, operationId: string): Promise<
-    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN'; codeInputsSha256: string | null } }
+    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null } }
     | { ok: false; code: string }
   >;
   invoke(request: AuthorizedInvocation): Promise<RunReceipt>;
@@ -174,7 +174,8 @@ export class RunExecutor {
           securityTier: 'PATH_CHECKS_ONLY',
           promptSha256: (ctx.promptSnapshot as { sha256: string }).sha256,
           promptBytes: (ctx.promptSnapshot as { bytes: number }).bytes,
-          inputTransport: prep.plan.inputTransport,
+          // SW-053: a fixed prompt-less command (transport NONE) records NULL; the ledger never claims a transport that did not carry the prompt.
+          ...(prep.plan.inputTransport === 'NONE' ? {} : { inputTransport: prep.plan.inputTransport }),
           codeInputsSha256: prep.plan.codeInputsSha256,
         },
         gitBefore: toGitRow(before, nowIso),

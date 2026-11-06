@@ -91,7 +91,7 @@ export type LaunchPlan = Readonly<{
   maxOutputBytes: number;
   executionIdentity: ExecutionIdentity;
   /** SW-052: how the prompt reaches the CLI for this operation (from the pinned manifest). */
-  inputTransport: 'ARGV' | 'STDIN';
+  inputTransport: 'ARGV' | 'STDIN' | 'NONE';
   stdinMaxBytes: number | null;
   /** SW-052: digest over the pinned code-bearing inputs, or null when none are pinned. */
   codeInputsSha256: string | null;
@@ -164,11 +164,18 @@ export function createFiniteCliDriver(config: {
   outputProfile: OutputProfile;
   /** TRUSTED (SW-052): allow operations that declare the stdin_utf8 input transport. Default false = such operations are refused at prepare. */
   enableStdinTransport?: boolean;
+  /**
+   * TRUSTED (SW-053): operation ids that are FIXED, prompt-less commands (e.g. --version / --help). Their pinned argv template must contain no
+   * prompt placeholder; the approved prompt is still snapshotted by the coordinator but is delivered nowhere (transport 'NONE'). Default: none,
+   * so a template without a placeholder stays TEMPLATE_UNSAFE (an agent operation can never silently drop its prompt).
+   */
+  fixedNoPromptOperations?: readonly string[];
   now?: () => number;
 }): FiniteCliDriver {
   if (config === null || typeof config !== 'object') throw new DriverError('DRIVER_CONFIG_INVALID');
   const { pluginId, registry, supervisor, childTempDirectory, trustedEnvironment, outputProfile } = config;
   const stdinEnabled = config.enableStdinTransport === true;
+  const fixedNoPrompt: ReadonlySet<string> = new Set(Array.isArray(config.fixedNoPromptOperations) ? config.fixedNoPromptOperations.filter((s): s is string => typeof s === 'string' && s.length > 0) : []);
   const now = config.now ?? Date.now;
   if (typeof pluginId !== 'string' || pluginId.length === 0) throw new DriverError('DRIVER_CONFIG_INVALID');
   if (!registry || typeof registry.inspectOperation !== 'function') throw new DriverError('DRIVER_CONFIG_INVALID');
@@ -183,9 +190,9 @@ export function createFiniteCliDriver(config: {
 
   const runs = new Map<string, RunEntry>();
 
-  function templateIsSafe(template: readonly string[], stdinTransport: boolean): boolean {
-    // argv transport: the prompt is exactly one whole element. stdin transport: the prompt can NEVER be in argv, so no placeholder at all.
-    if (template.filter((a) => a === PROMPT_PLACEHOLDER).length !== (stdinTransport ? 0 : 1)) return false;
+  function templateIsSafe(template: readonly string[], mode: 'ARGV' | 'STDIN' | 'NONE'): boolean {
+    // argv transport: the prompt is exactly one whole element. stdin transport / fixed prompt-less command: the prompt can NEVER be in argv, so no placeholder at all.
+    if (template.filter((a) => a === PROMPT_PLACEHOLDER).length !== (mode === 'ARGV' ? 1 : 0)) return false;
     return !template.some((a) => FORBIDDEN_TEMPLATE.test(a) || (a !== PROMPT_PLACEHOLDER && a.includes('{{')));
   }
 
@@ -197,7 +204,8 @@ export function createFiniteCliDriver(config: {
     if (!ins.ok) return { ok: false, code: ins.reason === 'UNKNOWN_OPERATION' || ins.reason === 'UNKNOWN_PLUGIN' ? 'OPERATION_UNKNOWN' : 'EXECUTABLE_CHANGED' };
     const transport = ins.operation.inputTransport;
     if (transport !== null && !stdinEnabled) return { ok: false, code: 'TRANSPORT_NOT_ENABLED' };
-    if (!templateIsSafe(ins.operation.argvTemplate, transport !== null)) return { ok: false, code: 'TEMPLATE_UNSAFE' };
+    const mode: 'ARGV' | 'STDIN' | 'NONE' = transport !== null ? 'STDIN' : fixedNoPrompt.has(operationId) ? 'NONE' : 'ARGV';
+    if (!templateIsSafe(ins.operation.argvTemplate, mode)) return { ok: false, code: 'TEMPLATE_UNSAFE' };
     if (ins.operation.timeoutMs > MAX_PROCESS_HOST_TIMEOUT_MS) return { ok: false, code: 'TIMEOUT_EXCEEDS_LIMIT' };
     const interp = basename(ins.record.executable.canonicalPath).toLowerCase().replace(/\.exe$/, '');
     if (INTERPRETERS.has(interp) && ins.record.codeInputs.length === 0) return { ok: false, code: 'SCRIPT_UNPINNED' };
@@ -213,7 +221,7 @@ export function createFiniteCliDriver(config: {
       timeoutMs: ins.operation.timeoutMs,
       maxOutputBytes: Math.min(ins.operation.maxOutputBytes, DEFAULT_PROCESS_HOST_LIMITS.maxStdoutBytes),
       executionIdentity: supervisor.executionIdentity,
-      inputTransport: transport === null ? 'ARGV' : 'STDIN',
+      inputTransport: mode,
       stdinMaxBytes: transport === null ? null : transport.maxBytes,
       codeInputsSha256: ins.record.codeInputsSha256,
     });
@@ -266,7 +274,9 @@ export function createFiniteCliDriver(config: {
         if (stdinMode || digest !== undefined) {
           if (typeof digest !== 'string' || digest !== createHash('sha256').update(prompt, 'utf8').digest('hex')) throw new DriverError('PROMPT_DIGEST_MISMATCH');
         }
-        if (stdinMode) {
+        if (entry.plan.inputTransport === 'NONE') {
+          args = [...ins.operation.argvTemplate]; // fixed command: nothing derived from the prompt reaches argv, stdin or the environment
+        } else if (stdinMode) {
           if (prompt.length === 0 || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(prompt) || prompt.includes('\u0000')) throw new DriverError('INPUT_INVALID');
           if (Buffer.byteLength(prompt, 'utf8') > (entry.plan.stdinMaxBytes as number)) throw new DriverError('INPUT_INVALID');
           args = [...ins.operation.argvTemplate]; // fixed template: the prompt is never part of argv
