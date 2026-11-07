@@ -16,6 +16,7 @@ import {
   CaptureRunResponseV1Schema,
   WorkflowCurrentResponseV1Schema,
   type WorkflowCurrentResponseV1,
+  type CaptureFidelity,
   type TabBindingV1,
   CORRELATION_HEADER,
   OPERATION_LABELS,
@@ -103,7 +104,11 @@ export type PanelMessage =
   | { type: 'REBIND_RETURN'; returnId: string; tabId: number; userActivation: boolean }
   | { type: 'SET_DEFAULT'; projectId: string; pluginId: string; operationId: string }
   | { type: 'DISMISS'; captureId: string }
-  | { type: 'REPAIR' };
+  | { type: 'REPAIR' }
+  // SW-065 explicit clipboard paths. The worker itself never touches the clipboard: CAPTURE_PASTED carries text the USER pasted into the panel
+  // (normalized to LF there), COPY_RETURN only hands the panel the digest-verified immutable result; the panel writes it on the user's click.
+  | { type: 'CAPTURE_PASTED'; tabId: number; text: string; userActivation: boolean }
+  | { type: 'COPY_RETURN'; returnId: string; userActivation: boolean };
 
 export type Reply =
   | { ok: true; type: 'PAIRED'; port: number; expiresAt: string }
@@ -123,6 +128,8 @@ export type Reply =
   | { ok: true; type: 'REBOUND'; returnId: string }
   | { ok: true; type: 'DEFAULT_SAVED' }
   | { ok: true; type: 'DISMISSED' }
+  /** SW-065: the exact immutable result, re-fetched and digest-checked just now. Nothing was inserted or sent; the panel decides nothing about it. */
+  | { ok: true; type: 'RETURN_TEXT'; returnId: string; runId: string; text: string; sha256: string; bytes: number }
   | { ok: false; code: ErrorCode; diag?: FailureDetailV1; _x?: FailExtra };
 
 const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> = {
@@ -145,6 +152,8 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   SET_DEFAULT: ['operationId', 'pluginId', 'projectId', 'type'],
   DISMISS: ['captureId', 'type'],
   REPAIR: ['type'],
+  CAPTURE_PASTED: ['tabId', 'text', 'type', 'userActivation'],
+  COPY_RETURN: ['returnId', 'type', 'userActivation'],
 };
 
 /** Internal carrier for what a failure site knows; handleMessage turns it into the public `diag` and removes it. */
@@ -317,6 +326,23 @@ function parseMessage(raw: unknown): ParseOutcome {
     }
     case 'REPAIR':
       return { m: { type } };
+    case 'CAPTURE_PASTED': {
+      const { tabId, text, userActivation } = raw;
+      add('tabId', typeof tabId !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(tabId) || tabId < 0 || tabId > 0x7fffffff ? 'OUT_OF_RANGE' : undefined);
+      // Exact user text: only emptiness, well-formedness, the canonical LF line break (the panel normalizes; a CR here is refused, never guessed) and size.
+      if (typeof text !== 'string') add('text', 'WRONG_TYPE');
+      else if (text.trim().length === 0) add('text', 'EMPTY');
+      else if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text) || text.includes('\r')) add('text', 'BAD_FORMAT');
+      else if (new TextEncoder().encode(text).length > CAPTURE_MAX_BYTES) add('text', 'TOO_LONG');
+      add('userActivation', boolIssue(userActivation));
+      return issues.length > 0 ? bad() : { m: { type, tabId: tabId as number, text: text as string, userActivation: userActivation as boolean } };
+    }
+    case 'COPY_RETURN': {
+      const { returnId, userActivation } = raw;
+      add('returnId', typeof returnId !== 'string' ? 'WRONG_TYPE' : !/^ret\.[a-f0-9]{32}$/.test(returnId) ? 'BAD_FORMAT' : undefined);
+      add('userActivation', boolIssue(userActivation));
+      return issues.length > 0 ? bad() : { m: { type, returnId: returnId as string, userActivation: userActivation as boolean } };
+    }
     default:
       return { code: 'INVALID_REQUEST', fields: [{ field: 'type', reason: 'NOT_ALLOWED' }] };
   }
@@ -606,8 +632,11 @@ export interface CaptureView {
   readonly capturedAt: string;
   readonly expiresAt: string;
   readonly state: 'CAPTURED' | 'DISPATCHED';
-  /** What the bytes ARE: the rendered text of the user's DOM selection. NOT the assistant's original Markdown source. */
-  readonly fidelity: 'CAPTURED_RENDERED_TEXT';
+  /**
+   * What the bytes ARE. CAPTURED_RENDERED_TEXT: the rendered text of the user's DOM selection (NOT the original Markdown source).
+   * PASTED_PLAIN_TEXT (SW-065): the text/plain flavor the user pasted into the panel, LF line breaks; Markdown when copied with ChatGPT's Copy button (unverified).
+   */
+  readonly fidelity: CaptureFidelity;
   /** Nothing proves the selected node is an assistant message; the user's explicit action is the only attestation. */
   readonly attestation: 'USER_ATTESTED_ONLY';
   readonly warnings: readonly string[];
@@ -721,6 +750,32 @@ async function capture(m: Extract<PanelMessage, { type: 'CAPTURE' }>): Promise<R
   };
   held = snap;
   return { ok: true, type: 'CAPTURED', view: viewOf(snap) };
+}
+
+/**
+ * SW-065: text the USER pasted into the side panel (their Ctrl+V; the extension never reads the clipboard itself) becomes a capture bound to the same
+ * granted tab/document as a selection capture would be: the toolbar click on that conversation is still what grants access, and the result can later be
+ * inserted ONLY there. The page is read for its identity (document id + per-document nonce) only; its selection and text are ignored.
+ */
+async function capturePasted(m: Extract<PanelMessage, { type: 'CAPTURE_PASTED' }>): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION');
+  const t = await targetTab(m.tabId);
+  if ('ok' in t) return t;
+  const injected = await inject(m.tabId);
+  if ('ok' in injected) return injected;
+  const r = injected.result;
+  if (typeof r.href !== 'string' || typeof r.nonce !== 'string' || r.isTop !== true || r.href !== t.tab.url) return fail('DOCUMENT_CHANGED');
+  const bytes = new TextEncoder().encode(m.text);
+  const now = Date.now();
+  held = {
+    captureId: `cap.${crypto.randomUUID()}`, text: m.text, sha256: toHex(await crypto.subtle.digest('SHA-256', bytes)), bytes: bytes.length,
+    source: r.href, capturedAt: new Date(now).toISOString(), expiresAt: new Date(now + CAPTURE_TTL_MS).toISOString(), state: 'CAPTURED',
+    fidelity: 'PASTED_PLAIN_TEXT', attestation: 'USER_ATTESTED_ONLY',
+    warnings: ['PASTED_PLAIN_TEXT: the text/plain content you pasted (line breaks normalized to LF); Markdown if it was copied with the message\'s own Copy button, not verified', 'USER_ATTESTED_ONLY: the text is not verified to come from an assistant message'],
+    tabId: m.tabId, windowId: t.tab.windowId, documentId: injected.documentId, nonce: r.nonce, expiresAtMs: now + CAPTURE_TTL_MS, consumed: false,
+  };
+  wlog('INFO', 'SNAPSHOT', 'CAPTURE_PASTED', 'PASTED_TEXT_HELD', { outcome: 'OK', meta: { bytes: bytes.length } });
+  return { ok: true, type: 'CAPTURED', view: viewOf(held) };
 }
 
 function getCapture(): Reply {
@@ -855,10 +910,12 @@ async function injectInsert(h: InsertTarget): Promise<{ inserted: 'TEXTAREA' | '
   if (r.ok !== true) {
     // fixed-vocabulary, count-only facts from the page function; anything else is dropped (never page text)
     const parts: string[] = [];
+    // SW-065: the restore verdict goes FIRST (it says whether the user's message box needs attention), then the count-only detail, then the diag.
+    if (r.restored === true) parts.push('DRAFT_RESTORED'); else if (r.restored === false) parts.push('DRAFT_NOT_RESTORED_CHECK_COMPOSER');
     if (typeof r.detail === 'string' && /^[A-Z_]{1,32}(=\d{1,3})?$/.test(r.detail)) parts.push(r.detail);
     // SW-064: stage, byte lengths, short checksums, first mismatch offset and character CATEGORIES only (uppercase token grammar; never page text)
     if (typeof r.diag === 'string' && /^S=[A-Z]{1,12}( [A-Z]=[A-Z0-9]{1,10}(\.[A-F0-9]{8})?){1,9}$/.test(r.diag)) parts.push(r.diag);
-    if (r.restored === true) parts.push('DRAFT_RESTORED'); else if (r.restored === false) parts.push('DRAFT_NOT_RESTORED_CHECK_COMPOSER');
+    else if (r.diag !== undefined) parts.push('DIAG_DROPPED_NONCONFORMING'); // never silently lose the fact that the page reported something
     return fail(typeof r.code === 'string' && INSERT_CODES.has(r.code) ? (r.code as ErrorCode) : 'INSERT_FAILED', parts.length ? { component: 'SNAPSHOT', note: parts.join(' ') } : undefined);
   }
   // INSERTED is claimed only after the draft read back byte-for-byte, in the document the run departed from
@@ -938,7 +995,7 @@ export interface WorkflowView {
   readonly connection: 'CONNECTED' | 'MANUAL' | 'REPAIR';
   readonly operations: WorkflowCurrentResponseV1['operations'];
   readonly preferred: WorkflowCurrentResponseV1['preferred'];
-  readonly capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity: 'CAPTURED_RENDERED_TEXT'; attestation: 'USER_ATTESTED_ONLY' } | null;
+  readonly capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity: CaptureFidelity; attestation: 'USER_ATTESTED_ONLY' } | null;
   readonly run: { runId: string; lifecycleState: string; consent: string } | null;
   readonly ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
   /** The last failure the user should see (connection, capture or insertion), already correlated and actionable. */
@@ -967,7 +1024,7 @@ function bindingOf(s: Snapshot): TabBindingV1 {
 async function persistHeld(corr: string): Promise<Reply | undefined> {
   const snap = held;
   if (!snap || snap.remoteId || snap.expiresAtMs <= Date.now()) return undefined;
-  const r = await wcall(corr, '/v1/captures', { schemaVersion: SCHEMA_VERSION_V1, text: snap.text, sha256: snap.sha256, bytes: snap.bytes, fidelity: 'CAPTURED_RENDERED_TEXT', binding: bindingOf(snap) });
+  const r = await wcall(corr, '/v1/captures', { schemaVersion: SCHEMA_VERSION_V1, text: snap.text, sha256: snap.sha256, bytes: snap.bytes, fidelity: snap.fidelity, binding: bindingOf(snap) });
   if ('ok' in r) return r;
   if (r.status !== 201 && r.status !== 200) return errorFrom(r);
   const p = CaptureStoreResponseV1Schema.safeParse(r.json);
@@ -1048,8 +1105,8 @@ async function reconcile(corr: string): Promise<{ w?: WorkflowCurrentResponseV1;
 function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: FailureDetailV1 | null, connected: boolean): WorkflowView {
   const localOnly = held && !held.remoteId && held.expiresAtMs > Date.now() ? held : undefined;
   const cap = w?.capture && w.capture.state !== 'EXPIRED'
-    ? { captureId: w.capture.captureId, text: w.capture.text, sha256: w.capture.sha256, bytes: w.capture.bytes, source: w.capture.binding.sourceUrl, state: w.capture.state, expiresAt: w.capture.expiresAt, fidelity: 'CAPTURED_RENDERED_TEXT' as const, attestation: 'USER_ATTESTED_ONLY' as const }
-    : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: 'CAPTURED_RENDERED_TEXT' as const, attestation: 'USER_ATTESTED_ONLY' as const } : null;
+    ? { captureId: w.capture.captureId, text: w.capture.text, sha256: w.capture.sha256, bytes: w.capture.bytes, source: w.capture.binding.sourceUrl, state: w.capture.state, expiresAt: w.capture.expiresAt, fidelity: w.capture.fidelity, attestation: 'USER_ATTESTED_ONLY' as const }
+    : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: localOnly.fidelity, attestation: 'USER_ATTESTED_ONLY' as const } : null;
   return {
     version: wfVersion,
     phase: phaseOf(w, connected),
@@ -1152,6 +1209,38 @@ async function insertDurable(returnId: string, corr: string): Promise<Reply> {
   return { ok: true, type: 'INSERTED', receipt: { returnId: ret.returnId, runId: cur.run.runId, sha256: ret.sha256, bytes: ret.bytes, insertionMode: 'DOM_TEXTAREA', editor: ins.inserted, readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' } };
 }
 
+/**
+ * SW-065 Copy Result. Hands the panel the EXACT immutable result for the user's own clipboard write: the daemon must still serve exactly these bytes to this
+ * still-granted requester right now (digest, length and text re-checked), otherwise nothing is released. No tab is touched and no receipt is recorded:
+ * copying is not insertion, the return state machine is unchanged, and the user decides where (and whether) to paste. Repeating it is harmless.
+ */
+async function copyReturn(m: Extract<PanelMessage, { type: 'COPY_RETURN' }>, corr: string): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION');
+  const released = (returnId: string, runId: string, snap: ReturnView): Reply => {
+    wlog('INFO', 'SNAPSHOT', 'COPY_RETURN', 'RESULT_RELEASED_FOR_COPY', { correlationId: corr, outcome: 'OK', meta: { bytes: snap.bytes } });
+    return { ok: true, type: 'RETURN_TEXT', returnId, runId, text: snap.text, sha256: snap.sha256, bytes: snap.bytes };
+  };
+  const h = heldReturn;
+  if (h && h.returnId === m.returnId) { // the legacy (advanced section) held return
+    const s = authedSession();
+    if (!s) return fail('NOT_PAIRED');
+    const f = await fetchReturn(s, h.runId, corr);
+    if ('ok' in f) return f;
+    if (f.snap.returnId !== h.returnId || f.snap.sha256 !== h.sha256 || f.snap.text !== h.text) return fail('RETURN_CHANGED');
+    return released(h.returnId, h.runId, f.snap);
+  }
+  const cur = await readCurrent(corr);
+  if ('ok' in cur) return cur;
+  const ret = cur.ret;
+  if (!ret || ret.returnId !== m.returnId || !cur.run) return fail('NO_RETURN');
+  const s = authedSession();
+  if (!s) return fail('NOT_PAIRED');
+  const f = await fetchReturn(s, cur.run.runId, corr);
+  if ('ok' in f) return f;
+  if (f.snap.returnId !== ret.returnId || f.snap.sha256 !== ret.sha256 || f.snap.text !== ret.text) return fail('RETURN_CHANGED');
+  return released(ret.returnId, cur.run.runId, f.snap);
+}
+
 /** The user's explicit choice to put the SAME finished result into the conversation open in `tabId` (after clicking the toolbar icon there). No re-run. */
 async function rebindReturn(m: Extract<PanelMessage, { type: 'REBIND_RETURN' }>, corr: string): Promise<Reply> {
   if (m.userActivation !== true) return fail('NO_USER_ACTION');
@@ -1201,7 +1290,7 @@ async function repair(corr: string): Promise<Reply> {
 
 function diagnosticsExport(): string {
   let version = 'unknown';
-  try { version = (chrome.runtime as unknown as { getManifest?: () => { version?: string } }).getManifest?.().version ?? 'unknown'; } catch { /* not available */ }
+  try { const mf = (chrome.runtime as unknown as { getManifest?: () => { version?: string; version_name?: string } }).getManifest?.(); version = (mf?.version_name ?? mf?.version ?? 'unknown').replace(/\s+/g, '_'); } catch { /* not available */ }
   const head = [
     '# my-centcom extension diagnostics (redacted: no secrets, codes, tokens, prompts, page text or paths)',
     `extensionVersion=${version} workerStartedAt=${workerStartedAt} exportedAt=${new Date().toISOString()}`,
@@ -1239,7 +1328,11 @@ export async function handleMessage(raw: unknown, sender: chrome.runtime.Message
     out = fail('INTERNAL_ERROR'); // an unknown failure is never disguised as a validation or permission problem
   }
   if (out.ok) wlog(type === 'GET_STATUS' || type === 'GET_CAPTURE' || type === 'GET_RETURN' || type === 'GET_DIAGNOSTICS' ? 'DEBUG' : 'INFO', 'WORKER', type, out.type, { correlationId: corr, outcome: 'OK', elapsedMs: Date.now() - t0 });
-  return finalize(out, type, corr);
+  const fin = finalize(out, type, corr);
+  // SW-065: an Insert Draft failure stays visible in the workflow view (code, Detail and correlation id) until the next successful step, instead of
+  // living only in the one reply the panel happened to render before its next refresh.
+  if (type === 'INSERT_RETURN' && !(fin.ok === false && fin.code === 'BUSY')) { const before = lastProblem; lastProblem = fin.ok ? null : fin.diag ?? null; if (before !== lastProblem) bump(); }
+  return fin;
 }
 
 async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefined, corr: string): Promise<Reply> {
@@ -1258,6 +1351,7 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
   if (m.type === 'GET_WORKFLOW') return getWorkflow(m, corr); // read-only resume/reconcile; may overlap with other calls
+  if (m.type === 'COPY_RETURN') return copyReturn(m, corr); // read-only (idempotent snapshot read); never blocked by an unrelated action in flight
   // Pairing and decisions are serialised: one in flight at a time, never auto-retried.
   if (busy) return fail('BUSY');
   busy = true;
@@ -1268,6 +1362,11 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
       const c = await capture(m);
       // SW-062: with a native session the capture is also stored durably (a manual diagnostic pairing keeps the B04 worker-memory behaviour).
       if (c.ok && session?.source === 'NATIVE') { const p = await persistHeld(corr); lastProblem = p ? asDiag(p, 'CAPTURE', corr) : null; bump(); }
+      return c;
+    }
+    if (m.type === 'CAPTURE_PASTED') {
+      const c = await capturePasted(m);
+      if (c.ok) { lastProblem = null; if (session?.source === 'NATIVE') { const p = await persistHeld(corr); lastProblem = p ? asDiag(p, 'CAPTURE_PASTED', corr) : null; } bump(); }
       return c;
     }
     if (m.type === 'DISPATCH') return await dispatchCapture(m, corr);

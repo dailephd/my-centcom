@@ -226,6 +226,191 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.close(); await target.close();
   });
 
+  // -------------------------------------------------------------------------------------------------------------------------------------------
+  // SW-065 reliable input and return. REAL here: Chromium's async clipboard and paste event path, the real panel buttons and paste box, the real worker
+  // and daemon. NOT REAL: the Windows OS clipboard (headless Chromium keeps its own clipboard; measured in SW-065, see the report) and chatgpt.com.
+  // -------------------------------------------------------------------------------------------------------------------------------------------
+  const MD = '## Plan\n\n1. Read `README.txt`\n2. **Summarise** it\n\n```bash\nnpm test\n```\n\nUnicode: é 世界 🚀\ttab  \n  indented line';
+  const MD_RESULT = MD + '\n';
+  const readClipboard = async (page) => { await page.bringToFront(); return page.evaluate(() => navigator.clipboard.readText()); };
+  const copyStatus = () => text('wf-copy-status');
+  async function waitCopy(re, ms = 20000) { const end = Date.now() + ms; let s = ''; while (Date.now() < end) { s = await copyStatus(); if (re.test(s)) return s; await sleep(100); } throw new Error(`copy status timeout ${re}: ${s}`); }
+  async function pasteIntoPanel() { await panel.click('#wf-paste'); await panel.focus('#wf-paste-box'); await panel.keyboard.press('Control+V'); }
+  const noSubmit = async (page) => {
+    const log = await page.evaluate(() => window.__log);
+    assert.equal(log.filter((e) => /^submit/.test(e) || e === 'SEND_CLICKED' || /^keydown:Enter/.test(e)).length, 0, 'nothing submitted, no Enter, no Send click: ' + log.join(','));
+    assert.deepEqual(await page.evaluate(() => window.__net), { fetch: 0, xhr: 0, beacon: 0 });
+  };
+
+  it('SW-065 PASTE INPUT: a ChatGPT-like Copy button -> "Paste copied text" (Ctrl+V) -> exact Markdown preview with accurate provenance -> Run; the status line names the reply (no UNEXPECTED_REPLY)', { timeout: 240000 }, async () => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://127.0.0.1:${pagePort}` });
+    const page = await openPage('/realpm', 'realpm');
+    await page.evaluate(() => window.clearPick());
+    await page.evaluate((m) => { window.__copyMarkdown = m; }, MD);
+    await page.click('#copybtn');
+    assert.equal(await page.evaluate(() => window.__copied), 'OK');
+    const clip0 = await readClipboard(page);
+    console.log(`SW065_CLIPBOARD_AFTER_PAGE_COPY crlf=${(clip0.match(/\r\n/g) ?? []).length} lf=${(MD.match(/\n/g) ?? []).length} exactLf=${clip0 === MD}`);
+    // starts from the previous case's finished task (INSERTED_UNSENT): a new paste may start a new task there
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-paste').hidden), false);
+    await pasteIntoPanel();
+    await waitStatus(/^Captured from your paste/);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-copy').hidden), true, 'no Copy Result without a result');
+    assert.equal(await text('wf-text'), MD, 'the preview is the exact Markdown source (CRLF from the clipboard normalized to LF, nothing else)');
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-text').children.length), 0, 'inert preview');
+    const detail = await text('wf-detail');
+    assert.match(detail, /bytes you pasted \(the plain-text clipboard content\)/); assert.match(detail, /Markdown syntax detected/);
+    if (clip0 !== MD) assert.match(detail, /Line breaks normalized: \d+ Windows CRLF\/CR line break\(s\) became LF/);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-paste-area').hidden), true, 'the paste box closes after use');
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-paste-box').value), '', 'nothing was left in the paste box');
+    assert.match(await text('result'), /^CAPTURED \d+ bytes/);
+    assert.match(await text('wf-build'), /^Extension 0\.3\.0 build [a-f0-9]{12}$/);
+    await panel.click('#wf-primary');
+    await waitStatus(/^Result ready/);
+    assert.match(await text('result'), /^RUN_STARTED run\.[a-f0-9]{32} /, 'the Run reply is named (it printed UNEXPECTED_REPLY before SW-065)');
+    assert.equal(await text('wf-text'), MD_RESULT);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-copy').hidden), false);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-primary').textContent), 'Insert Draft', 'the existing automatic insertion stays the primary action');
+    await noSubmit(page);
+    await page.close();
+  });
+
+  it('SW-065 COPY RESULT: one click writes the exact immutable result to the clipboard (COPIED_TO_CLIPBOARD, never "inserted"); a normal Ctrl+V puts it into a composer; duplicates are harmless', { timeout: 240000 }, async () => {
+    const launches0 = raw('SELECT COUNT(*) n FROM run_launches')[0].n;
+    const receipts0 = raw('SELECT COUNT(*) n FROM return_receipts')[0].n;
+    await panel.bringToFront(); // the user clicks in the side panel, which gives it focus
+    await panel.click('#wf-copy');
+    const receipt = await waitCopy(/^COPIED_TO_CLIPBOARD|^FAILED/);
+    assert.match(receipt, new RegExp(`^COPIED_TO_CLIPBOARD ${Buffer.byteLength(MD_RESULT)} bytes sha256 [a-f0-9]{12}\\.\\.\\. at .*Nothing was inserted or sent`));
+    assert.equal(/inserted as|INSERTED_UNSENT|submitted/i.test(receipt.replace('Nothing was inserted or sent', '')), false, 'the receipt never claims insertion or submission');
+    const page = await openPage('/a');
+    await page.evaluate(() => window.clearPick());
+    const clip = await readClipboard(page);
+    assert.equal(clip.replace(/\r\n/g, '\n'), MD_RESULT, 'the clipboard holds exactly the result (line breaks as the platform stores them)');
+    assert.equal(clip.replace(/\r\n/g, '').includes('\r'), false, 'no stray CR');
+    console.log(`SW065_CLIPBOARD_AFTER_COPY_RESULT crlf=${(clip.match(/\r\n/g) ?? []).length} exactBytes=${clip === MD_RESULT}`);
+    // the user's normal paste into the composer (a textarea normalizes CRLF to LF, as every browser does)
+    await page.click('#prompt-textarea');
+    await page.keyboard.press('Control+V');
+    assert.equal(await page.evaluate(() => window.composerValue()), MD_RESULT, 'pasted byte-for-byte into the message box by the USER');
+    await noSubmit(page);
+    // a REAL ProseMirror composer: what a stock editor makes of a plain-text paste (recorded; chatgpt.com uses its own paste handling: NOT_VERIFIED)
+    const pm = await openPage('/realpm', 'realpm');
+    await pm.evaluate(() => window.clearPick());
+    await pm.click('.ProseMirror');
+    await pm.keyboard.press('Control+V');
+    await sleep(300);
+    const pmText = await pm.evaluate(() => window.editorText());
+    const nonEmpty = (s) => s.split('\n').filter((l) => l !== '');
+    assert.deepEqual(nonEmpty(pmText), nonEmpty(MD_RESULT), 'every non-empty line, with its spaces, tab and Unicode, reaches the editor state in order');
+    console.log(`SW065_STOCK_PROSEMIRROR_PASTE exact=${pmText === MD_RESULT} blankLinesKept=${pmText.split('\n').length === MD_RESULT.split('\n').length}`);
+    await noSubmit(pm);
+    // duplicate actions: a second copy writes the same bytes; nothing was inserted, re-run or recorded by copying
+    await panel.bringToFront();
+    await panel.click('#wf-copy');
+    assert.match(await waitCopy(/\(copied 2 times; same bytes each time\)/), /^COPIED_TO_CLIPBOARD/);
+    assert.equal((await readClipboard(page)).replace(/\r\n/g, '\n'), MD_RESULT);
+    assert.match(await text('wf-status'), /^Result ready/, 'copying never changes the workflow phase');
+    assert.equal(raw('SELECT COUNT(*) n FROM run_launches')[0].n, launches0, 'never re-run');
+    assert.equal(raw('SELECT COUNT(*) n FROM return_receipts')[0].n, receipts0, 'copying records no insertion');
+    await page.close(); await pm.close();
+  });
+
+  // ENVIRONMENT LIMIT (measured in SW-065, recorded in the report): headless Chromium lets an extension page write the clipboard on a click even when it is
+  // not the focused document, and a CDP 'clipboard-write' denial does not apply to an extension origin. A genuine browser refusal therefore cannot be
+  // produced here; the refusal is SIMULATED by making the panel's clipboard write reject exactly as Chrome rejects it (DOMException NotAllowedError).
+  it('SW-065 REFUSALS (SIMULATED browser refusal): a rejected clipboard write and a missing clipboard API copy NOTHING, say so, and keep the result and both actions', { timeout: 120000 }, async () => {
+    const page = await openPage('/a');
+    await page.evaluate(() => window.clearPick());
+    await page.bringToFront();
+    await page.evaluate(() => navigator.clipboard.writeText('SW065-UNCHANGED-MARKER'));
+    // (1) the browser refuses the write (permission denied / document not focused => NotAllowedError)
+    await panel.evaluate(() => { navigator.clipboard.write = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')); });
+    await panel.bringToFront();
+    await panel.click('#wf-copy');
+    const denied = await waitCopy(/^FAILED|^COPIED/);
+    assert.match(denied, /^FAILED CLIPBOARD_WRITE_DENIED/); assert.match(denied, /Detail: BROWSER_ERROR=NOTALLOWEDERROR/); assert.match(denied, /nothing was sent/);
+    assert.equal(await readClipboard(page), 'SW065-UNCHANGED-MARKER', 'nothing was copied');
+    await sleep(1500);
+    assert.match(await copyStatus(), /^FAILED CLIPBOARD_WRITE_DENIED/, 'the failure stays on screen across refreshes');
+    await panel.evaluate(() => { delete navigator.clipboard.write; });
+    // (2) no clipboard API at all in the panel (simulated by removing it): nothing copied, the manual selection fallback works
+    await panel.evaluate(() => { window.__savedCI = window.ClipboardItem; window.ClipboardItem = undefined; });
+    await panel.click('#wf-copy');
+    assert.match(await waitCopy(/^FAILED/), /^FAILED CLIPBOARD_UNAVAILABLE/);
+    await panel.evaluate(() => { window.ClipboardItem = window.__savedCI; });
+    await panel.click('#wf-select');
+    // measured: Chromium's selection text of the <pre> omits the FINAL line break (everything else is exact), and the panel says so
+    assert.equal(await panel.evaluate(() => getSelection().toString()), MD_RESULT.replace(/\n$/, ''), '"Select result text" selects the result for a manual Ctrl+C');
+    assert.match(await copyStatus(), /A selection leaves out the final line break; Copy Result is byte-exact/);
+    // the result and both actions are intact after every refusal
+    assert.match(await text('wf-status'), /^Result ready/); assert.equal(await text('wf-text'), MD_RESULT);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-copy').hidden || document.getElementById('wf-copy').disabled), false);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-primary').textContent), 'Insert Draft');
+    await page.close();
+  });
+
+  it('SW-065 INSERT FAILS -> COPY: a refusing editor yields READBACK_MISMATCH with its full Detail KEPT on screen; Copy Result works at once; nothing is re-run or sent', { timeout: 240000 }, async () => {
+    const page = await openPage('/pm', 'pmrevert'); // an editor that refuses (re-renders its own empty state), as the live composer did
+    await panel.click('#wf-capture');
+    await waitStatus(/^Captured/);
+    await panel.click('#wf-primary');
+    await waitStatus(/^Result ready/);
+    const launches0 = raw('SELECT COUNT(*) n FROM run_launches')[0].n;
+    await page.bringToFront();
+    await panel.click('#wf-primary'); // Insert Draft
+    await waitStatus(/^Insert Draft failed; nothing was sent and the result is kept/);
+    assert.equal(await page.evaluate(() => window.__pmState()), '', 'the refused draft was rolled back');
+    await sleep(2500); // at least one more refresh of the view: the detail must still be there
+    const d = await text('wf-detail');
+    assert.match(d, /FAILED READBACK_MISMATCH/); assert.match(d, /Detail: DRAFT_RESTORED S=[A-Z]+ E=\d+ O=\d+ F=\d+ X=[A-Z]+ C=[A-Z]+ D=[A-F0-9]{8}\.[A-F0-9]{8} P=\d R=1/); assert.match(d, /Correlation id: corr\./); assert.match(d, /Next: Click Copy Result/);
+    assert.equal((d.match(/FAILED READBACK_MISMATCH/g) ?? []).length, 1, 'shown once, not duplicated');
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-copy').hidden), false, 'Copy Result is immediately available');
+    await panel.bringToFront();
+    await panel.click('#wf-copy');
+    assert.match(await waitCopy(/^COPIED_TO_CLIPBOARD|^FAILED/), /^COPIED_TO_CLIPBOARD/);
+    assert.equal((await readClipboard(page)).replace(/\r\n/g, '\n'), RETURN_PAGE_TEXT + '\n');
+    assert.equal(raw('SELECT COUNT(*) n FROM run_launches')[0].n, launches0, 'the coding agent was not run again');
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-primary').textContent), 'Insert Draft', 'Insert Draft can still be retried');
+    await noSubmit(page);
+    await page.close();
+  });
+
+  it('SW-065 PASTE REFUSALS: a waiting result cannot be pushed out by a paste; empty, HTML-only and oversized pastes and typed text are never used; nothing is captured', { timeout: 120000 }, async () => {
+    assert.match(await text('wf-status'), /^Insert Draft failed/);
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-paste').hidden), true, 'no paste while an un-inserted result waits');
+    // Start over brings the previous undismissed task back into view (SW-062 behaviour): the copied-but-never-inserted paste task (RETURN_READY, paste
+    // still refused there), then the finished STALE TARGET task (INSERTED_UNSENT), where a paste is allowed
+    const seenPhases = [];
+    for (let i = 0; i < 4 && await panel.evaluate(() => document.getElementById('wf-paste').hidden); i += 1) {
+      const before = await text('wf-status');
+      await panel.click('#wf-dismiss');
+      const end = Date.now() + 20000;
+      while ((await text('wf-status')) === before && Date.now() < end) await sleep(100);
+      seenPhases.push((await text('wf-status')).split('.')[0]);
+    }
+    console.log('SW065_START_OVER_SEQUENCE ' + seenPhases.join(' > '));
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-paste').hidden), false);
+    const status0 = await text('wf-status');
+    const page = await openPage('/a');
+    await page.evaluate(() => window.clearPick());
+    const caps0 = raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n;
+    const tryPaste = async (code) => { await pasteIntoPanel(); const end = Date.now() + 10000; let s = ''; while (Date.now() < end) { s = await text('wf-paste-status'); if (s) break; await sleep(100); } assert.match(s, new RegExp(`^FAILED ${code}`)); await panel.click('#wf-paste-cancel'); };
+    const pageWrites = async (s) => { await page.bringToFront(); await page.evaluate((x) => navigator.clipboard.writeText(x), s); };
+    await pageWrites('   \n\t  ');
+    await tryPaste('PASTE_EMPTY');
+    await page.bringToFront(); await page.click('#copyhtml'); assert.equal(await page.evaluate(() => window.__copied), 'OK');
+    await tryPaste('PASTE_NO_PLAIN_TEXT');
+    await pageWrites('x'.repeat(40000));
+    await tryPaste('PASTE_TOO_LARGE');
+    await panel.click('#wf-paste'); await panel.focus('#wf-paste-box'); await panel.keyboard.type('typed, not pasted');
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-paste-box').value), '', 'typing into the paste box is refused');
+    await panel.click('#wf-paste-cancel');
+    assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, caps0, 'no refused paste created a capture');
+    assert.equal(await text('wf-status'), status0, 'the workflow did not move');
+    await page.close();
+  });
+
   it('WORKER STOPPED: the durable state survives in the daemon; with only the diagnostic pairing the panel truthfully asks for repair (the native host re-connects silently: see b08-integrated-automation)', { timeout: 120000 }, async () => {
     const cdp = await context.newCDPSession(panel);
     await cdp.send('ServiceWorker.enable');

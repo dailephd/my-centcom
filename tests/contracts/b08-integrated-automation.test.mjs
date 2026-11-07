@@ -110,6 +110,7 @@ function makeWorker(opts = {}) {
         }
         if (func.name === 'insertInPage') {
           if (args[1] !== t.nonce) return [{ frameId: 0, documentId: t.documentId, result: { ok: false, code: 'DOCUMENT_CHANGED' } }];
+          if (t.insertResult) return [{ frameId: 0, documentId: t.documentId, result: t.insertResult }]; // SW-065: what a refusing live editor reports
           if (t.composer) return [{ frameId: 0, documentId: t.documentId, result: { ok: false, code: 'COMPOSER_NOT_EMPTY' } }];
           t.composer = args[0];
           return [{ frameId: 0, documentId: t.documentId, result: { ok: true, readback: args[0], editor: t.editor ?? 'TEXTAREA' } }];
@@ -357,6 +358,66 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.equal(ins.ok, true, JSON.stringify(ins));
     assert.equal(x.st.tabs.get(9).composer, 'second task\n'); assert.equal(x.st.tabs.get(8).composer, undefined);
     assert.equal(launches(), launched, 'rebinding never re-ran the operation');
+  });
+
+  it('SW-065 paste input -> Run -> Copy Result; a refused Insert Draft keeps the result, its full detail and Copy Result; nothing is re-run; a retry inserts', { timeout: 180000 }, async () => {
+    const x = makeWorker();
+    // The user clicked ChatGPT's Copy button (Markdown source), then the toolbar icon on that conversation (no selection), then pasted into the panel.
+    const MD = '## Plan\n\n1. Read `README.txt`\n2. **Summarise** it\n\n```bash\nnpm test\n```\n\nUnicode: é 世界 🚀\ttab  \n  indented line';
+    x.tab(12, { url: 'https://chatgpt.com/c/sw065-paste', documentId: 'DOC12', nonce: 'nonce-12' });
+    await x.click(12); // empty selection: the gesture still grants the tab
+    const capsBefore = raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n;
+    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, userActivation: false })).code, 'NO_USER_ACTION');
+    const pasted = await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, userActivation: true });
+    assert.equal(pasted.ok, true, JSON.stringify(pasted));
+    let v = await x.workflow();
+    assert.equal(v.phase, 'CAPTURED', JSON.stringify(v.problem));
+    assert.equal(v.capture.text, MD); assert.equal(v.capture.sha256, sha(MD)); assert.equal(v.capture.fidelity, 'PASTED_PLAIN_TEXT'); assert.equal(v.capture.source, 'https://chatgpt.com/c/sw065-paste');
+    assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, capsBefore + 1);
+    assert.equal(fs.readFileSync(dbFile).includes(Buffer.from('Summarise')), false, 'the pasted text is encrypted at rest like a selection');
+    // the same paste again (a duplicate action) is the same durable capture, not a second one
+    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, userActivation: true })).ok, true);
+    assert.equal((await x.workflow()).capture.captureId, v.capture.captureId); assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, capsBefore + 1);
+    const run = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+    assert.equal(run.ok, true, JSON.stringify(run));
+    v = (await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN'])).v;
+    assert.equal(v.phase, 'RETURN_READY');
+    const EXPECTED_MD = MD + '\n';
+    assert.equal(v.ret.text, EXPECTED_MD, 'the Markdown went to the operation and came back byte for byte');
+    const launched = launches();
+    // Copy Result: exact immutable bytes, nothing inserted, no receipt, the phase is unchanged
+    assert.equal((await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: false })).code, 'NO_USER_ACTION');
+    const c1 = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.deepEqual(c1, { ok: true, type: 'RETURN_TEXT', returnId: v.ret.returnId, runId: run.runId, text: EXPECTED_MD, sha256: sha(EXPECTED_MD), bytes: Buffer.byteLength(EXPECTED_MD) });
+    assert.equal((await x.workflow()).phase, 'RETURN_READY');
+    assert.equal(raw('SELECT COUNT(*) n FROM return_receipts WHERE return_id=?', v.ret.returnId)[0].n, 0, 'copying records no insertion receipt');
+    assert.equal(x.st.injections.filter((i) => i.func === 'insertInPage').length, 0);
+    // the live editor refuses the draft (what the user saw): READBACK_MISMATCH, rolled back
+    const diag = 'S=STABLE E=96 O=95 F=41 X=NEWLINE C=END D=1A2B3C4D.811C9DC5 P=0 R=1';
+    x.st.tabs.get(12).insertResult = { ok: false, code: 'READBACK_MISMATCH', restored: true, diag };
+    const failed = await x.send({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.equal(failed.code, 'READBACK_MISMATCH');
+    assert.equal(failed.diag.note, `DRAFT_RESTORED ${diag}`, 'the restore verdict and the page diag both reach the panel');
+    for (let i = 0; i < 2; i += 1) { // the failure stays in the view across refreshes (it was only in one reply before)
+      const after = await x.workflow();
+      assert.equal(after.phase, 'INSERT_FAILED'); assert.equal(after.ret.text, EXPECTED_MD, 'the result is kept');
+      assert.equal(after.problem.code, 'READBACK_MISMATCH'); assert.equal(after.problem.note, `DRAFT_RESTORED ${diag}`); assert.equal(after.problem.correlationId, failed.diag.correlationId);
+      assert.match(after.problem.action, /Copy Result/);
+    }
+    const c2 = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.equal(c2.text, EXPECTED_MD, 'Copy Result is immediately available after the failure, same bytes');
+    assert.equal(launches(), launched, 'the coding agent was not run again');
+    assert.equal(x.st.tabs.get(12).composer, undefined, 'nothing was left in the message box');
+    // a retry once the editor accepts it: inserted exactly once, never submitted; Copy Result still works afterwards
+    delete x.st.tabs.get(12).insertResult;
+    const ok = await x.send({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.equal(ok.ok, true, JSON.stringify(ok)); assert.equal(ok.receipt.submission, 'NOT_SUBMITTED_BY_EXTENSION');
+    assert.equal(x.st.tabs.get(12).composer, EXPECTED_MD);
+    const done = await x.workflow();
+    assert.equal(done.phase, 'INSERTED_UNSENT'); assert.equal(done.problem, null, 'a success clears the kept failure');
+    assert.equal((await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true })).text, EXPECTED_MD);
+    assert.equal((await x.send({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: true })).code, 'ALREADY_INSERTED', 'replay prevention unchanged');
+    assert.equal(launches(), launched);
   });
 
   it('(risk) an operation without a run-click grant waits for the separate LOCAL confirmation; the browser cannot approve it', { timeout: 150000 }, async () => {

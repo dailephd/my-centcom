@@ -27,6 +27,9 @@ interface WorkerReply {
   lifecycleState?: string;
   duplicate?: boolean;
   updatedAt?: string;
+  consent?: string;
+  /** RETURN_TEXT (SW-065 Copy Result) and REBOUND. */
+  returnId?: string; sha256?: string; bytes?: number;
   receipt?: { returnId?: string; runId?: string; sha256?: string; bytes?: number; insertionMode?: string; editor?: string; readback?: string; submission?: string };
   view?: {
     returnId?: string; provenance?: string;
@@ -82,7 +85,15 @@ const describe = (r: WorkerReply): string => {
     case 'DECISION': return `${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate, no new event)' : ''}`;
     case 'DISCONNECTED': return 'DISCONNECTED';
     case 'DIAGNOSTICS': return `DIAGNOSTICS ${r.text ? r.text.split('\n').length : 0} lines`;
-    default: return 'UNEXPECTED_REPLY';
+    // SW-065: the one-click workflow replies (SW-062) were missing here, so every successful Run, rebind, default change or Start over printed
+    // UNEXPECTED_REPLY in the status line although the worker had answered correctly. Every reply type the worker can send is named now.
+    case 'RUN_STARTED': return `RUN_STARTED ${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate click, same run)' : ''}`;
+    case 'REBOUND': return `REBOUND ${r.returnId}`;
+    case 'DEFAULT_SAVED': return 'DEFAULT_SAVED';
+    case 'DISMISSED': return 'DISMISSED';
+    case 'WORKFLOW': return `WORKFLOW ${(r as unknown as { view?: { phase?: string } }).view?.phase ?? ''}`;
+    case 'RETURN_TEXT': return `RESULT_RELEASED_FOR_COPY ${r.bytes} bytes`;
+    default: return `UNEXPECTED_REPLY type=${String(r.type ?? 'NONE').replace(/[^A-Z_]/g, '').slice(0, 40) || 'NONE'}`;
   }
 };
 
@@ -229,7 +240,7 @@ interface WfOp { projectId: string; pluginId: string; operationId: string; effec
 interface WfView {
   version: number; phase: string; connection: string;
   operations: WfOp[]; preferred: { projectId: string; pluginId: string; operationId: string } | null;
-  capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string } | null;
+  capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity?: string } | null;
   run: { runId: string; lifecycleState: string; consent: string } | null;
   ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
   problem: FailureDetailV1 | null;
@@ -246,35 +257,73 @@ const shortHost = (u: string): string => { try { const x = new URL(u); return `$
 const PHASE_TEXT: Record<string, string> = {
   CONNECTING: 'Connecting to the local daemon...',
   REPAIR: 'Not connected to the local daemon.',
-  NO_CAPTURE: 'Select an instruction on the page, then click the my-centcom toolbar icon.',
+  NO_CAPTURE: 'Select an instruction on the page, then click the my-centcom toolbar icon. Or copy it with the message\'s Copy button, click the toolbar icon on that conversation, then "Paste copied text".',
   CAPTURED: 'Captured. Review the text, then click Run.',
   AWAITING_RISK_APPROVAL: 'Waiting for your local confirmation.',
   QUEUED: 'Queued...',
   RUNNING: 'Running...',
   COMPLETED: 'Completed. Preparing the result...',
-  RETURN_READY: 'Result ready. Review it, then click Insert Draft.',
+  RETURN_READY: 'Result ready. Review it, then click Insert Draft, or Copy Result and paste it yourself.',
   INSERTED_UNSENT: 'Inserted as an UNSENT draft. Review it in the conversation and send it yourself.',
   RETURN_STALE: 'The original conversation tab changed, so nothing was inserted.',
-  INSERT_FAILED: 'Insert failed; nothing was sent.',
+  INSERT_FAILED: 'Insert Draft failed; nothing was sent and the result is kept. Click Copy Result, then paste it into the message box yourself (Ctrl+V).',
   FAILED: 'The run failed. Nothing was returned.',
   UNKNOWN: 'The run outcome is UNKNOWN (for example the daemon stopped during it). It is never restarted automatically.',
   CANCELLED: 'The run was cancelled.',
 };
 
+/** Phases in which a finished result is held and can be copied (an insertion failure never loses it; copying never changes the phase). */
+const RESULT_PHASES = ['RETURN_READY', 'INSERT_FAILED', 'RETURN_STALE', 'INSERTED_UNSENT'];
+/** Phases in which a new paste may start a new task (never while a run or an un-inserted result is pending, so a result is not pushed out of view). */
+const PASTE_PHASES = ['NO_CAPTURE', 'CAPTURED', 'INSERTED_UNSENT', 'FAILED', 'CANCELLED', 'UNKNOWN'];
+
+/** The last failed action in this panel (cleared by the next successful one), so a refresh never erases the only explanation the user got. */
+let actionFailure: WorkerReply | undefined;
+/**
+ * Copy Result outcome per return id (panel memory only): the latest receipt or failure, and how many copies succeeded. A receipt describes what THIS
+ * panel wrote to the clipboard; nothing is claimed beyond that (not inserted, not sent).
+ */
+const copyReceipts = new Map<string, { line: string; count: number }>();
+/** What the user's last paste looked like before it was sent (panel memory only): shown next to the preview of the capture it produced. */
+let pasteInfo: { text: string; crToLf: number; html: boolean; markdownHint: boolean } | undefined;
+let copyInFlight = false;
+
+function captureDescription(c: NonNullable<WfView['capture']>): string[] {
+  if (c.fidelity === 'PASTED_PLAIN_TEXT') {
+    const out = [`${c.bytes} bytes you pasted (the plain-text clipboard content), for the conversation ${shortHost(c.source)}. Text copied with the assistant message's own Copy button is normally its Markdown source; that is not verified.`];
+    if (pasteInfo && pasteInfo.text === c.text) {
+      if (pasteInfo.crToLf > 0) out.push(`Line breaks normalized: ${pasteInfo.crToLf} Windows CRLF/CR line break(s) became LF. Nothing else was changed.`);
+      if (pasteInfo.html) out.push('The clipboard also held an HTML version; it was ignored (plain text only, never HTML).');
+      out.push(pasteInfo.markdownHint ? 'Markdown syntax detected (heuristic): it is kept exactly as typed characters.' : 'No Markdown syntax detected (heuristic).');
+    }
+    return out;
+  }
+  return [`${c.bytes} bytes from ${shortHost(c.source)}. Rendered selection text (not the original Markdown source).`];
+}
+
 function renderWorkflow(v: WfView): void {
   wf = v;
   const lines: string[] = [];
   let text = '';
-  if (v.phase === 'CAPTURED' && v.capture) { text = v.capture.text; lines.push(`${v.capture.bytes} bytes from ${shortHost(v.capture.source)}. Rendered selection text (not the original Markdown source).`); }
-  else if (v.ret && ['RETURN_READY', 'INSERT_FAILED', 'RETURN_STALE', 'INSERTED_UNSENT'].includes(v.phase)) { text = v.ret.text; lines.push(`${v.ret.bytes} bytes, sha256 ${v.ret.sha256.slice(0, 12)}..., reported by the operation (not verified output).`); }
+  if (v.phase === 'CAPTURED' && v.capture) { text = v.capture.text; lines.push(...captureDescription(v.capture)); }
+  else if (v.ret && RESULT_PHASES.includes(v.phase)) { text = v.ret.text; lines.push(`${v.ret.bytes} bytes, sha256 ${v.ret.sha256.slice(0, 12)}..., reported by the operation (not verified output).`); }
   else if (v.capture && v.capture.state === 'CAPTURED_NOT_STORED') { text = v.capture.text; lines.push('Captured locally; it will be stored once the connection is repaired.'); }
   if (v.phase === 'AWAITING_RISK_APPROVAL') lines.push('This operation needs a separate confirmation on this computer. In a terminal run: npm run centcom -- confirm');
-  if (v.phase === 'RETURN_STALE') lines.push('Open the conversation where you want the draft, click the toolbar icon there, then "Use this tab for the result". The operation is not run again.');
+  if (v.phase === 'RETURN_STALE') lines.push('Open the conversation where you want the draft, click the toolbar icon there, then "Use this tab for the result" (the operation is not run again). Or click Copy Result and paste it wherever you choose.');
   if (v.run && v.phase !== 'CAPTURED') lines.push(`Run ${v.run.lifecycleState}${v.run.consent === 'RUN_CLICK' ? ' (started by your Run click)' : ''}.`);
   if (v.problem) lines.push('', formatFailure(v.problem));
-  show('wf-status', PHASE_TEXT[v.phase] ?? v.phase);
+  if (actionFailure && actionFailure.diag?.correlationId !== v.problem?.correlationId) lines.push('', failureText(actionFailure));
+  show('wf-status', v.phase === 'CAPTURED' && v.capture?.fidelity === 'PASTED_PLAIN_TEXT' ? 'Captured from your paste. Review the text, then click Run.' : PHASE_TEXT[v.phase] ?? v.phase);
   show('wf-detail', lines.join('\n'));
   show('wf-text', text);
+  const hasResult = Boolean(v.ret) && RESULT_PHASES.includes(v.phase);
+  $('wf-copy').hidden = !hasResult;
+  $('wf-select').hidden = !hasResult;
+  const receipt = hasResult && v.ret ? copyReceipts.get(v.ret.returnId) : undefined;
+  if (!copyInFlight) show('wf-copy-status', receipt ? `${receipt.line}${receipt.count > 1 && receipt.line.startsWith('COPIED_TO_CLIPBOARD') ? ` (copied ${receipt.count} times; same bytes each time)` : ''}` : '');
+  const canPaste = PASTE_PHASES.includes(v.phase);
+  $('wf-paste').hidden = !canPaste;
+  if (!canPaste) $('wf-paste-area').hidden = true;
 
   const sel = $<HTMLSelectElement>('wf-op');
   const want = v.operations.map(opKey).join('|');
@@ -314,22 +363,29 @@ async function workflowLoop(): Promise<void> {
   }
 }
 
-async function wfAct(message: Record<string, unknown>): Promise<void> {
-  if (wfInFlight) return;
+const WF_BUTTONS = ['wf-primary', 'wf-rebind', 'wf-capture', 'wf-paste', 'wf-dismiss', 'wf-repair'];
+
+async function wfAct(message: Record<string, unknown>): Promise<WorkerReply | undefined> {
+  if (wfInFlight) return undefined;
   wfInFlight = true;
-  for (const b of ['wf-primary', 'wf-rebind', 'wf-capture', 'wf-dismiss', 'wf-repair']) $<HTMLButtonElement>(b).disabled = true;
+  for (const b of WF_BUTTONS) $<HTMLButtonElement>(b).disabled = true;
+  let reply: WorkerReply | undefined;
   try {
-    const reply = await send(message);
+    reply = await send(message);
     show('result', describe(reply));
-    if (!reply.ok) show('wf-detail', failureText(reply));
+    // SW-065: the failure is KEPT (rendered on every refresh until the next successful action). Before, the re-render below erased it at once, so
+    // the code, Detail and correlation id of a failed Insert Draft survived only in the one-line status at the bottom of the panel.
+    actionFailure = reply.ok ? undefined : reply;
     const r = await send({ type: 'GET_WORKFLOW', sinceVersion: -1, waitMs: 0 });
     const v = (r as unknown as { view?: WfView }).view;
-    if (r.ok && v) { wfVersion = v.version; wfInFlight = false; renderWorkflow(v); if (!reply.ok) show('wf-detail', `${$('wf-detail').textContent ?? ''}\n\n${failureText(reply)}`); }
+    if (r.ok && v) wfVersion = v.version;
+    if (r.ok && v) wf = v;
   } finally {
     wfInFlight = false;
-    for (const b of ['wf-rebind', 'wf-capture', 'wf-dismiss', 'wf-repair']) $<HTMLButtonElement>(b).disabled = false;
-    if (wf) renderWorkflow(wf);
+    for (const b of WF_BUTTONS) $<HTMLButtonElement>(b).disabled = false;
+    if (wf) renderWorkflow(wf); // also restores the primary button's own enabled state
   }
+  return reply;
 }
 
 $('wf-primary').addEventListener('click', () => {
@@ -371,6 +427,141 @@ $('wf-capture').addEventListener('click', () => {
 
 $('wf-dismiss').addEventListener('click', () => { if (wf?.capture?.captureId) void wfAct({ type: 'DISMISS', captureId: wf.capture.captureId }); });
 $('wf-repair').addEventListener('click', () => { void wfAct({ type: 'REPAIR' }); });
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// SW-065 Copy Result. One direct click = one clipboard WRITE of the exact immutable result, which the worker re-fetches and digest-checks first. The panel
+// never READS the clipboard. The write is issued synchronously inside the click (a ClipboardItem whose content is the pending verified text), so the
+// click's user activation covers it even though the verification is asynchronous. Nothing is inserted into any page and nothing is sent: the receipt
+// says COPIED_TO_CLIPBOARD and only that. A refusal or failure leaves the result, Insert Draft and Copy Result exactly as they were.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+
+const sha256Hex = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const isWindows = (): boolean => /^Win/i.test(navigator.platform);
+
+function copyFailed(returnId: string, code: string, operationNote?: string, workerReply?: WorkerReply): void {
+  const text = workerReply && !workerReply.ok ? failureText(workerReply)
+    : formatFailure(describeFailure({ operation: OPERATION_LABELS.COPY_RETURN, code, component: 'PANEL', ...(operationNote ? { note: operationNote } : {}) }));
+  plog('WARN', 'COPY_RETURN', workerReply && !workerReply.ok ? String(workerReply.code) : code, workerReply?.diag?.correlationId);
+  // kept like a receipt, so the next refresh does not erase it; the success count is preserved
+  copyReceipts.set(returnId, { line: `${text}\nThe result is unchanged: Insert Draft and Copy Result are still available, and nothing was sent.`, count: copyReceipts.get(returnId)?.count ?? 0 });
+}
+
+$('wf-copy').addEventListener('click', () => {
+  const v = wf;
+  if (!v?.ret || copyInFlight) return;
+  const returnId = v.ret.returnId;
+  const activation = navigator.userActivation.isActive;
+  copyInFlight = true;
+  $<HTMLButtonElement>('wf-copy').disabled = true;
+  show('wf-copy-status', 'Copying...');
+  let released: WorkerReply | undefined;
+  const verified: Promise<{ text: string; sha256: string; bytes: number }> = send({ type: 'COPY_RETURN', returnId, userActivation: activation }).then(async (r) => {
+    released = r;
+    if (!r.ok || r.type !== 'RETURN_TEXT' || r.returnId !== returnId || typeof r.text !== 'string' || typeof r.sha256 !== 'string') throw new Error('NOT_RELEASED');
+    if (r.text.length === 0) throw new Error('EMPTY_RESULT'); // the daemon never serves an empty return; refuse rather than clear the user's clipboard
+    if ((await sha256Hex(r.text)) !== r.sha256) throw new Error('DIGEST_MISMATCH'); // defence in depth: the bytes written are the bytes the daemon pinned
+    return { text: r.text, sha256: r.sha256, bytes: new TextEncoder().encode(r.text).length };
+  });
+  let write: Promise<void>;
+  try {
+    if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') throw new Error('UNAVAILABLE');
+    const blob = verified.then((x) => new Blob([x.text], { type: 'text/plain' }));
+    blob.catch(() => undefined); // the outcome is reported below; a write the browser refused early must not leave an unhandled rejection
+    write = navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+  } catch {
+    write = Promise.reject(new DOMException('no clipboard write', 'NotSupportedError'));
+  }
+  void (async () => {
+    let wrote = false; let writeError = '';
+    try { await write; wrote = true; } catch (e) { writeError = (e as { name?: string } | null)?.name ?? 'Error'; }
+    let x: { text: string; sha256: string; bytes: number } | undefined; let verifyError = '';
+    try { x = await verified; } catch (e) { verifyError = (e as Error).message; }
+    try {
+      if (wrote && x) {
+        const now = new Date().toLocaleTimeString();
+        const crlf = isWindows() && x.text.includes('\n') ? ' Windows stores the line breaks as CRLF; pasting into the browser turns them back into line breaks.' : '';
+        const prev = copyReceipts.get(returnId);
+        copyReceipts.set(returnId, {
+          line: `COPIED_TO_CLIPBOARD ${x.bytes} bytes sha256 ${x.sha256.slice(0, 12)}... at ${now}. Nothing was inserted or sent: click into the conversation's message box, press Ctrl+V, review it, then send it yourself.${crlf}`,
+          count: (prev?.count ?? 0) + 1,
+        });
+        plog('INFO', 'COPY_RETURN', 'COPIED_TO_CLIPBOARD', released?.diag?.correlationId, { bytes: x.bytes });
+      } else if (verifyError === 'NOT_RELEASED') copyFailed(returnId, 'COPY_REFUSED', undefined, released);
+      else if (verifyError === 'EMPTY_RESULT') copyFailed(returnId, 'RETURN_NOT_AVAILABLE', 'EMPTY_RESULT_NOTHING_COPIED');
+      else if (verifyError === 'DIGEST_MISMATCH') copyFailed(returnId, 'RETURN_CHANGED', 'PANEL_DIGEST_MISMATCH_NOTHING_COPIED');
+      else if (writeError === 'NotSupportedError') copyFailed(returnId, 'CLIPBOARD_UNAVAILABLE');
+      else copyFailed(returnId, 'CLIPBOARD_WRITE_DENIED', `BROWSER_ERROR=${writeError.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 40) || 'UNKNOWN'}`);
+    } finally {
+      copyInFlight = false;
+      $<HTMLButtonElement>('wf-copy').disabled = false;
+      if (wf) renderWorkflow(wf); // shows the receipt or the failure just recorded
+    }
+  })();
+});
+
+/** Manual fallback that needs no permission at all: select the read-only preview so the user can press Ctrl+C themselves. */
+$('wf-select').addEventListener('click', () => {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  range.selectNodeContents($('wf-text'));
+  sel.removeAllRanges();
+  sel.addRange(range);
+  // measured in Chromium (SW-065): a selection's text leaves out a FINAL line break of the <pre>, so this fallback is not byte-exact for such a result
+  const trailing = /\n$/.test($('wf-text').textContent ?? '') ? ' A selection leaves out the final line break; Copy Result is byte-exact.' : '';
+  show('wf-copy-status', `The result text is selected. Press Ctrl+C to copy it yourself.${trailing}`);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// SW-065 explicit paste input. The extension never reads the clipboard: the ONLY input is the paste event the user causes in this one box (Ctrl+V or
+// the context menu). Typing and dropping are refused, so what is used is exactly what was pasted. The plain-text flavor is used verbatim except that
+// Windows CRLF/CR line breaks become LF (the Windows clipboard adds CR to text a page wrote with LF); an HTML flavor is never parsed or used.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+
+const PASTE_MAX_BYTES = 32768;
+const pasteBox = $<HTMLTextAreaElement>('wf-paste-box');
+const pasteFailed = (code: string): void => {
+  plog('WARN', 'CAPTURE_PASTED', code);
+  show('wf-paste-status', formatFailure(describeFailure({ operation: OPERATION_LABELS.CAPTURE_PASTED, code, component: 'PANEL' })));
+};
+
+$('wf-paste').addEventListener('click', () => {
+  $('wf-paste-area').hidden = false;
+  pasteBox.value = '';
+  show('wf-paste-status', '');
+  pasteBox.focus();
+});
+$('wf-paste-cancel').addEventListener('click', () => { $('wf-paste-area').hidden = true; pasteBox.value = ''; show('wf-paste-status', ''); });
+pasteBox.addEventListener('beforeinput', (e) => { if (e.inputType !== 'insertFromPaste') e.preventDefault(); });
+pasteBox.addEventListener('drop', (e) => { e.preventDefault(); });
+pasteBox.addEventListener('paste', (e) => {
+  e.preventDefault(); // nothing lands in the box; the panel takes the plain-text flavor itself
+  const activation = navigator.userActivation.isActive;
+  const dt = e.clipboardData;
+  const types = dt ? Array.from(dt.types) : [];
+  if (!dt || types.length === 0) { pasteFailed('PASTE_EMPTY'); return; }
+  if (!types.includes('text/plain')) { pasteFailed('PASTE_NO_PLAIN_TEXT'); return; }
+  const raw = dt.getData('text/plain');
+  if (raw.trim().length === 0) { pasteFailed('PASTE_EMPTY'); return; }
+  const text = raw.replace(/\r\n?/g, '\n');
+  if (new TextEncoder().encode(text).length > PASTE_MAX_BYTES) { pasteFailed('PASTE_TOO_LARGE'); return; }
+  pasteInfo = {
+    text, crToLf: (raw.match(/\r\n?/g) ?? []).length, html: types.includes('text/html'),
+    markdownHint: /(^|\n)(#{1,6} |```|~~~|[-*+] |\d+\. |> )|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)/.test(text),
+  };
+  void (async () => {
+    // The conversation tab the user clicked the toolbar icon on (that click is what grants access); the worker re-validates it.
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const r = await wfAct({ type: 'CAPTURE_PASTED', tabId: typeof tab?.id === 'number' ? tab.id : -1, text, userActivation: activation });
+    if (r?.ok) { $('wf-paste-area').hidden = true; show('wf-paste-status', ''); }
+    else if (r) show('wf-paste-status', failureText(r));
+  })();
+});
+
+try {
+  const mf = chrome.runtime.getManifest() as { version: string; version_name?: string };
+  show('wf-build', `Extension ${mf.version_name ?? mf.version}`);
+} catch { /* not available */ }
 
 void workflowLoop();
 

@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { buildSync } from 'esbuild';
 
 /** SW-062: input that is not a recognisable message stays INVALID_REQUEST; a recognised message with a bad field is INVALID_FIELD (the field is named in the diag). */
-const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS', 'GET_WORKFLOW', 'RUN', 'REBIND_RETURN', 'SET_DEFAULT', 'DISMISS', 'REPAIR']); // SW-062 workflow messages
+const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS', 'GET_WORKFLOW', 'RUN', 'REBIND_RETURN', 'SET_DEFAULT', 'DISMISS', 'REPAIR', 'CAPTURE_PASTED', 'COPY_RETURN']); // SW-062 workflow + SW-065 clipboard messages
 const badCode = (m) => (m === null || typeof m !== 'object' || Array.isArray(m) || Object.prototype.toString.call(m) !== '[object Object]' || typeof m.type !== 'string' || !KNOWN_TYPES.has(m.type) ? 'INVALID_REQUEST' : 'INVALID_FIELD');
 
 
@@ -523,7 +523,16 @@ describe('SW-058 static boundaries', () => {
     assert.match(panelHtml, /<pre id="ret-text"/); assert.equal(/<pre[^>]*(contenteditable|tabindex)/i.test(panelHtml), false);
     assert.match(panelTs, /show\('ret-text', String\(v\.text/);
     assert.equal((panelHtml.match(/id="(prepare-return-btn|insert-return-btn)"/g) ?? []).length, 2);
-    assert.equal(/innerHTML|insertAdjacentHTML|eval\(|new Function|clipboard|localStorage|sessionStorage/.test(panelTs), false);
+    assert.equal(/innerHTML|insertAdjacentHTML|eval\(|new Function|localStorage|sessionStorage/.test(panelTs), false);
+    // SW-065 (deliberate change of this pin: "no clipboard" becomes an exact allowlist). The panel WRITES the clipboard at exactly one site (Copy Result,
+    // a ClipboardItem inside the click) and NEVER reads it: no read API, no execCommand, no copy/cut listener, no polling. Pasted input comes only from the
+    // clipboardData of a paste event on the one paste box, plain-text flavor only.
+    assert.equal((panelTs.match(/navigator\.clipboard\.write\(/g) ?? []).length, 1, 'one clipboard write site');
+    assert.equal((panelTs.match(/\.clipboard\b/g) ?? []).length, 2, 'the write site and its availability check: no other clipboard API access');
+    assert.equal(/readText|clipboard\.read\(|execCommand|setInterval|['"](copy|cut)['"]/.test(panelTs), false, 'never reads or monitors the clipboard');
+    assert.equal((panelTs.match(/addEventListener\('paste'/g) ?? []).length, 1); assert.match(panelTs, /pasteBox\.addEventListener\('paste'/);
+    assert.equal(/document\.addEventListener|window\.addEventListener/.test(panelTs), false, 'no page-wide listener');
+    assert.deepEqual([...panelTs.matchAll(/getData\('([^']+)'\)/g)].map((m) => m[1]), ['text/plain'], 'the plain-text flavor only; HTML is never read');
     const insertSend = /type: 'INSERT_RETURN'[^}]*\}/.exec(panelTs)[0];
     assert.equal(/text|markdown/i.test(insertSend), false, 'the insert message carries a return id and a user-action flag only');
   });
@@ -537,5 +546,88 @@ describe('SW-058 static boundaries', () => {
     assert.equal(/launcher|spawn|child_process|execFile|readFile|path\./.test(route), false);
     assert.equal(/child_process|spawn|execFile|node:fs|readFile|node:path|process\.env/.test(snaps), false, 'the C08 policy is pure');
     assert.equal(/app\.get\([^)]*return/.test(routes), false, 'there is no GET form of the return route');
+  });
+});
+
+// ----------------------------------------------------------------------------------------------------------------------------------------------
+// SW-065 COPY_RETURN (worker side of Copy Result): the worker releases the exact immutable result for the panel's own clipboard write, only after the
+// daemon re-served exactly those bytes; it touches no page, records no insertion, and refuses tampered, changed, empty, revoked or unreachable results.
+// ----------------------------------------------------------------------------------------------------------------------------------------------
+
+describe('SW-065 worker COPY_RETURN', () => {
+  const copyMsg = (view, over = {}) => ({ type: 'COPY_RETURN', returnId: view.returnId, userActivation: true, ...over });
+
+  it('releases exactly the held bytes after ONE daemon re-check, touches no page and leaves Insert Draft available; repeating it is harmless', async () => {
+    const { w, view } = await prepared();
+    for (let i = 0; i < 2; i += 1) {
+      w.state.queue.push(returnOk(FINAL, {}, 200));
+      const r = await w.send(copyMsg(view));
+      assert.deepEqual(r, { ok: true, type: 'RETURN_TEXT', returnId: view.returnId, runId: RUN, text: FINAL, sha256: sha(FINAL), bytes: Buffer.byteLength(FINAL, 'utf8') }, 'markdown fences, Unicode, leading/trailing spaces and the final LF are exact');
+    }
+    assert.equal(w.state.calls.length, 2); assert.ok(w.state.calls.every((c) => c.url === `${ENDPOINT}/v1/runs/${RUN}/return`), 'only the snapshot route is read; no receipt is recorded');
+    assert.equal(w.state.injected.length, 0, 'copying never touches a page');
+    assert.equal((await w.send({ type: 'GET_RETURN' })).view.state, 'PREPARED', 'copying is not insertion');
+    w.state.queue.push(returnOk(FINAL, {}, 200)); w.state.scriptQueue.push(insertOk(FINAL));
+    assert.equal((await w.send(insertMsg(view))).type, 'INSERTED', 'Insert Draft still works after copying');
+    w.state.queue.push(returnOk(FINAL, {}, 200));
+    assert.equal((await w.send(copyMsg(view))).text, FINAL, 'and the result can still be copied after it was inserted');
+  });
+
+  it('refuses without a click, for a malformed id, and releases nothing for a changed, tampered, empty, revoked or unreachable result', async () => {
+    let { w, view } = await prepared();
+    assert.deepEqual(await w.send(copyMsg(view, { userActivation: false })), { ok: false, code: 'NO_USER_ACTION' });
+    assert.deepEqual(await w.send(copyMsg(view, { returnId: 'ret.XYZ' })), { ok: false, code: 'INVALID_FIELD' });
+    assert.deepEqual(await w.send({ ...copyMsg(view), text: 'smuggled' }), { ok: false, code: 'INVALID_FIELD' }, 'the copy message can carry no text');
+    assert.equal(w.state.calls.length, 0);
+    for (const [label, queued, code] of [
+      ['grant revoked (403)', jsonResponse(403, { error: { code: 'GRANT_DENIED' } }, `${ENDPOINT}/v1/runs/${RUN}/return`), 'GRANT_DENIED'],
+      ['bearer revoked (401)', jsonResponse(401, { error: { code: 'UNAUTHENTICATED' } }, `${ENDPOINT}/v1/runs/${RUN}/return`), 'UNAUTHENTICATED'],
+      ['same id, different bytes', returnOk(FINAL + 'x', { returnId: view.returnId }), 'RETURN_CHANGED'],
+      ['digest does not match the bytes', returnOk(FINAL, { sha256: sha('other') }), 'UNEXPECTED_RESPONSE'],
+      ['EMPTY output (a daemon never serves it; a forged one is refused)', returnOk('', { returnId: view.returnId, sha256: sha(''), bytes: 0 }), 'UNEXPECTED_RESPONSE'],
+      ['no result yet', jsonResponse(409, { error: { code: 'RETURN_NOT_AVAILABLE' } }, `${ENDPOINT}/v1/runs/${RUN}/return`), 'RETURN_NOT_AVAILABLE'],
+      ['daemon unreachable', () => Promise.reject(new TypeError('Failed to fetch')), 'DAEMON_UNREACHABLE'],
+    ]) {
+      ({ w, view } = await prepared());
+      w.state.queue.push(queued);
+      const r = await w.send(copyMsg(view));
+      assert.deepEqual(r, { ok: false, code }, label);
+      assert.equal('text' in r, false, label + ': no text released');
+      assert.equal(w.state.injected.length, 0, label);
+    }
+  });
+
+  it('the worker never touches the clipboard itself, and CAPTURE_PASTED refuses empty, CR-bearing, malformed and oversized text before any page access', async () => {
+    const w = makeWorker();
+    w.state.tabs.set(7, { ...TAB });
+    const pasted = (over) => ({ type: 'CAPTURE_PASTED', tabId: 7, text: 'x', userActivation: true, ...over });
+    for (const text of ['', '   \n\t', 'a\r\nb', 'a\rb', 'bad \ud800 surrogate', 'x'.repeat(32769), 42]) {
+      assert.deepEqual(await w.send(pasted({ text })), { ok: false, code: 'INVALID_FIELD' }, JSON.stringify(String(text).slice(0, 20)));
+    }
+    assert.deepEqual(await w.send(pasted({ text: 'ok', userActivation: false })), { ok: false, code: 'NO_USER_ACTION' });
+    assert.equal(w.state.injected.length, 0, 'nothing reached a page');
+    // accepted: exact bytes (Markdown, Unicode, whitespace kept), bound to the granted tab's document; the page's selection is ignored
+    const MD = '# Title\n\n- item `code`\n\n```js\nconst é = "世界 🚀";\n```\n  trailing  ';
+    w.state.scriptQueue.push(page({ result: { ok: false, code: 'EMPTY_SELECTION', text: undefined } }));
+    const r = await w.send(pasted({ text: MD }));
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.view.text, MD); assert.equal(r.view.sha256, sha(MD)); assert.equal(r.view.fidelity, 'PASTED_PLAIN_TEXT'); assert.equal(r.view.source, TAB.url);
+    // without the toolbar grant on that tab Chrome withholds its URL: refused, nothing injected
+    w.state.tabs.set(8, { ...TAB, id: 8, url: undefined });
+    assert.deepEqual(await w.send(pasted({ tabId: 8 })), { ok: false, code: 'TAB_ACCESS_NOT_GRANTED' });
+    // the worker source names no clipboard API at all (the panel alone writes it, on the user's click)
+    assert.equal(/navigator\.clipboard|clipboardData|execCommand/.test(fs.readFileSync(path.join(ext, 'src', 'background', 'secureWorker.ts'), 'utf8')), false);
+  });
+
+  it('keeps the whole insert-failure detail: the restore verdict first, then the page diag, within the note limit (the 120-char limit used to drop it all)', async () => {
+    const { w, view } = await prepared();
+    w.state.queue.push(returnOk(FINAL, {}, 200));
+    const diag = 'S=SETTLE E=1234567 O=1234567 F=1234567 X=NONASCII C=NONASCII D=1A2B3C4D.811C9DC5 P=1 R=0';
+    assert.ok(`DRAFT_NOT_RESTORED_CHECK_COMPOSER ${diag}`.length > 120, 'this note is longer than the old limit, which dropped the note entirely');
+    w.state.scriptQueue.push([{ frameId: 0, documentId: 'DOC-1', result: { ok: false, code: 'READBACK_MISMATCH', restored: false, diag } }]);
+    const r = await w.send(insertMsg(view));
+    assert.deepEqual(r, { ok: false, code: 'READBACK_MISMATCH' });
+    assert.equal(globalThis.__lastDiag.note, `DRAFT_NOT_RESTORED_CHECK_COMPOSER ${diag}`);
+    assert.match(globalThis.__lastDiag.action, /Copy Result/);
   });
 });

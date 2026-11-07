@@ -84,12 +84,22 @@ export const TabBindingV1Schema = z.strictObject({
 });
 export type TabBindingV1 = z.infer<typeof TabBindingV1Schema>;
 
+/**
+ * What the captured bytes ARE (SW-065). Neither value is verified to be an assistant message; the user's explicit action is the only attestation.
+ *  CAPTURED_RENDERED_TEXT  the rendered text of the user's DOM selection on the page (formatting such as code fences may be missing);
+ *  PASTED_PLAIN_TEXT       the text/plain flavor of what the USER pasted into the side panel (Ctrl+V), line breaks normalized to LF and nothing else
+ *                          changed. Text copied with ChatGPT's own Copy button is normally the message's Markdown source, but that is not verified.
+ */
+export const CAPTURE_FIDELITIES = ['CAPTURED_RENDERED_TEXT', 'PASTED_PLAIN_TEXT'] as const;
+export const CaptureFidelitySchema = z.enum(CAPTURE_FIDELITIES);
+export type CaptureFidelity = z.infer<typeof CaptureFidelitySchema>;
+
 export const CaptureStoreRequestV1Schema = z.strictObject({
   schemaVersion: SchemaVersionV1Schema,
   text: z.string().min(1),
   sha256: Sha256Hex,
   bytes: z.number().int().min(1).max(CAPTURE_MAX_UTF8_BYTES),
-  fidelity: z.literal('CAPTURED_RENDERED_TEXT'),
+  fidelity: CaptureFidelitySchema,
   binding: TabBindingV1Schema,
 });
 export type CaptureStoreRequestV1 = z.infer<typeof CaptureStoreRequestV1Schema>;
@@ -162,7 +172,7 @@ export const WorkflowCurrentResponseV1Schema = z.strictObject({
   preferred: z.strictObject({ projectId: IdString, pluginId: IdString, operationId: IdString }).nullable(),
   capture: z.strictObject({
     captureId: z.string(), text: z.string(), sha256: Sha256Hex, bytes: z.number().int(), createdAt: Iso, expiresAt: Iso,
-    state: z.enum(['CAPTURED', 'DISPATCHED', 'EXPIRED']), binding: TabBindingV1Schema,
+    state: z.enum(['CAPTURED', 'DISPATCHED', 'EXPIRED']), binding: TabBindingV1Schema, fidelity: CaptureFidelitySchema,
   }).nullable(),
   run: z.strictObject({ runId: z.string(), lifecycleState: RunLifecycleStateSchema, updatedAt: Iso, consent: ConsentModeSchema }).nullable(),
   ret: z.strictObject({

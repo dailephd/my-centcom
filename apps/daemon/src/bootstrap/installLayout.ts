@@ -97,6 +97,31 @@ export function macMatches(secret: string, c: HostConfigV1): boolean {
  * content digest). Rebuilding or editing any of it changes the digest, which the host treats as an update that needs one re-consent (`centcom update`).
  * Third-party packages in node_modules are NOT covered (stated limitation).
  */
+/**
+ * SW-065: the identity of the extension SOURCES that a secure build would bundle (12 hex). Must equal apps/extension/scripts/build.mjs extensionSourceId(),
+ * which stamps it into the built manifest as version_name "<version> build <id>". Comparing the two tells whether the installed build is current.
+ */
+export function extensionSourceId(projectRoot: string): string {
+  const ext = join(projectRoot, 'apps', 'extension');
+  const files: string[] = [join(ext, 'manifest.secure.json'), join(ext, 'scripts', 'build.mjs')];
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (e.isFile()) files.push(p); }
+  };
+  walk(join(ext, 'src'));
+  walk(join(projectRoot, 'packages', 'contracts', 'src'));
+  const h = createHash('sha256');
+  for (const f of files.map((p) => ({ p, rel: relative(projectRoot, p).split(sep).join('/') })).sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))) {
+    // CRLF is hashed as LF: a Git checkout with autocrlf must not make an identical source look like a different build
+    h.update(`${f.rel}\n${createHash('sha256').update(Buffer.from(readFileSync(f.p).toString('latin1').replace(/\r\n/g, '\n'), 'latin1')).digest('hex')}\n`);
+  }
+  return h.digest('hex').slice(0, 12);
+}
+
+/** The build id stamped into a built extension's manifest (version_name "<version> build <id>"), or undefined for an unstamped (pre-SW-065) build. */
+export function builtExtensionId(manifestJson: string): string | undefined {
+  try { return /\bbuild ([a-f0-9]{12})$/.exec(String((JSON.parse(manifestJson) as { version_name?: unknown }).version_name ?? ''))?.[1]; } catch { return undefined; }
+}
+
 export function daemonTreeDigest(projectRoot: string): string {
   const roots = [join(projectRoot, 'apps', 'daemon', 'dist'), join(projectRoot, 'packages', 'contracts', 'dist')];
   const files: string[] = [join(projectRoot, 'apps', 'daemon', 'package.json'), join(projectRoot, 'packages', 'contracts', 'package.json')];

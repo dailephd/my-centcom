@@ -28,8 +28,13 @@ export function returnPageHtml(variant) {
 <body><main>
 <article id="msg"><pre id="lit"></pre></article>
 <article id="crlfmsg"><pre id="crlf"></pre></article>
+<button id="copybtn" type="button" aria-label="Copy">Copy</button><button id="copyhtml" type="button">Copy HTML only</button>
 <form id="form" onsubmit="return false"><div id="slot"><textarea id="prompt-textarea" rows="4" cols="60"></textarea></div><button id="send" type="button">Send</button></form>
 </main><script>
+// SW-065: a ChatGPT-LIKE message Copy button. Like the real one it writes the message's Markdown source (window.__copyMarkdown, set by the test) as plain
+// text through the async clipboard API on a click. #copyhtml writes ONLY an HTML flavor (no text/plain), for the refusal path.
+document.getElementById('copybtn').addEventListener('click', () => { window.__copied = navigator.clipboard.writeText(window.__copyMarkdown || '').then(() => 'OK', (e) => 'ERR ' + e.name); });
+document.getElementById('copyhtml').addEventListener('click', () => { window.__copied = navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob(['<b>bold only</b>'], { type: 'text/html' }) })]).then(() => 'OK', (e) => 'ERR ' + e.name); });
 document.getElementById('lit').textContent = ${JSON.stringify(RETURN_PAGE_TEXT)};
 document.getElementById('crlf').textContent = ${JSON.stringify(CRLF_PAGE_TEXT)};
 window.__log = [];

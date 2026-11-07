@@ -169,7 +169,7 @@ export const ERROR_GUIDE: Readonly<Record<string, ErrorGuideEntry>> = {
   TAB_ACCESS_NOT_GRANTED: G('WORKER', 'Chrome has not given the extension access to this tab (no activeTab grant, or the tab is on a site the extension may not read).', 'Open the https://chatgpt.com conversation tab, close the panel, then click the my-centcom toolbar icon while that tab is active.'),
   ORIGIN_NOT_ALLOWED: G('WORKER', 'The active tab is not on the allowed site.', 'Open the https://chatgpt.com conversation tab and retry.'),
   CAPTURE_NOT_PERMITTED: G('WORKER', 'Chrome refused script access to the page, or the page answered unexpectedly.', 'Click the toolbar icon on the conversation tab to re-grant access, then retry.'),
-  EMPTY_SELECTION: G('SNAPSHOT', 'Nothing is selected on the page.', 'Select the message text, then capture.'),
+  EMPTY_SELECTION: G('SNAPSHOT', 'Nothing is selected on the page.', 'Select the message text and click the toolbar icon again, or copy the message with ChatGPT\'s Copy button and use "Paste copied text" in this panel.'),
   AMBIGUOUS_SELECTION: G('SNAPSHOT', 'The selection spans several separate ranges.', 'Select one continuous passage.'),
   EDITABLE_SELECTION: G('SNAPSHOT', 'The selection is inside an editable field.', 'Select text from a rendered message instead.'),
   HIDDEN_SELECTION: G('SNAPSHOT', 'The selection is hidden.', 'Select visible text.'),
@@ -187,12 +187,18 @@ export const ERROR_GUIDE: Readonly<Record<string, ErrorGuideEntry>> = {
   ALREADY_INSERTED: G('SNAPSHOT', 'That return was already inserted.', 'Nothing to do.'),
   RETURN_CHANGED: G('SNAPSHOT', 'The returned text no longer matches what was previewed.', 'Prepare the return again.'),
   INSERT_NOT_PERMITTED: G('SNAPSHOT', 'Chrome refused script access to the originating tab.', 'Click the toolbar icon on that tab to re-grant access, then retry.'),
-  COMPOSER_UNAVAILABLE: G('SNAPSHOT', 'The message box was not found on the page.', 'Open the original conversation and retry.'),
-  COMPOSER_AMBIGUOUS: G('SNAPSHOT', 'More than one message box matched, so the extension did not guess which one to write to.', 'Close extra editors (for example an open message edit) and retry.'),
-  COMPOSER_UNSUPPORTED: G('SNAPSHOT', 'The message box is of a type the extension cannot safely write to.', 'Paste the result manually.'),
-  COMPOSER_NOT_EMPTY: G('SNAPSHOT', 'The message box already contains text; nothing was overwritten.', 'Clear the message box and retry.'),
-  READBACK_MISMATCH: G('SNAPSHOT', 'The page did not keep the inserted text exactly.', 'Clear the message box and paste manually.'),
-  INSERT_FAILED: G('SNAPSHOT', 'Inserting into the message box failed.', 'Paste the result manually.'),
+  COMPOSER_UNAVAILABLE: G('SNAPSHOT', 'The message box was not found on the page.', 'Open the original conversation and retry, or click Copy Result and paste it yourself (Ctrl+V).'),
+  COMPOSER_AMBIGUOUS: G('SNAPSHOT', 'More than one message box matched, so the extension did not guess which one to write to.', 'Close extra editors (for example an open message edit) and retry, or click Copy Result and paste it yourself.'),
+  COMPOSER_UNSUPPORTED: G('SNAPSHOT', 'The message box is of a type the extension cannot safely write to.', 'Click Copy Result, then paste it into the message box yourself (Ctrl+V). Nothing was sent.'),
+  COMPOSER_NOT_EMPTY: G('SNAPSHOT', 'The message box already contains text; nothing was overwritten.', 'Clear the message box and retry, or click Copy Result and paste it where you want it.'),
+  READBACK_MISMATCH: G('SNAPSHOT', 'The page did not keep the inserted text exactly, so the extension did not claim it was inserted (see Detail for whether the message box was restored).', 'Click Copy Result, then paste it into the message box yourself (Ctrl+V). The result is kept; nothing was sent and the operation is not run again.'),
+  INSERT_FAILED: G('SNAPSHOT', 'Inserting into the message box failed.', 'Click Copy Result, then paste it into the message box yourself (Ctrl+V). Nothing was sent.'),
+  // SW-065 explicit clipboard input/output. The extension never reads the clipboard by itself: input is only what the user pastes into the panel.
+  PASTE_EMPTY: G('PANEL', 'The paste contained no text.', 'Copy the message with ChatGPT\'s Copy button, click into the paste box and press Ctrl+V.'),
+  PASTE_NO_PLAIN_TEXT: G('PANEL', 'The paste contained no plain text (only another format such as HTML or an image), so nothing was used.', 'Copy the message with ChatGPT\'s Copy button (it provides plain text), then paste again.'),
+  PASTE_TOO_LARGE: G('PANEL', 'The pasted text exceeds the size limit.', 'Copy a shorter passage and paste again.'),
+  CLIPBOARD_WRITE_DENIED: G('PANEL', 'The browser refused to write to the clipboard (permission denied, or the panel did not have focus). Nothing was copied.', 'Click into the panel and click Copy Result again, or select the result text above and press Ctrl+C.'),
+  CLIPBOARD_UNAVAILABLE: G('PANEL', 'This browser offers no clipboard writing to the panel. Nothing was copied.', 'Select the result text above and press Ctrl+C.'),
   MALFORMED_REQUEST: G('DAEMON', 'The daemon could not parse the request body.', 'Reload the extension; if it persists export diagnostics.'),
   // SW-062 integrated automation: one actionable message per connection failure (never a raw id dump).
   NATIVE_HOST_MISSING: G('BRIDGE', 'my-centcom is not installed for this browser profile (the local connection helper is not registered).', 'Run the one-time setup (npm run centcom -- install ...), then click Repair connection.'),
@@ -248,7 +254,11 @@ export const OPERATION_LABELS: Readonly<Record<string, string>> = {
   GET_STATUS: 'Reading run status', APPROVE: 'Approving the run', CANCEL: 'Cancelling the run', DISCONNECT: 'Disconnecting', GET_DIAGNOSTICS: 'Reading diagnostics',
   GET_WORKFLOW: 'Reading the current workflow', RUN: 'Running the selected operation', REBIND_RETURN: 'Using this tab for the result', SET_DEFAULT: 'Saving the default operation',
   REPAIR: 'Repairing the connection', DISMISS: 'Starting over', CONNECT: 'Connecting to the local daemon',
+  COPY_RETURN: 'Copying the result to the clipboard', CAPTURE_PASTED: 'Using the pasted text',
 };
+
+/** Longest fixed-vocabulary note kept on a failure. A longer or non-conforming note is dropped, so producers order the most important token first. */
+export const FAILURE_NOTE_MAX = 200;
 
 export function formatDiagEvent(e: DiagEventV1): string {
   const meta = e.meta ? ` ${Object.entries(e.meta).map(([k, v]) => `${k}=${String(v)}`).join(' ')}` : '';
@@ -267,7 +277,7 @@ export function describeFailure(input: { operation: string; code: string; correl
     ...(input.correlationId ? { correlationId: input.correlationId } : {}),
     ...(fields ? { fields } : {}),
     ...(typeof input.httpStatus === 'number' ? { httpStatus: input.httpStatus } : {}),
-    ...(input.note && /^[A-Z0-9_=:. -]{1,120}$/.test(input.note) ? { note: input.note } : {}),
+    ...(input.note && input.note.length <= FAILURE_NOTE_MAX && /^[A-Z0-9_=:. -]+$/.test(input.note) ? { note: input.note } : {}),
   };
 }
 

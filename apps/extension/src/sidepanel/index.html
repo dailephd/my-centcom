@@ -15,6 +15,8 @@
     #wf-primary { font-size: 14px; padding: 6px 14px; }
     #wf-text { max-height: 18em; overflow: auto; border: 1px dashed #aaa; padding: 6px; margin: 6px 0; }
     #wf-text:empty { display: none; }
+    #wf-copy { font-size: 14px; padding: 6px 14px; }
+    #wf-paste-box { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
     .small { font-size: 12px; color: #555; }
     [hidden] { display: none !important; }
   </style>
@@ -30,13 +32,24 @@
       <select id="wf-op"></select>
     </label>
     <button id="wf-primary" type="button" disabled>Run</button>
+    <button id="wf-copy" type="button" hidden>Copy Result</button>
+    <button id="wf-select" type="button" hidden>Select result text</button>
+    <div id="wf-copy-status" class="out small" role="status" aria-live="polite"></div>
     <div>
       <button id="wf-rebind" type="button" hidden>Use this tab for the result</button>
       <button id="wf-capture" type="button">Capture selection</button>
+      <button id="wf-paste" type="button">Paste copied text</button>
       <button id="wf-dismiss" type="button" hidden>Start over</button>
       <button id="wf-repair" type="button" hidden>Repair connection</button>
     </div>
-    <p class="small">Select the instruction on the page, click the my-centcom toolbar icon, then Run. The result is only ever inserted as a draft; nothing is sent for you.</p>
+    <div id="wf-paste-area" hidden>
+      <label for="wf-paste-box">Click into the box and press Ctrl+V. Only what you paste here is used; the extension never reads the clipboard by itself.</label>
+      <textarea id="wf-paste-box" rows="3" spellcheck="false" autocomplete="off" placeholder="Paste here (Ctrl+V)"></textarea>
+      <button id="wf-paste-cancel" type="button">Cancel</button>
+    </div>
+    <div id="wf-paste-status" class="out small" role="status" aria-live="polite"></div>
+    <p class="small">Select the instruction on the page (or copy it with the message's own Copy button and use "Paste copied text"), click the my-centcom toolbar icon, then Run. The result is only ever inserted as a draft or copied for you to paste; nothing is sent for you.</p>
+    <div id="wf-build" class="small"></div>
   </section>
 
   <details id="advanced">

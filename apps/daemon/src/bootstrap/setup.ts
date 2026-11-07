@@ -8,7 +8,7 @@ import { NATIVE_HOST_NAME, NativeResponseV1Schema, newCorrelationId, redactText 
 import { startSecureDaemon, type SecureDaemon } from './secureMain.js';
 import { assertOrInitializePrivateDataRoot } from './privateDataRoot.js';
 import {
-  CHROME_NATIVE_HOSTS_KEY, HOST_VERSION, HostConfigV1Schema, configMac, daemonTreeDigest, extensionIdFromPublicKeyDer, extensionTreeDigest, hostLauncherCmd,
+  CHROME_NATIVE_HOSTS_KEY, HOST_VERSION, HostConfigV1Schema, builtExtensionId, configMac, daemonTreeDigest, extensionIdFromPublicKeyDer, extensionSourceId, extensionTreeDigest, hostLauncherCmd,
   hostManifestJson, installPaths, macMatches, sha256File, type HostConfigV1, type InstallPaths,
 } from './installLayout.js';
 import { windowsDpapi, type Dpapi } from '../storage/protectedSecrets.js';
@@ -267,7 +267,14 @@ export function status(root: string, deps: SetupDeps, dataRoot?: string): Record
   const reg = deps.registry.query(HOST_KEY);
   s.registry = reg === undefined ? 'NOT_REGISTERED' : reg === p.hostManifest ? 'REGISTERED' : 'REGISTERED_ELSEWHERE';
   s.hostManifest = existsSync(p.hostManifest) ? 'PRESENT' : 'ABSENT';
-  s.extensionBuild = existsSync(join(p.extensionDir, 'manifest.json')) ? 'PRESENT' : 'ABSENT';
+  // SW-065: PRESENT alone let a stale build pass for the current one. CURRENT = the installed files were built from this source tree; Chrome still runs
+  // what it last LOADED, so after `update` the extension must be reloaded in chrome://extensions (the panel shows the build it is running).
+  const mf = join(p.extensionDir, 'manifest.json');
+  if (!existsSync(mf)) s.extensionBuild = 'ABSENT';
+  else {
+    const built = builtExtensionId(readFileSync(mf, 'utf8'));
+    s.extensionBuild = built === extensionSourceId(root) ? `CURRENT build=${built}` : `STALE_RUN_UPDATE installed=${built ?? 'UNSTAMPED'} source=${extensionSourceId(root)}`;
+  }
   const rt = runtimeRecord(p.dataRoot);
   s.daemon = rt ? `RUNNING port=${rt.port}` : 'NOT_RUNNING';
   return s;
@@ -351,9 +358,13 @@ export async function selftest(root: string, deps: SetupDeps, o: { dataRoot?: st
       return v === p.hostManifest ? ['PASS', 'HKCU value points at the pinned manifest'] : v === undefined ? ['INFO', 'NOT_REGISTERED (install --register-native-host --consent)'] : ['FAIL', 'REGISTERED_ELSEWHERE'];
     });
     await stage('EXTENSION_BUILD', () => {
-      const m = JSON.parse(readFileSync(join(p.extensionDir, 'manifest.json'), 'utf8')) as { key?: string; permissions?: string[] };
+      const raw = readFileSync(join(p.extensionDir, 'manifest.json'), 'utf8');
+      const m = JSON.parse(raw) as { key?: string; permissions?: string[] };
       const id = m.key ? extensionIdFromPublicKeyDer(Buffer.from(m.key, 'base64')) : '';
-      return id === c.extensionId && m.permissions?.includes('nativeMessaging') ? ['PASS', `id=${id}`] : ['FAIL', 'EXTENSION_ID_MISMATCH'];
+      if (!(id === c.extensionId && m.permissions?.includes('nativeMessaging'))) return ['FAIL', 'EXTENSION_ID_MISMATCH'];
+      // SW-065: an installed build older than the source tree is exactly how a fix can be "accepted" without ever running. Fail loudly.
+      const built = builtExtensionId(raw); const src = extensionSourceId(root);
+      return built === src ? ['PASS', `id=${id} build=${built}`] : ['FAIL', `EXTENSION_STALE installed=${built ?? 'UNSTAMPED'} source=${src} (run update, then Reload in chrome://extensions)`];
     });
     await stage('DAEMON_PINNED', () => (daemonTreeDigest(root) === c.daemonTreeSha256 ? ['PASS', 'daemon files match the installation'] : ['FAIL', 'UPDATE_REQUIRES_RECONSENT (run update)']));
     await stage('INSTALLED_HOST_PING', async () => {

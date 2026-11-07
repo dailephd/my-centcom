@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { CAPTURE_TTL_MS, SCHEMA_VERSION_V1, TabBindingV1Schema, type TabBindingV1, type WorkflowCurrentResponseV1 } from '@my-centcom/contracts';
+import { CAPTURE_TTL_MS, CaptureFidelitySchema, SCHEMA_VERSION_V1, TabBindingV1Schema, type CaptureFidelity, type TabBindingV1, type WorkflowCurrentResponseV1 } from '@my-centcom/contracts';
 import type { PairedAuthority, ConsentMode } from '../projects/pairedAuthority.js';
 import type { CaptureRow, ReturnStateName, SqliteLedger, ReturnSnapshotRow } from '../storage/sqliteLedger.js';
 import type { Sealer } from '../storage/protectedSecrets.js';
@@ -29,7 +29,8 @@ export class WorkflowRefusal extends Error {
 const sha = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']);
 
-interface SealedCapture { text: string; binding: TabBindingV1 }
+/** `fidelity` (SW-065) is sealed with the text; a capture sealed before SW-065 has none and was always a rendered selection. */
+interface SealedCapture { text: string; binding: TabBindingV1; fidelity: CaptureFidelity }
 
 export class WorkflowService {
   constructor(
@@ -47,18 +48,24 @@ export class WorkflowService {
     try { v = this.sealer().open(c.sealed); } catch { throw new WorkflowRefusal('SEAL_FAILED'); }
     const o = v as Partial<SealedCapture> | null;
     const b = TabBindingV1Schema.safeParse(o?.binding);
-    if (!o || typeof o.text !== 'string' || !b.success || sha(o.text) !== c.sha256) throw new WorkflowRefusal('SEAL_FAILED');
-    return { text: o.text, binding: b.data };
+    const f = o?.fidelity === undefined ? { success: true as const, data: 'CAPTURED_RENDERED_TEXT' as const } : CaptureFidelitySchema.safeParse(o.fidelity);
+    if (!o || typeof o.text !== 'string' || !b.success || !f.success || sha(o.text) !== c.sha256) throw new WorkflowRefusal('SEAL_FAILED');
+    return { text: o.text, binding: b.data, fidelity: f.data };
   }
 
-  storeCapture(principalId: string, input: { text: string; sha256: string; bytes: number; binding: TabBindingV1 }): { captureId: string; createdAt: string; expiresAt: string; duplicate: boolean; sha256: string; bytes: number } {
+  storeCapture(principalId: string, input: { text: string; sha256: string; bytes: number; binding: TabBindingV1; fidelity: CaptureFidelity }): { captureId: string; createdAt: string; expiresAt: string; duplicate: boolean; sha256: string; bytes: number } {
     // The worker's digest is re-verified here: the daemon never stores text under a digest it did not compute itself.
     if (sha(input.text) !== input.sha256 || Buffer.byteLength(input.text, 'utf8') !== input.bytes || input.text.trim().length === 0) throw new WorkflowRefusal('CAPTURE_INVALID');
+    // A pasted capture is normalized to LF by the panel; a CR here means a producer skipped that step (never stored, never guessed).
+    if (input.fidelity === 'PASTED_PLAIN_TEXT' && input.text.includes('\r')) throw new WorkflowRefusal('CAPTURE_INVALID');
     this.ledger.purgeExpiredCaptures(this.iso());
     const b = input.binding;
-    const captureId = `cap.${sha(JSON.stringify([principalId, input.sha256, b.tabId, b.windowId, b.documentId, b.nonce, b.sourceUrl])).slice(0, 32)}`;
+    // The id of a rendered-selection capture is unchanged from SW-062; a pasted capture of the same bytes in the same document is a DIFFERENT capture.
+    const idParts: unknown[] = [principalId, input.sha256, b.tabId, b.windowId, b.documentId, b.nonce, b.sourceUrl];
+    if (input.fidelity !== 'CAPTURED_RENDERED_TEXT') idParts.push(input.fidelity);
+    const captureId = `cap.${sha(JSON.stringify(idParts)).slice(0, 32)}`;
     let sealed: Uint8Array;
-    try { sealed = this.sealer().seal({ text: input.text, binding: b }); } catch { throw new WorkflowRefusal('SEAL_FAILED'); }
+    try { sealed = this.sealer().seal({ text: input.text, binding: b, fidelity: input.fidelity }); } catch { throw new WorkflowRefusal('SEAL_FAILED'); }
     const nowMs = this.now();
     const { row, duplicate } = this.ledger.storeCapture({ captureId, principalId, sha256: input.sha256, bytes: input.bytes, sealed, createdAt: new Date(nowMs).toISOString(), expiresAt: new Date(nowMs + CAPTURE_TTL_MS).toISOString() });
     return { captureId: row.captureId, createdAt: row.createdAt, expiresAt: row.expiresAt, duplicate, sha256: row.sha256, bytes: row.bytes };
@@ -200,7 +207,7 @@ export class WorkflowService {
       let opened: SealedCapture | undefined;
       try { opened = this.openCapture(c); } catch { opened = undefined; }
       if (opened) {
-        capture = { captureId: c.captureId, text: expired ? '' : opened.text, sha256: c.sha256, bytes: c.bytes, createdAt: c.createdAt, expiresAt: c.expiresAt, state: c.consumedRunId ? 'DISPATCHED' : expired ? 'EXPIRED' : 'CAPTURED', binding: opened.binding };
+        capture = { captureId: c.captureId, text: expired ? '' : opened.text, sha256: c.sha256, bytes: c.bytes, createdAt: c.createdAt, expiresAt: c.expiresAt, state: c.consumedRunId ? 'DISPATCHED' : expired ? 'EXPIRED' : 'CAPTURED', binding: opened.binding, fidelity: opened.fidelity };
       }
       if (c.consumedRunId) {
         const r = this.ledger.getRunForPrincipal(principalId, c.consumedRunId);

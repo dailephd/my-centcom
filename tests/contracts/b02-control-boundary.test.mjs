@@ -69,9 +69,12 @@ describe('SW-036 static control-boundary restrictions', () => {
     const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
     // still an exact allowlist, not a count: the six B02/SW-054 messages, the three B04 capture/preview/dispatch messages, plus ONLY the three B05
     // return messages (SW-058): prepare a return snapshot of a run, preview the held one, insert it as a draft
-    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISMISS', 'DISPATCH', 'GET_CAPTURE', 'GET_DIAGNOSTICS', 'GET_RETURN', 'GET_STATUS', 'GET_WORKFLOW', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN', 'REBIND_RETURN', 'REPAIR', 'RUN', 'SET_DEFAULT']);
+    // SW-065 (deliberate change of this pin): exactly two more messages. CAPTURE_PASTED carries the text the USER pasted into the panel (like PREPARE's
+    // prompt, it is user input, bound to a granted tab, previewed before Run); COPY_RETURN names a return id and a user-action flag only.
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'CAPTURE_PASTED', 'COPY_RETURN', 'DISCONNECT', 'DISMISS', 'DISPATCH', 'GET_CAPTURE', 'GET_DIAGNOSTICS', 'GET_RETURN', 'GET_STATUS', 'GET_WORKFLOW', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN', 'REBIND_RETURN', 'REPAIR', 'RUN', 'SET_DEFAULT']);
     // the new messages carry ids and a user-action flag only: no field can hold text to insert
-    for (const k of ['PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN']) assert.equal(/text|prompt|markdown|content/i.test(new RegExp(`${k}: \\[([^\\]]*)\\]`).exec(worker)[1]), false, k + ' carries no text field');
+    for (const k of ['PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'COPY_RETURN']) assert.equal(/text|prompt|markdown|content/i.test(new RegExp(`${k}: \\[([^\\]]*)\\]`).exec(worker)[1]), false, k + ' carries no text field');
+    assert.deepEqual(/CAPTURE_PASTED: \[([^\]]*)\]/.exec(worker)[1].split(',').map((s) => s.trim().replace(/'/g, '')), ['tabId', 'text', 'type', 'userActivation'], 'the paste message carries a tab id, the pasted text and the user-action flag only');
     // no message can carry replacement text: DISPATCH names a capture id and ids only
     assert.equal(/text|prompt/i.test(/DISPATCH: \[([^\]]*)\]/.exec(worker)[1]), false);
     assert.equal(/CAPTURE: \[([^\]]*)\]/.exec(worker)[1].includes('text'), false);
@@ -102,7 +105,8 @@ describe('SW-036 static control-boundary restrictions', () => {
     // exact Chrome API surface per file (type-only references such as chrome.runtime.MessageSender and chrome.tabs.Tab included)
     const apis = (src) => [...new Set(src.match(/chrome\.[A-Za-z]+\.[A-Za-z]+/g) ?? [])].sort();
     assert.deepEqual(apis(workerCode), ['chrome.action.onClicked', 'chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.lastError', 'chrome.runtime.onMessage', 'chrome.runtime.sendNativeMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.open', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
-    assert.deepEqual(apis(panelCode), ['chrome.runtime.sendMessage', 'chrome.tabs.query']);
+    // SW-065 (deliberate change of this pin): the panel reads its own manifest (read-only) to show which extension build is running
+    assert.deepEqual(apis(panelCode), ['chrome.runtime.getManifest', 'chrome.runtime.sendMessage', 'chrome.tabs.query']);
     assert.deepEqual(apis(panelHtml), []);
     // exactly TWO injections (SW-058 added the insertion), each single tab, main frame only, isolated world, a function (never files or a code string), never all frames
     assert.equal((workerCode.match(/executeScript/g) ?? []).length, 2);

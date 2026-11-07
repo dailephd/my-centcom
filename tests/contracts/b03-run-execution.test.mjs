@@ -98,7 +98,7 @@ before(async () => {
 
   registry = createVerifiedCapabilityRegistry();
   await registry.register({ manifestJson: manifest(PLUGIN, [
-    op('op.answer', 'answer'), op('op.trywrite', 'trywrite'), op('op.sleep', 'sleep'), op('op.sleepshort', 'sleep', { timeoutMs: 3000 }), op('op.fail', 'fail'),
+    op('op.answer', 'answer'), op('op.trywrite', 'trywrite'), op('op.sleep', 'sleep'), op('op.sleepshort', 'sleep', { timeoutMs: 8000 }), /* SW-065: 3000 ms raced restricted-Job startup of the 2-process tree under the full parallel suite ("tree did not form", 3 of 4 runs once more suites ran concurrently); the fixture still sleeps up to 25 s, so this remains a genuine TIMEOUT */ op('op.fail', 'fail'),
     op('op.unsafe', 'answer', { args: [...NODE_FLAGS, fixture, 'exec', '--json', '--dangerously-bypass-approvals-and-sandbox', '--', PROMPT_PLACEHOLDER] }),
     op('op.nodashdash', 'answer', { args: [...NODE_FLAGS, fixture, 'exec', '--json', '--mode', 'answer', PROMPT_PLACEHOLDER] }),
     op('op.writeeffect', 'answer', { effectClass: 'write_project' }),

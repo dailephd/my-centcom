@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,24 @@ if (outArg !== undefined) {
 if (installArg !== undefined) distDir = path.join(projectRoot, '.switchyard-data', 'centcom-extension');
 
 /**
+ * SW-065 build identity: a digest of every source that goes into the secure bundle. It is stamped into manifest.version_name ("0.3.0 build <12 hex>"),
+ * which Chrome shows in chrome://extensions and the worker/panel report in diagnostics, so "which build actually ran" is never a guess. The SAME
+ * algorithm is apps/daemon/src/bootstrap/installLayout.ts extensionSourceId(): `npm run centcom -- status` compares the installed build with the tree.
+ */
+function extensionSourceId() {
+  const files = [path.join(extRoot, 'manifest.secure.json'), path.join(extRoot, 'scripts', 'build.mjs')];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.isFile()) files.push(p); } };
+  walk(path.join(extRoot, 'src'));
+  walk(path.join(projectRoot, 'packages', 'contracts', 'src'));
+  const h = crypto.createHash('sha256');
+  for (const f of files.map((p) => ({ p, rel: path.relative(projectRoot, p).split(path.sep).join('/') })).sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))) {
+    // CRLF is hashed as LF: a Git checkout with autocrlf must not make an identical source look like a different build
+    h.update(`${f.rel}\n${crypto.createHash('sha256').update(Buffer.from(fs.readFileSync(f.p).toString('latin1').replace(/\r\n/g, '\n'), 'latin1')).digest('hex')}\n`);
+  }
+  return h.digest('hex').slice(0, 12);
+}
+
+/**
  * Explicit opt-in secure control build: ONE service worker (secureWorker.ts) plus the side panel page.
  * It replaces dist/ completely; the default build remains the unchanged M03/M04 fixture extension.
  */
@@ -79,6 +98,7 @@ async function buildSecure() {
   });
   const manifest = JSON.parse(fs.readFileSync(path.join(extRoot, 'manifest.secure.json'), 'utf8'));
   if (manifestKey !== undefined) manifest.key = manifestKey;
+  manifest.version_name = `${manifest.version} build ${extensionSourceId()}`;
   fs.writeFileSync(path.join(distDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.copyFileSync(
     path.join(extRoot, 'src', 'sidepanel', 'index.html'),

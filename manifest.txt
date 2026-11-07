@@ -102,6 +102,10 @@ versioned payload types, event models, and plugin manifest interfaces.
   tests/contracts/b08-integrated-automation.test.mjs, tests/contracts/b08-setup-install.test.mjs, tests/vertical/b08-workflow.probe.mjs
   [SW-064, existing owners] apps/extension/src/content/secureInsert.ts (native-editing insertion + diag), apps/extension/src/background/secureWorker.ts (diag in the failure note);
     tests/fixtures/pmRealEditor.mjs and tests/vertical/sw064-prosemirror-real-editor.test.mjs (real ProseMirror EditorState fixture); dev-only packages prosemirror-{model,state,view,transform,schema-basic,keymap,commands}.
+  [SW-065, existing owners only; no new files or directories] Copy Result + explicit paste input: C11 apps/extension/src/sidepanel/{main.ts,index.html} (the ONLY clipboard
+    write site; paste read only from the paste box's own event), C01 secureWorker.ts (COPY_RETURN, CAPTURE_PASTED; never touches the clipboard), shared
+    packages/contracts/src/{automation.ts (CAPTURE_FIDELITIES), diagnostics.ts}, C05 workflowService.ts (sealed fidelity), apps/extension/scripts/build.mjs +
+    bootstrap installLayout.ts/setup.ts (build identity, status/selftest staleness). No manifest permission added.
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
