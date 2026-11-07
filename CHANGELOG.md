@@ -4,6 +4,11 @@ All notable changes to my-centcom (Switchyard) are recorded here. Entries descri
 
 ## [Unreleased] - feature/v0.3.0
 
+### Fixed (SW-063 native lifecycle; automated verification only, live Chrome acceptance pending)
+- The daemon started by the native host no longer inherits the host's inheritable handles (Chrome's pipe ends): it is launched through a short-lived `Start-Process` intermediary instead of a direct detached Node spawn. Measured defect: while the daemon lived, the browser's pipes stayed open and Playwright `close()` never resolved.
+- A start lock left by a killed host (dead owner pid) is taken over immediately instead of blocking the next connect for the full start timeout.
+- The opt-in real-Chromium native probe now also proves: host killed on sight (idle, mid-run, after completion, cold start), worker restarts, Chromium quitting, a stale start lock and a daemon crash mid-run (UNKNOWN, no relaunch, no orphan child).
+
 ### Added (SW-062 integrated automation and recovery; automated verification only, live Chrome acceptance pending)
 - One user-invoked setup entrypoint (`npm run centcom -- plan|install|update|status|selftest|confirm|stop|uninstall`); the per-user HKCU native-host registration is applied only with explicit `--register-native-host --consent`.
 - Chrome native messaging bootstrap host (`com.my_centcom.bridge`, exactly one allowed extension origin): silently (re-)establishes a short-lived loopback session for a revocable installation; starts the pinned, digest-verified daemon on demand, hidden.
