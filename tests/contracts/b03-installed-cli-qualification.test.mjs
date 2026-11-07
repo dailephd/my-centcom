@@ -44,6 +44,10 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 const ic = (...a) => execFileSync(ICACLS, a, { windowsHide: true, shell: false, stdio: 'ignore' });
 
 let run, wt, ctmp, homes, bin, native, codexCopy, gitExe, counter, logFile, installed;
+// SW-062: the identity of the installed binary is an ENVIRONMENT fact, measured once. Only REAL runs depend on it being the independently verified build;
+// the spawn-free refusal tests pin whatever bytes they measured (they test this code's refusals, not Codex), so a vendor update no longer cancels them.
+let measuredSha, identity;
+const NEEDS_TRUSTED = () => `INSTALLED_CODEX_CHANGED: installed sha256=${measuredSha} is not the independently verified ${TRUSTED_CODEX_SHA256.slice(0, 16)}... (codex-cli 0.166.0). A real run needs re-verification and Planner approval of a new pin; not run.`;
 let ledger, authority, coordinator, registry, principalId, git, supR, driver, executor;
 
 const used = () => (existsSync(counter) ? readFileSync(counter, 'utf8').split('\n').filter(Boolean).length : 0);
@@ -90,10 +94,11 @@ before(async () => {
   const built = verifyBuild(native, false);
   supR = createWindowsJobSupervisor({ helperPath: built.helperPath, helperSha256: built.helperSha256, executionIdentity: 'RESTRICTED_LOW_INTEGRITY' });
   if (!installed) return;
-  assert.equal(sha(readFileSync(CODEX_SRC)), TRUSTED_CODEX_SHA256, 'the installed Codex must match the recorded, independently verified digest');
+  measuredSha = sha(readFileSync(CODEX_SRC));
+  identity = measuredSha === TRUSTED_CODEX_SHA256 ? 'TRUSTED' : 'CHANGED';
   codexCopy = join(bin, 'codex.exe');
   copyFileSync(CODEX_SRC, codexCopy); // the install lives under the user profile, which the restricted token cannot read
-  assert.equal(sha(readFileSync(codexCopy)), TRUSTED_CODEX_SHA256);
+  assert.equal(sha(readFileSync(codexCopy)), measuredSha, 'the scratch copy is byte-identical to the installed file');
 
   registry = createVerifiedCapabilityRegistry();
   const good = [op('op.version', ['--version']), op('op.help', ['--help'])];
@@ -103,7 +108,7 @@ before(async () => {
     op('op.notfixed', ['--version']), // valid manifest, but trusted composition does NOT list it as a fixed prompt-less operation
   ];
   const reg = await registry.register({ manifestJson: manifest(P, [...good, ...bad]), executablePath: codexCopy });
-  assert.equal(reg.pluginId, P); assert.equal(reg.executable.sha256, TRUSTED_CODEX_SHA256); assert.equal(reg.status.identityPinned, true);
+  assert.equal(reg.pluginId, P); assert.equal(reg.executable.sha256, measuredSha, 'the registry pins exactly the measured bytes'); assert.equal(reg.status.identityPinned, true);
   assert.equal(reg.status.selection, 'DISABLED'); assert.equal(reg.status.authorization, 'UNAUTHORIZED'); // registration is neither enablement nor authorization
   const all = [...good, ...bad].map((o) => ({ pluginId: P, operationId: o.id }));
   const catalog = await createOperationCatalogFromRegistry(registry, all);
@@ -131,9 +136,15 @@ after(async () => {
 });
 
 describe('SW-053 Track A: installed Codex CLI, non-model metadata operations through the production path', () => {
+  it('installed Codex identity: is it still the independently verified build? (an environment fact; never executes the binary)', (t) => {
+    if (!installed) return t.skip('installed codex.exe not found');
+    if (identity !== 'TRUSTED') return t.skip(NEEDS_TRUSTED());
+    assert.equal(measuredSha, TRUSTED_CODEX_SHA256);
+  });
   for (const [label, opId, expect] of [['version', 'op.version', /codex-cli 0\.166\.0/], ['help', 'op.help', /Usage: codex/]]) {
     it(`${label}: pinned digest, fixed argv, restricted Job process, durable record, Git before/after`, async (t) => {
       if (!installed || !RUN_REAL) return t.skip('opt-in: set SW053_RUN_INSTALLED_CLI=1 (spends installed-CLI invocations)');
+      if (identity !== 'TRUSTED') return t.skip(NEEDS_TRUSTED());
       const runId = await queue(P, opId);
       countCodexLaunch(label);
       const r = await executor.execute(principalId, runId);
@@ -156,6 +167,7 @@ describe('SW-053 Track A: installed Codex CLI, non-model metadata operations thr
 
   it('a completed run cannot be replayed: no second launch, no extra installed-CLI process', async (t) => {
     if (!installed || !RUN_REAL) return t.skip('opt-in: set SW053_RUN_INSTALLED_CLI=1 (spends installed-CLI invocations)');
+    if (identity !== 'TRUSTED') return t.skip(NEEDS_TRUSTED());
     const before = used();
     const runId = await queue(P, 'op.version');
     countCodexLaunch('replay-first');
