@@ -142,7 +142,7 @@ function manifestFor(profile: ReviewedProfile, pluginId: string, operationId: st
  * Git for the C07 observation is found ONLY at the standard install locations under Program Files; PATH is never searched (so a hostile PATH entry cannot
  * substitute the binary). Absent Git is a clear provisioning error, not a fallback.
  */
-function findGit(): string {
+export function findGit(): string {
   const drive = process.env.SystemDrive && /^[A-Za-z]:$/.test(process.env.SystemDrive) ? process.env.SystemDrive : 'C:';
   const roots = [process.env.ProgramFiles, process.env.ProgramW6432, `${drive}\\Program Files`].filter((r): r is string => typeof r === 'string' && isAbsolute(r));
   for (const r of roots) {

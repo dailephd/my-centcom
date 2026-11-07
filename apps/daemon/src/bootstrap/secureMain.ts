@@ -1,5 +1,8 @@
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { isAbsolute, join, normalize, sep } from 'node:path';
+import { WorkflowService } from '../runs/workflowService.js';
+import { lazySealer, type Dpapi, windowsDpapi } from '../storage/protectedSecrets.js';
 import type { FastifyInstance } from 'fastify';
 import { createDaemonApp } from './app.js';
 import { createOperatorConsole, type OperatorActions, type OperatorConsole, type OperatorStream } from './operatorConsole.js';
@@ -42,7 +45,37 @@ export type SecureStartupErrorCode =
   | 'PORT_INVALID'
   | 'CATALOG_INVALID'
   | 'LEDGER_OPEN_FAILED'
+  | 'ALREADY_RUNNING'
   | 'LISTEN_FAILED';
+
+/** SW-062: the daemon's single-instance lock and runtime record live in <private data root>\run\ (never on a browser-reachable route). */
+export const RUNTIME_DIR_NAME = 'run';
+export const RUNTIME_RECORD_FILE = 'daemon.json';
+export const RUNTIME_LOCK_FILE = 'daemon.lock';
+
+function pidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; }
+}
+
+/** Exclusive create; a lock left by a dead process is replaced, a live one refuses the start (one daemon per private data root). */
+function acquireInstanceLock(dataDir: string, instanceId: string): () => void {
+  const dir = join(dataDir, RUNTIME_DIR_NAME);
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, RUNTIME_LOCK_FILE);
+  const body = JSON.stringify({ pid: process.pid, instanceId });
+  try {
+    writeFileSync(lock, body, { flag: 'wx' });
+  } catch {
+    let holder: { pid?: unknown } = {};
+    try { holder = JSON.parse(readFileSync(lock, 'utf8')) as { pid?: unknown }; } catch { /* unreadable = stale */ }
+    if (typeof holder.pid === 'number' && holder.pid !== process.pid && pidAlive(holder.pid)) throw new SecureStartupError('ALREADY_RUNNING');
+    writeFileSync(lock, body);
+  }
+  return () => {
+    try { const cur = JSON.parse(readFileSync(lock, 'utf8')) as { instanceId?: unknown }; if (cur.instanceId === instanceId) rmSync(lock, { force: true }); } catch { /* gone */ }
+  };
+}
 
 /** Sanitized: carries only a fixed code, never paths, tokens or driver messages. */
 export class SecureStartupError extends Error {
@@ -79,6 +112,13 @@ export interface SecureDaemonOptions {
   /** 0 (ephemeral) .. 65535; loopback only. */
   port?: number;
   now?: () => number;
+  /**
+   * SW-062 TRUSTED startup flag: take the single-instance lock and publish <dataRoot>\run\daemon.json {port,pid,instanceId} for the native bootstrap host.
+   * Set by the ordinary entry point when it is started by the host (MY_CENTCOM_PUBLISH_RUNTIME=1) and by the setup self-test. Default false.
+   */
+  publishRuntime?: boolean;
+  /** SW-062: DPAPI implementation for the capture data key (tests on non-Windows may inject one). Production: Windows DPAPI CurrentUser. */
+  dpapi?: Dpapi;
 }
 
 export interface SecureDaemon {
@@ -95,6 +135,11 @@ export interface SecureDaemon {
   recovered: number;
   /** SW-060: provisioned operations re-verified and enabled at startup, and the ones whose re-verification failed (disabled for good). Absent when a test seam supplied the launcher. */
   provisioned?: { enabled: number; invalidated: readonly string[] };
+  /** SW-062 trusted in-process handles (never reachable over HTTP): the workflow owner, the ledger for setup, and provisioning for setup/self-test. */
+  workflow: WorkflowService;
+  ledger: SqliteLedger;
+  provisionedActions?: Pick<ProvisionedExecution, 'provisionOperation' | 'listProvisioned' | 'disableProvisioned'>;
+  instanceId: string;
   close: () => Promise<void>;
 }
 
@@ -193,6 +238,16 @@ function createOperatorActions(deps: {
       diag.info('OPERATOR', 'grant', 'OPERATION_GRANTED', { outcome: 'OK', meta: { principalId, projectId, pluginId, operationId, expiresAt: expires.toISOString() } });
       return { expiresAt: expires.toISOString() };
     },
+    grantRunClickOperation(principalId, pluginId, operationId) {
+      if (!projectId) throw new Error('NO_APPROVED_PROJECT');
+      if (!ledger.principalIsEnabled(principalId)) throw new Error('PRINCIPAL_NOT_ACTIVE');
+      const def = resolve({ pluginId, operationId });
+      if (!def || def.verified !== true || def.effectClass !== 'read') throw new Error('OPERATION_NOT_VERIFIED');
+      const expires = new Date(now() + OPERATOR_GRANT_TTL_MS);
+      authority.grantOperation(principalId, projectId, pluginId, operationId, 'read', expires, true, 'RUN_CLICK');
+      diag.info('OPERATOR', 'grant', 'OPERATION_GRANTED', { outcome: 'OK', meta: { principalId, projectId, pluginId, operationId, consent: 'RUN_CLICK', expiresAt: expires.toISOString() } });
+      return { expiresAt: expires.toISOString() };
+    },
     revokeOperationGrant(principalId, pluginId, operationId) {
       if (!projectId) throw new Error('NO_APPROVED_PROJECT');
       let revoked = 0;
@@ -242,6 +297,8 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     throw new SecureStartupError('OPERATOR_CONSOLE_INVALID');
   }
   const dataDir = prepareDataRoot(root, options.dataRoot); // verified private BEFORE SQLite is opened or a port is bound
+  const instanceId = `inst-run.${randomBytes(12).toString('hex')}`;
+  const releaseLock = options.publishRuntime === true ? acquireInstanceLock(dataDir, instanceId) : () => undefined;
   // SW-062: the diagnostic log lives in <private data root>/logs (created after the root passed its checks, so it inherits the private DACL).
   const diag = new DiagnosticLog({ dir: join(dataDir, DIAG_LOG_DIR_NAME), ...(options.diagnosticLogMaxBytes !== undefined ? { maxBytes: options.diagnosticLogMaxBytes } : {}), minLevel: options.diagnosticMinLevel ?? 'INFO' });
   diag.info('DAEMON', 'startup', 'DAEMON_STARTING', { outcome: 'STARTED' });
@@ -250,6 +307,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     catalog = options.operationCatalog ?? createOperationCatalog();
     if (typeof catalog?.resolve !== 'function') throw new Error('bad catalog');
   } catch {
+    releaseLock();
     throw new SecureStartupError('CATALOG_INVALID');
   }
 
@@ -257,12 +315,14 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   try {
     ledger = new SqliteLedger(join(dataDir, SECURE_DB_FILE_NAME)); // reopens and migrates; never resets
   } catch {
+    releaseLock();
     throw new SecureStartupError('LEDGER_OPEN_FAILED');
   }
   try {
     verifyPrivateDataFiles(dataDir); // database, WAL and SHM as created
   } catch {
     ledger.close();
+    releaseLock();
     throw new SecureStartupError('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
   }
   const now = options.now ?? Date.now;
@@ -304,13 +364,23 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       },
     };
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
+    // SW-062: the durable workflow. The capture data key is created/unsealed with DPAPI only when the first capture is stored or read.
+    const workflow = new WorkflowService(ledger, authority, coordinator, lazySealer(dataDir, options.dpapi ?? windowsDpapi), now);
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;
     const server = app;
-    diag.info('DAEMON', 'startup', 'DAEMON_LISTENING', { outcome: 'OK', meta: { port: boundPort, recovered } });
+    const runtimeFile = join(dataDir, RUNTIME_DIR_NAME, RUNTIME_RECORD_FILE);
+    if (options.publishRuntime === true) {
+      // Atomic replace: a reader never sees a half-written record.
+      const tmp = `${runtimeFile}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify({ schemaVersion: 1, port: boundPort, pid: process.pid, instanceId, startedAt: new Date().toISOString() }));
+      renameSync(tmp, runtimeFile);
+    }
+    diag.info('DAEMON', 'startup', 'DAEMON_LISTENING', { outcome: 'OK', meta: { port: boundPort, recovered, published: options.publishRuntime === true } });
     let closed = false;
+    const provisionedHandle = provisionedRef;
     return {
       port: boundPort,
       url: `http://127.0.0.1:${boundPort}`,
@@ -319,18 +389,29 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       diag,
       operator,
       recovered,
+      workflow,
+      ledger,
+      instanceId,
+      ...(provisionedHandle ? { provisionedActions: { provisionOperation: (a) => provisionedHandle.provisionOperation(a), listProvisioned: () => provisionedHandle.listProvisioned(), disableProvisioned: (p, o) => provisionedHandle.disableProvisioned(p, o) } } : {}),
       ...(provisionedRef ? { provisioned: { enabled: provisionedRef.enabledAtStartup, invalidated: provisionedRef.invalidatedAtStartup } } : {}),
       close: async () => {
         if (closed) return;
         closed = true;
         operator?.close();
-        try { await server.close(); } finally { ledger.close(); }
+        try { await server.close(); } finally {
+          ledger.close();
+          if (options.publishRuntime === true) {
+            try { const cur = JSON.parse(readFileSync(runtimeFile, 'utf8')) as { instanceId?: unknown }; if (cur.instanceId === instanceId) rmSync(runtimeFile, { force: true }); } catch { /* gone */ }
+          }
+          releaseLock();
+        }
       },
     };
   } catch (e) {
     operator?.close();
     try { await app?.close(); } catch { /* not listening */ }
     ledger.close();
+    releaseLock();
     throw e instanceof SecureStartupError ? e : new SecureStartupError('LISTEN_FAILED');
   }
 }

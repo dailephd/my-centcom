@@ -20,6 +20,8 @@ export interface OperatorActions {
   provisionOperation?(a: { pluginId: string; operationId: string; profileId: string; executablePath: string; codeInputPath?: string }): Promise<{ executableSha256: string; manifestFingerprint: string }>;
   listProvisioned?(): ReadonlyArray<{ pluginId: string; operationId: string; profileId: string; enabled: boolean; executableSha256: string; disabledReason: string | null }>;
   disableProvisioned?(pluginId: string, operationId: string): boolean;
+  /** SW-062 (optional): a RUN_CLICK grant (verified read operations only): the user's own Run click is then the per-run consent. */
+  grantRunClickOperation?(principalId: string, pluginId: string, operationId: string): { expiresAt: string };
   /** SW-062 (optional): redacted recent diagnostic lines, newest last. Optionally filtered to one correlation id. */
   recentDiagnostics?(count: number, correlationId?: string): readonly string[];
 }
@@ -50,7 +52,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const EXTENSION_ID = /^[a-p]{32}$/;
 const LINE = /^[\x21-\x7e]+( [\x21-\x7e]+)*$/; // printable ASCII, single spaces, no control or escape characters
 const SAFE_FIELD = /^[A-Za-z0-9._:+-]{1,200}$/;
-const ARITY: Readonly<Record<string, readonly [number, number]>> = { help: [0, 0], pair: [1, 1], grant: [3, 3], revoke: [3, 3], approve: [1, 1], quit: [0, 0], provision: [4, 5], provisioned: [0, 0], disable: [2, 2], diag: [0, 2] };
+const ARITY: Readonly<Record<string, readonly [number, number]>> = { help: [0, 0], pair: [1, 1], grant: [3, 3], 'grant-run-click': [3, 3], revoke: [3, 3], approve: [1, 1], quit: [0, 0], provision: [4, 5], provisioned: [0, 0], disable: [2, 2], diag: [0, 2] };
 /** An absolute Windows path with no spaces or quotes (the console line language is single-spaced printable ASCII). */
 const PATH_FIELD = /^[A-Za-z]:\\[A-Za-z0-9._\\+@~#$%&()=,;-]{1,230}$/;
 const PROFILE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -85,7 +87,7 @@ export function createOperatorConsole(options: OperatorConsoleOptions): Operator
     try {
       switch (cmd) {
         case 'help':
-          write('COMMANDS help | pair <extension-id> | grant <principal-id> <plugin-id> <operation-id> | revoke <principal-id> <plugin-id> <operation-id> | approve <run-id> | provision <plugin-id> <operation-id> <profile-id> <exe-path> [<code-path>] | provisioned | disable <plugin-id> <operation-id> | diag [count] [correlation-id] | quit');
+          write('COMMANDS help | pair <extension-id> | grant <principal-id> <plugin-id> <operation-id> | grant-run-click <principal-id> <plugin-id> <operation-id> | revoke <principal-id> <plugin-id> <operation-id> | approve <run-id> | provision <plugin-id> <operation-id> <profile-id> <exe-path> [<code-path>] | provisioned | disable <plugin-id> <operation-id> | diag [count] [correlation-id] | quit');
           return undefined;
         case 'provision': {
           if (!actions.provisionOperation) { write('ERR NOT_AVAILABLE'); return undefined; }
@@ -130,6 +132,14 @@ export function createOperatorConsole(options: OperatorConsoleOptions): Operator
           const r = actions.issuePairingCodeForExtension(a);
           if (!fieldsOk(r.challengeId, r.code, r.expiresAt)) { write('ERR ACTION_FAILED'); return undefined; }
           write(`PAIR challenge-id=${r.challengeId} code=${r.code} expires=${r.expiresAt} (shown once)`);
+          return undefined;
+        }
+        case 'grant-run-click': {
+          if (!actions.grantRunClickOperation) { write('ERR NOT_AVAILABLE'); return undefined; }
+          if (![a, b, c].every(idOk) || !PluginIdSchema.safeParse(b).success || !OperationIdSchema.safeParse(c).success) { write('ERR BAD_ARGUMENT'); return undefined; }
+          const r = actions.grantRunClickOperation(a, b, c);
+          if (!fieldsOk(r.expiresAt)) { write('ERR ACTION_FAILED'); return undefined; }
+          write(`GRANT OK consent=RUN_CLICK expires=${r.expiresAt}`);
           return undefined;
         }
         case 'grant':

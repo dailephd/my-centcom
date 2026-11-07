@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "my-centcom Secure Control",
   "version": "0.3.0",
-  "description": "my-centcom secure control surface: capture a user-selected instruction, pair with the local daemon, check run status, approve and cancel. Never launches an agent.",
+  "description": "my-centcom: select an instruction on the conversation page, click the toolbar icon, Run an approved local operation, then insert the result as an unsent draft. Never submits a message.",
   "action": {
-    "default_title": "my-centcom control"
+    "default_title": "my-centcom: capture the selected text"
   },
   "side_panel": {
     "default_path": "sidepanel/index.html"
@@ -16,7 +16,8 @@
   "permissions": [
     "sidePanel",
     "activeTab",
-    "scripting"
+    "scripting",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "http://127.0.0.1/*"

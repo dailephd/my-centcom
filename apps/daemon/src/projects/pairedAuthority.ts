@@ -26,6 +26,24 @@ export type VerifiedOperationEffect = { effectClass: EffectClassName; verified: 
 export type OperationEffectResolver = (op: { pluginId: string; operationId: string }) => VerifiedOperationEffect | undefined;
 
 export const APPROVAL_CHALLENGE_TTL_MS = 60_000;
+/** SW-062: a native-bootstrap session bearer is short-lived; the worker silently re-establishes it through the registered native host. */
+export const INSTALLATION_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+export const INSTALLATION_MAX_FAILED_ATTEMPTS = 10;
+
+export type ConsentMode = 'LOCAL_CONFIRM' | 'RUN_CLICK';
+
+export interface CreatedInstallation {
+  installationId: string;
+  principalId: string;
+  /** Returned ONCE to the trusted local installer, which protects it with DPAPI. Only its SHA-256 is stored in the ledger. */
+  secret: string;
+  extensionOrigin: string;
+}
+
+export type InstallationSessionResult =
+  | { ok: true; principalId: string; bearerToken: string; expiresAt: string }
+  /** `reason` is for the PRIVATE log only; the wire answer is identical for every refusal. */
+  | { ok: false; reason: 'BAD_ORIGIN' | 'UNKNOWN' | 'REVOKED' | 'ORIGIN' | 'LOCKED' | 'SECRET' | 'PRINCIPAL_DISABLED' };
 
 export interface PairedAuthorityOptions {
   ledger: SqliteLedger;
@@ -138,16 +156,82 @@ export class PairedAuthority {
 
   grantOperation(
     principalId: string, projectId: string, pluginId: string, operationId: string,
-    maxEffectClass: EffectClassName, expiresAt: Date, requiresConfirmation = true
+    maxEffectClass: EffectClassName, expiresAt: Date, requiresConfirmation = true, consentMode: ConsentMode = 'LOCAL_CONFIRM'
   ): string {
     if (!['read', 'write_project', 'external_network', 'destructive'].includes(maxEffectClass)) throw new Error('INVALID_EFFECT_CLASS');
+    if (consentMode !== 'LOCAL_CONFIRM' && consentMode !== 'RUN_CLICK') throw new Error('INVALID_CONSENT_MODE');
+    if (consentMode === 'RUN_CLICK') {
+      // SW-062: the Run click may be the per-run consent ONLY for an operation the trusted resolver defines as verified read. Never widened by a request.
+      const def = this.resolver({ pluginId, operationId });
+      if (maxEffectClass !== 'read' || !def || def.verified !== true || def.effectClass !== 'read' || requiresConfirmation !== true) throw new Error('RUN_CLICK_REQUIRES_VERIFIED_READ');
+    }
     if (!this.ledger.principalExists(principalId)) throw new Error('UNKNOWN_PRINCIPAL');
     const grantId = `grant.${b64url(18)}`;
     this.ledger.insertGrant({
       grantId, principalId, projectId, pluginId, operationId, maxEffectClass,
-      expiresAtIso: expiresAt.toISOString(), requiresConfirmation,
+      expiresAtIso: expiresAt.toISOString(), requiresConfirmation, consentMode,
     });
     return grantId;
+  }
+
+  // ---- SW-062 installation trust (trusted local setup + native bootstrap) ------------------------------------------------------------------
+
+  /** Trusted local installer only (never HTTP). Creates a revocable installation bound to ONE exact extension origin, with a stable principal. */
+  createInstallation(exactExtensionOrigin: string): CreatedInstallation {
+    if (!PairedAuthority.isValidExtensionOrigin(exactExtensionOrigin)) throw new Error('INVALID_EXTENSION_ORIGIN');
+    const installationId = `inst.${b64url(18)}`;
+    const principalId = `prin.${b64url(18)}`;
+    const secret = b64url(32);
+    this.ledger.createInstallation({
+      installationId, principalId, extensionOrigin: exactExtensionOrigin, secretSha256: sha256Hex(secret),
+      placeholderTokenSha256: sha256Hex(b64url(32)), nowIso: new Date(this.now()).toISOString(),
+    });
+    return { installationId, principalId, secret, extensionOrigin: exactExtensionOrigin };
+  }
+
+  /** Issues a fresh short-lived bearer for the installation's stable principal (rotating out the previous one). */
+  issueInstallationSession(installationId: string, secret: string, origin: string): InstallationSessionResult {
+    if (!PairedAuthority.isValidExtensionOrigin(origin)) return { ok: false, reason: 'BAD_ORIGIN' };
+    const bearerToken = b64url(32);
+    const expiresAt = new Date(this.now() + INSTALLATION_SESSION_TTL_MS).toISOString();
+    const r = this.ledger.issueInstallationSession({
+      installationId, origin, secretSha256: sha256Hex(secret), tokenSha256: sha256Hex(bearerToken), tokenExpiresAtIso: expiresAt, maxFailedAttempts: INSTALLATION_MAX_FAILED_ATTEMPTS,
+    });
+    if (r.kind !== 'OK') return { ok: false, reason: r.reason };
+    return { ok: true, principalId: r.principalId, bearerToken, expiresAt };
+  }
+
+  /** Local admin channel (setup CLI): proves the installation secret WITHOUT rotating the extension's bearer. A wrong secret counts as a failed attempt. */
+  verifyInstallationSecret(installationId: string, secret: string): string | undefined {
+    const inst = this.ledger.getInstallation(installationId);
+    if (!inst || inst.revokedAt !== null || inst.failedAttempts >= INSTALLATION_MAX_FAILED_ATTEMPTS) return undefined;
+    if (!digestsEqual(inst.secretSha256, sha256Hex(secret))) { this.ledger.recordInstallationFailure(installationId); return undefined; }
+    return this.ledger.principalIsEnabled(inst.principalId) ? inst.principalId : undefined;
+  }
+
+  revokeInstallation(installationId: string): boolean {
+    return this.ledger.revokeInstallation(installationId, new Date(this.now()).toISOString());
+  }
+
+  /**
+   * The consent a run of this operation needs, evaluated with the SAME admission rules as authorize(). RUN_CLICK only when an admitting grant says so;
+   * anything else (including no grant) is LOCAL_CONFIRM, i.e. the separate trusted confirmation. A request can never choose this.
+   */
+  consentModeFor(principalId: string, projectId: string, pluginId: string, operationId: string): ConsentMode {
+    if (!this.authorize(principalId, projectId, pluginId, operationId)) return 'LOCAL_CONFIRM';
+    const def = this.resolver({ pluginId, operationId });
+    if (!def || def.verified !== true || def.effectClass !== 'read') return 'LOCAL_CONFIRM';
+    const nowMs = this.now();
+    const ok = this.ledger.findGrants(principalId, projectId, pluginId, operationId).some(
+      (g) => Date.parse(g.expiresAt) > nowMs && g.maxEffectClass === 'read' && g.requiresConfirmation === true && g.consentMode === 'RUN_CLICK'
+    );
+    return ok ? 'RUN_CLICK' : 'LOCAL_CONFIRM';
+  }
+
+  /** The verified effect class of an operation (undefined = unknown: fail closed). */
+  effectClassOf(pluginId: string, operationId: string): EffectClassName | undefined {
+    const def = this.resolver({ pluginId, operationId });
+    return def && def.verified === true ? def.effectClass : undefined;
   }
 
   /** Trusted local revocation (not exposed over HTTP). */

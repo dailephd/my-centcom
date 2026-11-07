@@ -209,11 +209,11 @@ describe('SW-054 real secure MV3 extension in headless Chromium -> real loopback
       executeScript: typeof chrome.scripting?.executeScript,
       absent: Object.fromEntries(['storage', 'cookies', 'webRequest', 'debugger'].map((k) => [k, typeof chrome[k]])),
     }));
-    assert.deepEqual(caps.permissions, ['activeTab', 'scripting', 'sidePanel'], 'exactly the approved B04 permission set (not a subset, superset or substring)');
+    assert.deepEqual(caps.permissions, ['activeTab', 'nativeMessaging', 'scripting', 'sidePanel'], 'exactly the approved B04 permission set (not a subset, superset or substring)');
     assert.equal(caps.executeScript, 'function', 'scripting.executeScript exists because the manifest grants scripting');
     assert.deepEqual(caps.absent, { storage: 'undefined', cookies: 'undefined', webRequest: 'undefined', debugger: 'undefined' });
     const manifest = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
-    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'scripting', 'sidePanel']);
+    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'nativeMessaging', 'scripting', 'sidePanel']);
     assert.equal(manifest.name, caps.name, 'the loaded extension is the built secure manifest');
     assert.notEqual(manifest.name, 'my-centcom M03 Walking Skeleton', 'this is the secure variant, not the default fixture extension');
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);

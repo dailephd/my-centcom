@@ -7,106 +7,134 @@
     body { font-family: system-ui, sans-serif; margin: 12px; font-size: 13px; }
     fieldset { margin: 0 0 12px; padding: 8px; }
     label { display: block; margin: 4px 0; }
-    input { width: 100%; box-sizing: border-box; }
+    input, select { width: 100%; box-sizing: border-box; }
     button { margin: 4px 4px 0 0; }
     .out { font-family: ui-monospace, monospace; white-space: pre-wrap; min-height: 1.4em; }
+    #workflow { border: 1px solid #888; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+    #wf-status { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+    #wf-primary { font-size: 14px; padding: 6px 14px; }
+    #wf-text { max-height: 18em; overflow: auto; border: 1px dashed #aaa; padding: 6px; margin: 6px 0; }
+    #wf-text:empty { display: none; }
+    .small { font-size: 12px; color: #555; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <h1>my-centcom control</h1>
-  <p>Control surface. Approving a run queues it; whether anything is started is decided only by the local daemon, never by this page.</p>
 
-  <fieldset>
-    <legend>1. Pair with the local daemon</legend>
-    <label>Daemon port (127.0.0.1 only)
-      <input id="port" inputmode="numeric" autocomplete="off" maxlength="5">
+  <section id="workflow" aria-label="Current task">
+    <div id="wf-status" role="status" aria-live="polite">Connecting...</div>
+    <div id="wf-detail" class="out small"></div>
+    <pre id="wf-text" class="out" aria-label="Read-only preview"></pre>
+    <label id="wf-op-label" hidden>Approved operation
+      <select id="wf-op"></select>
     </label>
-    <label>Pairing challenge id
-      <input id="challenge-id" autocomplete="off" maxlength="128">
-    </label>
-    <label>One-time pairing code
-      <input id="pair-code" type="password" autocomplete="off" maxlength="128">
-    </label>
-    <button id="pair-btn" type="button">Pair</button>
-    <button id="disconnect-btn" type="button">Disconnect</button>
-    <div id="conn-status" class="out" role="status" aria-live="polite">Not paired.</div>
-  </fieldset>
+    <button id="wf-primary" type="button" disabled>Run</button>
+    <div>
+      <button id="wf-rebind" type="button" hidden>Use this tab for the result</button>
+      <button id="wf-capture" type="button">Capture selection</button>
+      <button id="wf-dismiss" type="button" hidden>Start over</button>
+      <button id="wf-repair" type="button" hidden>Repair connection</button>
+    </div>
+    <p class="small">Select the instruction on the page, click the my-centcom toolbar icon, then Run. The result is only ever inserted as a draft; nothing is sent for you.</p>
+  </section>
 
-  <fieldset>
-    <legend>1a. Capture the instruction you selected on the page, then preview it</legend>
-    <button id="capture-btn" type="button">Capture selection</button>
-    <div id="cap-meta" class="out" role="status" aria-live="polite">Nothing captured.</div>
-    <pre id="cap-text" class="out" aria-label="Captured text (read-only preview)"></pre>
-    <label>Project id
-      <input id="cap-project" autocomplete="off" maxlength="128">
-    </label>
-    <label>Plugin id
-      <input id="cap-plugin" autocomplete="off" maxlength="128">
-    </label>
-    <label>Operation id
-      <input id="cap-operation" autocomplete="off" maxlength="128">
-    </label>
-    <button id="dispatch-btn" type="button">Send captured text for approval</button>
-  </fieldset>
+  <details id="advanced">
+    <summary>Advanced: manual pairing, run controls and diagnostics (recovery only)</summary>
+    <p>Control surface. Approving a run queues it; whether anything is started is decided only by the local daemon, never by this page.</p>
 
-  <fieldset>
-    <legend>1b. NON-QUALIFYING manual entry (test only): the text typed here is not a captured selection. Nothing starts until it is approved.</legend>
-    <label>Project id
-      <input id="prep-project" autocomplete="off" maxlength="128">
-    </label>
-    <label>Plugin id
-      <input id="prep-plugin" autocomplete="off" maxlength="128">
-    </label>
-    <label>Operation id
-      <input id="prep-operation" autocomplete="off" maxlength="128">
-    </label>
-    <label>Prompt (preview)
-      <textarea id="prep-prompt" rows="6" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
-    </label>
-    <button id="prepare-btn" type="button">Prepare</button>
-  </fieldset>
+    <fieldset>
+      <legend>1. Pair with the local daemon</legend>
+      <label>Daemon port (127.0.0.1 only)
+        <input id="port" inputmode="numeric" autocomplete="off" maxlength="5">
+      </label>
+      <label>Pairing challenge id
+        <input id="challenge-id" autocomplete="off" maxlength="128">
+      </label>
+      <label>One-time pairing code
+        <input id="pair-code" type="password" autocomplete="off" maxlength="128">
+      </label>
+      <button id="pair-btn" type="button">Pair</button>
+      <button id="disconnect-btn" type="button">Disconnect</button>
+      <div id="conn-status" class="out" role="status" aria-live="polite">Not paired.</div>
+    </fieldset>
 
-  <fieldset>
-    <legend>2. Run</legend>
-    <label>Run id
-      <input id="run-id" autocomplete="off" maxlength="128">
-    </label>
-    <button id="status-btn" type="button">Check status</button>
-    <div id="run-status" class="out" role="status" aria-live="polite"></div>
-  </fieldset>
+    <fieldset>
+      <legend>1a. Capture the instruction you selected on the page, then preview it</legend>
+      <button id="capture-btn" type="button">Capture selection</button>
+      <div id="cap-meta" class="out" role="status" aria-live="polite">Nothing captured.</div>
+      <pre id="cap-text" class="out" aria-label="Captured text (read-only preview)"></pre>
+      <label>Project id
+        <input id="cap-project" autocomplete="off" maxlength="128">
+      </label>
+      <label>Plugin id
+        <input id="cap-plugin" autocomplete="off" maxlength="128">
+      </label>
+      <label>Operation id
+        <input id="cap-operation" autocomplete="off" maxlength="128">
+      </label>
+      <button id="dispatch-btn" type="button">Send captured text for approval</button>
+    </fieldset>
 
-  <fieldset>
-    <legend>3. Approve (separate one-time proof)</legend>
-    <label>Approval id
-      <input id="approval-id" autocomplete="off" maxlength="128">
-    </label>
-    <label>One-time approval code
-      <input id="approval-code" type="password" autocomplete="off" maxlength="128">
-    </label>
-    <button id="approve-btn" type="button">Approve</button>
-  </fieldset>
+    <fieldset>
+      <legend>1b. NON-QUALIFYING manual entry (test only): the text typed here is not a captured selection. Nothing starts until it is approved.</legend>
+      <label>Project id
+        <input id="prep-project" autocomplete="off" maxlength="128">
+      </label>
+      <label>Plugin id
+        <input id="prep-plugin" autocomplete="off" maxlength="128">
+      </label>
+      <label>Operation id
+        <input id="prep-operation" autocomplete="off" maxlength="128">
+      </label>
+      <label>Prompt (preview)
+        <textarea id="prep-prompt" rows="6" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
+      </label>
+      <button id="prepare-btn" type="button">Prepare</button>
+    </fieldset>
 
-  <fieldset>
-    <legend>4. Cancel</legend>
-    <label>Reason
-      <input id="cancel-reason" autocomplete="off" maxlength="128">
-    </label>
-    <button id="cancel-btn" type="button">Cancel run</button>
-  </fieldset>
+    <fieldset>
+      <legend>2. Run</legend>
+      <label>Run id
+        <input id="run-id" autocomplete="off" maxlength="128">
+      </label>
+      <button id="status-btn" type="button">Check status</button>
+      <div id="run-status" class="out" role="status" aria-live="polite"></div>
+    </fieldset>
 
-  <fieldset>
-    <legend>5. Return the run's final text to the conversation it came from (two separate actions; it is only ever a draft, never sent)</legend>
-    <button id="prepare-return-btn" type="button">Prepare return of the run above</button>
-    <div id="ret-meta" class="out" role="status" aria-live="polite">Nothing prepared.</div>
-    <pre id="ret-text" class="out" aria-label="Final text to return (read-only preview)"></pre>
-    <button id="insert-return-btn" type="button">Insert into the original composer as a draft</button>
-  </fieldset>
+    <fieldset>
+      <legend>3. Approve (separate one-time proof)</legend>
+      <label>Approval id
+        <input id="approval-id" autocomplete="off" maxlength="128">
+      </label>
+      <label>One-time approval code
+        <input id="approval-code" type="password" autocomplete="off" maxlength="128">
+      </label>
+      <button id="approve-btn" type="button">Approve</button>
+    </fieldset>
 
-  <fieldset>
-    <legend>Diagnostics (redacted: no secrets, codes, prompts, page text or paths)</legend>
-    <button id="diag-btn" type="button">Show diagnostics</button>
-    <pre id="diag-out" class="out" aria-label="Redacted diagnostics (read-only)"></pre>
-  </fieldset>
+    <fieldset>
+      <legend>4. Cancel</legend>
+      <label>Reason
+        <input id="cancel-reason" autocomplete="off" maxlength="128">
+      </label>
+      <button id="cancel-btn" type="button">Cancel run</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>5. Return the run's final text to the conversation it came from (two separate actions; it is only ever a draft, never sent)</legend>
+      <button id="prepare-return-btn" type="button">Prepare return of the run above</button>
+      <div id="ret-meta" class="out" role="status" aria-live="polite">Nothing prepared.</div>
+      <pre id="ret-text" class="out" aria-label="Final text to return (read-only preview)"></pre>
+      <button id="insert-return-btn" type="button">Insert into the original composer as a draft</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Diagnostics (redacted: no secrets, codes, prompts, page text or paths)</legend>
+      <button id="diag-btn" type="button">Show diagnostics</button>
+      <pre id="diag-out" class="out" aria-label="Redacted diagnostics (read-only)"></pre>
+    </fieldset>
+  </details>
 
   <div id="result" class="out" role="status" aria-live="polite"></div>
   <script type="module" src="main.js"></script>

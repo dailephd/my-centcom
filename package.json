@@ -13,7 +13,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "node --test tests/contracts/*.test.mjs tests/vertical/*.test.mjs && npm test --workspace=packages/contracts",
     "test:contracts": "npm test --workspace=packages/contracts && node --test tests/contracts/*.test.mjs",
-    "test:vertical": "node --test tests/vertical/*.test.mjs"
+    "test:vertical": "node --test tests/vertical/*.test.mjs",
+    "centcom": "node apps/daemon/dist/bootstrap/setup.js"
   },
   "devDependencies": {
     "@types/node": "^22.13.1",

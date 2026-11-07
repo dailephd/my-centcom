@@ -9,6 +9,14 @@ import {
   ReturnCargoV1Schema,
   ComposerInsertionV1Schema,
   SCHEMA_VERSION_V1,
+  NATIVE_HOST_NAME,
+  NATIVE_HOST_ERROR_CODES,
+  NativeResponseV1Schema,
+  CaptureStoreResponseV1Schema,
+  CaptureRunResponseV1Schema,
+  WorkflowCurrentResponseV1Schema,
+  type WorkflowCurrentResponseV1,
+  type TabBindingV1,
   CORRELATION_HEADER,
   OPERATION_LABELS,
   describeFailure,
@@ -62,12 +70,17 @@ export type ErrorCode =
   | 'SENDER_DENIED' | 'INVALID_REQUEST' | 'INVALID_FIELD' | 'NOT_PAIRED' | 'BUSY'
   | 'DAEMON_UNREACHABLE' | 'DAEMON_TIMEOUT' | 'UNEXPECTED_RESPONSE' | 'INTERNAL_ERROR'
   | 'VALIDATION_FAILED' | 'UNAUTHENTICATED' | 'ORIGIN_DENIED' | 'PAIRING_DENIED' | 'GRANT_DENIED'
-  | 'APPROVAL_DENIED' | 'DENIED' | 'NOT_FOUND' | 'STATE_CONFLICT' | 'PAYLOAD_TOO_LARGE' | 'SERVER_ERROR';
+  | 'APPROVAL_DENIED' | 'DENIED' | 'NOT_FOUND' | 'STATE_CONFLICT' | 'PAYLOAD_TOO_LARGE' | 'SERVER_ERROR'
+  // SW-062
+  | 'NATIVE_HOST_MISSING' | 'NATIVE_HOST_FORBIDDEN' | 'NATIVE_HOST_FAILED' | (typeof NATIVE_HOST_ERROR_CODES)[number]
+  | 'CAPTURE_NOT_FOUND' | 'CAPTURE_CONFLICT' | 'RETURN_STALE' | 'OPERATION_NOT_SELECTED';
 
 /** Daemon error codes the panel may be told about; anything else is collapsed to a status-derived code. */
 const FORWARDED_CODES: ReadonlySet<string> = new Set([
   'VALIDATION_FAILED', 'UNAUTHENTICATED', 'ORIGIN_DENIED', 'PAIRING_DENIED', 'GRANT_DENIED',
   'APPROVAL_DENIED', 'NOT_FOUND', 'STATE_CONFLICT', 'PAYLOAD_TOO_LARGE', 'RETURN_NOT_AVAILABLE', 'RETURN_CONFLICT',
+  // SW-062 workflow refusals (fixed codes; never daemon text)
+  'CAPTURE_NOT_FOUND', 'CAPTURE_EXPIRED', 'CAPTURE_CONFLICT', 'RETURN_CHANGED', 'ALREADY_INSERTED',
 ]);
 
 export type PanelMessage =
@@ -83,7 +96,14 @@ export type PanelMessage =
   | { type: 'APPROVE'; runId: string; approvalId: string; approvalCode: string }
   | { type: 'CANCEL'; runId: string; reason: string }
   | { type: 'DISCONNECT' }
-  | { type: 'GET_DIAGNOSTICS' };
+  | { type: 'GET_DIAGNOSTICS' }
+  // SW-062 one-click workflow (the daemon holds the state; these carry ids, a tab id and a user-action flag only, never text)
+  | { type: 'GET_WORKFLOW'; sinceVersion: number; waitMs: number }
+  | { type: 'RUN'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
+  | { type: 'REBIND_RETURN'; returnId: string; tabId: number; userActivation: boolean }
+  | { type: 'SET_DEFAULT'; projectId: string; pluginId: string; operationId: string }
+  | { type: 'DISMISS'; captureId: string }
+  | { type: 'REPAIR' };
 
 export type Reply =
   | { ok: true; type: 'PAIRED'; port: number; expiresAt: string }
@@ -98,6 +118,11 @@ export type Reply =
   | { ok: true; type: 'DECISION'; runId: string; lifecycleState: string; updatedAt: string; duplicate: boolean }
   | { ok: true; type: 'DISCONNECTED' }
   | { ok: true; type: 'DIAGNOSTICS'; text: string; count: number }
+  | { ok: true; type: 'WORKFLOW'; view: WorkflowView }
+  | { ok: true; type: 'RUN_STARTED'; runId: string; lifecycleState: string; consent: string; duplicate: boolean }
+  | { ok: true; type: 'REBOUND'; returnId: string }
+  | { ok: true; type: 'DEFAULT_SAVED' }
+  | { ok: true; type: 'DISMISSED' }
   | { ok: false; code: ErrorCode; diag?: FailureDetailV1; _x?: FailExtra };
 
 const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> = {
@@ -114,6 +139,12 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   CANCEL: ['reason', 'runId', 'type'],
   DISCONNECT: ['type'],
   GET_DIAGNOSTICS: ['type'],
+  GET_WORKFLOW: ['sinceVersion', 'type', 'waitMs'],
+  RUN: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
+  REBIND_RETURN: ['returnId', 'tabId', 'type', 'userActivation'],
+  SET_DEFAULT: ['operationId', 'pluginId', 'projectId', 'type'],
+  DISMISS: ['captureId', 'type'],
+  REPAIR: ['type'],
 };
 
 /** Internal carrier for what a failure site knows; handleMessage turns it into the public `diag` and removes it. */
@@ -149,6 +180,8 @@ interface Session {
   readonly port: number;
   readonly bearer: string;
   readonly expiresAtMs: number;
+  /** SW-062: MANUAL = the diagnostic pair-code path; NATIVE = silently established through the registered native bootstrap host (re-established on loss). */
+  readonly source: 'MANUAL' | 'NATIVE';
 }
 
 let session: Session | undefined;
@@ -253,6 +286,36 @@ function parseMessage(raw: unknown): ParseOutcome {
     case 'DISCONNECT':
       return { m: { type } };
     case 'GET_DIAGNOSTICS':
+      return { m: { type } };
+    case 'GET_WORKFLOW': {
+      const { sinceVersion, waitMs } = raw;
+      add('sinceVersion', typeof sinceVersion !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(sinceVersion) || sinceVersion < -1 || sinceVersion > 0x7fffffff ? 'OUT_OF_RANGE' : undefined);
+      add('waitMs', typeof waitMs !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(waitMs) || waitMs < 0 || waitMs > 25_000 ? 'OUT_OF_RANGE' : undefined);
+      return issues.length > 0 ? bad() : { m: { type, sinceVersion: sinceVersion as number, waitMs: waitMs as number } };
+    }
+    case 'RUN': {
+      const { captureId, projectId, pluginId, operationId, userActivation } = raw;
+      add('captureId', typeof captureId !== 'string' ? 'WRONG_TYPE' : !/^cap\.[a-f0-9]{32}$/.test(captureId) ? 'BAD_FORMAT' : undefined);
+      add('projectId', idIssue(projectId)); add('pluginId', idIssue(pluginId)); add('operationId', idIssue(operationId)); add('userActivation', boolIssue(userActivation));
+      return issues.length > 0 ? bad() : { m: { type, captureId: captureId as string, projectId: projectId as string, pluginId: pluginId as string, operationId: operationId as string, userActivation: userActivation as boolean } };
+    }
+    case 'REBIND_RETURN': {
+      const { returnId, tabId, userActivation } = raw;
+      add('returnId', typeof returnId !== 'string' ? 'WRONG_TYPE' : !/^ret\.[a-f0-9]{32}$/.test(returnId) ? 'BAD_FORMAT' : undefined);
+      add('tabId', typeof tabId !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(tabId) || tabId < 0 || tabId > 0x7fffffff ? 'OUT_OF_RANGE' : undefined);
+      add('userActivation', boolIssue(userActivation));
+      return issues.length > 0 ? bad() : { m: { type, returnId: returnId as string, tabId: tabId as number, userActivation: userActivation as boolean } };
+    }
+    case 'SET_DEFAULT': {
+      const { projectId, pluginId, operationId } = raw;
+      add('projectId', idIssue(projectId)); add('pluginId', idIssue(pluginId)); add('operationId', idIssue(operationId));
+      return issues.length > 0 ? bad() : { m: { type, projectId: projectId as string, pluginId: pluginId as string, operationId: operationId as string } };
+    }
+    case 'DISMISS': {
+      add('captureId', typeof raw.captureId !== 'string' ? 'WRONG_TYPE' : !/^cap\.[a-f0-9]{32}$/.test(raw.captureId) ? 'BAD_FORMAT' : undefined);
+      return issues.length > 0 ? bad() : { m: { type, captureId: raw.captureId as string } };
+    }
+    case 'REPAIR':
       return { m: { type } };
     default:
       return { code: 'INVALID_REQUEST', fields: [{ field: 'type', reason: 'NOT_ALLOWED' }] };
@@ -397,6 +460,90 @@ function dropSessionIfRejected(s: Session, reply: Reply): void {
 
 const runPath = (runId: string): string => `/v1/runs/${encodeURIComponent(runId)}`;
 
+// ---------------------------------------------------------------------------
+// SW-062 silent session (re-)establishment through the registered native bootstrap host. No code, challenge or port is ever typed: the host (pinned to THIS
+// extension id by Chrome's allowed_origins and by its own pinned config) returns a short-lived bearer for the installation's stable principal. The bearer
+// lives in worker memory only (no extension storage area is used); a stopped worker simply asks again. The manual PAIR path remains for diagnosis.
+// ---------------------------------------------------------------------------
+
+const NATIVE_TIMEOUT_MS = 45_000;
+let nativeInFlight: Promise<Session | Reply> | undefined;
+let lastConnectFailure: Reply | undefined;
+
+const nativeApiAvailable = (): boolean => typeof (chrome.runtime as unknown as { sendNativeMessage?: unknown }).sendNativeMessage === 'function';
+
+function sendNative(message: unknown): Promise<{ response?: unknown; error?: string }> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve({ error: 'TIMEOUT' }), NATIVE_TIMEOUT_MS);
+    try {
+      chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, message as object, (response: unknown) => {
+        clearTimeout(t);
+        const le = chrome.runtime.lastError;
+        resolve(le ? { error: String(le.message ?? 'native error') } : { response });
+      });
+    } catch {
+      clearTimeout(t);
+      resolve({ error: 'THROWN' });
+    }
+  });
+}
+
+async function nativeConnect(corr: string): Promise<Session | Reply> {
+  const t0 = Date.now();
+  const r = await sendNative({ v: 1, type: 'CONNECT' });
+  const failed = (code: ErrorCode, note: string): Reply => {
+    wlog('WARN', 'BRIDGE', 'CONNECT', code, { correlationId: corr, outcome: 'FAILED', elapsedMs: Date.now() - t0, meta: { note } });
+    return fail(code, { component: 'BRIDGE', note });
+  };
+  if (r.error !== undefined) {
+    // Chrome's fixed wording: "Specified native messaging host not found." / "Access to the specified native messaging host is forbidden."
+    if (/not found/i.test(r.error)) return failed('NATIVE_HOST_MISSING', 'HOST_NOT_REGISTERED');
+    if (/forbidden/i.test(r.error)) return failed('NATIVE_HOST_FORBIDDEN', 'EXTENSION_ID_NOT_ALLOWED');
+    return failed('NATIVE_HOST_FAILED', r.error === 'TIMEOUT' ? 'HOST_TIMEOUT' : 'HOST_EXITED');
+  }
+  const p = NativeResponseV1Schema.safeParse(r.response);
+  if (!p.success) return failed('NATIVE_HOST_FAILED', 'HOST_REPLY_INVALID');
+  if (!p.data.ok) return failed(p.data.code, 'HOST_REFUSED');
+  if (p.data.type !== 'CONNECTED') return failed('NATIVE_HOST_FAILED', 'HOST_REPLY_INVALID');
+  const expiresAtMs = Date.parse(p.data.expiresAt);
+  if (!(expiresAtMs > Date.now())) return failed('NATIVE_HOST_FAILED', 'SESSION_ALREADY_EXPIRED');
+  const s: Session = { endpoint: `http://127.0.0.1:${p.data.port}`, port: p.data.port, bearer: p.data.bearerToken, expiresAtMs, source: 'NATIVE' };
+  wlog('INFO', 'BRIDGE', 'CONNECT', 'SESSION_ESTABLISHED', { correlationId: corr, outcome: 'OK', elapsedMs: Date.now() - t0, meta: { port: s.port, daemonStarted: p.data.daemonStarted } });
+  return s;
+}
+
+/**
+ * The session to use: the current one, or (when the native API exists and the user did not choose manual pairing) a fresh one from the native host.
+ * Concurrent callers share one in-flight attempt. Without the native API the B02 behaviour is unchanged (NOT_PAIRED).
+ */
+async function sessionFor(corr: string): Promise<Session | Reply> {
+  const s = authedSession();
+  if (s) return s;
+  if (!nativeApiAvailable()) return fail('NOT_PAIRED');
+  nativeInFlight ??= nativeConnect(corr).finally(() => { nativeInFlight = undefined; });
+  const out = await nativeInFlight;
+  if ('ok' in out) { lastConnectFailure = out; return out; }
+  lastConnectFailure = undefined;
+  session = out; everPaired = true; sessionEnd = undefined;
+  return out;
+}
+
+/** An authenticated workflow call; a rejected NATIVE bearer is dropped and re-established once (every workflow route is idempotent). */
+async function wcall(corr: string, path: string, body: unknown): Promise<{ status: number; json: unknown } | Reply> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const s = await sessionFor(corr);
+    if ('ok' in s) return s;
+    const r = await http(corr, s.endpoint, 'POST', path, s.bearer, body);
+    if (r.kind === 'failure') {
+      if (s.source === 'NATIVE' && r.code === 'DAEMON_UNREACHABLE' && attempt === 0 && session === s) { session = undefined; continue; } // daemon restarted on a new port
+      return fail(r.code, r.extra);
+    }
+    if (r.status === 401 && s.source === 'NATIVE' && attempt === 0) { if (session === s) session = undefined; continue; }
+    return { status: r.status, json: r.json };
+  }
+  return fail('UNAUTHENTICATED');
+}
+
 async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>, corr: string): Promise<Reply> {
   session = undefined; // pairing always starts from nothing: no bearer can follow the user to a new endpoint
   const endpoint = `http://127.0.0.1:${m.port}`;
@@ -413,7 +560,7 @@ async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>, corr: string): P
   if (parsed.data.pairedOrigin !== ownOrigin() || !BEARER_PATTERN.test(parsed.data.bearerToken) || !(expiresAtMs > Date.now())) {
     return fail('UNEXPECTED_RESPONSE');
   }
-  session = { endpoint, port: m.port, bearer: parsed.data.bearerToken, expiresAtMs };
+  session = { endpoint, port: m.port, bearer: parsed.data.bearerToken, expiresAtMs, source: 'MANUAL' };
   everPaired = true;
   sessionEnd = undefined;
   return { ok: true, type: 'PAIRED', port: m.port, expiresAt: parsed.data.expiresAt };
@@ -473,6 +620,8 @@ interface Snapshot extends CaptureView {
   readonly nonce: string;
   readonly expiresAtMs: number;
   consumed: boolean;
+  /** SW-062: the daemon's id for this capture once it is stored there (encrypted). */
+  remoteId?: string;
 }
 
 let held: Snapshot | undefined;
@@ -690,23 +839,13 @@ function getReturn(): Reply {
 
 const INSERT_CODES: ReadonlySet<string> = new Set(['NOT_TOP_FRAME', 'DOCUMENT_CHANGED', 'COMPOSER_UNAVAILABLE', 'COMPOSER_AMBIGUOUS', 'COMPOSER_UNSUPPORTED', 'COMPOSER_NOT_EMPTY', 'READBACK_MISMATCH']);
 
-async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>, corr: string): Promise<Reply> {
-  if (m.userActivation !== true) return fail('NO_USER_ACTION'); // a contemporaneous deliberate click, as for capture
-  const h = heldReturn;
-  if (!h || h.returnId !== m.returnId) return fail('NO_RETURN');
-  if (h.state === 'INSERTED') return fail('ALREADY_INSERTED');
-  const s = authedSession();
-  if (!s) return fail('NOT_PAIRED');
-  if (h.binding.atMs + ORIGIN_TTL_MS <= Date.now()) { heldReturn = undefined; return fail('RETURN_EXPIRED'); }
-  // 1. the daemon must still serve exactly these bytes to this paired, still-granted requester (revoked bearer/grant, tampered or changed snapshot => refuse)
-  const f = await fetchReturn(s, h.runId, corr);
-  if ('ok' in f) return f;
-  if (f.snap.returnId !== h.returnId || f.snap.sha256 !== h.sha256 || f.snap.text !== h.text) return fail('RETURN_CHANGED');
-  // 2. the SAME tab, window and URL, still allowlisted and still the active tab, right now
-  const t = await targetTab(h.binding.tabId);
-  if ('ok' in t) return !t.ok && t.code === 'TAB_NOT_ACTIVE' ? fail('TAB_CHANGED') : t;
-  if (t.tab.windowId !== h.binding.windowId || t.tab.url !== h.binding.source) return fail('TAB_CHANGED');
-  // 3. insert into that document only (the page function re-checks the per-document nonce BEFORE changing anything) and read the draft back
+interface InsertTarget { readonly text: string; readonly binding: { readonly tabId: number; readonly nonce: string; readonly documentId: string } }
+
+/**
+ * The ONE page injection that writes a draft (shared by the legacy held-return path and the SW-062 durable path). Validated textarea or the narrowly
+ * defined ProseMirror composer only (secureInsert.ts); plain text; no focus, keys, clipboard or submit; exact readback in the bound document.
+ */
+async function injectInsert(h: InsertTarget): Promise<{ inserted: 'TEXTAREA' | 'CONTENTEDITABLE' | 'PROSEMIRROR' } | Reply> {
   let out: Array<{ result?: unknown; frameId?: number; documentId?: string }>;
   try {
     out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, allFrames: false }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
@@ -723,7 +862,31 @@ async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>,
   // INSERTED is claimed only after the draft read back byte-for-byte, in the document the run departed from
   if (r.readback !== h.text || out[0].documentId !== h.binding.documentId) return fail('READBACK_MISMATCH');
   if (r.editor !== 'TEXTAREA' && r.editor !== 'CONTENTEDITABLE' && r.editor !== 'PROSEMIRROR') return fail('INSERT_FAILED');
+  return { inserted: r.editor };
+}
+
+async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>, corr: string): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION'); // a contemporaneous deliberate click, as for capture
+  const h = heldReturn;
+  if ((!h || h.returnId !== m.returnId) && lastWorkflow?.ret?.returnId === m.returnId) return insertDurable(m.returnId, corr); // SW-062 daemon-held return
+  if (!h || h.returnId !== m.returnId) return fail('NO_RETURN');
+  if (h.state === 'INSERTED') return fail('ALREADY_INSERTED');
+  const s = authedSession();
+  if (!s) return fail('NOT_PAIRED');
+  if (h.binding.atMs + ORIGIN_TTL_MS <= Date.now()) { heldReturn = undefined; return fail('RETURN_EXPIRED'); }
+  // 1. the daemon must still serve exactly these bytes to this paired, still-granted requester (revoked bearer/grant, tampered or changed snapshot => refuse)
+  const f = await fetchReturn(s, h.runId, corr);
+  if ('ok' in f) return f;
+  if (f.snap.returnId !== h.returnId || f.snap.sha256 !== h.sha256 || f.snap.text !== h.text) return fail('RETURN_CHANGED');
+  // 2. the SAME tab, window and URL, still allowlisted and still the active tab, right now
+  const t = await targetTab(h.binding.tabId);
+  if ('ok' in t) return !t.ok && t.code === 'TAB_NOT_ACTIVE' ? fail('TAB_CHANGED') : t;
+  if (t.tab.windowId !== h.binding.windowId || t.tab.url !== h.binding.source) return fail('TAB_CHANGED');
+  // 3. insert into that document only (the page function re-checks the per-document nonce BEFORE changing anything) and read the draft back
+  const ins = await injectInsert(h);
+  if (!('inserted' in ins)) return ins;
   h.state = 'INSERTED';
+  const r = { editor: ins.inserted };
   const nowIso = new Date().toISOString();
   const cargo = ReturnCargoV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, shipmentId: `ship.${h.returnId}`, runId: h.runId, conversationId: h.binding.source, userApproved: true, markdownSnippet: h.text, selectedArtifactIds: [], generatedAt: nowIso });
   const insertion = cargo.success ? ComposerInsertionV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, cargo: cargo.data, insertionMode: 'DOM_TEXTAREA', status: 'INSERTED', timestamp: nowIso }) : cargo;
@@ -760,6 +923,278 @@ async function decide(runId: string, action: 'approve' | 'cancel', body: Record<
   // An approve must answer QUEUED; a cancel must answer CANCELLED. Anything else is not trusted.
   if (!parsed.success || parsed.data.runId !== runId || parsed.data.lifecycleState !== expectedState) return fail('UNEXPECTED_RESPONSE');
   return { ok: true, type: 'DECISION', runId: parsed.data.runId, lifecycleState: parsed.data.lifecycleState, updatedAt: parsed.data.updatedAt, duplicate: parsed.data.duplicate };
+}
+
+// ---------------------------------------------------------------------------
+// SW-062 durable one-click workflow. The daemon's SQLite is authoritative (capture, run, return, receipts); this worker only holds a cache and can be
+// stopped at any moment: every entry point re-reads the daemon (resume/reconcile) and never replays a dispatch.
+// ---------------------------------------------------------------------------
+
+export interface WorkflowView {
+  readonly version: number;
+  readonly phase: string;
+  readonly connection: 'CONNECTED' | 'MANUAL' | 'REPAIR';
+  readonly operations: WorkflowCurrentResponseV1['operations'];
+  readonly preferred: WorkflowCurrentResponseV1['preferred'];
+  readonly capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity: 'CAPTURED_RENDERED_TEXT'; attestation: 'USER_ATTESTED_ONLY' } | null;
+  readonly run: { runId: string; lifecycleState: string; consent: string } | null;
+  readonly ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
+  /** The last failure the user should see (connection, capture or insertion), already correlated and actionable. */
+  readonly problem: FailureDetailV1 | null;
+}
+
+let wfVersion = 0;
+let lastWorkflow: WorkflowCurrentResponseV1 | undefined;
+let lastWorkflowKey = '';
+let lastProblem: FailureDetailV1 | null = null;
+let pendingCapture: Promise<void> | undefined;
+const versionWaiters = new Set<() => void>();
+const bump = (): void => { wfVersion += 1; for (const w of [...versionWaiters]) w(); versionWaiters.clear(); };
+const RUN_TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']);
+
+const asDiag = (r: Reply, type: string, corr: string): FailureDetailV1 | null => {
+  const f = finalize(r, type, corr);
+  return !f.ok && f.diag ? f.diag : null;
+};
+
+function bindingOf(s: Snapshot): TabBindingV1 {
+  return { tabId: s.tabId, windowId: s.windowId, frameId: 0, documentId: s.documentId, nonce: s.nonce, sourceUrl: s.source };
+}
+
+/** Stores the worker-held capture in the daemon (encrypted there). Idempotent per selection and document. */
+async function persistHeld(corr: string): Promise<Reply | undefined> {
+  const snap = held;
+  if (!snap || snap.remoteId || snap.expiresAtMs <= Date.now()) return undefined;
+  const r = await wcall(corr, '/v1/captures', { schemaVersion: SCHEMA_VERSION_V1, text: snap.text, sha256: snap.sha256, bytes: snap.bytes, fidelity: 'CAPTURED_RENDERED_TEXT', binding: bindingOf(snap) });
+  if ('ok' in r) return r;
+  if (r.status !== 201 && r.status !== 200) return errorFrom(r);
+  const p = CaptureStoreResponseV1Schema.safeParse(r.json);
+  if (!p.success || p.data.sha256 !== snap.sha256) return fail('UNEXPECTED_RESPONSE');
+  snap.remoteId = p.data.captureId;
+  return undefined;
+}
+
+/**
+ * Toolbar click on the source tab: the SAME trusted user gesture grants activeTab for that tab and opens the panel. Chrome requires sidePanel.open to be
+ * called synchronously inside the gesture, so it is called first; capture runs independently (no ordering between the two is assumed: the panel reads the
+ * result through GET_WORKFLOW whenever it arrives).
+ */
+function toolbarCapture(tabId: number): void {
+  const corr = newCorrelationId();
+  pendingCapture = (async () => {
+    const prev = held;
+    const r = await capture({ type: 'CAPTURE', tabId, userActivation: true });
+    if (!r.ok) {
+      // An empty selection on a tab while a result waits for a target is how the user points at a new tab: keep the workflow, only report the hint.
+      if (r.code === 'EMPTY_SELECTION' && prev) held = prev;
+      lastProblem = asDiag(r, 'CAPTURE', corr);
+      return;
+    }
+    lastProblem = null;
+    const s = await sessionFor(corr); // the toolbar path is the daily path: it connects natively when it can
+    if ('ok' in s) { lastProblem = asDiag(s, 'CONNECT', corr); return; }
+    const p = await persistHeld(corr);
+    if (p) lastProblem = asDiag(p, 'CAPTURE', corr);
+  })().catch(() => { lastProblem = asDiag(fail('INTERNAL_ERROR'), 'CAPTURE', corr); }).finally(() => { pendingCapture = undefined; bump(); });
+}
+
+const phaseOf = (w: WorkflowCurrentResponseV1 | undefined, connected: boolean): string => {
+  if (!connected) return 'REPAIR';
+  if (!w) return 'CONNECTING';
+  const run = w.run;
+  if (!run) return w.capture && w.capture.state === 'CAPTURED' ? 'CAPTURED' : 'NO_CAPTURE';
+  switch (run.lifecycleState) {
+    case 'AWAITING_USER_APPROVAL': case 'CREATED': return 'AWAITING_RISK_APPROVAL';
+    case 'QUEUED': return 'QUEUED';
+    case 'STARTING': case 'RUNNING': case 'WAITING_AGENT_APPROVAL': case 'CANCEL_REQUESTED': return 'RUNNING';
+    case 'COMPLETED': return w.ret ? w.ret.state : 'COMPLETED';
+    default: return run.lifecycleState;
+  }
+};
+
+async function readCurrent(corr: string): Promise<WorkflowCurrentResponseV1 | Reply> {
+  const r = await wcall(corr, '/v1/workflow/current', { schemaVersion: SCHEMA_VERSION_V1 });
+  if ('ok' in r) return r;
+  if (r.status !== 200) return errorFrom(r);
+  const p = WorkflowCurrentResponseV1Schema.safeParse(r.json);
+  return p.success ? p.data : fail('UNEXPECTED_RESPONSE');
+}
+
+/** Reconcile with the daemon; on COMPLETED without a prepared return, prepare the digest-checked preview automatically (insertion stays explicit). */
+async function reconcile(corr: string): Promise<{ w?: WorkflowCurrentResponseV1; problem?: Reply }> {
+  let w = await readCurrent(corr); // also (re-)establishes the native session when needed
+  if (!('ok' in w) && session && held && !held.remoteId && !held.consumed && held.expiresAtMs > Date.now()) {
+    // a capture the user took (toolbar or Capture button) that is not yet durable is stored now that a connection exists
+    const held0 = await persistHeld(corr);
+    lastProblem = held0 && !held0.ok ? asDiag(held0, 'CAPTURE', corr) : lastProblem;
+    const again = await readCurrent(corr);
+    if (!('ok' in again)) w = again;
+  }
+  if ('ok' in w) return { problem: w };
+  if (w.run && w.run.lifecycleState === 'COMPLETED' && !w.ret) {
+    const s = authedSession();
+    if (s) {
+      const f = await fetchReturn(s, w.run.runId, corr);
+      if ('ok' in f) lastProblem = asDiag(f, 'PREPARE_RETURN', corr);
+      const again = await readCurrent(corr);
+      if (!('ok' in again)) w = again;
+    }
+  }
+  return { w };
+}
+
+function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: FailureDetailV1 | null, connected: boolean): WorkflowView {
+  const localOnly = held && !held.remoteId && held.expiresAtMs > Date.now() ? held : undefined;
+  const cap = w?.capture && w.capture.state !== 'EXPIRED'
+    ? { captureId: w.capture.captureId, text: w.capture.text, sha256: w.capture.sha256, bytes: w.capture.bytes, source: w.capture.binding.sourceUrl, state: w.capture.state, expiresAt: w.capture.expiresAt, fidelity: 'CAPTURED_RENDERED_TEXT' as const, attestation: 'USER_ATTESTED_ONLY' as const }
+    : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: 'CAPTURED_RENDERED_TEXT' as const, attestation: 'USER_ATTESTED_ONLY' as const } : null;
+  return {
+    version: wfVersion,
+    phase: phaseOf(w, connected),
+    connection: !connected ? 'REPAIR' : session?.source === 'MANUAL' ? 'MANUAL' : 'CONNECTED',
+    operations: w?.operations ?? [],
+    preferred: w?.preferred ?? null,
+    capture: cap,
+    run: w?.run ? { runId: w.run.runId, lifecycleState: w.run.lifecycleState, consent: w.run.consent } : null,
+    ret: w?.ret ? { returnId: w.ret.returnId, text: w.ret.text, sha256: w.ret.sha256, bytes: w.ret.bytes, state: w.ret.state, code: w.ret.code, rebinds: w.ret.rebinds } : null,
+    problem,
+  };
+}
+
+async function getWorkflow(m: Extract<PanelMessage, { type: 'GET_WORKFLOW' }>, corr: string): Promise<Reply> {
+  if (pendingCapture) await pendingCapture;
+  if (m.waitMs > 0 && m.sinceVersion === wfVersion) {
+    // Bounded push: return early on any local change, or when the daemon reports the active run moved; otherwise after waitMs.
+    const local = new Promise<void>((r) => versionWaiters.add(r));
+    const timer = new Promise<void>((r) => setTimeout(r, m.waitMs));
+    const run = lastWorkflow?.run && !RUN_TERMINAL.has(lastWorkflow.run.lifecycleState) ? lastWorkflow.run : undefined;
+    const s = authedSession();
+    const remote = run && s ? (async () => {
+      const t0 = Date.now();
+      await http(corr, s.endpoint, 'POST', `${runPath(run.runId)}/wait`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1, sinceUpdatedAt: run.updatedAt, timeoutMs: Math.min(m.waitMs, 20_000) });
+      const el = Date.now() - t0;
+      if (el < 1000) await new Promise((r) => setTimeout(r, 1000 - el)); // an unreachable daemon never turns this into a tight loop
+    })() : new Promise<void>(() => undefined);
+    await Promise.race([local, timer, remote]);
+  }
+  const { w, problem } = await reconcile(corr);
+  const connected = problem === undefined;
+  if (w) lastWorkflow = w;
+  const p = problem ? asDiag(problem, 'CONNECT', corr) : lastProblem;
+  const view = viewOfWorkflow(connected ? w : lastWorkflow, p, connected);
+  const key = JSON.stringify({ ...view, version: 0, problem: p?.code ?? null });
+  if (key !== lastWorkflowKey) { lastWorkflowKey = key; bump(); }
+  return { ok: true, type: 'WORKFLOW', view: { ...view, version: wfVersion } };
+}
+
+async function runSelected(m: Extract<PanelMessage, { type: 'RUN' }>, corr: string): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION');
+  const cur = await readCurrent(corr);
+  if ('ok' in cur) return cur;
+  const c = cur.capture;
+  if (!c || c.captureId !== m.captureId) return fail('CAPTURE_NOT_FOUND');
+  if (c.state === 'EXPIRED') return fail('CAPTURE_EXPIRED');
+  if (!cur.operations.some((o) => o.projectId === m.projectId && o.pluginId === m.pluginId && o.operationId === m.operationId)) return fail('OPERATION_NOT_SELECTED');
+  if (c.state === 'CAPTURED') {
+    // The capture must still come from the same allowlisted tab, window, URL and document (a navigated or replaced page needs a fresh capture).
+    const t = await targetTab(c.binding.tabId);
+    if ('ok' in t) return !t.ok && t.code === 'TAB_NOT_ACTIVE' ? fail('TAB_CHANGED') : t;
+    if (t.tab.windowId !== c.binding.windowId || t.tab.url !== c.binding.sourceUrl) return fail('TAB_CHANGED');
+    const now = await inject(c.binding.tabId);
+    if ('ok' in now) return now;
+    if (now.documentId !== c.binding.documentId || now.result.nonce !== c.binding.nonce) return fail('DOCUMENT_CHANGED');
+  }
+  // Idempotent at the daemon (keys derived from the capture id): a repeated click or a lost reply can never start a second run.
+  const r = await wcall(corr, `/v1/captures/${encodeURIComponent(m.captureId)}/run`, { schemaVersion: SCHEMA_VERSION_V1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId });
+  if ('ok' in r) return r;
+  if (r.status !== 200 && r.status !== 202) return errorFrom(r);
+  const p = CaptureRunResponseV1Schema.safeParse(r.json);
+  if (!p.success) return fail('UNEXPECTED_RESPONSE');
+  lastProblem = null;
+  bump();
+  return { ok: true, type: 'RUN_STARTED', runId: p.data.runId, lifecycleState: p.data.lifecycleState, consent: p.data.consent, duplicate: p.data.duplicate };
+}
+
+async function recordReceipt(corr: string, returnId: string, sha256: string, state: 'INSERTED_UNSENT' | 'RETURN_STALE' | 'INSERT_FAILED', extra: { code?: string; editor?: string } = {}): Promise<void> {
+  await wcall(corr, `/v1/returns/${encodeURIComponent(returnId)}/receipt`, { schemaVersion: SCHEMA_VERSION_V1, state, sha256, ...extra });
+}
+
+async function insertDurable(returnId: string, corr: string): Promise<Reply> {
+  const cur = await readCurrent(corr);
+  if ('ok' in cur) return cur;
+  const ret = cur.ret;
+  if (!ret || ret.returnId !== returnId) return fail('NO_RETURN');
+  if (ret.state === 'INSERTED_UNSENT') return fail('ALREADY_INSERTED');
+  const s = authedSession();
+  if (!s || !cur.run) return fail('NOT_PAIRED');
+  // 1. the daemon must still serve exactly these bytes to this still-granted requester
+  const f = await fetchReturn(s, cur.run.runId, corr);
+  if ('ok' in f) return f;
+  if (f.snap.returnId !== ret.returnId || f.snap.sha256 !== ret.sha256 || f.snap.text !== ret.text) return fail('RETURN_CHANGED');
+  // 2. the bound tab, window and URL, still allowlisted and active; a changed target is RETURN_STALE (never auto-rebound)
+  const b = ret.binding;
+  const t = await targetTab(b.tabId);
+  const stale = async (why: string): Promise<Reply> => { await recordReceipt(corr, ret.returnId, ret.sha256, 'RETURN_STALE', { code: why }); bump(); return fail('RETURN_STALE', { component: 'SNAPSHOT', note: why }); };
+  if ('ok' in t) return !t.ok && (t.code === 'TAB_NOT_ACTIVE' || t.code === 'TAB_UNAVAILABLE' || t.code === 'ORIGIN_NOT_ALLOWED') ? stale(t.code) : t;
+  if (t.tab.windowId !== b.windowId || t.tab.url !== b.sourceUrl) return stale('TAB_CHANGED');
+  // 3. write the draft into that document only, read it back exactly; never submit
+  const ins = await injectInsert({ text: ret.text, binding: { tabId: b.tabId, nonce: b.nonce, documentId: b.documentId } });
+  if (!('inserted' in ins)) {
+    if (!ins.ok && ins.code === 'DOCUMENT_CHANGED') return stale('DOCUMENT_CHANGED');
+    if (!ins.ok) await recordReceipt(corr, ret.returnId, ret.sha256, 'INSERT_FAILED', { code: ins.code.slice(0, 40) });
+    bump();
+    return ins;
+  }
+  await recordReceipt(corr, ret.returnId, ret.sha256, 'INSERTED_UNSENT', { editor: ins.inserted });
+  bump();
+  return { ok: true, type: 'INSERTED', receipt: { returnId: ret.returnId, runId: cur.run.runId, sha256: ret.sha256, bytes: ret.bytes, insertionMode: 'DOM_TEXTAREA', editor: ins.inserted, readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' } };
+}
+
+/** The user's explicit choice to put the SAME finished result into the conversation open in `tabId` (after clicking the toolbar icon there). No re-run. */
+async function rebindReturn(m: Extract<PanelMessage, { type: 'REBIND_RETURN' }>, corr: string): Promise<Reply> {
+  if (m.userActivation !== true) return fail('NO_USER_ACTION');
+  const cur = await readCurrent(corr);
+  if ('ok' in cur) return cur;
+  const ret = cur.ret;
+  if (!ret || ret.returnId !== m.returnId) return fail('NO_RETURN');
+  if (ret.state === 'INSERTED_UNSENT') return fail('ALREADY_INSERTED');
+  const t = await targetTab(m.tabId);
+  if ('ok' in t) return t;
+  const doc = await inject(m.tabId); // identity only (document id + per-document nonce); an empty selection is expected here
+  if ('ok' in doc) return doc;
+  if (typeof doc.result.nonce !== 'string' || doc.result.isTop !== true || doc.result.href !== t.tab.url) return fail('DOCUMENT_CHANGED');
+  const r = await wcall(corr, `/v1/returns/${encodeURIComponent(m.returnId)}/rebind`, {
+    schemaVersion: SCHEMA_VERSION_V1, sha256: ret.sha256, binding: { tabId: m.tabId, windowId: t.tab.windowId, frameId: 0, documentId: doc.documentId, nonce: doc.result.nonce, sourceUrl: t.tab.url as string },
+  });
+  if ('ok' in r) return r;
+  if (r.status !== 200) return errorFrom(r);
+  bump();
+  return { ok: true, type: 'REBOUND', returnId: m.returnId };
+}
+
+async function setDefault(m: Extract<PanelMessage, { type: 'SET_DEFAULT' }>, corr: string): Promise<Reply> {
+  const r = await wcall(corr, '/v1/workflow/preference', { schemaVersion: SCHEMA_VERSION_V1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId });
+  if ('ok' in r) return r;
+  if (r.status !== 200) return errorFrom(r);
+  bump();
+  return { ok: true, type: 'DEFAULT_SAVED' };
+}
+
+async function dismiss(m: Extract<PanelMessage, { type: 'DISMISS' }>, corr: string): Promise<Reply> {
+  if (held?.remoteId === m.captureId) held = undefined;
+  const r = await wcall(corr, '/v1/workflow/dismiss', { schemaVersion: SCHEMA_VERSION_V1, captureId: m.captureId });
+  if ('ok' in r) return r;
+  if (r.status !== 200) return errorFrom(r);
+  lastProblem = null;
+  bump();
+  return { ok: true, type: 'DISMISSED' };
+}
+
+async function repair(corr: string): Promise<Reply> {
+  if (session?.source === 'NATIVE') session = undefined; // a manual (diagnostic) pairing is never silently replaced
+  lastProblem = null;
+  bump();
+  return getWorkflow({ type: 'GET_WORKFLOW', sinceVersion: -1, waitMs: 0 }, corr);
 }
 
 function diagnosticsExport(): string {
@@ -820,16 +1255,27 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (m.type === 'GET_STATUS') return getStatus(m, corr); // read-only; may overlap with other calls
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
+  if (m.type === 'GET_WORKFLOW') return getWorkflow(m, corr); // read-only resume/reconcile; may overlap with other calls
   // Pairing and decisions are serialised: one in flight at a time, never auto-retried.
   if (busy) return fail('BUSY');
   busy = true;
   try {
     if (m.type === 'PAIR') return await pair(m, corr);
     if (m.type === 'PREPARE') return await prepare(m, corr);
-    if (m.type === 'CAPTURE') return await capture(m);
+    if (m.type === 'CAPTURE') {
+      const c = await capture(m);
+      // SW-062: with a native session the capture is also stored durably (a manual diagnostic pairing keeps the B04 worker-memory behaviour).
+      if (c.ok && session?.source === 'NATIVE') { const p = await persistHeld(corr); lastProblem = p ? asDiag(p, 'CAPTURE', corr) : null; bump(); }
+      return c;
+    }
     if (m.type === 'DISPATCH') return await dispatchCapture(m, corr);
     if (m.type === 'PREPARE_RETURN') return await prepareReturn(m, corr);
     if (m.type === 'INSERT_RETURN') return await insertReturn(m, corr);
+    if (m.type === 'RUN') return await runSelected(m, corr);
+    if (m.type === 'REBIND_RETURN') return await rebindReturn(m, corr);
+    if (m.type === 'SET_DEFAULT') return await setDefault(m, corr);
+    if (m.type === 'DISMISS') return await dismiss(m, corr);
+    if (m.type === 'REPAIR') return await repair(corr);
     if (m.type === 'APPROVE') return await decide(m.runId, 'approve', { approvalId: m.approvalId, approvalCode: m.approvalCode }, corr);
     return await decide(m.runId, 'cancel', { reason: m.reason }, corr);
   } finally {
@@ -848,7 +1294,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 try {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
   chrome.action.onClicked.addListener((tab) => {
-    if (typeof tab?.id === 'number') void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+    if (typeof tab?.id !== 'number') return;
+    // FIRST and synchronously: Chrome only honours sidePanel.open inside the user gesture. Then (SW-062) capture from the same gesture's activeTab grant.
+    void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+    toolbarCapture(tab.id);
   });
 } catch {
   /* sidePanel/action unavailable */

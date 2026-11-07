@@ -29,6 +29,8 @@ export interface DiagnosticLogOptions {
   readonly minLevel?: DiagLevel;
   readonly ringSize?: number;
   readonly now?: () => number;
+  /** SW-062: base file name (default daemon.log); the native host writes native-host.log in the same private logs directory. */
+  readonly fileName?: string;
 }
 
 export type DiagFields = Partial<Pick<DiagEventV1, 'correlationId' | 'outcome' | 'elapsedMs'>> & { meta?: unknown };
@@ -40,6 +42,7 @@ export class DiagnosticLog {
   private readonly minRank: number;
   private readonly ringSize: number;
   private readonly now: () => number;
+  private readonly fileName: string;
   private readonly ring: DiagEventV1[] = [];
   private size = 0;
   writeFailures = 0;
@@ -51,6 +54,7 @@ export class DiagnosticLog {
     this.minRank = DIAG_LEVEL_RANK[opts.minLevel ?? 'INFO'];
     this.ringSize = Math.max(10, opts.ringSize ?? DIAG_RING_SIZE);
     this.now = opts.now ?? Date.now;
+    this.fileName = opts.fileName !== undefined && /^[a-z][a-z0-9-]{0,40}\.log$/.test(opts.fileName) ? opts.fileName : DIAG_LOG_FILE_NAME;
     if (this.dir !== undefined) {
       try {
         mkdirSync(this.dir, { recursive: true, mode: 0o700 });
@@ -61,7 +65,7 @@ export class DiagnosticLog {
   }
 
   get filePath(): string | undefined { return this.dir === undefined ? undefined : this.file(0); }
-  private file(i: number): string { return join(this.dir as string, i === 0 ? DIAG_LOG_FILE_NAME : `${DIAG_LOG_FILE_NAME}.${i}`); }
+  private file(i: number): string { return join(this.dir as string, i === 0 ? this.fileName : `${this.fileName}.${i}`); }
 
   log(level: DiagLevel, component: DiagEventV1['component'], operation: string, event: string, f: DiagFields = {}): DiagEventV1 {
     const e = makeDiagEvent({ ts: new Date(this.now()).toISOString(), level, component, operation, event, ...f });

@@ -90,6 +90,20 @@ versioned payload types, event models, and plugin manifest interfaces.
   [PLANNED] apps/daemon/src/storage/          - SQLite schema, single-writer ledger (C09 / M05)
   [PLANNED] apps/daemon/src/transports/mcp/   - Optional remote MCP protocol gateway (C10 / M12)
 
+[IMPLEMENTED - SW-062 integrated automation; existing owners only, plus the one authorized C02 platform/bootstrap adapter]
+  apps/daemon/src/transports/native/nativeHost.ts - C02 Chrome native messaging bootstrap host (PING/CONNECT only; pinned config; no shell, no file access)
+  apps/daemon/src/bootstrap/installLayout.ts      - Installation layout, pinned host config (HMAC), tree digests, extension id derivation (setup + host)
+  apps/daemon/src/bootstrap/setup.ts              - The single user-invoked setup entrypoint (npm run centcom -- plan|install|update|status|selftest|confirm|stop|uninstall)
+  apps/daemon/src/runs/workflowService.ts         - C05 durable capture -> run -> return workflow (drives the existing coordinator; not a second coordinator)
+  apps/daemon/src/storage/protectedSecrets.ts     - C09 at-rest protection: Windows DPAPI (CurrentUser) + AES-256-GCM sealing of captures/targets
+  apps/daemon/src/transports/http/workflowRoutes.ts - C02 workflow and no-Origin bootstrap routes (registered by secureRoutes.ts)
+  apps/daemon/src/runtime/benign/referenceEcho.mjs - C06 benign DEV_SMOKE reference script (no model, no network) for the self-test and smoke setup
+  packages/contracts/src/automation.ts            - Shared native/bootstrap/workflow schemas
+  tests/contracts/b08-integrated-automation.test.mjs, tests/contracts/b08-setup-install.test.mjs, tests/vertical/b08-workflow.probe.mjs
+  Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
+  .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
+  HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
+
 [IMPLEMENTED - M03] apps/extension/
   apps/extension/manifest.m03.json       - Development Manifest V3 configuration (C01)
   apps/extension/src/content/            - Manifest V3 content script, sentinel message extraction (C01)

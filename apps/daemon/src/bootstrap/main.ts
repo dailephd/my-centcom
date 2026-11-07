@@ -67,6 +67,8 @@ async function mainSecure() {
     approvedProject: approvedRoot ? { projectId: process.env.MY_CENTCOM_APPROVED_PROJECT_ID || 'project.primary', root: approvedRoot } : undefined,
     operatorConsole: wantConsole ? { input: process.stdin, output: process.stdout } : undefined,
     devSmokeProfiles: process.env.MY_CENTCOM_DEV_SMOKE === '1',
+    // SW-062: started by the native bootstrap host (or the setup self-test): take the single-instance lock and publish the runtime record.
+    publishRuntime: process.env.MY_CENTCOM_PUBLISH_RUNTIME === '1',
     port,
   });
   console.log(`[daemon] my-centcom secure nonexecuting daemon listening at ${server.url}`);

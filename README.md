@@ -35,6 +35,21 @@ Defined in the root `package.json` (workspaces: `packages/contracts`, `apps/daem
 
 The vertical tests require a project-local Playwright Chromium (build 1194) under `.switchyard-dev/tools/browsers/` and a prior `npm run build`; neither is installed by these scripts. There is no documentation-check, lint or start script at v0.2.0 (documentation consistency is checked manually). The default daemon entry (`apps/daemon/dist/bootstrap/main.js`) starts the fixture daemon on loopback and is a development skeleton, not a usable product.
 
+## One-time setup and daily use (feature/v0.3.0, SW-062; engineered, live acceptance pending)
+
+One command does the trusted, consented setup; afterwards there is no pairing, no code copying and no console in the daily flow.
+
+| Command (`npm run centcom -- <command>`) | Effect |
+| --- | --- |
+| `plan` | Prints exactly what `install` would do. Changes nothing. |
+| `install --create-scratch-project --dev-smoke-benign --register-native-host --consent` | Builds the installed extension with a pinned key into `.switchyard-data/centcom-extension`, creates a revocable installation record (secret protected with Windows DPAPI), writes the native host manifest (exactly one allowed extension origin) and its launcher, registers a disposable approved project and a benign read-only smoke operation with a RUN_CLICK grant, and — only because of `--register-native-host --consent` — sets ONE per-user registry value `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge`. Use `--approved-project-root <git repo>` and `--operation <plugin>/<operation>` for a real project/operation instead. |
+| `update` | Re-pins after a rebuild; keeps the installation and its grants exactly (never widened). |
+| `status` / `selftest` | Redacted inventory / an isolated end-to-end self-test (own private test root, the real native host, a benign run, immutable snapshot, return preparation; never touches ChatGPT or a paid CLI). Writes `.switchyard-data/selftest/selftest-report.txt`. |
+| `confirm` | Local confirmation of a pending run whose grant is not RUN_CLICK (attended terminal only). |
+| `stop` / `uninstall [--consent]` | Stop the background daemon / revoke the installation and remove host files (and, with `--consent`, the registry value). |
+
+Daily flow: select the instruction in ChatGPT → click the my-centcom toolbar icon (captures and opens the panel with a read-only preview) → **Run** → the status and the result preview arrive by themselves → **Insert Draft** (exact readback in the original composer; never submitted). The daemon is started on demand, hidden, by the native host; its SQLite ledger holds the capture, run and return state, so a stopped service worker, a reloaded extension or a restarted daemon resumes without re-pairing.
+
 ## Runtime, daemon entry and HTTP boundary (v0.2.0, as verified)
 
 - **Runtime:** verified with Node.js v24.20.0 and npm 12.2.0 on Windows 11. No `engines` field is declared; the contracts-package tests execute `.ts` files directly (Node type stripping), and the installed `@types/node` is 22.x.

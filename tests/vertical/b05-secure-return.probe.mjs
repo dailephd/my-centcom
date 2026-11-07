@@ -417,7 +417,7 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
 
   it('builds ONE worker with exactly the B04 permissions and no content script; the manifest is unchanged by B05', async () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
-    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'scripting', 'sidePanel']);
+    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'nativeMessaging', 'scripting', 'sidePanel']);
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
     assert.equal('content_scripts' in manifest, false);
     assert.deepEqual(fs.readdirSync(extDir).sort(), ['background.js', 'manifest.json', 'sidepanel']);
@@ -598,10 +598,10 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
   });
 
   it('secrets and text: the bearer, approval codes and pairing codes never reach the panel DOM or console; the returned text appears only in the preview and the intended draft; no storage; no visible window', async () => {
-    const dom = await panel.evaluate(() => document.documentElement.outerHTML.replace(document.getElementById('cap-text').outerHTML, '').replace(document.getElementById('ret-text').outerHTML, ''));
+    const dom = await panel.evaluate(() => document.documentElement.outerHTML.replace(document.getElementById('cap-text').outerHTML, '').replace(document.getElementById('ret-text').outerHTML, '').replace(document.getElementById('wf-text').outerHTML, '')); // SW-062: + the workflow preview (textContent only)
     const all = JSON.stringify(consoleLog) + dom;
     for (const s of [...secrets.approvalCodes, ...secrets.pairCodes]) assert.equal(all.includes(s), false, 'a secret leaked into the page or console');
-    assert.equal(all.includes('Return me exactly'), false, 'the text appears only inside the two preview elements');
+    assert.equal(all.includes('Return me exactly'), false, 'the text appears only inside the three preview elements');
     const storage = await panel.evaluate(async () => ({ ls: localStorage.length, ss: sessionStorage.length, cookie: document.cookie, idb: (await indexedDB.databases?.())?.length ?? 0 }));
     assert.deepEqual(storage, { ls: 0, ss: 0, cookie: '', idb: 0 });
     assert.equal((await context.cookies()).length, 0);

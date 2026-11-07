@@ -16,7 +16,7 @@ export const DIAG_LEVEL_RANK: Readonly<Record<DiagLevel, number>> = { DEBUG: 10,
 export const CORRELATION_HEADER = 'x-centcom-correlation-id';
 export const CORRELATION_ID_PATTERN = /^corr\.[A-Za-z0-9_-]{8,40}$/;
 
-export type DiagComponent = 'PANEL' | 'WORKER' | 'TRANSPORT' | 'DAEMON' | 'AUTH' | 'OPERATOR' | 'PROVISIONING' | 'RUN' | 'SNAPSHOT';
+export type DiagComponent = 'PANEL' | 'WORKER' | 'TRANSPORT' | 'DAEMON' | 'AUTH' | 'OPERATOR' | 'PROVISIONING' | 'RUN' | 'SNAPSHOT' | 'BRIDGE' | 'SETUP';
 export type DiagOutcome = 'OK' | 'FAILED' | 'DENIED' | 'REFUSED' | 'STARTED';
 export type DiagMetaValue = string | number | boolean | null;
 
@@ -194,6 +194,30 @@ export const ERROR_GUIDE: Readonly<Record<string, ErrorGuideEntry>> = {
   READBACK_MISMATCH: G('SNAPSHOT', 'The page did not keep the inserted text exactly.', 'Clear the message box and paste manually.'),
   INSERT_FAILED: G('SNAPSHOT', 'Inserting into the message box failed.', 'Paste the result manually.'),
   MALFORMED_REQUEST: G('DAEMON', 'The daemon could not parse the request body.', 'Reload the extension; if it persists export diagnostics.'),
+  // SW-062 integrated automation: one actionable message per connection failure (never a raw id dump).
+  NATIVE_HOST_MISSING: G('BRIDGE', 'my-centcom is not installed for this browser profile (the local connection helper is not registered).', 'Run the one-time setup (npm run centcom -- install ...), then click Repair connection.'),
+  NATIVE_HOST_FORBIDDEN: G('BRIDGE', 'The local connection helper is registered for a different extension identity.', 'Re-run setup so the helper and this extension are installed together (npm run centcom -- install ...).'),
+  NATIVE_HOST_FAILED: G('BRIDGE', 'The local connection helper could not be started or answered unexpectedly.', 'Click Repair connection; if it persists run npm run centcom -- selftest and report its correlation id.'),
+  HOST_ORIGIN_MISMATCH: G('BRIDGE', 'The local connection helper refused this extension identity.', 'Re-run setup for this extension (npm run centcom -- install ...).'),
+  HOST_NOT_INSTALLED: G('BRIDGE', 'The local connection helper has no installation record.', 'Run the one-time setup (npm run centcom -- install ...).'),
+  HOST_CONFIG_INVALID: G('BRIDGE', 'The local installation record is unreadable.', 'Re-run setup (npm run centcom -- update).'),
+  HOST_CONFIG_TAMPERED: G('BRIDGE', 'The local installation record failed its integrity check, so nothing was started.', 'Re-run setup (npm run centcom -- update) and review what changed.'),
+  INSTALL_INTEGRITY_FAILED: G('BRIDGE', 'The installed daemon files differ from the pinned installation, so nothing was started.', 'If you updated my-centcom on purpose, run npm run centcom -- update to re-pin it; otherwise investigate before continuing.'),
+  UPDATE_REQUIRES_RECONSENT: G('BRIDGE', 'my-centcom was updated; the new version must be confirmed once before it runs.', 'Run npm run centcom -- update (your existing grants are kept, never widened).'),
+  INSTALLATION_REVOKED: G('BRIDGE', 'This installation was revoked.', 'Run the setup again if you want to use my-centcom on this profile.'),
+  DAEMON_START_FAILED: G('BRIDGE', 'The local daemon could not be started.', 'Run npm run centcom -- selftest; it names the failing stage.'),
+  DAEMON_NOT_RESPONDING: G('BRIDGE', 'The local daemon did not answer.', 'Click Repair connection; if it persists run npm run centcom -- selftest.'),
+  SESSION_REFUSED: G('BRIDGE', 'The daemon refused to open a session for this installation.', 'Run npm run centcom -- selftest; re-run setup if the installation was revoked.'),
+  HOST_MESSAGE_INVALID: G('BRIDGE', 'The local connection helper rejected the request format.', 'Reload the extension; the extension and helper must be the same version.'),
+  HOST_MESSAGE_TOO_LARGE: G('BRIDGE', 'The local connection helper rejected an oversized request.', 'Reload the extension.'),
+  HOST_CONFIG_UNAVAILABLE: G('BRIDGE', 'The local installation record could not be read.', 'Re-run setup (npm run centcom -- update).'),
+  HOST_INTERNAL_ERROR: G('BRIDGE', 'The local connection helper failed internally.', 'Run npm run centcom -- selftest and report its correlation id.'),
+  CAPTURE_NOT_FOUND: G('SNAPSHOT', 'The captured selection is no longer held by the daemon (expired or replaced).', 'Select the text again and click the toolbar icon.'),
+  CAPTURE_CONFLICT: G('SNAPSHOT', 'That capture was already used for a different operation.', 'Select the text again and click the toolbar icon for a new run.'),
+  RETURN_STALE: G('SNAPSHOT', 'The original conversation tab or page changed, so the result was not inserted there.', 'Open the conversation where you want the draft, click the toolbar icon there, then choose "Use this tab" (the run is not repeated).'),
+  RUN_NOT_RUNNABLE: G('RUN', 'This run cannot be started from here (it ended, or its state is uncertain).', 'Review the status shown; an UNKNOWN run is never started again automatically.'),
+  RISK_APPROVAL_REQUIRED: G('RUN', 'This operation needs a separate local confirmation before it runs.', 'Confirm it on this computer: npm run centcom -- confirm'),
+  OPERATION_NOT_SELECTED: G('PANEL', 'No approved operation is selected.', 'Choose one of the approved operations, then click Run.'),
 };
 
 const FALLBACK_GUIDE: ErrorGuideEntry = G('WORKER', 'The operation failed with a code this panel does not know.', 'Export diagnostics and report the code and correlation id.');
@@ -214,6 +238,7 @@ export interface FailureDetailV1 {
 export const COMPONENT_LABEL: Readonly<Record<DiagComponent, string>> = {
   PANEL: 'side panel', WORKER: 'extension service worker', TRANSPORT: 'browser-to-daemon connection', DAEMON: 'daemon',
   AUTH: 'daemon authorization', OPERATOR: 'operator console', PROVISIONING: 'plugin provisioning', RUN: 'daemon run lifecycle', SNAPSHOT: 'snapshot / composer workflow',
+  BRIDGE: 'local connection helper', SETUP: 'setup / self-test',
 };
 
 /** Human operation names for each panel message type. */
@@ -221,6 +246,8 @@ export const OPERATION_LABELS: Readonly<Record<string, string>> = {
   PAIR: 'Pairing with the daemon', PREPARE: 'Preparing a run', CAPTURE: 'Capturing the selection', GET_CAPTURE: 'Reading the captured selection', DISPATCH: 'Sending the captured selection',
   PREPARE_RETURN: 'Preparing the result for return', GET_RETURN: 'Reading the prepared result', INSERT_RETURN: 'Inserting the result into the composer',
   GET_STATUS: 'Reading run status', APPROVE: 'Approving the run', CANCEL: 'Cancelling the run', DISCONNECT: 'Disconnecting', GET_DIAGNOSTICS: 'Reading diagnostics',
+  GET_WORKFLOW: 'Reading the current workflow', RUN: 'Running the selected operation', REBIND_RETURN: 'Using this tab for the result', SET_DEFAULT: 'Saving the default operation',
+  REPAIR: 'Repairing the connection', DISMISS: 'Starting over', CONNECT: 'Connecting to the local daemon',
 };
 
 export function formatDiagEvent(e: DiagEventV1): string {

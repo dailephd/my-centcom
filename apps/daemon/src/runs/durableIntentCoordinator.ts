@@ -107,7 +107,7 @@ export class DurableIntentCoordinator {
    * One-time approval: consumes a trusted-challenge proof and records QUEUED, atomically.
    * Nothing is launched; the proof (never the request's own flag) is the approval decision.
    */
-  approveRun(principalId: string, runId: string, approvalId: string, approvalCode: string): DecisionOutcome {
+  approveRun(principalId: string, runId: string, approvalId: string, approvalCode: string, reason: 'TRUSTED_LOCAL_CHALLENGE' | 'USER_RUN_CLICK' | 'LOCAL_RISK_CONFIRMATION' = 'TRUSTED_LOCAL_CHALLENGE'): DecisionOutcome {
     const policy = this.policy;
     if (!policy) return { kind: 'DENIED', code: 'APPROVAL_DENIED' };
     const nowIso = new Date(this.now()).toISOString();
@@ -129,7 +129,7 @@ export class DurableIntentCoordinator {
       return {
         kind: 'APPLY',
         consumeApproval: true,
-        states: validatedPath(run.lifecycleState, [{ state: 'QUEUED', reason: 'TRUSTED_LOCAL_CHALLENGE' }]),
+        states: validatedPath(run.lifecycleState, [{ state: 'QUEUED', reason }]),
       };
     });
     return this.mapDecision(res, 'QUEUED');

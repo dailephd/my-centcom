@@ -266,7 +266,7 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
       tabsGet: typeof chrome.tabs?.get,
       absent: Object.fromEntries(['storage', 'cookies', 'webRequest', 'debugger', 'history', 'downloads', 'declarativeNetRequest', 'tabCapture'].map((k) => [k, typeof chrome[k]])),
     }));
-    assert.deepEqual(caps.permissions, ['activeTab', 'scripting', 'sidePanel']);
+    assert.deepEqual(caps.permissions, ['activeTab', 'nativeMessaging', 'scripting', 'sidePanel']);
     assert.deepEqual(caps.host, ['http://127.0.0.1/*']);
     assert.deepEqual([caps.executeScript, caps.tabsGet], ['function', 'function'], 'scripting.executeScript and tabs.get are present only because the manifest grants them');
     assert.deepEqual(caps.absent, { storage: 'undefined', cookies: 'undefined', webRequest: 'undefined', debugger: 'undefined', history: 'undefined', downloads: 'undefined', declarativeNetRequest: 'undefined', tabCapture: 'undefined' });

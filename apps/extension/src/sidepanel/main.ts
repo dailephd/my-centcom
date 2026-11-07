@@ -220,6 +220,160 @@ $('cancel-btn').addEventListener('click', () => {
   void act({ type: 'CANCEL', runId: input('run-id').value.trim(), reason: input('cancel-reason').value }, 'run-status');
 });
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// SW-062 one-click workflow. The panel renders what the worker reports (which in turn is the daemon's durable state) and offers ONE primary action per
+// phase: Run, (local risk confirmation is shown, never clicked here), Insert Draft. Status arrives by a bounded long-poll; there is no "Check status" step.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+
+interface WfOp { projectId: string; pluginId: string; operationId: string; effectClass: string; consent: string }
+interface WfView {
+  version: number; phase: string; connection: string;
+  operations: WfOp[]; preferred: { projectId: string; pluginId: string; operationId: string } | null;
+  capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string } | null;
+  run: { runId: string; lifecycleState: string; consent: string } | null;
+  ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
+  problem: FailureDetailV1 | null;
+}
+
+let wf: WfView | undefined;
+let wfVersion = -1;
+let advancedTouched = false;
+$('advanced').addEventListener('toggle', () => { advancedTouched = true; });
+
+const opKey = (o: { projectId: string; pluginId: string; operationId: string }): string => `${o.projectId} ${o.pluginId} ${o.operationId}`;
+const shortHost = (u: string): string => { try { const x = new URL(u); return `${x.origin}${x.pathname.length > 1 ? ' (conversation)' : ''}`; } catch { return 'the source tab'; } };
+
+const PHASE_TEXT: Record<string, string> = {
+  CONNECTING: 'Connecting to the local daemon...',
+  REPAIR: 'Not connected to the local daemon.',
+  NO_CAPTURE: 'Select an instruction on the page, then click the my-centcom toolbar icon.',
+  CAPTURED: 'Captured. Review the text, then click Run.',
+  AWAITING_RISK_APPROVAL: 'Waiting for your local confirmation.',
+  QUEUED: 'Queued...',
+  RUNNING: 'Running...',
+  COMPLETED: 'Completed. Preparing the result...',
+  RETURN_READY: 'Result ready. Review it, then click Insert Draft.',
+  INSERTED_UNSENT: 'Inserted as an UNSENT draft. Review it in the conversation and send it yourself.',
+  RETURN_STALE: 'The original conversation tab changed, so nothing was inserted.',
+  INSERT_FAILED: 'Insert failed; nothing was sent.',
+  FAILED: 'The run failed. Nothing was returned.',
+  UNKNOWN: 'The run outcome is UNKNOWN (for example the daemon stopped during it). It is never restarted automatically.',
+  CANCELLED: 'The run was cancelled.',
+};
+
+function renderWorkflow(v: WfView): void {
+  wf = v;
+  const lines: string[] = [];
+  let text = '';
+  if (v.phase === 'CAPTURED' && v.capture) { text = v.capture.text; lines.push(`${v.capture.bytes} bytes from ${shortHost(v.capture.source)}. Rendered selection text (not the original Markdown source).`); }
+  else if (v.ret && ['RETURN_READY', 'INSERT_FAILED', 'RETURN_STALE', 'INSERTED_UNSENT'].includes(v.phase)) { text = v.ret.text; lines.push(`${v.ret.bytes} bytes, sha256 ${v.ret.sha256.slice(0, 12)}..., reported by the operation (not verified output).`); }
+  else if (v.capture && v.capture.state === 'CAPTURED_NOT_STORED') { text = v.capture.text; lines.push('Captured locally; it will be stored once the connection is repaired.'); }
+  if (v.phase === 'AWAITING_RISK_APPROVAL') lines.push('This operation needs a separate confirmation on this computer. In a terminal run: npm run centcom -- confirm');
+  if (v.phase === 'RETURN_STALE') lines.push('Open the conversation where you want the draft, click the toolbar icon there, then "Use this tab for the result". The operation is not run again.');
+  if (v.run && v.phase !== 'CAPTURED') lines.push(`Run ${v.run.lifecycleState}${v.run.consent === 'RUN_CLICK' ? ' (started by your Run click)' : ''}.`);
+  if (v.problem) lines.push('', formatFailure(v.problem));
+  show('wf-status', PHASE_TEXT[v.phase] ?? v.phase);
+  show('wf-detail', lines.join('\n'));
+  show('wf-text', text);
+
+  const sel = $<HTMLSelectElement>('wf-op');
+  const want = v.operations.map(opKey).join('|');
+  if (sel.dataset.ops !== want) {
+    sel.textContent = '';
+    for (const o of v.operations) {
+      const opt = document.createElement('option');
+      opt.value = opKey(o);
+      opt.textContent = `${o.pluginId} / ${o.operationId} (${o.effectClass}${o.consent === 'RUN_CLICK' ? '' : ', needs local confirmation'}) in ${o.projectId}`;
+      sel.appendChild(opt);
+    }
+    sel.dataset.ops = want;
+    if (v.preferred) sel.value = opKey(v.preferred);
+  }
+  $('wf-op-label').hidden = !(v.phase === 'CAPTURED' && v.operations.length > 0);
+
+  const primary = $<HTMLButtonElement>('wf-primary');
+  const label: Record<string, string> = { CAPTURED: 'Run', RETURN_READY: 'Insert Draft', INSERT_FAILED: 'Insert Draft', REPAIR: 'Repair connection' };
+  primary.textContent = label[v.phase] ?? (v.phase === 'RUNNING' || v.phase === 'QUEUED' ? 'Running...' : v.phase === 'INSERTED_UNSENT' ? 'Done' : 'Run');
+  primary.disabled = !(v.phase in label) || (v.phase === 'CAPTURED' && v.operations.length === 0);
+  $('wf-rebind').hidden = v.phase !== 'RETURN_STALE';
+  $('wf-dismiss').hidden = !(v.capture && v.capture.captureId && !['RUNNING', 'QUEUED'].includes(v.phase));
+  $('wf-repair').hidden = v.phase === 'REPAIR'; // in REPAIR it is the primary action
+  // Without the one-time setup the manual recovery controls are the only way in: show them (unless the user closed the section).
+  if (v.phase === 'REPAIR' && !advancedTouched) ($('advanced') as HTMLDetailsElement).open = true;
+}
+
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let wfInFlight = false;
+
+async function workflowLoop(): Promise<void> {
+  for (;;) {
+    const r = await send({ type: 'GET_WORKFLOW', sinceVersion: wfVersion, waitMs: wfVersion < 0 ? 0 : 20000 });
+    const v = (r as unknown as { view?: WfView }).view;
+    if (r.ok && v) { wfVersion = v.version; if (!wfInFlight) renderWorkflow(v); }
+    else { show('wf-status', 'The extension service worker is not answering.'); show('wf-detail', failureText(r)); wfVersion = -1; await sleepMs(3000); }
+  }
+}
+
+async function wfAct(message: Record<string, unknown>): Promise<void> {
+  if (wfInFlight) return;
+  wfInFlight = true;
+  for (const b of ['wf-primary', 'wf-rebind', 'wf-capture', 'wf-dismiss', 'wf-repair']) $<HTMLButtonElement>(b).disabled = true;
+  try {
+    const reply = await send(message);
+    show('result', describe(reply));
+    if (!reply.ok) show('wf-detail', failureText(reply));
+    const r = await send({ type: 'GET_WORKFLOW', sinceVersion: -1, waitMs: 0 });
+    const v = (r as unknown as { view?: WfView }).view;
+    if (r.ok && v) { wfVersion = v.version; wfInFlight = false; renderWorkflow(v); if (!reply.ok) show('wf-detail', `${$('wf-detail').textContent ?? ''}\n\n${failureText(reply)}`); }
+  } finally {
+    wfInFlight = false;
+    for (const b of ['wf-rebind', 'wf-capture', 'wf-dismiss', 'wf-repair']) $<HTMLButtonElement>(b).disabled = false;
+    if (wf) renderWorkflow(wf);
+  }
+}
+
+$('wf-primary').addEventListener('click', () => {
+  const v = wf;
+  if (!v) return;
+  const activation = navigator.userActivation.isActive;
+  if (v.phase === 'CAPTURED' && v.capture) {
+    const o = v.operations.find((x) => opKey(x) === $<HTMLSelectElement>('wf-op').value);
+    if (!o) { show('wf-detail', formatFailure(describeFailure({ operation: OPERATION_LABELS.RUN, code: 'OPERATION_NOT_SELECTED', component: 'PANEL' }))); return; }
+    void wfAct({ type: 'RUN', captureId: v.capture.captureId, projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, userActivation: activation });
+  } else if ((v.phase === 'RETURN_READY' || v.phase === 'INSERT_FAILED') && v.ret) {
+    void wfAct({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: activation });
+  } else if (v.phase === 'REPAIR') {
+    void wfAct({ type: 'REPAIR' });
+  }
+});
+
+$('wf-op').addEventListener('change', () => {
+  const o = wf?.operations.find((x) => opKey(x) === $<HTMLSelectElement>('wf-op').value);
+  if (o) void send({ type: 'SET_DEFAULT', projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId });
+});
+
+$('wf-rebind').addEventListener('click', () => {
+  const activation = navigator.userActivation.isActive;
+  void (async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (wf?.ret) await wfAct({ type: 'REBIND_RETURN', returnId: wf.ret.returnId, tabId: typeof tab?.id === 'number' ? tab.id : -1, userActivation: activation });
+  })();
+});
+
+$('wf-capture').addEventListener('click', () => {
+  // Fallback second click: captures from the active tab (the toolbar icon must have been clicked on it, which is what grants access).
+  const activation = navigator.userActivation.isActive;
+  void (async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    await wfAct({ type: 'CAPTURE', tabId: typeof tab?.id === 'number' ? tab.id : -1, userActivation: activation });
+  })();
+});
+
+$('wf-dismiss').addEventListener('click', () => { if (wf?.capture?.captureId) void wfAct({ type: 'DISMISS', captureId: wf.capture.captureId }); });
+$('wf-repair').addEventListener('click', () => { void wfAct({ type: 'REPAIR' }); });
+
+void workflowLoop();
+
 /** Redacted troubleshooting export: the worker's ring + this panel's events. Shown in a read-only <pre>; the user copies it by hand. */
 $('diag-btn').addEventListener('click', () => {
   void (async () => {

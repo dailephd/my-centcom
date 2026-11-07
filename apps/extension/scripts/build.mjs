@@ -15,8 +15,17 @@ const outArg = args.find((a) => a.startsWith('--out-dir='));
 // Optional (secure TEST builds only, requires --out-dir): ONE extra exact capture origin for a synthetic local page. The production secure
 // build allows exactly https://chatgpt.com. There is no wildcard and no runtime way to widen this list.
 const testOriginArg = args.find((a) => a.startsWith('--capture-test-origin='));
-if (args.some((a) => a !== '--secure' && a !== outArg && a !== testOriginArg) || ((outArg !== undefined || testOriginArg !== undefined) && !secure) || (testOriginArg !== undefined && outArg === undefined)) {
-  console.error('[extension:build] Unknown argument. Only --secure, (with --secure) --out-dir=<path> and (with --out-dir) --capture-test-origin=http://127.0.0.1:<port> are supported.');
+// SW-062 (secure builds only): the one-time setup builds the INSTALLED extension into <root>/.switchyard-data/centcom-extension with a pinned manifest "key"
+// (base64 DER public key) so the extension id is stable and the native host manifest can name exactly that one origin. A key never widens a permission.
+const keyArg = args.find((a) => a.startsWith('--manifest-key='));
+const installArg = args.find((a) => a === '--install');
+if (args.some((a) => a !== '--secure' && a !== outArg && a !== testOriginArg && a !== keyArg && a !== installArg) || ((outArg !== undefined || testOriginArg !== undefined || keyArg !== undefined || installArg !== undefined) && !secure) || (testOriginArg !== undefined && outArg === undefined) || (installArg !== undefined && (outArg !== undefined || testOriginArg !== undefined || keyArg === undefined))) {
+  console.error('[extension:build] Unknown argument. Only --secure, (with --secure) --out-dir=<path>, (with --out-dir) --capture-test-origin=http://127.0.0.1:<port>, --manifest-key=<base64>, and (with --manifest-key, alone) --install are supported.');
+  process.exit(2);
+}
+const manifestKey = keyArg === undefined ? undefined : keyArg.slice('--manifest-key='.length);
+if (manifestKey !== undefined && !/^[A-Za-z0-9+/]{200,1200}={0,2}$/.test(manifestKey)) {
+  console.error('[extension:build] --manifest-key must be a base64 DER SubjectPublicKeyInfo.');
   process.exit(2);
 }
 const captureOrigins = ['https://chatgpt.com'];
@@ -38,6 +47,7 @@ if (outArg !== undefined) {
   }
   distDir = requested;
 }
+if (installArg !== undefined) distDir = path.join(projectRoot, '.switchyard-data', 'centcom-extension');
 
 /**
  * Explicit opt-in secure control build: ONE service worker (secureWorker.ts) plus the side panel page.
@@ -67,7 +77,9 @@ async function buildSecure() {
     target: 'es2022',
     platform: 'browser',
   });
-  fs.copyFileSync(path.join(extRoot, 'manifest.secure.json'), path.join(distDir, 'manifest.json'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(extRoot, 'manifest.secure.json'), 'utf8'));
+  if (manifestKey !== undefined) manifest.key = manifestKey;
+  fs.writeFileSync(path.join(distDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.copyFileSync(
     path.join(extRoot, 'src', 'sidepanel', 'index.html'),
     path.join(distDir, 'sidepanel', 'index.html')

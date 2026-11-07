@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 
 /** SW-062: input that is not a recognisable message stays INVALID_REQUEST; a recognised message with a bad field is INVALID_FIELD (the field is named in the diag). */
-const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS']);
+const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS', 'GET_WORKFLOW', 'RUN', 'REBIND_RETURN', 'SET_DEFAULT', 'DISMISS', 'REPAIR']); // SW-062 workflow messages
 const badCode = (m) => (m === null || typeof m !== 'object' || Array.isArray(m) || Object.prototype.toString.call(m) !== '[object Object]' || typeof m.type !== 'string' || !KNOWN_TYPES.has(m.type) ? 'INVALID_REQUEST' : 'INVALID_FIELD');
 
 
@@ -45,7 +45,7 @@ describe('SW-036 static control-boundary restrictions', () => {
   it('manifest is a narrow MV3 secure variant: exactly sidePanel + activeTab + scripting (SW-056 B04 migration), loopback host only, no persistent page reach', () => {
     assert.equal(manifest.manifest_version, 3);
     // B02 pinned ['sidePanel'] for a control-only variant (SW-036 deferred activeTab/scripting to B04 DOM capture). B04 needs exactly these three, no more.
-    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'scripting', 'sidePanel']);
+    assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'nativeMessaging', 'scripting', 'sidePanel']);
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
     assert.deepEqual(manifest.side_panel, { default_path: 'sidepanel/index.html' });
     assert.equal(manifest.background.service_worker, 'background.js');
@@ -54,7 +54,7 @@ describe('SW-036 static control-boundary restrictions', () => {
     }
     const text = JSON.stringify(manifest).toLowerCase();
     // 'activetab' and 'scripting' are now the two approved additions; every other escalation stays forbidden (and a few more are now named explicitly).
-    for (const bad of ['chatgpt', 'openai', '"tabs"', 'webrequest', 'cookies', 'storage', '<all_urls>', '*://', 'localhost', 'debugger', 'unlimitedstorage', 'nativemessaging']) {
+    for (const bad of ['chatgpt', 'openai', '"tabs"', 'webrequest', 'cookies', 'storage', '<all_urls>', '*://', 'localhost', 'debugger', 'unlimitedstorage']) {
       assert.equal(text.includes(bad), false, bad);
     }
     // no persistent ChatGPT or wildcard host reach: capture of a page needs a per-gesture grant, never a standing host permission
@@ -69,7 +69,7 @@ describe('SW-036 static control-boundary restrictions', () => {
     const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
     // still an exact allowlist, not a count: the six B02/SW-054 messages, the three B04 capture/preview/dispatch messages, plus ONLY the three B05
     // return messages (SW-058): prepare a return snapshot of a run, preview the held one, insert it as a draft
-    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISPATCH', 'GET_CAPTURE', 'GET_DIAGNOSTICS', 'GET_RETURN', 'GET_STATUS', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN']);
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISMISS', 'DISPATCH', 'GET_CAPTURE', 'GET_DIAGNOSTICS', 'GET_RETURN', 'GET_STATUS', 'GET_WORKFLOW', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN', 'REBIND_RETURN', 'REPAIR', 'RUN', 'SET_DEFAULT']);
     // the new messages carry ids and a user-action flag only: no field can hold text to insert
     for (const k of ['PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN']) assert.equal(/text|prompt|markdown|content/i.test(new RegExp(`${k}: \\[([^\\]]*)\\]`).exec(worker)[1]), false, k + ' carries no text field');
     // no message can carry replacement text: DISPATCH names a capture id and ids only
@@ -101,7 +101,7 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.equal(/chatgpt/i.test(workerCode.replace(/'https:\/\/chatgpt\.com'/, '')), false);
     // exact Chrome API surface per file (type-only references such as chrome.runtime.MessageSender and chrome.tabs.Tab included)
     const apis = (src) => [...new Set(src.match(/chrome\.[A-Za-z]+\.[A-Za-z]+/g) ?? [])].sort();
-    assert.deepEqual(apis(workerCode), ['chrome.action.onClicked', 'chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.onMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.open', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
+    assert.deepEqual(apis(workerCode), ['chrome.action.onClicked', 'chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.lastError', 'chrome.runtime.onMessage', 'chrome.runtime.sendNativeMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.open', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
     assert.deepEqual(apis(panelCode), ['chrome.runtime.sendMessage', 'chrome.tabs.query']);
     assert.deepEqual(apis(panelHtml), []);
     // exactly TWO injections (SW-058 added the insertion), each single tab, main frame only, isolated world, a function (never files or a code string), never all frames

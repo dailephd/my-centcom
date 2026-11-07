@@ -27,6 +27,8 @@ import { DurableIntentCoordinator, IdempotencyConflictError } from '../../runs/d
 import type { SqliteLedger } from '../../storage/sqliteLedger.js';
 import { decideReturnSnapshot } from '../../artifacts/returnSnapshots.js';
 import { DiagnosticLog } from '../../storage/diagnosticLog.js';
+import type { WorkflowService } from '../../runs/workflowService.js';
+import { WORKFLOW_BROWSER_PATHS, registerWorkflowRoutes } from './workflowRoutes.js';
 
 /** Secure-mode body limit (bytes). */
 export const SECURE_HTTP_BODY_LIMIT_BYTES = 65536;
@@ -53,6 +55,8 @@ export interface SecureDependencies {
   diag?: DiagnosticLog;
   /** Trusted per-operation prompt ceiling in UTF-8 bytes; the default (16384) applies when absent or for any other answer. */
   promptCapBytes?: (pluginId: string, operationId: string) => number;
+  /** SW-062: the durable capture/run/return workflow. Absent = the workflow routes are not registered (B02-B05 behaviour). */
+  workflow?: WorkflowService;
 }
 
 const BEARER = /^Bearer ([A-Za-z0-9_-]{1,512})$/;
@@ -149,7 +153,8 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
 
   app.get('/health', async (_req, reply) => reply.header('cache-control', 'no-store').send({ status: 'ok' }));
 
-  for (const path of ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel']) {
+  const preflightPaths = ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
+  for (const path of preflightPaths) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
       // Pairing state must not be observable: every well-formed extension origin gets the identical
@@ -290,6 +295,8 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
       case 'CONFLICT': return fail(reply, 409, 'RETURN_CONFLICT', { detail: { runId } });
       case 'OK':
         note(req, 'INFO', 'SNAPSHOT', 'run.return', out.duplicate ? 'RETURN_REREAD' : 'RETURN_PREPARED', 'OK', { runId, bytes: out.snapshot.bytes, sha256: out.snapshot.sha256 });
+        // SW-062: a run that came from a durable capture gets its ORIGIN return target (the tab/document of the gesture) recorded once.
+        if (deps.workflow) { try { deps.workflow.ensureOriginTarget(principal.principalId, out.snapshot); } catch { note(req, 'WARN', 'SNAPSHOT', 'run.return', 'RETURN_TARGET_UNAVAILABLE', 'FAILED', { runId }); } }
         return reply.code(out.duplicate ? 200 : 201).header('cache-control', 'no-store').send(
           ReturnSnapshotResponseV1Schema.parse({
             schemaVersion: SCHEMA_VERSION_V1, returnId: out.snapshot.returnId, runId: out.snapshot.runId, text: out.snapshot.text, sha256: out.snapshot.sha256,
@@ -331,6 +338,11 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
       try { launcher.launch(principal.principalId, runId); note(req, 'INFO', 'RUN', 'run.launch', 'RUN_LAUNCH_REQUESTED', 'OK', { runId }); } catch { note(req, 'ERROR', 'RUN', 'run.launch', 'RUN_LAUNCH_FAILED', 'FAILED', { runId }); /* the owner records launch failures; the approval already committed */ }
     }
     return sendDecision(reply, out, 'approve');
+  });
+
+  registerWorkflowRoutes(app, {
+    authority, coordinator, ...(deps.workflow ? { workflow: deps.workflow } : {}), ...(launcher ? { launcher } : {}),
+    h: { authenticate, fail, validationFail, note },
   });
 
   app.post('/v1/runs/:runId/cancel', async (req, reply) => {

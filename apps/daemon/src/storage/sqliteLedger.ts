@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 6;
+export const LEDGER_SCHEMA_VERSION = 7;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -219,6 +219,104 @@ CREATE TABLE provisioned_operations (
 );
 `;
 
+/**
+ * Additive migration 6 -> 7 (SW-062 integrated automation). Existing tables keep every row and meaning:
+ *  - installations: ONE revocable per-user trust record per extension identity; the native bootstrap host proves it with a secret whose SHA-256 only is
+ *    stored here. Its principal is the stable owner of grants and runs; only that principal's short-lived bearer rotates.
+ *  - grants.consent_mode: LOCAL_CONFIRM (every pre-SW-062 grant: unchanged behaviour) or RUN_CLICK (set ONLY by trusted local setup, ONLY for verified
+ *    'read' operations: the user's own Run click is the per-run consent). The CHECK makes RUN_CLICK on any other effect class unrepresentable.
+ *  - capture_snapshots: the user-gesture selection, ENCRYPTED (AES-256-GCM, key protected by Windows DPAPI CurrentUser); only digests and ids are
+ *    clear text. TTL-bounded; one capture can feed exactly one run (consumed_run_id UNIQUE).
+ *  - return_targets / return_receipts: the return state machine (separate from the run lifecycle). Targets are encrypted like captures. Append-only.
+ *  - workflow_preferences: the user's default approved operation (non-secret).
+ */
+export const MIGRATION_V7_SQL = `
+CREATE TABLE installations (
+  installation_id TEXT PRIMARY KEY CHECK (installation_id GLOB 'inst.*'),
+  principal_id TEXT NOT NULL UNIQUE REFERENCES principals(principal_id),
+  extension_origin TEXT NOT NULL CHECK (extension_origin LIKE 'chrome-extension://%'),
+  secret_sha256 TEXT NOT NULL CHECK (length(secret_sha256) = 64),
+  failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+  sessions_issued INTEGER NOT NULL DEFAULT 0 CHECK (sessions_issued >= 0),
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+ALTER TABLE grants ADD COLUMN consent_mode TEXT NOT NULL DEFAULT 'LOCAL_CONFIRM' CHECK (consent_mode IN ('LOCAL_CONFIRM','RUN_CLICK'));
+CREATE TRIGGER grants_run_click_read_only_insert BEFORE INSERT ON grants WHEN NEW.consent_mode = 'RUN_CLICK' AND NEW.max_effect_class <> 'read' BEGIN SELECT RAISE(ABORT, 'RUN_CLICK_READ_ONLY'); END;
+CREATE TRIGGER grants_consent_immutable BEFORE UPDATE OF consent_mode, max_effect_class ON grants BEGIN SELECT RAISE(ABORT, 'GRANT_SCOPE_IMMUTABLE'); END;
+CREATE TABLE capture_snapshots (
+  capture_id TEXT PRIMARY KEY CHECK (capture_id GLOB 'cap.????????????????????????????????'),
+  principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+  text_sha256 TEXT NOT NULL CHECK (length(text_sha256) = 64),
+  text_bytes INTEGER NOT NULL CHECK (text_bytes BETWEEN 1 AND 32768),
+  sealed BLOB NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed_run_id TEXT UNIQUE REFERENCES run_intents(run_id),
+  consent_mode TEXT CHECK (consent_mode IS NULL OR consent_mode IN ('LOCAL_CONFIRM','RUN_CLICK')),
+  dismissed_at TEXT
+);
+CREATE INDEX capture_snapshots_principal ON capture_snapshots(principal_id, created_at);
+CREATE TABLE return_targets (
+  return_id TEXT NOT NULL REFERENCES return_snapshots(return_id),
+  sequence_no INTEGER NOT NULL CHECK (sequence_no >= 1),
+  reason TEXT NOT NULL CHECK (reason IN ('ORIGIN','USER_REBIND')),
+  sealed BLOB NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (return_id, sequence_no)
+);
+CREATE TABLE return_receipts (
+  return_id TEXT NOT NULL REFERENCES return_snapshots(return_id),
+  sequence_no INTEGER NOT NULL CHECK (sequence_no >= 1),
+  state TEXT NOT NULL CHECK (state IN ('RETURN_READY','INSERTED_UNSENT','RETURN_STALE','INSERT_FAILED')),
+  code TEXT,
+  editor TEXT CHECK (editor IS NULL OR editor IN ('TEXTAREA','CONTENTEDITABLE','PROSEMIRROR')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (return_id, sequence_no)
+);
+CREATE TRIGGER return_receipts_no_update BEFORE UPDATE ON return_receipts BEGIN SELECT RAISE(ABORT, 'RETURN_RECEIPT_APPEND_ONLY'); END;
+CREATE TRIGGER return_targets_no_update BEFORE UPDATE ON return_targets BEGIN SELECT RAISE(ABORT, 'RETURN_TARGET_APPEND_ONLY'); END;
+CREATE TABLE workflow_preferences (
+  principal_id TEXT PRIMARY KEY REFERENCES principals(principal_id),
+  project_id TEXT NOT NULL,
+  plugin_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`;
+
+export type ConsentModeName = 'LOCAL_CONFIRM' | 'RUN_CLICK';
+
+export interface InstallationRow {
+  installationId: string;
+  principalId: string;
+  extensionOrigin: string;
+  secretSha256: string;
+  failedAttempts: number;
+  sessionsIssued: number;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+export interface CaptureRow {
+  captureId: string;
+  principalId: string;
+  sha256: string;
+  bytes: number;
+  sealed: Uint8Array;
+  createdAt: string;
+  expiresAt: string;
+  consumedRunId: string | null;
+  consentMode: ConsentModeName | null;
+  dismissedAt: string | null;
+}
+
+export interface ActiveGrantRow {
+  grantId: string; projectId: string; pluginId: string; operationId: string; maxEffectClass: string; expiresAt: string; consentMode: ConsentModeName;
+}
+
+export type ReturnStateName = 'RETURN_READY' | 'INSERTED_UNSENT' | 'RETURN_STALE' | 'INSERT_FAILED';
+
 export interface ProvisionedOperationRow {
   pluginId: string;
   operationId: string;
@@ -384,6 +482,8 @@ export interface GrantRow {
   maxEffectClass: string;
   expiresAt: string;
   requiresConfirmation: boolean;
+  /** SW-062 (schema 7). */
+  consentMode?: ConsentModeName;
 }
 
 export interface RunRow {
@@ -456,6 +556,7 @@ export class SqliteLedger {
           }
           if (from < 5) this.db.exec(MIGRATION_V5_SQL);
           if (from < 6) this.db.exec(MIGRATION_V6_SQL);
+          if (from < 7) this.db.exec(MIGRATION_V7_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -573,11 +674,11 @@ export class SqliteLedger {
   // ---- grants -------------------------------------------------------------
   insertGrant(g: {
     grantId: string; principalId: string; projectId: string; pluginId: string; operationId: string;
-    maxEffectClass: string; expiresAtIso: string; requiresConfirmation: boolean;
+    maxEffectClass: string; expiresAtIso: string; requiresConfirmation: boolean; consentMode?: ConsentModeName;
   }): void {
     this.db
-      .prepare('INSERT INTO grants (grant_id, principal_id, project_id, plugin_id, operation_id, max_effect_class, expires_at, requires_confirmation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(g.grantId, g.principalId, g.projectId, g.pluginId, g.operationId, g.maxEffectClass, g.expiresAtIso, g.requiresConfirmation ? 1 : 0);
+      .prepare('INSERT INTO grants (grant_id, principal_id, project_id, plugin_id, operation_id, max_effect_class, expires_at, requires_confirmation, consent_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(g.grantId, g.principalId, g.projectId, g.pluginId, g.operationId, g.maxEffectClass, g.expiresAtIso, g.requiresConfirmation ? 1 : 0, g.consentMode ?? 'LOCAL_CONFIRM');
   }
 
   /** Trusted-local revocation: deletes one stored grant. Returns true if a grant was removed. */
@@ -596,16 +697,216 @@ export class SqliteLedger {
 
   findGrants(principalId: string, projectId: string, pluginId: string, operationId: string): GrantRow[] {
     const rows = this.db
-      .prepare('SELECT grant_id, max_effect_class, expires_at, requires_confirmation FROM grants WHERE principal_id = ? AND project_id = ? AND plugin_id = ? AND operation_id = ?')
+      .prepare('SELECT grant_id, max_effect_class, expires_at, requires_confirmation, consent_mode FROM grants WHERE principal_id = ? AND project_id = ? AND plugin_id = ? AND operation_id = ?')
       .all(principalId, projectId, pluginId, operationId) as Array<{
-        grant_id: string; max_effect_class: string; expires_at: string; requires_confirmation: number;
+        grant_id: string; max_effect_class: string; expires_at: string; requires_confirmation: number; consent_mode: ConsentModeName;
       }>;
     return rows.map((r) => ({
       grantId: r.grant_id,
       maxEffectClass: r.max_effect_class,
       expiresAt: r.expires_at,
       requiresConfirmation: r.requires_confirmation === 1,
+      consentMode: r.consent_mode,
     }));
+  }
+
+  /** Unexpired grants of one principal (for the workflow's operation list; C03 still decides admission). */
+  listActiveGrants(principalId: string, nowIso: string): ActiveGrantRow[] {
+    const rows = this.db
+      .prepare('SELECT grant_id, project_id, plugin_id, operation_id, max_effect_class, expires_at, consent_mode FROM grants WHERE principal_id = ? AND expires_at > ? ORDER BY project_id, plugin_id, operation_id, expires_at DESC LIMIT 64')
+      .all(principalId, nowIso) as Array<{ grant_id: string; project_id: string; plugin_id: string; operation_id: string; max_effect_class: string; expires_at: string; consent_mode: ConsentModeName }>;
+    return rows.map((r) => ({ grantId: r.grant_id, projectId: r.project_id, pluginId: r.plugin_id, operationId: r.operation_id, maxEffectClass: r.max_effect_class, expiresAt: r.expires_at, consentMode: r.consent_mode }));
+  }
+
+  // ---- installations (SW-062) ---------------------------------------------
+
+  /** Creates the installation and its stable principal in ONE transaction. The principal's initial token digest is random and already expired (unusable). */
+  createInstallation(i: { installationId: string; principalId: string; extensionOrigin: string; secretSha256: string; placeholderTokenSha256: string; nowIso: string }): void {
+    this.immediate(() => {
+      this.db.prepare('INSERT INTO principals (principal_id, exact_origin, token_sha256, token_expires_at, enabled) VALUES (?, ?, ?, ?, 1)').run(i.principalId, i.extensionOrigin, i.placeholderTokenSha256, i.nowIso);
+      this.db.prepare('INSERT INTO installations (installation_id, principal_id, extension_origin, secret_sha256, created_at) VALUES (?, ?, ?, ?, ?)').run(i.installationId, i.principalId, i.extensionOrigin, i.secretSha256, i.nowIso);
+    });
+  }
+
+  getInstallation(installationId: string): InstallationRow | undefined {
+    const r = this.db.prepare('SELECT * FROM installations WHERE installation_id = ?').get(installationId) as Record<string, unknown> | undefined;
+    return r && this.toInstallation(r);
+  }
+
+  listInstallations(): InstallationRow[] {
+    return (this.db.prepare('SELECT * FROM installations ORDER BY created_at').all() as Array<Record<string, unknown>>).map((r) => this.toInstallation(r));
+  }
+
+  private toInstallation(r: Record<string, unknown>): InstallationRow {
+    return {
+      installationId: String(r.installation_id), principalId: String(r.principal_id), extensionOrigin: String(r.extension_origin), secretSha256: String(r.secret_sha256),
+      failedAttempts: Number(r.failed_attempts), sessionsIssued: Number(r.sessions_issued), createdAt: String(r.created_at), revokedAt: (r.revoked_at as string | null) ?? null,
+    };
+  }
+
+  /**
+   * Atomic session issue: the installation must be unrevoked, not locked, bound to exactly this origin and present the right secret; then the principal's
+   * bearer digest is ROTATED (the previous bearer stops working at once). A wrong secret persists one failed attempt.
+   */
+  issueInstallationSession(input: { installationId: string; origin: string; secretSha256: string; tokenSha256: string; tokenExpiresAtIso: string; maxFailedAttempts: number }):
+    { kind: 'OK'; principalId: string } | { kind: 'REFUSED'; reason: 'UNKNOWN' | 'REVOKED' | 'ORIGIN' | 'LOCKED' | 'SECRET' | 'PRINCIPAL_DISABLED' } {
+    return this.immediate(() => {
+      const inst = this.getInstallation(input.installationId);
+      if (!inst) return { kind: 'REFUSED' as const, reason: 'UNKNOWN' as const };
+      if (inst.revokedAt !== null) return { kind: 'REFUSED' as const, reason: 'REVOKED' as const };
+      if (inst.extensionOrigin !== input.origin) return { kind: 'REFUSED' as const, reason: 'ORIGIN' as const };
+      if (inst.failedAttempts >= input.maxFailedAttempts) return { kind: 'REFUSED' as const, reason: 'LOCKED' as const };
+      if (!digestEquals(inst.secretSha256, input.secretSha256)) {
+        this.db.prepare('UPDATE installations SET failed_attempts = failed_attempts + 1 WHERE installation_id = ?').run(input.installationId);
+        return { kind: 'REFUSED' as const, reason: 'SECRET' as const };
+      }
+      if (!this.principalIsEnabled(inst.principalId)) return { kind: 'REFUSED' as const, reason: 'PRINCIPAL_DISABLED' as const };
+      this.db.prepare('UPDATE principals SET token_sha256 = ?, token_expires_at = ? WHERE principal_id = ?').run(input.tokenSha256, input.tokenExpiresAtIso, inst.principalId);
+      this.db.prepare('UPDATE installations SET sessions_issued = sessions_issued + 1, failed_attempts = 0 WHERE installation_id = ?').run(input.installationId);
+      return { kind: 'OK' as const, principalId: inst.principalId };
+    });
+  }
+
+  recordInstallationFailure(installationId: string): void {
+    this.db.prepare('UPDATE installations SET failed_attempts = failed_attempts + 1 WHERE installation_id = ?').run(installationId);
+  }
+
+  /** Revocation is one-way: the installation is marked revoked and its principal disabled (every bearer and grant stops authorizing at once). */
+  revokeInstallation(installationId: string, nowIso: string): boolean {
+    return this.immediate(() => {
+      const inst = this.getInstallation(installationId);
+      if (!inst || inst.revokedAt !== null) return false;
+      this.db.prepare('UPDATE installations SET revoked_at = ? WHERE installation_id = ?').run(nowIso, installationId);
+      this.db.prepare('UPDATE principals SET enabled = 0 WHERE principal_id = ?').run(inst.principalId);
+      return true;
+    });
+  }
+
+  // ---- durable captures (SW-062) ------------------------------------------
+
+  /** Idempotent: the id is derived from principal + content + document identity, so a repeated gesture on the same selection returns the same capture. */
+  storeCapture(c: { captureId: string; principalId: string; sha256: string; bytes: number; sealed: Uint8Array; createdAt: string; expiresAt: string }): { row: CaptureRow; duplicate: boolean } {
+    return this.immediate(() => {
+      const existing = this.getCaptureRow(c.captureId);
+      if (existing) {
+        if (existing.principalId !== c.principalId || existing.sha256 !== c.sha256) throw new Error('CAPTURE_ID_COLLISION');
+        if (existing.dismissedAt === null) return { row: existing, duplicate: true };
+        // the user dismissed it and captured the same selection again: it becomes current again only if it was never used for a run
+        if (existing.consumedRunId === null) {
+          this.db.prepare('DELETE FROM capture_snapshots WHERE capture_id = ?').run(c.captureId);
+        } else {
+          return { row: existing, duplicate: true };
+        }
+      }
+      this.db.prepare('INSERT INTO capture_snapshots (capture_id, principal_id, text_sha256, text_bytes, sealed, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(c.captureId, c.principalId, c.sha256, c.bytes, c.sealed, c.createdAt, c.expiresAt);
+      return { row: this.getCaptureRow(c.captureId) as CaptureRow, duplicate: false };
+    });
+  }
+
+  private getCaptureRow(captureId: string): CaptureRow | undefined {
+    const r = this.db.prepare('SELECT * FROM capture_snapshots WHERE capture_id = ?').get(captureId) as Record<string, unknown> | undefined;
+    return r && {
+      captureId: String(r.capture_id), principalId: String(r.principal_id), sha256: String(r.text_sha256), bytes: Number(r.text_bytes), sealed: r.sealed as Uint8Array,
+      createdAt: String(r.created_at), expiresAt: String(r.expires_at), consumedRunId: (r.consumed_run_id as string | null) ?? null,
+      consentMode: (r.consent_mode as ConsentModeName | null) ?? null, dismissedAt: (r.dismissed_at as string | null) ?? null,
+    };
+  }
+
+  getCapture(principalId: string, captureId: string): CaptureRow | undefined {
+    const r = this.getCaptureRow(captureId);
+    return r && r.principalId === principalId ? r : undefined;
+  }
+
+  /** The newest capture of this principal that the user did not dismiss (expired ones are reported as expired by the caller). */
+  latestCapture(principalId: string): CaptureRow | undefined {
+    const r = this.db.prepare('SELECT capture_id FROM capture_snapshots WHERE principal_id = ? AND dismissed_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1').get(principalId) as { capture_id: string } | undefined;
+    return r ? this.getCaptureRow(r.capture_id) : undefined;
+  }
+
+  dismissCapture(principalId: string, captureId: string, nowIso: string): boolean {
+    return Number(this.db.prepare('UPDATE capture_snapshots SET dismissed_at = ? WHERE capture_id = ? AND principal_id = ? AND dismissed_at IS NULL').run(nowIso, captureId, principalId).changes) === 1;
+  }
+
+  /** Binds a capture to its ONE run (first writer wins). Returns the bound run id (which may be an earlier run on a duplicate request). */
+  bindCaptureRun(principalId: string, captureId: string, runId: string, consent: ConsentModeName): string | undefined {
+    return this.immediate(() => {
+      const c = this.getCapture(principalId, captureId);
+      if (!c) return undefined;
+      if (c.consumedRunId !== null) return c.consumedRunId;
+      this.db.prepare('UPDATE capture_snapshots SET consumed_run_id = ?, consent_mode = ? WHERE capture_id = ? AND consumed_run_id IS NULL').run(runId, consent, captureId);
+      return runId;
+    });
+  }
+
+  /** Expired captures that never fed a run are deleted with their ciphertext. Consumed captures stay as the run's origin binding. */
+  purgeExpiredCaptures(nowIso: string): number {
+    return Number(this.db.prepare('DELETE FROM capture_snapshots WHERE consumed_run_id IS NULL AND expires_at <= ?').run(nowIso).changes);
+  }
+
+  // ---- return state machine (SW-062) ---------------------------------------
+
+  getReturnSnapshot(principalId: string, runId: string): ReturnSnapshotRow | undefined {
+    const row = this.db.prepare('SELECT return_id, run_id, project_id, text_sha256, text_bytes, text_content, created_at FROM return_snapshots WHERE run_id = ? AND principal_id = ?').get(runId, principalId) as
+      | { return_id: string; run_id: string; project_id: string; text_sha256: string; text_bytes: number; text_content: string; created_at: string } | undefined;
+    if (!row) return undefined;
+    const s: ReturnSnapshotRow = { returnId: row.return_id, runId: row.run_id, projectId: row.project_id, text: row.text_content, sha256: row.text_sha256, bytes: row.text_bytes, createdAt: row.created_at };
+    return sha256Hex(s.text) === s.sha256 && Buffer.byteLength(s.text, 'utf8') === s.bytes ? s : undefined;
+  }
+
+  getReturnSnapshotById(principalId: string, returnId: string): ReturnSnapshotRow | undefined {
+    const r = this.db.prepare('SELECT run_id FROM return_snapshots WHERE return_id = ? AND principal_id = ?').get(returnId, principalId) as { run_id: string } | undefined;
+    return r ? this.getReturnSnapshot(principalId, r.run_id) : undefined;
+  }
+
+  getCaptureByRun(principalId: string, runId: string): CaptureRow | undefined {
+    const r = this.db.prepare('SELECT capture_id FROM capture_snapshots WHERE consumed_run_id = ? AND principal_id = ?').get(runId, principalId) as { capture_id: string } | undefined;
+    return r ? this.getCaptureRow(r.capture_id) : undefined;
+  }
+
+  appendReturnTarget(returnId: string, reason: 'ORIGIN' | 'USER_REBIND', sealed: Uint8Array, nowIso: string): number {
+    return this.immediate(() => {
+      const n = (this.db.prepare('SELECT COALESCE(MAX(sequence_no), 0) + 1 AS n FROM return_targets WHERE return_id = ?').get(returnId) as { n: number }).n;
+      this.db.prepare('INSERT INTO return_targets (return_id, sequence_no, reason, sealed, created_at) VALUES (?, ?, ?, ?, ?)').run(returnId, n, reason, sealed, nowIso);
+      return n;
+    });
+  }
+
+  latestReturnTarget(returnId: string): { sequenceNo: number; reason: string; sealed: Uint8Array } | undefined {
+    const r = this.db.prepare('SELECT sequence_no, reason, sealed FROM return_targets WHERE return_id = ? ORDER BY sequence_no DESC LIMIT 1').get(returnId) as { sequence_no: number; reason: string; sealed: Uint8Array } | undefined;
+    return r && { sequenceNo: r.sequence_no, reason: r.reason, sealed: r.sealed };
+  }
+
+  latestReturnReceipt(returnId: string): { state: ReturnStateName; code: string | null; sequenceNo: number } | undefined {
+    const r = this.db.prepare('SELECT sequence_no, state, code FROM return_receipts WHERE return_id = ? ORDER BY sequence_no DESC LIMIT 1').get(returnId) as { sequence_no: number; state: ReturnStateName; code: string | null } | undefined;
+    return r && { state: r.state, code: r.code, sequenceNo: r.sequence_no };
+  }
+
+  /** Appends one receipt if `allowed(current)` says the transition is legal; all inside one transaction. */
+  appendReturnReceipt(returnId: string, next: ReturnStateName, code: string | null, editor: string | null, nowIso: string, allowed: (current: ReturnStateName) => boolean): { kind: 'OK'; state: ReturnStateName } | { kind: 'REJECTED'; current: ReturnStateName } {
+    return this.immediate(() => {
+      const cur = this.latestReturnReceipt(returnId)?.state ?? 'RETURN_READY';
+      if (!allowed(cur)) return { kind: 'REJECTED' as const, current: cur };
+      const n = (this.db.prepare('SELECT COALESCE(MAX(sequence_no), 0) + 1 AS n FROM return_receipts WHERE return_id = ?').get(returnId) as { n: number }).n;
+      this.db.prepare('INSERT INTO return_receipts (return_id, sequence_no, state, code, editor, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(returnId, n, next, code, editor, nowIso);
+      return { kind: 'OK' as const, state: next };
+    });
+  }
+
+  countReturnTargets(returnId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM return_targets WHERE return_id = ?').get(returnId) as { n: number }).n;
+  }
+
+  // ---- workflow preferences (SW-062) --------------------------------------
+
+  setPreference(principalId: string, p: { projectId: string; pluginId: string; operationId: string }, nowIso: string): void {
+    this.db.prepare('INSERT INTO workflow_preferences (principal_id, project_id, plugin_id, operation_id, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(principal_id) DO UPDATE SET project_id = excluded.project_id, plugin_id = excluded.plugin_id, operation_id = excluded.operation_id, updated_at = excluded.updated_at')
+      .run(principalId, p.projectId, p.pluginId, p.operationId, nowIso);
+  }
+
+  getPreference(principalId: string): { projectId: string; pluginId: string; operationId: string } | undefined {
+    const r = this.db.prepare('SELECT project_id, plugin_id, operation_id FROM workflow_preferences WHERE principal_id = ?').get(principalId) as { project_id: string; plugin_id: string; operation_id: string } | undefined;
+    return r && { projectId: r.project_id, pluginId: r.plugin_id, operationId: r.operation_id };
   }
 
   // ---- run intents --------------------------------------------------------

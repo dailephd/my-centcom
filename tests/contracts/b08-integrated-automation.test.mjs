@@ -1,0 +1,395 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
+import { startSecureDaemon } from '../../apps/daemon/dist/bootstrap/secureMain.js';
+import { assertOrInitializePrivateDataRoot } from '../../apps/daemon/dist/bootstrap/privateDataRoot.js';
+import { installPaths, daemonTreeDigest, sha256File, HOST_VERSION } from '../../apps/daemon/dist/bootstrap/installLayout.js';
+import { callNativeHost, createScratchProject, stageBenignScript, writeHostFiles, confirm } from '../../apps/daemon/dist/bootstrap/setup.js';
+import { windowsDpapi } from '../../apps/daemon/dist/storage/protectedSecrets.js';
+import { SqliteLedger } from '../../apps/daemon/dist/storage/sqliteLedger.js';
+
+/**
+ * SW-062 INTEGRATED ACCEPTANCE (automated part). Everything that can run without a physical gesture, the native side panel or chatgpt.com:
+ *
+ *   REAL: the compiled native bootstrap host as its own OS process (Chrome's framing and command line), the daemon as a DETACHED OS process started by that
+ *         host from the pinned files, SQLite, DPAPI, AES-GCM capture sealing, the restricted Job supervisor running the benign reference operation, and the
+ *         REAL secure worker source (bundled) driven through its message boundary.
+ *   EMULATED (declared boundary): the `chrome` API object. sendNativeMessage spawns the real host exactly as Chrome does; fetch adds the exact extension
+ *         Origin as Chromium does; tabs/scripting return what a page with the given URL, document id, nonce and selection would return. The DOM insertion
+ *         itself is covered in Chromium by tests/vertical/b08-workflow.probe.mjs and sw061-prosemirror-composer.test.mjs.
+ *   NOT RUN here: physical toolbar gesture, native side panel, live chatgpt.com, real model CLI.
+ */
+
+const ROOT = fs.realpathSync.native(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
+const ext = path.join(ROOT, 'apps', 'extension');
+const PARENT = path.join(ROOT, '.switchyard-data', 'sw062b');
+const SCRATCH = path.join(ROOT, '.switchyard-dev', 'cache', 'sw062b', 'b08');
+const EXT_ID = 'k'.repeat(32);
+const ORIGIN = `chrome-extension://${EXT_ID}`;
+const PANEL = `${ORIGIN}/sidepanel/index.html`;
+const SENDER = Object.freeze({ id: EXT_ID, url: PANEL, origin: ORIGIN, frameId: 0 });
+const PLUGIN = 'plugin.b08';
+const PLUGIN_RISK = 'plugin.b08risk';
+const OP = 'op.echo';
+const PROJECT = 'project.b08';
+const SRC = 'https://chatgpt.com/c/b08-conversation';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+const id = crypto.randomBytes(4).toString('hex');
+
+let dataRoot, paths, dbFile, secret, installation, projectRoot;
+const hostCalls = [];
+
+async function openLedger() {
+  for (let i = 0; ; i += 1) { try { return new SqliteLedger(dbFile); } catch (e) { if (i >= 20) throw e; await sleep(250); } }
+}
+const raw = (sql, ...a) => { const db = new DatabaseSync(dbFile, { readOnly: true }); try { return db.prepare(sql).all(...a).map((r) => ({ ...r })); } finally { db.close(); } };
+const launches = () => raw('SELECT COUNT(*) n FROM run_launches')[0].n;
+const runs = () => raw('SELECT COUNT(*) n FROM run_intents')[0].n;
+const runtime = () => { try { return JSON.parse(fs.readFileSync(path.join(dataRoot, 'run', 'daemon.json'), 'utf8')); } catch { return undefined; } };
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+async function killDaemon() {
+  const r = runtime();
+  if (r && alive(r.pid)) { process.kill(r.pid); for (let i = 0; i < 50 && alive(r.pid); i += 1) await sleep(100); }
+  await sleep(700); // Windows releases the dead process's file handles (WAL/SHM) shortly after it is reported gone
+  fs.rmSync(path.join(dataRoot, 'run', 'daemon.json'), { force: true });
+  fs.rmSync(path.join(dataRoot, 'run', 'daemon.lock'), { force: true });
+}
+
+function writeConfig(over = {}, macSecret = secret) {
+  const now = new Date().toISOString();
+  const node = fs.realpathSync.native(process.execPath);
+  return writeHostFiles(paths, {
+    schemaVersion: 1, hostVersion: HOST_VERSION, installationId: installation.installationId, extensionId: EXT_ID, extensionOrigin: ORIGIN, projectRoot: ROOT, dataRoot,
+    nodeExe: node, nodeSha256: sha256File(node), daemonEntry: paths.daemonEntry, daemonTreeSha256: daemonTreeDigest(ROOT),
+    approvedProject: { projectId: PROJECT, root: projectRoot }, devSmokeProfiles: true, protectedSecretB64: windowsDpapi.protect(Buffer.from(secret, 'utf8')).toString('base64'),
+    createdAt: now, updatedAt: now, ...over,
+  }, macSecret);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// The worker under a Chromium-like `chrome` boundary
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+const BUNDLE = buildSync({ entryPoints: [path.join(ext, 'src', 'background', 'secureWorker.ts')], bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'silent' }).outputFiles[0].text;
+
+function makeWorker(opts = {}) {
+  const st = { listener: undefined, clicked: undefined, tabs: new Map(), injections: [], lastError: undefined, panelsOpened: 0 };
+  const runtimeApi = {
+    id: EXT_ID,
+    getURL: (p) => `${ORIGIN}/${String(p).replace(/^\//, '')}`,
+    onMessage: { addListener: (fn) => { st.listener = fn; } },
+    getManifest: () => ({ version: '0.3.0' }),
+    get lastError() { return st.lastError; },
+    sendNativeMessage: (name, msg, cb) => {
+      hostCalls.push({ name, type: msg?.type });
+      if (opts.nativeError) { st.lastError = { message: opts.nativeError }; cb(undefined); st.lastError = undefined; return; }
+      callNativeHost(paths.nativeHostEntry, opts.configPath ?? paths.hostConfig, opts.callerOrigin ?? ORIGIN, msg).then((r) => cb(r), () => { st.lastError = { message: 'Native host has exited.' }; cb(undefined); st.lastError = undefined; });
+    },
+  };
+  const chrome = {
+    runtime: runtimeApi,
+    sidePanel: { setPanelBehavior: () => Promise.resolve(), open: () => { st.panelsOpened += 1; return Promise.resolve(); } },
+    action: { onClicked: { addListener: (fn) => { st.clicked = fn; } } },
+    tabs: { get: async (tabId) => { const t = st.tabs.get(tabId); if (!t) throw new Error('No tab'); return { id: tabId, windowId: t.windowId, active: t.active, url: t.granted ? t.url : undefined }; } },
+    scripting: {
+      executeScript: async ({ target, func, args }) => {
+        const t = st.tabs.get(target.tabId);
+        if (!t || !t.granted) throw new Error('Cannot access contents of the page');
+        st.injections.push({ func: func.name, args });
+        if (func.name === 'captureInPage') {
+          const base = { href: t.url, origin: new URL(t.url).origin, nonce: t.nonce, isTop: true };
+          return [{ frameId: 0, documentId: t.documentId, result: t.selection ? { ok: true, text: t.selection, ...base } : { ok: false, code: 'EMPTY_SELECTION', ...base } }];
+        }
+        if (func.name === 'insertInPage') {
+          if (args[1] !== t.nonce) return [{ frameId: 0, documentId: t.documentId, result: { ok: false, code: 'DOCUMENT_CHANGED' } }];
+          if (t.composer) return [{ frameId: 0, documentId: t.documentId, result: { ok: false, code: 'COMPOSER_NOT_EMPTY' } }];
+          t.composer = args[0];
+          return [{ frameId: 0, documentId: t.documentId, result: { ok: true, readback: args[0], editor: t.editor ?? 'TEXTAREA' } }];
+        }
+        throw new Error('unexpected injection ' + func.name);
+      },
+    },
+  };
+  // Chromium attaches the exact extension Origin to the worker's JSON POSTs; Node's fetch does not, so the boundary adds it (and nothing else).
+  const browserFetch = (url, init = {}) => { const { cache: _c, credentials: _cr, ...rest } = init; return fetch(url, { ...rest, headers: { ...(init.headers ?? {}), origin: ORIGIN } }); };
+  const sandbox = { chrome, fetch: browserFetch, URL, AbortSignal, TextDecoder, TextEncoder, Response, crypto: globalThis.crypto, Date, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout };
+  vm.createContext(sandbox);
+  vm.runInContext(BUNDLE, sandbox);
+  const send = (message, sender = SENDER) => new Promise((resolve) => { st.listener(message, sender, (r) => resolve(JSON.parse(JSON.stringify(r)))); });
+  const tab = (tabId, t) => st.tabs.set(tabId, { windowId: 1, active: true, granted: true, url: SRC, documentId: `DOC${tabId}A`, nonce: `nonce-${tabId}-a`, ...t });
+  const click = async (tabId) => { st.clicked({ id: tabId }); await sleep(10); };
+  const workflow = async (waitMs = 0, since = -1) => { const r = await send({ type: 'GET_WORKFLOW', sinceVersion: since, waitMs }); assert.equal(r.ok, true, JSON.stringify(r)); return r.view; };
+  /** Follows the push channel (bounded long-poll) until a phase is reached. No "check status" step exists. */
+  const until = async (phases, ms = 90000) => {
+    const seen = []; let v = await workflow(); const end = Date.now() + ms;
+    for (;;) { if (seen.at(-1) !== v.phase) seen.push(v.phase); if (phases.includes(v.phase)) return { v, seen }; if (Date.now() > end) throw new Error(`timeout; seen ${seen.join('>')} problem=${v.problem?.code}`); v = await workflow(20000, v.version); }
+  };
+  return { st, send, tab, click, workflow, until };
+}
+
+before(async () => {
+  assert.equal(process.platform, 'win32');
+  fs.mkdirSync(PARENT, { recursive: true }); fs.mkdirSync(SCRATCH, { recursive: true });
+  dataRoot = path.join(PARENT, `run-${id}`);
+  assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot });
+  paths = installPaths(ROOT, dataRoot);
+  dbFile = path.join(dataRoot, 'secure-ledger.db');
+  projectRoot = createScratchProject(path.join(SCRATCH, `project-${id}`));
+  const script = stageBenignScript(ROOT, path.join(SCRATCH, `benign-${id}`));
+  const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot, approvedProject: { projectId: PROJECT, root: projectRoot }, devSmokeProfiles: true, port: 0 });
+  try {
+    for (const p of [PLUGIN, PLUGIN_RISK]) await d.provisionedActions.provisionOperation({ pluginId: p, operationId: OP, profileId: 'reference-script-stdin', executablePath: fs.realpathSync.native(process.execPath), codeInputPath: script });
+    installation = d.authority.createInstallation(ORIGIN);
+    secret = installation.secret;
+    const exp = new Date(Date.now() + 3600e3);
+    d.authority.grantOperation(installation.principalId, PROJECT, PLUGIN, OP, 'read', exp, true, 'RUN_CLICK');
+    d.authority.grantOperation(installation.principalId, PROJECT, PLUGIN_RISK, OP, 'read', exp, true); // LOCAL_CONFIRM: needs the separate local confirmation
+    assert.throws(() => d.authority.grantOperation(installation.principalId, PROJECT, PLUGIN, OP, 'write_project', exp, true, 'RUN_CLICK'), /RUN_CLICK_REQUIRES_VERIFIED_READ/, 'a run-click grant can never be broader than verified read');
+  } finally { await d.close(); }
+  writeConfig();
+});
+
+after(async () => {
+  await killDaemon();
+  await sleep(800);
+  for (const d of [dataRoot, path.join(SCRATCH, `project-${id}`), path.join(SCRATCH, `benign-${id}`)]) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch { /* reported by the next run */ } }
+});
+
+describe('SW-062 (l) native messaging protocol: the real host process', () => {
+  const ping = (o = {}) => callNativeHost(paths.nativeHostEntry, o.config ?? paths.hostConfig, o.origin ?? ORIGIN, o.msg ?? { v: 1, type: 'PING' });
+  it('answers PING for exactly the pinned extension origin and refuses every other one', async () => {
+    assert.deepEqual(await ping(), { v: 1, ok: true, type: 'PONG', installed: true, hostVersion: HOST_VERSION });
+    assert.deepEqual(await ping({ origin: `chrome-extension://${'b'.repeat(32)}` }), { v: 1, ok: false, code: 'HOST_ORIGIN_MISMATCH' });
+  });
+  it('refuses malformed, unknown, extra-field and oversized messages with a fixed code (nothing is started)', async () => {
+    for (const msg of [{ v: 1, type: 'EXEC', cmd: 'calc.exe' }, { v: 2, type: 'PING' }, { v: 1, type: 'CONNECT', port: 1 }, 'hello', [1]]) {
+      assert.deepEqual(await ping({ msg }), { v: 1, ok: false, code: 'HOST_MESSAGE_INVALID' }, JSON.stringify(msg));
+    }
+    assert.deepEqual(await ping({ msg: { v: 1, type: 'PING', pad: 'x'.repeat(5000) } }), { v: 1, ok: false, code: 'HOST_MESSAGE_TOO_LARGE' });
+    assert.equal(runtime(), undefined, 'no daemon was started by a refused message');
+  });
+  it('a missing or tampered host configuration is refused before any start; a rebuilt daemon needs one re-consent', async () => {
+    assert.deepEqual(await ping({ config: path.join(dataRoot, 'install', 'absent.json') }), { v: 1, ok: false, code: 'HOST_NOT_INSTALLED' });
+    const good = fs.readFileSync(paths.hostConfig, 'utf8');
+    try {
+      const c = JSON.parse(good); c.nodeExe = 'C:\\Windows\\System32\\calc.exe'; fs.writeFileSync(paths.hostConfig, JSON.stringify(c));
+      assert.deepEqual(await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' }), { v: 1, ok: false, code: 'HOST_CONFIG_TAMPERED' });
+      writeConfig({ daemonTreeSha256: 'f'.repeat(64) }); // validly MACed, but the code on disk is not the code the user approved
+      assert.deepEqual(await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' }), { v: 1, ok: false, code: 'UPDATE_REQUIRES_RECONSENT' });
+      writeConfig({ nodeSha256: '0'.repeat(64) });
+      assert.deepEqual(await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' }), { v: 1, ok: false, code: 'INSTALL_INTEGRITY_FAILED' });
+      assert.equal(runtime(), undefined, 'nothing was started');
+    } finally { fs.writeFileSync(paths.hostConfig, good); }
+  });
+  it('a stale runtime record that points at a foreign local server (busy/reused port) is never trusted: a fresh pinned daemon is started', async () => {
+    const foreign = http.createServer((q, s) => { s.writeHead(200, { 'content-type': 'text/html' }); s.end('<html>not a daemon</html>'); });
+    await new Promise((r) => foreign.listen(0, '127.0.0.1', r));
+    try {
+      fs.mkdirSync(path.join(dataRoot, 'run'), { recursive: true });
+      fs.writeFileSync(path.join(dataRoot, 'run', 'daemon.json'), JSON.stringify({ schemaVersion: 1, port: foreign.address().port, pid: process.pid, instanceId: 'x' }));
+      const r = await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' });
+      assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.daemonStarted, true); assert.notEqual(r.port, foreign.address().port);
+      assert.match(r.bearerToken, /^[A-Za-z0-9_-]{16,}$/);
+    } finally { foreign.close(); await killDaemon(); }
+  });
+});
+
+describe('SW-062 integrated workflow through the real host, a detached daemon and the real worker', () => {
+  const SELECTION = '  Summarise README.txt in one line.\nKeep `code` and\ttabs exact.  ';
+  const EXPECTED = SELECTION + '\n'; // the benign reference operation echoes stdin plus one LF
+  let w, runId, returnId;
+
+  it('(a, l) without the native host the panel gets ONE actionable repair state, not NO_CAPTURE or raw ids', async () => {
+    const missing = makeWorker({ nativeError: 'Specified native messaging host not found.' });
+    let v = await missing.workflow();
+    assert.equal(v.phase, 'REPAIR'); assert.equal(v.problem.code, 'NATIVE_HOST_MISSING'); assert.match(v.problem.action, /setup/);
+    const forbidden = makeWorker({ nativeError: 'Access to the specified native messaging host is forbidden.' });
+    v = await forbidden.workflow();
+    assert.equal(v.problem.code, 'NATIVE_HOST_FORBIDDEN');
+    const foreign = makeWorker({ callerOrigin: `chrome-extension://${'c'.repeat(32)}` });
+    v = await foreign.workflow();
+    assert.equal(v.problem.code, 'HOST_ORIGIN_MISMATCH');
+  });
+
+  it('(a) toolbar click = capture + panel open; the host starts the daemon; preview is the exact selection; ZERO pairing steps', { timeout: 120000 }, async () => {
+    w = makeWorker();
+    w.tab(7, { selection: SELECTION });
+    const before = hostCalls.length;
+    await w.click(7);
+    const v = await w.workflow();
+    assert.equal(w.st.panelsOpened, 1, 'sidePanel.open was called from the gesture');
+    assert.equal(v.phase, 'CAPTURED', JSON.stringify(v.problem));
+    assert.equal(v.connection, 'CONNECTED');
+    assert.equal(v.capture.text, SELECTION); assert.equal(v.capture.sha256, sha(SELECTION)); assert.equal(v.capture.source, SRC);
+    assert.deepEqual(v.operations.map((o) => `${o.pluginId}:${o.consent}`).sort(), [`${PLUGIN}:RUN_CLICK`, `${PLUGIN_RISK}:LOCAL_CONFIRM`]);
+    assert.ok(hostCalls.slice(before).every((c) => c.type === 'CONNECT' && c.name === 'com.my_centcom.bridge'));
+    assert.ok(runtime()?.pid > 0 && alive(runtime().pid), 'a detached daemon process is running');
+    assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, 1);
+    assert.equal(fs.readFileSync(dbFile).includes(Buffer.from('Summarise README')), false, 'the capture is encrypted at rest');
+  });
+
+  it('(e, j) Run is one click: duplicate clicks create ONE run and ONE launch; status and the result preview arrive by push', { timeout: 150000 }, async () => {
+    const v0 = await w.workflow();
+    const runMsg = { type: 'RUN', captureId: v0.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true };
+    assert.equal((await w.send({ ...runMsg, userActivation: false })).code, 'NO_USER_ACTION');
+    const [a, b] = await Promise.all([w.send(runMsg), w.send(runMsg)]);
+    const ok = [a, b].filter((r) => r.ok);
+    assert.ok(ok.length >= 1 && [a, b].every((r) => r.ok || r.code === 'BUSY'), JSON.stringify([a, b]));
+    const again = await w.send(runMsg);
+    assert.equal(again.ok, true); assert.equal(again.duplicate, true); assert.equal(again.runId, ok[0].runId);
+    runId = ok[0].runId;
+    assert.equal(ok[0].consent, 'RUN_CLICK');
+    const { v, seen } = await w.until(['RETURN_READY', 'FAILED', 'UNKNOWN']);
+    assert.equal(v.phase, 'RETURN_READY', seen.join('>'));
+    assert.equal(v.ret.text, EXPECTED); assert.equal(v.ret.sha256, sha(EXPECTED));
+    returnId = v.ret.returnId;
+    assert.equal(runs(), 1); assert.equal(launches(), 1, 'exactly one process launch for three clicks');
+    assert.deepEqual(raw("SELECT reason FROM run_events WHERE run_id=? AND state='QUEUED'", runId), [{ reason: 'USER_RUN_CLICK' }]);
+  });
+
+  it('(b, c) worker stop / extension reload: a NEW worker resumes the finished result silently (0 re-pairings, no re-run)', { timeout: 60000 }, async () => {
+    const fresh = makeWorker(); // nothing survives in memory: this is what a terminated worker or a reloaded extension looks like
+    fresh.tab(7, { selection: SELECTION });
+    const v = await fresh.workflow();
+    assert.equal(v.phase, 'RETURN_READY'); assert.equal(v.ret.returnId, returnId); assert.equal(v.ret.text, EXPECTED);
+    assert.equal(launches(), 1);
+    w = fresh;
+  });
+
+  it('(i, k) Insert Draft writes exactly the result into the ORIGINAL tab/document, records INSERTED_UNSENT, never submits; a second insert is refused even after restart', { timeout: 60000 }, async () => {
+    assert.equal((await w.send({ type: 'INSERT_RETURN', returnId, userActivation: false })).code, 'NO_USER_ACTION');
+    const r = await w.send({ type: 'INSERT_RETURN', returnId, userActivation: true });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.receipt, { returnId, runId, sha256: sha(EXPECTED), bytes: Buffer.byteLength(EXPECTED), insertionMode: 'DOM_TEXTAREA', editor: 'TEXTAREA', readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' });
+    const ins = w.st.injections.filter((i) => i.func === 'insertInPage');
+    assert.equal(ins.length, 1); assert.deepEqual(JSON.parse(JSON.stringify(ins[0].args)), [EXPECTED, 'nonce-7-a']);
+    assert.ok(w.st.injections.every((i) => i.func === 'captureInPage' || i.func === 'insertInPage'), 'no other page function exists: nothing can press Enter or click Send');
+    assert.equal((await w.workflow()).phase, 'INSERTED_UNSENT');
+    const other = makeWorker(); other.tab(7, { selection: SELECTION, composer: '' });
+    await other.workflow();
+    assert.equal((await other.send({ type: 'INSERT_RETURN', returnId, userActivation: true })).code, 'ALREADY_INSERTED');
+  });
+
+  it('(d) daemon killed: the next panel request restarts it through the host; the immutable result and its receipt survive; nothing is relaunched', { timeout: 90000 }, async () => {
+    const pid0 = runtime().pid;
+    await killDaemon();
+    assert.equal(alive(pid0), false);
+    const fresh = makeWorker(); fresh.tab(7, { selection: SELECTION });
+    const v = await fresh.workflow();
+    assert.notEqual(runtime().pid, pid0, 'a new daemon process');
+    assert.equal(v.phase, 'INSERTED_UNSENT'); assert.equal(v.ret.text, EXPECTED); assert.equal(v.ret.returnId, returnId);
+    assert.equal(launches(), 1); assert.equal(runs(), 1);
+  });
+
+  it('(f) stale capture / changed tab or document never dispatch; a changed target is RETURN_STALE and an explicit rebind reuses the result without re-running', { timeout: 180000 }, async () => {
+    const x = makeWorker();
+    x.tab(8, { selection: 'second task' });
+    await x.click(8);
+    let v = await x.workflow();
+    assert.equal(v.phase, 'CAPTURED');
+    const run = (cap) => x.send({ type: 'RUN', captureId: cap, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+    const runsBefore = runs();
+    x.st.tabs.get(8).url = 'https://chatgpt.com/c/another-conversation';
+    assert.equal((await run(v.capture.captureId)).code, 'TAB_CHANGED');
+    x.st.tabs.get(8).url = SRC; x.st.tabs.get(8).nonce = 'nonce-8-reloaded';
+    assert.equal((await run(v.capture.captureId)).code, 'DOCUMENT_CHANGED');
+    x.st.tabs.get(8).active = false;
+    assert.equal((await run(v.capture.captureId)).code, 'TAB_CHANGED');
+    assert.equal((await run('cap.' + 'a'.repeat(32))).code, 'CAPTURE_NOT_FOUND');
+    assert.equal(runs(), runsBefore, 'no refusal created a run');
+    // a new page for the same tab: capture again, run, then the user navigates away before inserting
+    Object.assign(x.st.tabs.get(8), { active: true, nonce: 'nonce-8-b', documentId: 'DOC8B' });
+    await x.click(8);
+    v = await x.workflow();
+    const started = await run(v.capture.captureId);
+    assert.equal(started.ok, true, JSON.stringify(started));
+    const done = await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN']);
+    assert.equal(done.v.phase, 'RETURN_READY');
+    const launched = launches();
+    x.st.tabs.get(8).url = 'https://chatgpt.com/c/navigated-away';
+    const stale = await x.send({ type: 'INSERT_RETURN', returnId: done.v.ret.returnId, userActivation: true });
+    assert.equal(stale.code, 'RETURN_STALE');
+    assert.equal((await x.workflow()).phase, 'RETURN_STALE');
+    assert.equal(x.st.injections.filter((i) => i.func === 'insertInPage').length, 0, 'nothing was written anywhere');
+    // explicit rebind to the conversation now open in tab 9 (the user clicked the toolbar there with nothing selected)
+    x.tab(9, { url: 'https://chatgpt.com/c/target', documentId: 'DOC9', nonce: 'nonce-9' });
+    await x.click(9);
+    assert.equal((await x.workflow()).phase, 'RETURN_STALE', 'an empty-selection toolbar click does not discard the waiting result');
+    assert.equal((await x.send({ type: 'REBIND_RETURN', returnId: done.v.ret.returnId, tabId: 9, userActivation: false })).code, 'NO_USER_ACTION');
+    assert.equal((await x.send({ type: 'REBIND_RETURN', returnId: done.v.ret.returnId, tabId: 9, userActivation: true })).ok, true);
+    assert.equal((await x.workflow()).phase, 'RETURN_READY');
+    const ins = await x.send({ type: 'INSERT_RETURN', returnId: done.v.ret.returnId, userActivation: true });
+    assert.equal(ins.ok, true, JSON.stringify(ins));
+    assert.equal(x.st.tabs.get(9).composer, 'second task\n'); assert.equal(x.st.tabs.get(8).composer, undefined);
+    assert.equal(launches(), launched, 'rebinding never re-ran the operation');
+  });
+
+  it('(risk) an operation without a run-click grant waits for the separate LOCAL confirmation; the browser cannot approve it', { timeout: 150000 }, async () => {
+    const x = makeWorker();
+    x.tab(10, { selection: 'risky task', documentId: 'DOC10', nonce: 'nonce-10' });
+    await x.click(10);
+    const v = await x.workflow();
+    const r = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN_RISK, operationId: OP, userActivation: true });
+    assert.equal(r.ok, true); assert.equal(r.consent, 'LOCAL_CONFIRM'); assert.equal(r.lifecycleState, 'AWAITING_USER_APPROVAL');
+    assert.equal((await x.workflow()).phase, 'AWAITING_RISK_APPROVAL');
+    const l0 = launches();
+    await sleep(1500);
+    assert.equal(launches(), l0, 'nothing starts without the local confirmation');
+    const out = [];
+    const n = await confirm(ROOT, { dpapi: windowsDpapi, registry: { query: () => undefined, set() {}, remove() {} }, out: (l) => out.push(l), now: Date.now }, async () => 'yes', dataRoot);
+    assert.equal(n, 1, out.join('\n'));
+    assert.match(out.join('\n'), new RegExp(`PENDING run=${r.runId} project=${PROJECT} operation=${PLUGIN_RISK}/${OP} effect=read`));
+    const done = await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN']);
+    assert.equal(done.v.phase, 'RETURN_READY');
+    assert.deepEqual(raw("SELECT reason FROM run_events WHERE run_id=? AND state='QUEUED'", r.runId), [{ reason: 'LOCAL_RISK_CONFIRMATION' }]);
+  });
+
+  it('(g, h) a revoked grant, an expired capture and a revoked installation are refused with no run and no child process', { timeout: 120000 }, async () => {
+    const x = makeWorker();
+    x.tab(11, { selection: 'after revocation', documentId: 'DOC11', nonce: 'nonce-11' });
+    await x.click(11);
+    const v = await x.workflow();
+    await killDaemon();
+    const l = await openLedger();
+    try {
+      for (const g of l.findGrants(installation.principalId, PROJECT, PLUGIN, OP)) l.revokeGrant(g.grantId);
+    } finally { l.close(); }
+    const r0 = runs(); const l0 = launches();
+    const r = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+    assert.equal(r.code, 'OPERATION_NOT_SELECTED', 'the revoked operation is no longer offered');
+    assert.equal(runs(), r0); assert.equal(launches(), l0);
+    // expired capture (TTL passed while the daemon was down)
+    await killDaemon();
+    const db = new DatabaseSync(dbFile); try { db.prepare("UPDATE capture_snapshots SET expires_at='2000-01-01T00:00:00.000Z' WHERE capture_id=?").run(v.capture.captureId); } finally { db.close(); }
+    const e = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN_RISK, operationId: OP, userActivation: true });
+    assert.equal(e.code, 'CAPTURE_EXPIRED', 'an expired, unused capture cannot run'); assert.equal(runs(), r0);
+    // revoked installation: the host cannot obtain a session any more
+    await killDaemon();
+    const l2 = await openLedger(); try { assert.equal(l2.revokeInstallation(installation.installationId, new Date().toISOString()), true); } finally { l2.close(); }
+    const y = makeWorker();
+    const vy = await y.workflow();
+    assert.equal(vy.phase, 'REPAIR'); assert.equal(vy.problem.code, 'SESSION_REFUSED');
+    assert.equal(runs(), r0); assert.equal(launches(), l0);
+  });
+
+  it('(adversarial) no bearer, installation secret, captured text or source URL appears in worker diagnostics, daemon logs or the host log', async () => {
+    const x = makeWorker();
+    const diag = await x.send({ type: 'GET_DIAGNOSTICS' });
+    const logs = fs.readdirSync(path.join(dataRoot, 'logs')).map((f) => fs.readFileSync(path.join(dataRoot, 'logs', f), 'utf8')).join('\n');
+    assert.ok(logs.includes('SESSION_ISSUED') && logs.includes('DAEMON_START_REQUESTED'), 'the logs are real');
+    for (const [label, canary] of [['secret', secret], ['selection', 'Summarise README'], ['source url', 'b08-conversation'], ['risky', 'risky task']]) {
+      assert.equal(logs.includes(canary), false, `daemon/host logs contain ${label}`);
+      assert.equal(String(diag.text).includes(canary), false, `worker export contains ${label}`);
+    }
+    for (const m of logs.matchAll(/"bearer[^"]*":"([^"]+)"/gi)) assert.equal(m[1], '[REDACTED]');
+    assert.equal(fs.readFileSync(paths.hostConfig, 'utf8').includes(secret), false, 'the host config holds only the DPAPI blob');
+  });
+});

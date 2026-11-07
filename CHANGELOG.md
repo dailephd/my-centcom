@@ -2,6 +2,15 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Versions are internal milestones; no version has been published to an npm registry.
 
+## [Unreleased] - feature/v0.3.0
+
+### Added (SW-062 integrated automation and recovery; automated verification only, live Chrome acceptance pending)
+- One user-invoked setup entrypoint (`npm run centcom -- plan|install|update|status|selftest|confirm|stop|uninstall`); the per-user HKCU native-host registration is applied only with explicit `--register-native-host --consent`.
+- Chrome native messaging bootstrap host (`com.my_centcom.bridge`, exactly one allowed extension origin): silently (re-)establishes a short-lived loopback session for a revocable installation; starts the pinned, digest-verified daemon on demand, hidden.
+- Ledger schema 7 (additive): installations, RUN_CLICK consent mode on grants (verified read only, enforced by trigger), DPAPI/AES-GCM-sealed capture snapshots, return targets and an append-only return state machine, workflow preferences.
+- Durable capture → run → return workflow with idempotent one-click Run, bounded long-poll status push, automatic digest-checked return preview, explicit Insert Draft, RETURN_STALE and explicit rebind without re-running.
+- One-click side panel (single primary action per phase); the earlier manual controls remain as a recovery section.
+
 ## [0.2.0] - Internal walking skeleton (release candidate; date not assigned)
 
 Scope: M03 (walking skeleton, Gate G2) and M04 (critical connection verification, Gate G3, accepted for the bounded fixture scope). Details, evidence and limitations: `docs/releases/v0.2.0.md`.

@@ -409,7 +409,7 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
 
   it('builds ONE worker + the panel page with exactly the intended permissions; production allowlist is exactly https://chatgpt.com', async () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
-    assert.deepEqual(manifest.permissions, ['sidePanel', 'activeTab', 'scripting']);
+    assert.deepEqual(manifest.permissions, ['sidePanel', 'activeTab', 'scripting', 'nativeMessaging']); // SW-062
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
     assert.equal('content_scripts' in manifest, false);
     assert.deepEqual(fs.readdirSync(extDir).sort(), ['background.js', 'manifest.json', 'sidepanel']);
@@ -590,7 +590,8 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
   });
 
   it('secrets and prompts: bearer, approval and pairing codes never reach the panel DOM or console; the prompt text appears only in the intended preview; no visible window; no storage or cookies', async () => {
-    const dom = await panel.evaluate(() => document.documentElement.outerHTML.replace(document.getElementById('cap-text').outerHTML, ''));
+    // SW-062: the one-click panel adds ONE more intended read-only preview (#wf-text, textContent only); both previews are excluded, nothing else is.
+    const dom = await panel.evaluate(() => document.documentElement.outerHTML.replace(document.getElementById('cap-text').outerHTML, '').replace(document.getElementById('wf-text').outerHTML, ''));
     const all = JSON.stringify(consoleLog) + dom;
     for (const s of [...secrets.approvalCodes, ...secrets.pairCodes]) assert.equal(all.includes(s), false, 'a secret leaked into the page or console');
     assert.equal(all.includes('Please implement the change'), false, 'the captured prompt appears only inside the preview element');

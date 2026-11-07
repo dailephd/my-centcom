@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 
 /** SW-062: input that is not a recognisable message stays INVALID_REQUEST; a recognised message with a bad field is INVALID_FIELD (the field is named in the diag). */
-const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS']);
+const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS', 'GET_WORKFLOW', 'RUN', 'REBIND_RETURN', 'SET_DEFAULT', 'DISMISS', 'REPAIR']); // SW-062 workflow messages
 const badCode = (m) => (m === null || typeof m !== 'object' || Array.isArray(m) || Object.prototype.toString.call(m) !== '[object Object]' || typeof m.type !== 'string' || !KNOWN_TYPES.has(m.type) ? 'INVALID_REQUEST' : 'INVALID_FIELD');
 
 
@@ -271,7 +271,7 @@ describe('SW-055 static boundaries', () => {
   const build = read('scripts', 'build.mjs');
 
   it('manifest: exactly sidePanel + activeTab + scripting, loopback host only, no content scripts, no chatgpt.com or wildcard host permission', () => {
-    assert.deepEqual(manifest.permissions, ['sidePanel', 'activeTab', 'scripting']);
+    assert.deepEqual(manifest.permissions, ['sidePanel', 'activeTab', 'scripting', 'nativeMessaging']); // SW-062: nativeMessaging for the one-time bootstrap bridge
     assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
     for (const forbidden of ['content_scripts', 'externally_connectable', 'web_accessible_resources', 'optional_permissions', 'optional_host_permissions', 'commands']) assert.equal(forbidden in manifest, false, forbidden);
     const text = JSON.stringify(manifest).toLowerCase();
