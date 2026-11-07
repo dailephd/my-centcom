@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
@@ -199,6 +199,33 @@ describe('SW-062 (l) native messaging protocol: the real host process', () => {
       assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.daemonStarted, true); assert.notEqual(r.port, foreign.address().port);
       assert.match(r.bearerToken, /^[A-Za-z0-9_-]{16,}$/);
     } finally { foreign.close(); await killDaemon(); }
+  });
+  it('SW-063: a start lock left by a KILLED host (dead owner pid) is taken over at once instead of blocking the next connect', async () => {
+    fs.mkdirSync(path.join(dataRoot, 'run'), { recursive: true });
+    const dead = spawn(process.execPath, ['-e', '0'], { windowsHide: true, stdio: 'ignore' }); await new Promise((r) => dead.on('exit', r));
+    fs.writeFileSync(path.join(dataRoot, 'run', 'start.lock'), String(dead.pid));
+    try {
+      const t0 = Date.now();
+      const r = await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' });
+      assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.daemonStarted, true);
+      assert.ok(Date.now() - t0 < 20000, 'no wait for the lock timeout');
+      assert.equal(fs.existsSync(path.join(dataRoot, 'run', 'start.lock')), false, 'released');
+    } finally { await killDaemon(); }
+  });
+  it('SW-063: the daemon a host starts inherits NO handle of the host (the pipes close with the host; the daemon keeps running independently)', async () => {
+    const child = spawn(process.execPath, [paths.nativeHostEntry, '--config', paths.hostConfig, `${ORIGIN}/`, '--parent-window=0'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const closed = new Promise((r) => child.on('close', r));
+    let out = Buffer.alloc(0); child.stdout.on('data', (d) => { out = Buffer.concat([out, d]); });
+    const body = Buffer.from(JSON.stringify({ v: 1, type: 'CONNECT' })); const h = Buffer.alloc(4); h.writeUInt32LE(body.length, 0);
+    child.stdin.end(Buffer.concat([h, body]));
+    try {
+      const state = await Promise.race([closed.then(() => 'CLOSED'), sleep(25000).then(() => 'PIPES_HELD_OPEN')]);
+      assert.equal(state, 'CLOSED', 'a daemon that inherited the host pipes would keep stdout/stderr open after the host exited');
+      const reply = JSON.parse(out.subarray(4, 4 + out.readUInt32LE(0)).toString('utf8'));
+      assert.equal(reply.ok, true, JSON.stringify(reply)); assert.equal(reply.daemonStarted, true);
+      const rt = runtime(); assert.ok(rt && alive(rt.pid), 'the daemon outlives the host that started it');
+      await sleep(1500); assert.ok(alive(rt.pid), 'and keeps living');
+    } finally { await killDaemon(); }
   });
 });
 

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
@@ -112,10 +112,20 @@ export const productionHostDeps = (log?: DiagnosticLog): HostDeps => ({
       ...(process.env.LOCALAPPDATA ? { LOCALAPPDATA: process.env.LOCALAPPDATA } : {}), ...(process.env.APPDATA ? { APPDATA: process.env.APPDATA } : {}),
     };
     mkdirSync(env.TEMP, { recursive: true });
-    const child = spawn(cfg.nodeExe, [cfg.daemonEntry], { cwd: cfg.projectRoot, env, detached: true, windowsHide: true, shell: false, stdio: 'ignore' });
-    child.unref();
-    if (typeof child.pid !== 'number') throw new HostRefusal('DAEMON_START_FAILED');
-    return child.pid;
+    // SW-063: a plain detached Node spawn (libuv bInheritHandles=TRUE) hands the daemon every inheritable handle of THIS process, which includes the
+    // pipe ends Chrome gave the host. A daemon holding them keeps the browser's pipes open after the browser quits (measured: Playwright's close()
+    // never resolved while the daemon lived). Start-Process goes through ShellExecute, which inherits NO handles, so the daemon is fully independent of
+    // Chrome. The short-lived PowerShell only carries three pinned paths (via its private environment, removed before the daemon starts) and exits.
+    for (const v of [cfg.nodeExe, cfg.daemonEntry, cfg.projectRoot]) if (/["'%\r\n`$;&|<>^]/.test(v)) throw new HostRefusal('DAEMON_START_FAILED');
+    const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const script = "$n=$env:MC_N;$e=$env:MC_E;$c=$env:MC_C;Remove-Item Env:MC_N,Env:MC_E,Env:MC_C;" +
+      "$p=Start-Process -FilePath $n -ArgumentList ('\"'+$e+'\"') -WorkingDirectory $c -WindowStyle Hidden -PassThru;[Console]::Out.Write($p.Id)";
+    const r = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: { ...env, MC_N: cfg.nodeExe, MC_E: cfg.daemonEntry, MC_C: cfg.projectRoot }, windowsHide: true, shell: false, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000,
+    });
+    const pid = Number((r.stdout ?? '').trim());
+    if (r.status !== 0 || !Number.isInteger(pid) || pid <= 0) throw new HostRefusal('DAEMON_START_FAILED');
+    return pid;
   },
 });
 
@@ -173,7 +183,10 @@ export async function connect(cfg: HostConfigV1, deps: HostDeps): Promise<Native
   const startLock = join(runDir, 'start.lock');
   let iStart = false;
   try { writeFileSync(startLock, String(process.pid), { flag: 'wx' }); iStart = true; } catch {
-    try { if (deps.now() - statSync(startLock).mtimeMs > deps.startTimeoutMs) { rmSync(startLock, { force: true }); writeFileSync(startLock, String(process.pid), { flag: 'wx' }); iStart = true; } } catch { /* another host owns the start */ }
+    // SW-063: a host killed right after taking the lock must not block the next connect for the whole timeout. The lock records its owner's pid, so a
+    // dead owner releases it at once. (If two hosts race this takeover the daemon's own single-instance lock still admits exactly one daemon.)
+    const ownerDead = (): boolean => { try { const h = Number(readFileSync(startLock, 'utf8').trim()); return Number.isInteger(h) && h > 0 && !pidAlive(h); } catch { return false; } };
+    try { if (ownerDead() || deps.now() - statSync(startLock).mtimeMs > deps.startTimeoutMs) { rmSync(startLock, { force: true }); writeFileSync(startLock, String(process.pid), { flag: 'wx' }); iStart = true; } } catch { /* another host owns the start */ }
   }
   try {
     let childPid: number | undefined;
