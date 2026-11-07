@@ -1,26 +1,33 @@
 /**
- * Composer insertion (C01), B05 + SW-060 editor adapter + SW-061 ProseMirror adapter. This function is NOT a content script and is never declared in the
- * manifest: the secure worker passes it to chrome.scripting.executeScript as `func` (ISOLATED world, one tab, main frame only), so Chrome serialises it.
- * It must therefore stay fully self-contained: no imports, no module-level references, no chrome.* API.
+ * Composer insertion (C01), B05 + SW-060 editor adapter + SW-061 ProseMirror adapter + SW-064 native-editing mechanism. This function is NOT a content
+ * script and is never declared in the manifest: the secure worker passes it to chrome.scripting.executeScript as `func` (ISOLATED world, one tab, main
+ * frame only), so Chrome serialises it. It must therefore stay fully self-contained: no imports, no module-level references, no chrome.* API.
  *
  * Contract. It writes `text` into the page's single supported composer as a DRAFT and nothing else:
  *  - top-level document only, and only the document the worker captured from (the per-document nonce kept in the isolated world by the capture
  *    function must equal `expectedNonce`; a reloaded or replaced document has none);
  *  - exactly ONE candidate composer. A candidate is either an element with id "prompt-textarea" (the legacy shape) or a ProseMirror editor: a DIV with
  *    class "ProseMirror", role "textbox", aria-multiline "true" and contenteditable "true"/"". The real chatgpt.com composer is the latter and carries NO
- *    id (SW-061: the id-only lookup found nothing and reported COMPOSER_UNAVAILABLE). Any other contenteditable is never a candidate. Zero candidates
- *    (COMPOSER_UNAVAILABLE), several (COMPOSER_AMBIGUOUS), or one that is hidden, disabled or read-only are refused and nothing is changed. Editors:
+ *    id. Any other contenteditable is never a candidate. Zero candidates (COMPOSER_UNAVAILABLE), several (COMPOSER_AMBIGUOUS), or one that is hidden,
+ *    disabled or read-only are refused and nothing is changed. Editors:
  *      TEXTAREA        a <textarea>: the value property is set;
- *      PROSEMIRROR     the validated ProseMirror editor: literal text nodes, one <p> per line, no HTML parsing anywhere. ProseMirror's own DOM observer
- *                      turns that mutation into an editor transaction; the editor is given time to settle, the DOM is then read back, AND the editor's
- *                      empty-placeholder marker (data-empty-paragraph) must have cleared, which is the evidence that the editor model, not only the DOM,
- *                      holds the text;
- *      CONTENTEDITABLE any other id "prompt-textarea" contenteditable block editor: same literal-text mechanism and the same settle and readback.
+ *      PROSEMIRROR     the validated ProseMirror editor, and
+ *      CONTENTEDITABLE any other id "prompt-textarea" contenteditable block editor, both edited through the BROWSER'S NATIVE EDITING COMMANDS
+ *                      (SW-064): the composer is focused, a caret is placed in its first block, then document.execCommand('insertText') writes each line
+ *                      and document.execCommand('insertParagraph') separates lines. These are real user-level edits (beforeinput/input events, selection
+ *                      and DOM mutation produced by the browser itself), which the editor's own input handling turns into a transaction. The former
+ *                      mechanism (replacing the editor's paragraphs with foreign DOM nodes) only worked if the editor happened to adopt a foreign
+ *                      mutation, and a live editor that did not adopt it showed the text briefly and then dropped it. No HTML is parsed (literal text
+ *                      only), no clipboard, no synthetic paste or key event;
  *    A non-empty draft is never touched;
- *  - it never presses Enter, never clicks, never submits a form, never focuses anything and never reads or writes the clipboard;
- *  - the editor content is read back after it settled. Anything but an exact, stable readback is ROLLED BACK to the original empty state and the
- *    result says truthfully whether the original state really came back (`restored`). INSERTED is only ever reported for an exact readback.
- * The result carries a fixed code only (plus a fixed-vocabulary, count-only `detail`), and the readback text on success so the worker can compare it again.
+ *  - it never presses Enter or any key, never clicks, never submits a form, never reads or writes the clipboard. It DOES focus the composer (needed for
+ *    native editing) and leaves it focused so the draft stays visible and editable;
+ *  - success needs ALL of: the exact text in every block, the expected block shape, the editor's empty-placeholder marker cleared, and that exact state
+ *    held across repeated reads for a stable window (an editor that reverts or normalizes the change asynchronously is caught). Anything else is ROLLED
+ *    BACK to the original empty state (select-all + native delete) and the result says truthfully whether the original state really came back
+ *    (`restored`). INSERTED is only ever reported for an exact, stable readback; READBACK_MISMATCH is never downgraded.
+ * The result carries a fixed code only, a fixed-vocabulary count-only `detail`, and (failures after the page was touched) a privacy-preserving `diag`
+ * string made only of stage, byte lengths, a short non-reversible checksum of each side, the first mismatch offset and character CATEGORIES. Never text.
  */
 export interface InsertResult {
   ok: boolean;
@@ -31,6 +38,8 @@ export interface InsertResult {
   restored?: boolean;
   /** Count-only diagnostic token, e.g. "CANDIDATES=0". Never page text. */
   detail?: string;
+  /** Privacy-preserving mismatch diagnostics, e.g. "S=SETTLE E=21 O=0 F=0 X=SPACE C=END D=1A2B3C4D.811C9DC5 P=1 R=1". Never page text. */
+  diag?: string;
 }
 
 export async function insertInPage(text: string, expectedNonce: string): Promise<InsertResult> {
@@ -77,56 +86,101 @@ export async function insertInPage(text: string, expectedNonce: string): Promise
       return el.textContent === '' && placeholderOnly && el.childNodes.length === blocks.length;
     };
     if (!emptyShape()) return { ok: false, code: 'COMPOSER_NOT_EMPTY' };
+    if (text.indexOf('\r') >= 0) return { ok: false, code: 'COMPOSER_UNSUPPORTED', detail: 'CARRIAGE_RETURN' };
     const marker = '[data-empty-paragraph="true"]';
     const hadMarker = el.querySelector(marker) !== null;
-    const saved = Array.from(el.childNodes);
     const lines = text.split('\n');
-    const made: HTMLElement[] = lines.map((line) => {
-      const p = document.createElement('p');
-      if (line.length === 0) p.appendChild(document.createElement('br'));
-      else p.appendChild(document.createTextNode(line));
-      return p;
-    });
-    const read = (): { dom: string; shapeOk: boolean } => ({
-      dom: Array.from(el.children).map((b) => b.textContent ?? '').join('\n'),
-      shapeOk: el.children.length === lines.length && el.childNodes.length === lines.length,
-    });
-    // The editor owns its DOM: wait until it has processed the mutation. Bounded; settled = the exact text is there and (for the marker-bearing
-    // ProseMirror placeholder) the editor has cleared its own empty marker.
-    const accepted = async (): Promise<boolean> => {
-      for (let i = 0; i < 12; i += 1) {
-        await sleep(i === 0 ? 0 : 40);
-        if (!el.isConnected) return false;
-        const r = read();
-        if (r.dom === text && r.shapeOk && (!hadMarker || text === '' || el.querySelector(marker) === null)) return true;
-      }
-      return false;
+
+    // ---- privacy-preserving diagnostics: lengths, short checksums, first mismatch offset and character categories only ----
+    const h32 = (s: string): string => {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+      return h.toString(16).toUpperCase().padStart(8, '0');
     };
-    // Reuse the editor's own empty paragraph for the first line (its empty-placeholder marker is then the editor's to clear, so the marker is a real
-    // acceptance signal); only the remaining lines are new blocks. Without an existing paragraph every block is new.
-    const first = el.children.length === 1 && el.firstChild === el.firstElementChild && el.firstElementChild?.tagName === 'P' ? el.firstElementChild : null;
-    const firstKids = first ? Array.from(first.childNodes) : [];
-    if (first) { first.replaceChildren(...Array.from(made[0].childNodes)); el.append(...made.slice(1)); } else el.replaceChildren(...made);
-    fire();
-    if (await accepted()) {
-      await sleep(60); // it must also STAY: an editor that reverts the foreign mutation shows the empty state again moments later
+    const cat = (c: string | undefined): string => {
+      if (c === undefined) return 'END';
+      if (c === ' ') return 'SPACE';
+      if (c === ' ') return 'NBSP';
+      if (c === '\t') return 'TAB';
+      if (c === '\n') return 'NEWLINE';
+      if (/\s/.test(c)) return 'OTHERWS';
+      if (/[A-Za-z]/.test(c)) return 'LETTER';
+      if (/[0-9]/.test(c)) return 'DIGIT';
+      return c.charCodeAt(0) > 0x7f ? 'NONASCII' : 'PUNCT';
+    };
+    const nbytes = (s: string): number => new TextEncoder().encode(s).length;
+    const diagOf = (stage: string, observed: string, rolledBack: boolean | undefined): string => {
+      let off = 0;
+      while (off < text.length && off < observed.length && text[off] === observed[off]) off += 1;
+      const ph = el.isConnected && el.querySelector(marker) !== null ? 1 : 0;
+      const parts = [`S=${stage}`, `E=${nbytes(text)}`, `O=${nbytes(observed)}`, `F=${off}`, `X=${cat(text[off])}`, `C=${cat(observed[off])}`, `D=${h32(text)}.${h32(observed)}`, `P=${ph}`];
+      if (rolledBack !== undefined) parts.push(`R=${rolledBack ? 1 : 0}`);
+      return parts.join(' ').slice(0, 100);
+    };
+
+    const read = (): { dom: string; shapeOk: boolean } => {
+      const blocks = Array.from(el.children);
+      return {
+        dom: blocks.map((b) => b.textContent ?? '').join('\n'),
+        shapeOk: blocks.length === lines.length && el.childNodes.length === blocks.length && blocks.every((b) => Array.from(b.children).every((c) => c.tagName === 'BR')),
+      };
+    };
+    // the editor model, not only the DOM, holds the text: the DOM is exact, the shape is exact AND the editor's own empty marker is gone
+    const exact = (): boolean => {
+      if (!el.isConnected) return false;
       const r = read();
-      if (el.isConnected && r.dom === text && r.shapeOk && (!hadMarker || text === '' || el.querySelector(marker) === null)) {
-        return { ok: true, readback: r.dom, editor: isPm ? 'PROSEMIRROR' : 'CONTENTEDITABLE' };
-      }
+      return r.dom === text && r.shapeOk && (!hadMarker || text === '' || el.querySelector(marker) === null);
+    };
+    const selectIn = (node: Node, whole: boolean): void => {
+      const sel = window.getSelection();
+      if (!sel) return;
+      const range = document.createRange();
+      if (whole) range.selectNodeContents(node); else { range.setStart(node, 0); range.collapse(true); }
+      sel.removeAllRanges();
+      sel.addRange(range);
+    };
+
+    // ---- native editing: focus, caret in the first block, one insertText per line and one insertParagraph between lines ----
+    el.focus({ preventScroll: true });
+    if (document.activeElement !== el) return { ok: false, code: 'COMPOSER_UNAVAILABLE', detail: 'CANDIDATE_NOT_FOCUSABLE' };
+    selectIn(el.firstElementChild ?? el, false);
+    let execOk = true;
+    for (let i = 0; i < lines.length && execOk; i += 1) {
+      if (i > 0) execOk = document.execCommand('insertParagraph');
+      if (execOk && lines[i].length > 0) execOk = document.execCommand('insertText', false, lines[i]);
     }
-    // not exactly held: put the original empty state back and verify it truly came back
+
+    // ---- prove persistence: the exact state must appear AND stay for a stable window; an editor that reverts or normalizes later is caught ----
+    const STABLE_MS = 600; const DEADLINE_MS = 3000;
+    const t0 = Date.now();
+    let exactSince = -1; let stage = execOk ? 'SETTLE' : 'EXEC'; let ok = false;
+    while (execOk && Date.now() - t0 < DEADLINE_MS) {
+      await sleep(40);
+      if (!el.isConnected) { stage = 'DETACHED'; break; }
+      if (exact()) {
+        if (exactSince < 0) exactSince = Date.now();
+        if (Date.now() - exactSince >= STABLE_MS) { ok = true; break; }
+      } else if (exactSince >= 0) { stage = 'STABLE'; break; } // was exact, then the editor changed it
+    }
+    if (ok) return { ok: true, readback: read().dom, editor: isPm ? 'PROSEMIRROR' : 'CONTENTEDITABLE' };
+
+    // ---- not exactly held: restore the original empty state through the same native path and verify it truly came back ----
+    const observed = el.isConnected ? read().dom : '';
     let restored = false;
     if (el.isConnected) {
-      if (first) first.replaceChildren(...firstKids); // the reused paragraph goes back to exactly what it held, wherever it is now
-      if (first && first.parentNode === el && el.firstChild === first) { while (el.lastChild !== first) el.removeChild(el.lastChild as Node); } else el.replaceChildren(...saved);
-      fire();
-      for (let i = 0; i < 8 && !restored; i += 1) {
+      el.focus({ preventScroll: true });
+      selectIn(el, true);
+      document.execCommand('delete');
+      for (let i = 0; i < 10 && !restored; i += 1) {
         await sleep(i === 0 ? 0 : 40);
         restored = el.isConnected && emptyShape() && (!hadMarker || el.querySelector(marker) !== null);
       }
+      if (restored) { // an editor may re-adopt text late: the original state must also STAY back
+        await sleep(300);
+        restored = el.isConnected && emptyShape() && (!hadMarker || el.querySelector(marker) !== null);
+      }
     }
-    return { ok: false, code: 'READBACK_MISMATCH', restored };
+    return { ok: false, code: 'READBACK_MISMATCH', restored, diag: diagOf(stage, observed, restored) };
   }
   return { ok: false, code: 'COMPOSER_UNSUPPORTED' };
 }

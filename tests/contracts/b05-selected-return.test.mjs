@@ -489,10 +489,17 @@ describe('SW-058 static boundaries', () => {
   const snaps = strip(fs.readFileSync(path.join(ROOT, 'apps', 'daemon', 'src', 'artifacts', 'returnSnapshots.ts'), 'utf8'));
 
   it('the insertion function writes a draft and nothing else: no HTML, no eval, no clipboard, no key press, no click, no submit, no chrome API, no import', () => {
-    for (const bad of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'execCommand', 'clipboard', 'eval(', 'new Function', 'chrome.', 'import ', 'require(', 'fetch(', 'XMLHttpRequest', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB',
-      'KeyboardEvent', 'MouseEvent', '.click(', '.submit(', 'requestSubmit', 'form.', "'keydown'", "'keypress'", "'Enter'", '.focus(', 'location.', 'window.open', 'postMessage']) {
+    for (const bad of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'clipboard', 'eval(', 'new Function', 'chrome.', 'import ', 'require(', 'fetch(', 'XMLHttpRequest', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB',
+      'KeyboardEvent', 'MouseEvent', '.click(', '.submit(', 'requestSubmit', 'form.', "'keydown'", "'keypress'", "'Enter'", 'location.', 'window.open', 'postMessage']) {
       assert.equal(insertTs.includes(bad), false, bad);
     }
+    // SW-064 (deliberate change of this pin): native editing replaces foreign DOM writes. execCommand is allowed ONLY for the three plain-text commands
+    // below, and the composer is focused exactly twice (before the write and before a rollback) - never any other element.
+    const cmds = Array.from(insertTs.matchAll(/execCommand\(\s*'([A-Za-z]+)'/g)).map((m) => m[1]).sort();
+    assert.deepEqual(cmds, ['delete', 'insertParagraph', 'insertText'], 'only the reviewed plain-text editing commands');
+    assert.equal((insertTs.match(/execCommand\(/g) ?? []).length, 3, 'no execCommand with a computed command name');
+    assert.equal((insertTs.match(/\.focus\(/g) ?? []).length, 2); assert.equal((insertTs.match(/\bel\.focus\(/g) ?? []).length, 2, 'only the validated composer is ever focused');
+    assert.equal(/['"](cut|paste|copy|insertHTML|insertHtml|insertImage|createLink|paste)['"]/.test(insertTs), false, 'no clipboard-like or HTML-producing editing command');
     assert.equal((insertTs.match(/dispatchEvent/g) ?? []).length, 1, 'one dispatch site, firing only the input event (write and rollback share it)');
     assert.equal((insertTs.match(/new Event\('input', \{ bubbles: true \}\)/g) ?? []).length, 1); assert.equal((insertTs.match(/new [A-Za-z]*Event\(/g) ?? []).length, 1, 'no other event type is ever constructed'); assert.equal(/innerHTML|outerHTML|DOMParser|createContextualFragment/.test(insertTs), false, 'text nodes only: no HTML parsing');
     assert.match(insertTs, /window !== window\.top/); assert.match(insertTs, /__centcomDocNonce/); assert.match(insertTs, /el\.value !== ''/); assert.match(insertTs, /readback !== text/);

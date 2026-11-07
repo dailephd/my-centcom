@@ -100,6 +100,8 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/daemon/src/runtime/benign/referenceEcho.mjs - C06 benign DEV_SMOKE reference script (no model, no network) for the self-test and smoke setup
   packages/contracts/src/automation.ts            - Shared native/bootstrap/workflow schemas
   tests/contracts/b08-integrated-automation.test.mjs, tests/contracts/b08-setup-install.test.mjs, tests/vertical/b08-workflow.probe.mjs
+  [SW-064, existing owners] apps/extension/src/content/secureInsert.ts (native-editing insertion + diag), apps/extension/src/background/secureWorker.ts (diag in the failure note);
+    tests/fixtures/pmRealEditor.mjs and tests/vertical/sw064-prosemirror-real-editor.test.mjs (real ProseMirror EditorState fixture); dev-only packages prosemirror-{model,state,view,transform,schema-basic,keymap,commands}.
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.

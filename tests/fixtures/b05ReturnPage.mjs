@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { editorBundle } from './pmRealEditor.mjs';
 
 /**
  * SW-058 SYNTHETIC ChatGPT-LIKE page for the B05 return probe. It is NOT chatgpt.com and proves nothing about the real site's editor. It offers:
@@ -50,14 +51,18 @@ window.composerHtmlShape = () => { const el = document.querySelector(COMPOSER_SE
 // collapses blank lines, so the editor cannot hold the text exactly) | junk (replaces ANY foreign change with other content, so a rollback cannot succeed).
 window.pmSim = (el, mode) => {
   let model = [''];
+  // SW-064: like a real editor view, keep the caret where it was across a re-render (the simulator used to drop it, which a real ProseMirror never does)
+  const saveCaret = () => { const sel = getSelection(); if (!sel.rangeCount || !el.contains(sel.anchorNode)) return null; let b = sel.anchorNode; while (b && b.parentNode !== el) b = b.parentNode; if (!b) return null; return { idx: Array.from(el.children).indexOf(b), off: sel.anchorNode.nodeType === 3 ? sel.anchorOffset : (sel.anchorOffset > 0 ? (b.textContent || '').length : 0) }; };
+  const restoreCaret = (c) => { if (!c) return; const p = el.children[Math.min(c.idx, el.children.length - 1)]; if (!p) return; const sel = getSelection(); const r = document.createRange(); const t = p.firstChild; if (t && t.nodeType === 3) r.setStart(t, Math.min(c.off, t.length)); else r.setStart(p, 0); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); };
   const render = () => {
+    const caret = saveCaret();
     const ps = model.map((line, i) => {
       const p = document.createElement('p');
       if (model.length === 1 && line === '') { p.setAttribute('data-empty-paragraph', 'true'); p.setAttribute('data-placeholder', 'Ask ChatGPT'); p.className = 'placeholder before:composer-placeholder'; }
       if (line === '') { const br = document.createElement('br'); br.className = 'ProseMirror-trailingBreak'; p.appendChild(br); } else p.appendChild(document.createTextNode(line));
       return p;
     });
-    obs.disconnect(); el.replaceChildren(...ps); obs.observe(el, { childList: true, subtree: true, characterData: true });
+    obs.disconnect(); el.replaceChildren(...ps); obs.observe(el, { childList: true, subtree: true, characterData: true }); restoreCaret(caret);
   };
   const onMut = () => {
     if (mode === 'deaf') return;
@@ -81,10 +86,11 @@ window.hide = () => { document.getElementById('prompt-textarea').style.display =
 window.kind = (k) => {
   const slot = document.getElementById('slot');
   // ProseMirror-LIKE shape only (a block editor with an empty placeholder paragraph). It is NOT the real site's editor.
-  const ED = (attrs, inner) => '<div id="prompt-textarea" class="ProseMirror" ' + attrs + ' style="min-height:3em;border:1px solid #888">' + inner + '</div>';
-  const PM = (extra) => '<div contenteditable="true" aria-multiline="true" dir="auto" role="textbox" spellcheck="true" tabindex="0" translate="no" class="ProseMirror" data-composer-markdown="" aria-label="Ask ChatGPT" data-virtualkeyboard="true" style="min-height:3em;border:1px solid #888"' + (extra || '') + '></div>';
+  const ED = (attrs, inner) => '<div id="prompt-textarea" class="ProseMirror" ' + attrs + ' style="min-height:3em;border:1px solid #888;white-space:pre-wrap">' + inner + '</div>';
+  const PM = (extra) => '<div contenteditable="true" aria-multiline="true" dir="auto" role="textbox" spellcheck="true" tabindex="0" translate="no" class="ProseMirror" data-composer-markdown="" aria-label="Ask ChatGPT" data-virtualkeyboard="true" style="min-height:3em;border:1px solid #888;white-space:pre-wrap"' + (extra || '') + '></div>';
   const pm = (mode, extra) => { slot.innerHTML = PM(extra); window.pmSim(slot.firstElementChild, mode); };
-  if (k === 'pm') pm('accept');
+  if (k === 'realpm') { slot.innerHTML = ''; const h = document.createElement('div'); slot.appendChild(h); window.mountEditor(h, { mode: 'normal' }); } // SW-064: REAL ProseMirror (EditorState), page /realpm only
+  else if (k === 'pm') pm('accept');
   else if (k === 'pmlate') pm('late');
   else if (k === 'pmrevert') pm('revert');
   else if (k === 'pmdeaf') pm('deaf');
@@ -94,8 +100,8 @@ window.kind = (k) => {
   else if (k === 'pmhidden') { pm('accept'); slot.firstElementChild.style.display = 'none'; }
   else if (k === 'pmreadonly') pm('accept', ' aria-readonly="true"');
   else if (k === 'pmtwin') { slot.innerHTML = PM() + PM(); window.pmSim(slot.children[0], 'accept'); window.pmSim(slot.children[1], 'accept'); }
-  else if (k === 'pmbare') slot.innerHTML = '<div contenteditable="true" class="notes" style="min-height:3em;border:1px solid #888"><p><br></p></div>';
-  else if (k === 'pmnorole') slot.innerHTML = '<div contenteditable="true" class="ProseMirror" style="min-height:3em;border:1px solid #888"><p><br></p></div>';
+  else if (k === 'pmbare') slot.innerHTML = '<div contenteditable="true" class="notes" style="min-height:3em;border:1px solid #888;white-space:pre-wrap"><p><br></p></div>';
+  else if (k === 'pmnorole') slot.innerHTML = '<div contenteditable="true" class="ProseMirror" style="min-height:3em;border:1px solid #888;white-space:pre-wrap"><p><br></p></div>';
   else if (k === 'rich') slot.innerHTML = ED('contenteditable="true"', '<p data-placeholder="Ask anything"><br class="ProseMirror-trailingBreak"></p>');
   else if (k === 'plain') slot.innerHTML = ED('contenteditable="plaintext-only"', '');
   else if (k === 'richdraft') slot.innerHTML = ED('contenteditable="true"', '<p>existing draft</p>');
@@ -105,7 +111,7 @@ window.kind = (k) => {
   else if (k === 'none') slot.innerHTML = '';
 };
 window.frameValue = () => { const f = document.getElementById('fr'); return f && f.contentDocument && f.contentDocument.getElementById('prompt-textarea') ? f.contentDocument.getElementById('prompt-textarea').value : null; };
-</script></body>`;
+</script>${variant === '/realpm' ? '<script>' + editorBundle().split('</script').join('<\/script') + '</script>' : ''}</body>`;
 }
 
 /** Starts a local page server; resolves { server, port, requests }. `requests` records [method, url] of everything the browser asked for. */

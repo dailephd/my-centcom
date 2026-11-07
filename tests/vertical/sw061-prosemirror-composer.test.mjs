@@ -78,7 +78,7 @@ describe('SW-061 ProseMirror composer adapter (real compiled insertInPage, Chrom
       assert.deepEqual(shape, { children: Array(TEXT.split('\n').length).fill('P'), imgs: 0, nodes: TEXT.split('\n').length });
       assert.equal(await page.evaluate(() => document.title), 'ChatGPT-like return fixture /pm', 'literal markup did not execute');
       await quiet(page);
-      assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'nothing was focused');
+      assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.ProseMirror')), true, 'SW-064: native editing focuses the composer and leaves the draft focused (visible and editable)');
     } finally { await page.close(); }
   });
 

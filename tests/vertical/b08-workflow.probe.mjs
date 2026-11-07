@@ -118,7 +118,9 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
   it('without the native host the panel shows ONE actionable repair state (NATIVE_HOST_MISSING) and opens the recovery controls', async () => {
     await waitStatus(/^Not connected/);
     const detail = await text('wf-detail');
-    assert.match(detail, /^FAILED NATIVE_HOST_MISSING/m); assert.match(detail, /npm run centcom -- install/); assert.match(detail, /Correlation id: corr\./);
+    // SW-064 environment note: once the user's REAL installation is registered for Google Chrome, this Chromium also finds that host and answers NATIVE_HOST_FORBIDDEN (registered for another extension id)
+    // instead of NATIVE_HOST_MISSING. Both are the one actionable 'local connection helper unavailable' repair state.
+    assert.match(detail, /^FAILED NATIVE_HOST_(MISSING|FORBIDDEN)/m); if (/NATIVE_HOST_MISSING/.test(detail)) assert.match(detail, /npm run centcom -- install/); assert.match(detail, /Correlation id: corr\./);
     assert.equal(await panel.evaluate(() => document.getElementById('advanced').open), true);
     assert.equal(await panel.evaluate(() => document.getElementById('wf-primary').textContent), 'Repair connection');
     const manifest = await panel.evaluate(() => chrome.runtime.getManifest());
@@ -179,6 +181,26 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.close();
   });
 
+  it('REAL ProseMirror (EditorState) composer through the real extension: Insert Draft is accepted by the editor, persists, and nothing is submitted', { timeout: 240000 }, async () => {
+    const page = await openPage('/realpm', 'realpm');
+    await panel.click('#wf-capture');
+    await waitStatus(/^Captured/);
+    await panel.click('#wf-primary');
+    await waitStatus(/^Result ready/);
+    await page.bringToFront();
+    await panel.click('#wf-primary');
+    await waitStatus(/^Inserted as an UNSENT draft/);
+    for (const w of [0, 400, 1200]) {
+      await sleep(w);
+      assert.equal(await page.evaluate(() => window.editorText()), EXPECTED, 'the EditorState (not only the DOM) holds the exact text');
+      assert.equal(await page.evaluate(() => window.editorEmpty()), false);
+    }
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-empty-paragraph="true"]').length), 0, 'the editor left its empty state');
+    await pageQuiet(page);
+    assert.deepEqual(raw('SELECT state FROM return_receipts ORDER BY rowid DESC LIMIT 1'), [{ state: 'INSERTED_UNSENT' }]);
+    await page.close();
+  });
+
   it('STALE TARGET: a navigated source tab refuses insertion (RETURN_STALE); "Use this tab" rebinds the SAME result to another conversation without re-running', { timeout: 240000 }, async () => {
     const page = await openPage('/src');
     await panel.click('#wf-capture');
@@ -213,7 +235,7 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     let s = await text('wf-status');
     while (!/^Not connected/.test(s) && Date.now() < deadline) { await sleep(500); s = await text('wf-status'); }
     assert.match(s, /^Not connected/);
-    assert.match(await text('wf-detail'), /NATIVE_HOST_MISSING/);
+    assert.match(await text('wf-detail'), /NATIVE_HOST_(MISSING|FORBIDDEN)/);
     assert.ok(raw("SELECT COUNT(*) n FROM return_receipts WHERE state='INSERTED_UNSENT'")[0].n >= 3, 'every receipt is durable in the daemon');
   });
 });

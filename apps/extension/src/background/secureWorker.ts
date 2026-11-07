@@ -851,11 +851,13 @@ async function injectInsert(h: InsertTarget): Promise<{ inserted: 'TEXTAREA' | '
     out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, allFrames: false }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
   } catch { return fail('INSERT_NOT_PERMITTED'); }
   if (!Array.isArray(out) || out.length !== 1 || out[0].frameId !== 0 || typeof out[0].documentId !== 'string' || !isPlainObject(out[0].result)) return fail('INSERT_FAILED');
-  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown; editor?: unknown; restored?: unknown; detail?: unknown };
+  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown; editor?: unknown; restored?: unknown; detail?: unknown; diag?: unknown };
   if (r.ok !== true) {
     // fixed-vocabulary, count-only facts from the page function; anything else is dropped (never page text)
     const parts: string[] = [];
     if (typeof r.detail === 'string' && /^[A-Z_]{1,32}(=\d{1,3})?$/.test(r.detail)) parts.push(r.detail);
+    // SW-064: stage, byte lengths, short checksums, first mismatch offset and character CATEGORIES only (uppercase token grammar; never page text)
+    if (typeof r.diag === 'string' && /^S=[A-Z]{1,12}( [A-Z]=[A-Z0-9]{1,10}(\.[A-F0-9]{8})?){1,9}$/.test(r.diag)) parts.push(r.diag);
     if (r.restored === true) parts.push('DRAFT_RESTORED'); else if (r.restored === false) parts.push('DRAFT_NOT_RESTORED_CHECK_COMPOSER');
     return fail(typeof r.code === 'string' && INSERT_CODES.has(r.code) ? (r.code as ErrorCode) : 'INSERT_FAILED', parts.length ? { component: 'SNAPSHOT', note: parts.join(' ') } : undefined);
   }

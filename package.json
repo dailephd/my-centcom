@@ -19,6 +19,13 @@
   "devDependencies": {
     "@types/node": "^22.13.1",
     "playwright": "^1.56.1",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.12",
+    "prosemirror-schema-basic": "^1.2.5",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.12.5",
+    "prosemirror-view": "^1.42.9",
     "typescript": "^5.7.3"
   }
 }

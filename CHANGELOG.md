@@ -4,6 +4,12 @@ All notable changes to my-centcom (Switchyard) are recorded here. Entries descri
 
 ## [Unreleased] - feature/v0.3.0
 
+### Fixed (SW-064 ProseMirror draft persistence; automated verification only, real ChatGPT acceptance pending)
+- Live failure `READBACK_MISMATCH / DRAFT_RESTORED` on the real ChatGPT composer: the adapter replaced the editor's paragraphs with foreign DOM nodes and rolled back when the editor did not hold them. The composer is now edited through the browser's native editing commands (focus, caret, `insertText` per line, `insertParagraph` between lines), so the editor's own input handling takes the change into its document state.
+- Success now requires the exact text in every block, the exact block shape, the editor's empty marker cleared AND that state held across repeated reads for a 600 ms stable window; an editor that reverts or normalizes asynchronously is caught. Rollback uses the same native path (select-all + delete) and re-checks that the empty state stays back.
+- Failures carry a privacy-preserving `diag` (stage, byte lengths, short checksums, first mismatch offset, character categories) in the panel's Detail line; no text is ever included.
+- Tests: a real ProseMirror editor (dev-only `prosemirror-*` packages, EditorState-backed) with reject / late-revert / trim / NBSP modes; the b05 static pin now allows exactly `insertText`, `insertParagraph` and `delete` and exactly two `el.focus()` calls.
+
 ### Fixed (SW-063 native lifecycle; automated verification only, live Chrome acceptance pending)
 - The daemon started by the native host no longer inherits the host's inheritable handles (Chrome's pipe ends): it is launched through a short-lived `Start-Process` intermediary instead of a direct detached Node spawn. Measured defect: while the daemon lived, the browser's pipes stayed open and Playwright `close()` never resolved.
 - A start lock left by a killed host (dead owner pid) is taken over immediately instead of blocking the next connect for the full start timeout.
