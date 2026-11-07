@@ -6,6 +6,19 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 
+/** SW-062: input that is not a recognisable message stays INVALID_REQUEST; a recognised message with a bad field is INVALID_FIELD (the field is named in the diag). */
+const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS']);
+const badCode = (m) => (m === null || typeof m !== 'object' || Array.isArray(m) || Object.prototype.toString.call(m) !== '[object Object]' || typeof m.type !== 'string' || !KNOWN_TYPES.has(m.type) ? 'INVALID_REQUEST' : 'INVALID_FIELD');
+
+
+/** SW-062: failures now carry a public `diag`. The legacy assertions compare the typed reply only, so the diag is split off here and kept in globalThis.__lastDiag for the SW-062 suite. */
+function stripDiag(r) {
+  const c = JSON.parse(JSON.stringify(r));
+  if (c && c.ok === false) { globalThis.__lastDiag = c.diag; delete c.diag; }
+  return c;
+}
+
+
 /**
  * SW-036 control-boundary contract: static restrictions on the secure extension sources plus the
  * secure worker's message, sender and response contracts, exercised in-memory with a fake chrome and
@@ -49,14 +62,14 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.equal(manifest.host_permissions.length, 1);
   });
 
-  it('worker owns HTTP with redirect refusal, no credentials, and an exact twelve-message allowlist (PREPARE added in SW-054; CAPTURE, GET_CAPTURE, DISPATCH in SW-056; PREPARE_RETURN, GET_RETURN, INSERT_RETURN in SW-058)', () => {
+  it('worker owns HTTP with redirect refusal, no credentials, and an exact thirteen-message allowlist (GET_DIAGNOSTICS added in SW-062: read-only, carries no field) (PREPARE added in SW-054; CAPTURE, GET_CAPTURE, DISPATCH in SW-056; PREPARE_RETURN, GET_RETURN, INSERT_RETURN in SW-058)', () => {
     assert.match(worker, /redirect: 'error'/);
     assert.match(worker, /credentials: 'omit'/);
     assert.match(worker, /sender\.id !== chrome\.runtime\.id/);
     const types = [...worker.matchAll(/\{ type: '([A-Z_]+)'/g)].map((m) => m[1]);
     // still an exact allowlist, not a count: the six B02/SW-054 messages, the three B04 capture/preview/dispatch messages, plus ONLY the three B05
     // return messages (SW-058): prepare a return snapshot of a run, preview the held one, insert it as a draft
-    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISPATCH', 'GET_CAPTURE', 'GET_RETURN', 'GET_STATUS', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN']);
+    assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'DISCONNECT', 'DISPATCH', 'GET_CAPTURE', 'GET_DIAGNOSTICS', 'GET_RETURN', 'GET_STATUS', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN']);
     // the new messages carry ids and a user-action flag only: no field can hold text to insert
     for (const k of ['PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN']) assert.equal(/text|prompt|markdown|content/i.test(new RegExp(`${k}: \\[([^\\]]*)\\]`).exec(worker)[1]), false, k + ' carries no text field');
     // no message can carry replacement text: DISPATCH names a capture id and ids only
@@ -159,7 +172,7 @@ function makeWorker() {
   const send = (message, ...rest) =>
     new Promise((resolve) => {
       const sender = rest.length > 0 ? rest[0] : goodSender;
-      const keep = state.listener(message, sender, (r) => resolve(JSON.parse(JSON.stringify(r))));
+      const keep = state.listener(message, sender, (r) => resolve(stripDiag(r)));
       assert.equal(keep, true);
     });
   return { state, send };
@@ -249,7 +262,7 @@ describe('SW-036 secure worker message contract (no network on invalid input)', 
       { type: 'CANCEL', runId: 'run.1', reason: long(129) }, { type: 'CANCEL', runId: 'run.1', reason: 'bad\u0000char' },
       { type: 'CANCEL', runId: 'run.1', reason: 5 }, { type: 'DISCONNECT', extra: true },
     ];
-    for (const m of bad) assert.deepEqual(await w.send(m), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(m)?.slice(0, 80));
+    for (const m of bad) assert.deepEqual(await w.send(m), { ok: false, code: badCode(m) }, JSON.stringify(m)?.slice(0, 80));
     assert.equal(w.state.calls.length, 0);
   });
 
@@ -458,7 +471,7 @@ describe('SW-054 secure worker PREPARE and accepted-cancel contract', () => {
       { ...PREP, prompt: long(32769) }, { ...PREP, prompt: '世'.repeat(10923) },
       { type: 'PREPARE', projectId: 'project.a', pluginId: 'plugin.b', operationId: 'op.c' },
       { ...PREP, executable: 'cmd.exe' }, { ...PREP, args: ['/c'] },
-    ]) assert.deepEqual(await w.send(bad), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(bad).slice(0, 80));
+    ]) assert.deepEqual(await w.send(bad), { ok: false, code: badCode(bad) }, JSON.stringify(bad).slice(0, 80));
     assert.equal(w.state.calls.length, 0);
     // the exact 32768-byte boundary is passed on to the daemon, which applies the per-operation ceiling
     const edge = '世'.repeat(10922) + 'é';

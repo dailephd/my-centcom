@@ -4,6 +4,9 @@
  * typed message to the secure worker; secret inputs are cleared as soon as a request is sent.
  */
 
+// Pure diagnostics vocabulary only (a dedicated subpath: no schema library is bundled into the panel).
+import { OPERATION_LABELS, describeFailure, formatDiagEvent, formatFailure, makeDiagEvent, newCorrelationId, type DiagEventV1, type FailureDetailV1 } from '@my-centcom/contracts/diagnostics';
+
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`missing element ${id}`);
@@ -16,6 +19,9 @@ interface WorkerReply {
   ok?: boolean;
   type?: string;
   code?: string;
+  /** The worker's correlated, actionable description of a failure (SW-062). */
+  diag?: FailureDetailV1;
+  text?: string;
   port?: number;
   runId?: string;
   lifecycleState?: string;
@@ -29,12 +35,27 @@ interface WorkerReply {
   };
 }
 
+/** Panel-side events (memory only, bounded). They are exported together with the worker's events. */
+const panelEvents: DiagEventV1[] = [];
+function plog(level: DiagEventV1['level'], operation: string, event: string, correlationId?: string, meta?: unknown): void {
+  panelEvents.push(makeDiagEvent({ level, component: 'PANEL', operation, event, outcome: level === 'INFO' ? 'OK' : 'FAILED', ...(correlationId ? { correlationId } : {}), ...(meta ? { meta } : {}) }));
+  if (panelEvents.length > 100) panelEvents.splice(0, panelEvents.length - 100);
+}
+
 async function send(message: Record<string, unknown>): Promise<WorkerReply> {
+  const type = String(message.type ?? '');
+  const unavailable = (why: string): WorkerReply => {
+    const corr = newCorrelationId(); // the worker never saw this request, so the panel mints the id and logs it itself
+    plog('ERROR', type, 'WORKER_UNAVAILABLE', corr, { why });
+    return { ok: false, code: 'WORKER_UNAVAILABLE', diag: describeFailure({ operation: OPERATION_LABELS[type] ?? type, code: 'WORKER_UNAVAILABLE', correlationId: corr, component: 'PANEL', note: why }) };
+  };
   try {
     const reply = (await chrome.runtime.sendMessage(message)) as WorkerReply | undefined;
-    return reply && typeof reply === 'object' ? reply : { ok: false, code: 'WORKER_UNAVAILABLE' };
+    if (!reply || typeof reply !== 'object') return unavailable('EMPTY_REPLY');
+    if (!reply.ok) plog('WARN', type, String(reply.code ?? 'UNKNOWN'), reply.diag?.correlationId);
+    return reply;
   } catch {
-    return { ok: false, code: 'WORKER_UNAVAILABLE' };
+    return unavailable('SEND_REJECTED');
   }
 }
 
@@ -43,8 +64,11 @@ function show(id: string, text: string): void {
   $(id).textContent = text;
 }
 
+const failureText = (r: WorkerReply): string =>
+  formatFailure(r.diag ?? describeFailure({ operation: 'The request', code: String(r.code ?? 'UNKNOWN').slice(0, 40) }));
+
 const describe = (r: WorkerReply): string => {
-  if (!r.ok) return `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`;
+  if (!r.ok) return failureText(r);
   switch (r.type) {
     case 'PAIRED': return `PAIRED 127.0.0.1:${r.port}`;
     case 'CAPTURED': return `CAPTURED ${r.view?.bytes} bytes sha256=${r.view?.sha256} ${r.view?.state}`;
@@ -57,6 +81,7 @@ const describe = (r: WorkerReply): string => {
     case 'STATUS': return `${r.runId} ${r.lifecycleState}`;
     case 'DECISION': return `${r.runId} ${r.lifecycleState}${r.duplicate ? ' (duplicate, no new event)' : ''}`;
     case 'DISCONNECTED': return 'DISCONNECTED';
+    case 'DIAGNOSTICS': return `DIAGNOSTICS ${r.text ? r.text.split('\n').length : 0} lines`;
     default: return 'UNEXPECTED_REPLY';
   }
 };
@@ -83,7 +108,8 @@ async function act(message: Record<string, unknown>, target: string, after?: (r:
 $('pair-btn').addEventListener('click', () => {
   const portText = input('port').value.trim();
   if (!/^[0-9]{1,5}$/.test(portText)) {
-    show('conn-status', 'FAILED INVALID_PORT');
+    plog('WARN', 'PAIR', 'INVALID_FIELD', undefined, { field: 'port' });
+    show('conn-status', formatFailure(describeFailure({ operation: OPERATION_LABELS.PAIR, code: 'INVALID_FIELD', component: 'PANEL', fields: [{ field: 'port', reason: portText.length === 0 ? 'EMPTY' : 'BAD_FORMAT' }] })));
     return;
   }
   const message = {
@@ -100,7 +126,7 @@ $('pair-btn').addEventListener('click', () => {
 function renderCapture(r: WorkerReply): void {
   const v = r.view;
   if (!r.ok || !v) {
-    show('cap-meta', r.ok ? 'Nothing captured.' : `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`);
+    show('cap-meta', r.ok ? 'Nothing captured.' : failureText(r));
     show('cap-text', '');
     return;
   }
@@ -124,7 +150,7 @@ $('capture-btn').addEventListener('click', () => {
 function renderReturn(r: WorkerReply): void {
   const v = r.view;
   if (!r.ok || !v) {
-    show('ret-meta', r.ok ? 'Nothing prepared.' : `FAILED ${String(r.code ?? 'UNKNOWN').slice(0, 40)}`);
+    show('ret-meta', r.ok ? 'Nothing prepared.' : failureText(r));
     show('ret-text', '');
     return;
   }
@@ -192,4 +218,13 @@ $('approve-btn').addEventListener('click', () => {
 
 $('cancel-btn').addEventListener('click', () => {
   void act({ type: 'CANCEL', runId: input('run-id').value.trim(), reason: input('cancel-reason').value }, 'run-status');
+});
+
+/** Redacted troubleshooting export: the worker's ring + this panel's events. Shown in a read-only <pre>; the user copies it by hand. */
+$('diag-btn').addEventListener('click', () => {
+  void (async () => {
+    const r = await send({ type: 'GET_DIAGNOSTICS' });
+    const panelPart = panelEvents.map(formatDiagEvent).join('\n');
+    show('diag-out', r.ok && typeof r.text === 'string' ? `${r.text}\n${panelPart}` : `${failureText(r)}\n${panelPart}`);
+  })();
 });

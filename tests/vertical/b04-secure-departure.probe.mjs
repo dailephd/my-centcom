@@ -346,7 +346,7 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
     await page.evaluate(() => { document.getElementById('result').textContent = ''; });
     await page.click(`#${buttonId}`);
     await page.waitForFunction(() => document.getElementById('result').textContent !== '', null, { timeout: ms });
-    return textOf(page, 'result');
+    return (await textOf(page, 'result')).split('\n')[0]; // SW-062: line 1 is the stable `FAILED <CODE>` / success line
   }
   /** Opens a fixture page in its own tab, optionally selects an element, brings it to the front (so it is the ACTIVE tab). */
   async function openPage(p, pick) {
@@ -359,7 +359,7 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
   }
   const capture = async (page) => { await page.bringToFront(); return clickAndWait(panel, 'capture-btn'); };
   async function fillTarget() { await panel.fill('#cap-project', PROJECT); await panel.fill('#cap-plugin', P); await panel.fill('#cap-operation', 'op.stdin'); }
-  const sendMsg = (message, page = panel) => page.evaluate((m) => chrome.runtime.sendMessage(m), message);
+  const sendMsg = (message, page = panel) => page.evaluate((m) => chrome.runtime.sendMessage(m).then((r) => { if (r && r.ok === false) delete r.diag; return r; }), message);
   async function expectNoNewRun(label, before, procsBefore) {
     assert.equal(runCountA(), before, label + ': no durable intent was created');
     assert.equal(captures().length, procsBefore, label + ': no fixture child was created');
@@ -499,7 +499,7 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
     assert.equal(await clickAndWait(panel, 'capture-btn'), 'FAILED ORIGIN_NOT_ALLOWED');
     // the panel itself is never a capture target
     await panel.bringToFront();
-    assert.equal(await clickAndWait(panel, 'capture-btn'), 'FAILED ORIGIN_NOT_ALLOWED');
+    assert.equal(await clickAndWait(panel, 'capture-btn'), 'FAILED TAB_ACCESS_NOT_GRANTED'); // SW-062: Chrome withholds this page's URL (no grant), so it is refused as an ungranted tab, still before any injection
     // an unknown tab id
     assert.deepEqual(await sendMsg({ type: 'CAPTURE', tabId: 99999, userActivation: true }), { ok: false, code: 'TAB_UNAVAILABLE' });
     // nothing is held after refusals, and DISPATCH has nothing to send
@@ -576,7 +576,7 @@ describe('SW-055 GATE A: capture -> bind -> preview -> explicit dispatch -> reva
     }
     await forged.close();
     for (const bad of [{ type: 'DISPATCH', captureId: 'cap.x', projectId: PROJECT, pluginId: P, operationId: 'op.stdin', text: 'replacement' }, { type: 'CAPTURE', tabId: 1, userActivation: 'yes' }, { type: 'DISPATCH', captureId: 'cap.x' }]) {
-      assert.deepEqual(await sendMsg(bad), { ok: false, code: 'INVALID_REQUEST' }, 'no replacement text, no loose types');
+      assert.deepEqual(await sendMsg(bad), { ok: false, code: 'INVALID_FIELD' }, 'no replacement text, no loose types');
     }
     // worker restart: hold a capture, stop the service worker through CDP, the next message restarts it with NO snapshot
     assert.match(await capture(page), /^CAPTURED /);

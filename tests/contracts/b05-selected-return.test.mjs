@@ -9,6 +9,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { buildSync } from 'esbuild';
 
+/** SW-062: input that is not a recognisable message stays INVALID_REQUEST; a recognised message with a bad field is INVALID_FIELD (the field is named in the diag). */
+const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS']);
+const badCode = (m) => (m === null || typeof m !== 'object' || Array.isArray(m) || Object.prototype.toString.call(m) !== '[object Object]' || typeof m.type !== 'string' || !KNOWN_TYPES.has(m.type) ? 'INVALID_REQUEST' : 'INVALID_FIELD');
+
+
+/** SW-062: failures now carry a public `diag`. The legacy assertions compare the typed reply only, so the diag is split off here and kept in globalThis.__lastDiag for the SW-062 suite. */
+function stripDiag(r) {
+  const c = JSON.parse(JSON.stringify(r));
+  if (c && c.ok === false) { globalThis.__lastDiag = c.diag; delete c.diag; }
+  return c;
+}
+
+
 /**
  * SW-058 (B05) contract tests: (1) the C08 return-snapshot policy and the C09 ledger storage, run against the REAL compiled daemon modules with a real
  * SQLite file; (2) the secure worker's PREPARE_RETURN / GET_RETURN / INSERT_RETURN contract, run against the REAL worker source bundled into a vm with a
@@ -209,7 +222,7 @@ function makeWorker() {
   vm.runInContext(out.outputFiles[0].text, sandbox);
   const send = (message, ...rest) => new Promise((resolve) => {
     const sender = rest.length > 0 ? rest[0] : goodSender;
-    assert.equal(state.listener(message, sender, (r) => resolve(JSON.parse(JSON.stringify(r)))), true);
+    assert.equal(state.listener(message, sender, (r) => resolve(stripDiag(r))), true);
   });
   return { state, send };
 }
@@ -301,7 +314,7 @@ describe('SW-058 worker PREPARE_RETURN / GET_RETURN', () => {
     for (const bad of [{ type: 'PREPARE_RETURN' }, { type: 'PREPARE_RETURN', runId: 'a/b' }, { type: 'PREPARE_RETURN', runId: RUN, text: 'x' }, { type: 'GET_RETURN', x: 1 },
       { type: 'INSERT_RETURN', returnId: 'ret.zz', userActivation: true }, { type: 'INSERT_RETURN', returnId: 'ret.' + 'a'.repeat(32) }, { type: 'INSERT_RETURN', returnId: 'ret.' + 'a'.repeat(32), userActivation: 'yes' },
       { type: 'INSERT_RETURN', returnId: 'ret.' + 'a'.repeat(32), userActivation: true, text: 'replacement' }, { type: 'INSERT_RETURN', returnId: 'ret.' + 'a'.repeat(32), userActivation: true, markdownSnippet: 'x' }]) {
-      assert.deepEqual(await w.send(bad), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(bad));
+      assert.deepEqual(await w.send(bad), { ok: false, code: badCode(bad) }, JSON.stringify(bad));
     }
     assert.equal(w.state.calls.length, 0);
     const d = await prepared();

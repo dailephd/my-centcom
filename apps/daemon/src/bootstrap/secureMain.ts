@@ -10,6 +10,8 @@ import type { OperationEffectResolver } from '../projects/pairedAuthority.js';
 import { PairedAuthority } from '../projects/pairedAuthority.js';
 import { DurableIntentCoordinator } from '../runs/durableIntentCoordinator.js';
 import { SqliteLedger } from '../storage/sqliteLedger.js';
+import { DIAG_LOG_DIR_NAME, DiagnosticLog, formatDiagLine } from '../storage/diagnosticLog.js';
+import type { DiagLevel } from '@my-centcom/contracts';
 import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 
 /**
@@ -55,6 +57,9 @@ export interface SecureDaemonOptions {
   projectRoot: string;
   /** Optional; defaults to <projectRoot>\.switchyard-data\private. Otherwise a strict child of <projectRoot>\.switchyard-data; always verified private. */
   dataRoot?: string;
+  /** SW-062: per-file size cap of the rotated diagnostic log (default 1 MiB, minimum 1 KiB) and the minimum level recorded (default INFO). */
+  diagnosticLogMaxBytes?: number;
+  diagnosticMinLevel?: DiagLevel;
   /** Trusted local catalog; defaults to EMPTY (admits nothing). */
   operationCatalog?: OperationCatalog;
   /** The one Git project operator grants may name. Validated and registered through C03; omitted means grants are refused. */
@@ -82,6 +87,8 @@ export interface SecureDaemon {
   app: FastifyInstance;
   /** Trusted in-process administration handle (pairing challenges, grants, revocation). Never reachable over HTTP. */
   authority: PairedAuthority;
+  /** SW-062: the daemon diagnostic log (in-process handle for tests and the operator console). */
+  diag: DiagnosticLog;
   /** The attended operator console, present only when requested through options.operatorConsole. */
   operator?: OperatorConsole;
   /** Number of uncertain runs moved to UNKNOWN before listening. */
@@ -166,12 +173,14 @@ function ensureApprovedProject(authority: PairedAuthority, ledger: SqliteLedger,
  * of "verified"; the ledger only answers exact-id lookups.
  */
 function createOperatorActions(deps: {
-  authority: PairedAuthority; ledger: SqliteLedger; resolve: OperationEffectResolver; projectId: string | undefined; now: () => number; provisioned: () => ProvisionedExecution | undefined;
+  authority: PairedAuthority; ledger: SqliteLedger; resolve: OperationEffectResolver; projectId: string | undefined; now: () => number; provisioned: () => ProvisionedExecution | undefined; diag: DiagnosticLog;
 }): OperatorActions {
-  const { authority, ledger, resolve, projectId, now, provisioned } = deps;
+  const { authority, ledger, resolve, projectId, now, provisioned, diag } = deps;
   return {
+    recentDiagnostics: (count, correlationId) => diag.recent(count, correlationId).map(formatDiagLine),
     issuePairingCodeForExtension(extensionId) {
       const c = authority.issuePairingChallenge(`chrome-extension://${extensionId}`);
+      diag.info('OPERATOR', 'pair.issue', 'PAIR_CHALLENGE_ISSUED', { outcome: 'OK', meta: { challengeId: c.challengeId, extensionId, expiresAt: c.expiresAt } });
       return { challengeId: c.challengeId, code: c.code, expiresAt: c.expiresAt };
     },
     grantVerifiedOperation(principalId, pluginId, operationId) {
@@ -181,6 +190,7 @@ function createOperatorActions(deps: {
       if (!def || def.verified !== true || def.effectClass !== 'read') throw new Error('OPERATION_NOT_VERIFIED');
       const expires = new Date(now() + OPERATOR_GRANT_TTL_MS);
       authority.grantOperation(principalId, projectId, pluginId, operationId, 'read', expires, true);
+      diag.info('OPERATOR', 'grant', 'OPERATION_GRANTED', { outcome: 'OK', meta: { principalId, projectId, pluginId, operationId, expiresAt: expires.toISOString() } });
       return { expiresAt: expires.toISOString() };
     },
     revokeOperationGrant(principalId, pluginId, operationId) {
@@ -189,18 +199,37 @@ function createOperatorActions(deps: {
       for (const g of ledger.findGrants(principalId, projectId, pluginId, operationId)) {
         if (authority.revokeGrant(g.grantId)) revoked += 1;
       }
+      diag.info('OPERATOR', 'revoke', 'OPERATION_GRANT_REVOKED', { outcome: 'OK', meta: { principalId, pluginId, operationId, revoked } });
       return { revoked };
     },
     issuePendingRunApproval(runId) {
       const owner = ledger.getRunOwnerPrincipalId(runId);
       if (!owner) throw new Error('RUN_NOT_FOUND');
       const a = authority.issueLocalApprovalChallenge({ principalId: owner, runId });
+      diag.info('OPERATOR', 'approve.issue', 'APPROVAL_ISSUED', { outcome: 'OK', meta: { runId, approvalId: a.approvalId, expiresAt: a.expiresAt } });
       return { approvalId: a.approvalId, approvalCode: a.approvalCode, expiresAt: a.expiresAt };
     },
     // SW-060: attended-operator provisioning. These only forward to the C06 composition owner, which validates and persists; nothing here decides policy.
-    provisionOperation: (a) => { const p = provisioned(); return p ? p.provisionOperation(a) : Promise.reject(new Error('NOT_AVAILABLE')); },
+    provisionOperation: async (a) => {
+      const p = provisioned();
+      const t0 = Date.now();
+      if (!p) { diag.warn('PROVISIONING', 'provision', 'PROVISION_NOT_AVAILABLE', { outcome: 'REFUSED' }); throw new Error('NOT_AVAILABLE'); }
+      try {
+        const r = await p.provisionOperation(a);
+        diag.info('PROVISIONING', 'provision', 'PROVISIONED', { outcome: 'OK', elapsedMs: Date.now() - t0, meta: { pluginId: a.pluginId, operationId: a.operationId, profileId: a.profileId, exeSha256: r.executableSha256 } });
+        return r;
+      } catch (e) {
+        const code = e instanceof Error ? /^[A-Z][A-Z0-9_]{2,60}/.exec(e.message)?.[0] ?? 'ACTION_FAILED' : 'ACTION_FAILED';
+        diag.warn('PROVISIONING', 'provision', code, { outcome: 'FAILED', elapsedMs: Date.now() - t0, meta: { pluginId: a.pluginId, operationId: a.operationId, profileId: a.profileId } });
+        throw e;
+      }
+    },
     listProvisioned: () => provisioned()?.listProvisioned() ?? [],
-    disableProvisioned: (pluginId, operationId) => provisioned()?.disableProvisioned(pluginId, operationId) ?? false,
+    disableProvisioned: (pluginId, operationId) => {
+      const ok = provisioned()?.disableProvisioned(pluginId, operationId) ?? false;
+      diag.info('PROVISIONING', 'disable', ok ? 'PROVISION_DISABLED' : 'PROVISION_DISABLE_NOT_FOUND', { outcome: ok ? 'OK' : 'REFUSED', meta: { pluginId, operationId } });
+      return ok;
+    },
   };
 }
 
@@ -213,6 +242,9 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     throw new SecureStartupError('OPERATOR_CONSOLE_INVALID');
   }
   const dataDir = prepareDataRoot(root, options.dataRoot); // verified private BEFORE SQLite is opened or a port is bound
+  // SW-062: the diagnostic log lives in <private data root>/logs (created after the root passed its checks, so it inherits the private DACL).
+  const diag = new DiagnosticLog({ dir: join(dataDir, DIAG_LOG_DIR_NAME), ...(options.diagnosticLogMaxBytes !== undefined ? { maxBytes: options.diagnosticLogMaxBytes } : {}), minLevel: options.diagnosticMinLevel ?? 'INFO' });
+  diag.info('DAEMON', 'startup', 'DAEMON_STARTING', { outcome: 'STARTED' });
   let catalog: OperationCatalog;
   try {
     catalog = options.operationCatalog ?? createOperationCatalog();
@@ -252,27 +284,39 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
         input: consoleOpts.input,
         output: consoleOpts.output,
         allowInjectedTestStreams: consoleOpts.allowInjectedTestStreams === true,
-        actions: createOperatorActions({ authority, ledger, resolve: resolveOperation, projectId, now, provisioned: () => provisionedRef }),
+        actions: createOperatorActions({ authority, ledger, resolve: resolveOperation, projectId, now, provisioned: () => provisionedRef, diag }),
       });
       consoleRef = operator;
     }
     const coordinator = new DurableIntentCoordinator(ledger, now, authority);
     const recovered = coordinator.recoverOnStartup(); // exactly once, before any request is accepted
+    if (recovered > 0) diag.warn('RUN', 'startup.recover', 'RUNS_MARKED_UNKNOWN', { outcome: 'OK', meta: { count: recovered } });
     // SW-060: with no injected test seam, execution comes ONLY from operator-provisioned, re-verified ledger rows (none = launches nothing).
     if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root, devSmokeProfiles: options.devSmokeProfiles === true });
-    const launcher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
+    const rawLauncher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
+    // SW-062: execution is observed at its single port. Process internals stay with the C06 owner; this records what was asked and what answered.
+    const launcher: QueuedRunLauncher | undefined = rawLauncher === undefined ? undefined : {
+      launch: (principalId, runId) => { diag.info('RUN', 'execute.launch', 'EXECUTION_LAUNCH_REQUESTED', { outcome: 'STARTED', meta: { runId } }); rawLauncher.launch(principalId, runId); },
+      cancel: async (principalId, runId) => {
+        const r = await rawLauncher.cancel(principalId, runId);
+        diag.info('RUN', 'execute.cancel', `EXECUTION_CANCEL_${r}`, { outcome: r === 'REQUESTED' ? 'OK' : 'REFUSED', meta: { runId } });
+        return r;
+      },
+    };
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;
     const server = app;
+    diag.info('DAEMON', 'startup', 'DAEMON_LISTENING', { outcome: 'OK', meta: { port: boundPort, recovered } });
     let closed = false;
     return {
       port: boundPort,
       url: `http://127.0.0.1:${boundPort}`,
       app: server,
       authority,
+      diag,
       operator,
       recovered,
       ...(provisionedRef ? { provisioned: { enabled: provisionedRef.enabledAtStartup, invalidated: provisionedRef.invalidatedAtStartup } } : {}),

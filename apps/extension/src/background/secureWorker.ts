@@ -9,6 +9,21 @@ import {
   ReturnCargoV1Schema,
   ComposerInsertionV1Schema,
   SCHEMA_VERSION_V1,
+  CORRELATION_HEADER,
+  OPERATION_LABELS,
+  describeFailure,
+  formatDiagEvent,
+  makeDiagEvent,
+  newCorrelationId,
+  sanitizeFieldIssues,
+  validCorrelationId,
+  type DiagComponent,
+  type DiagEventV1,
+  type DiagLevel,
+  type DiagOutcome,
+  type FailureDetailV1,
+  type FieldIssue,
+  type FieldReason,
 } from '@my-centcom/contracts';
 import { insertInPage } from '../content/secureInsert.js';
 
@@ -44,7 +59,7 @@ export type ErrorCode =
   | 'CAPTURE_EXPIRED' | 'TAB_CHANGED' | 'DOCUMENT_CHANGED' | 'SELECTION_CHANGED' | 'ALREADY_DISPATCHED'
   | 'NO_ORIGIN_BINDING' | 'NO_RETURN' | 'RETURN_EXPIRED' | 'ALREADY_INSERTED' | 'RETURN_NOT_AVAILABLE' | 'RETURN_CONFLICT' | 'RETURN_CHANGED' | 'INSERT_NOT_PERMITTED'
   | 'COMPOSER_UNAVAILABLE' | 'COMPOSER_UNSUPPORTED' | 'COMPOSER_NOT_EMPTY' | 'READBACK_MISMATCH' | 'INSERT_FAILED'
-  | 'SENDER_DENIED' | 'INVALID_REQUEST' | 'NOT_PAIRED' | 'BUSY'
+  | 'SENDER_DENIED' | 'INVALID_REQUEST' | 'INVALID_FIELD' | 'NOT_PAIRED' | 'BUSY'
   | 'DAEMON_UNREACHABLE' | 'DAEMON_TIMEOUT' | 'UNEXPECTED_RESPONSE' | 'INTERNAL_ERROR'
   | 'VALIDATION_FAILED' | 'UNAUTHENTICATED' | 'ORIGIN_DENIED' | 'PAIRING_DENIED' | 'GRANT_DENIED'
   | 'APPROVAL_DENIED' | 'DENIED' | 'NOT_FOUND' | 'STATE_CONFLICT' | 'PAYLOAD_TOO_LARGE' | 'SERVER_ERROR';
@@ -67,7 +82,8 @@ export type PanelMessage =
   | { type: 'GET_STATUS'; runId: string }
   | { type: 'APPROVE'; runId: string; approvalId: string; approvalCode: string }
   | { type: 'CANCEL'; runId: string; reason: string }
-  | { type: 'DISCONNECT' };
+  | { type: 'DISCONNECT' }
+  | { type: 'GET_DIAGNOSTICS' };
 
 export type Reply =
   | { ok: true; type: 'PAIRED'; port: number; expiresAt: string }
@@ -81,7 +97,8 @@ export type Reply =
   | { ok: true; type: 'STATUS'; runId: string; lifecycleState: string; updatedAt: string }
   | { ok: true; type: 'DECISION'; runId: string; lifecycleState: string; updatedAt: string; duplicate: boolean }
   | { ok: true; type: 'DISCONNECTED' }
-  | { ok: false; code: ErrorCode };
+  | { ok: true; type: 'DIAGNOSTICS'; text: string; count: number }
+  | { ok: false; code: ErrorCode; diag?: FailureDetailV1; _x?: FailExtra };
 
 const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> = {
   PAIR: ['challengeId', 'code', 'port', 'type'],
@@ -96,9 +113,32 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   APPROVE: ['approvalCode', 'approvalId', 'runId', 'type'],
   CANCEL: ['reason', 'runId', 'type'],
   DISCONNECT: ['type'],
+  GET_DIAGNOSTICS: ['type'],
 };
 
-const fail = (code: ErrorCode): Reply => ({ ok: false, code });
+/** Internal carrier for what a failure site knows; handleMessage turns it into the public `diag` and removes it. */
+interface FailExtra { fields?: FieldIssue[]; httpStatus?: number; component?: DiagComponent; note?: string }
+const fail = (code: ErrorCode, extra?: FailExtra): Reply => (extra ? { ok: false, code, _x: extra } : { ok: false, code });
+
+// ---------------------------------------------------------------------------
+// Diagnostics (SW-062): a bounded in-memory ring of sanitised events. Nothing is persisted (the manifest has no storage permission) and
+// nothing sensitive can enter: every event is built by the shared makeDiagEvent (secrets, codes, prompts, page text and paths are removed).
+// A suspended worker loses the ring; the daemon's rotated log is the durable record, joined by the correlation id.
+// ---------------------------------------------------------------------------
+
+const DIAG_RING_MAX = 200;
+const diagRing: DiagEventV1[] = [];
+const workerStartedAt = new Date().toISOString();
+let everPaired = false;
+let sessionEnd: 'EXPIRED' | 'REJECTED_BY_DAEMON' | 'DISCONNECTED' | undefined;
+
+function wlog(level: DiagLevel, component: DiagComponent, operation: string, event: string, f: { correlationId?: string; outcome?: DiagOutcome; elapsedMs?: number; meta?: unknown } = {}): void {
+  try {
+    diagRing.push(makeDiagEvent({ level, component, operation, event, ...f }));
+    if (diagRing.length > DIAG_RING_MAX) diagRing.splice(0, diagRing.length - DIAG_RING_MAX);
+  } catch { /* diagnostics can never change an outcome */ }
+}
+wlog('INFO', 'WORKER', 'worker.start', 'WORKER_STARTED', { outcome: 'OK' });
 
 // ---------------------------------------------------------------------------
 // Session state: worker memory only. Never persisted, never sent to the panel.
@@ -121,76 +161,101 @@ let busy = false;
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.prototype.toString.call(v) === '[object Object]';
 
-function parseMessage(raw: unknown): PanelMessage | undefined {
-  if (!isPlainObject(raw)) return undefined;
-  const type = raw.type;
-  if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(EXPECTED_KEYS, type)) return undefined;
-  const keys = Object.keys(raw).sort();
-  const expected = EXPECTED_KEYS[type as PanelMessage['type']];
-  if (keys.length !== expected.length || keys.some((k, i) => k !== expected[i])) return undefined;
+type ParseOutcome = { m: PanelMessage } | { code: 'INVALID_REQUEST' | 'INVALID_FIELD'; fields: FieldIssue[] };
 
-  const idOk = (v: unknown): v is string => typeof v === 'string' && ID_PATTERN.test(v);
-  const secretOk = (v: unknown): v is string => typeof v === 'string' && SECRET_PATTERN.test(v);
+const strIssue = (v: unknown, re: RegExp): FieldReason | undefined =>
+  v === undefined ? 'MISSING' : typeof v !== 'string' ? 'WRONG_TYPE' : v.length === 0 ? 'EMPTY' : v.length > 128 ? 'TOO_LONG' : re.test(v) ? undefined : 'BAD_FORMAT';
+
+/**
+ * Validates the panel message and, when it is unacceptable, says WHICH FIELD and WHY (a fixed reason vocabulary). The offending value itself is
+ * never read into the result, so a mistyped pairing code or a prompt cannot leak through an error. INVALID_REQUEST is kept only for input that is not
+ * a recognisable message at all.
+ */
+function parseMessage(raw: unknown): ParseOutcome {
+  if (!isPlainObject(raw)) return { code: 'INVALID_REQUEST', fields: [{ field: '(message)', reason: 'WRONG_TYPE' }] };
+  const type = raw.type;
+  if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(EXPECTED_KEYS, type)) return { code: 'INVALID_REQUEST', fields: [{ field: 'type', reason: type === undefined ? 'MISSING' : 'NOT_ALLOWED' }] };
+  const expected = EXPECTED_KEYS[type as PanelMessage['type']];
+  const issues: FieldIssue[] = [];
+  const add = (field: string, reason: FieldReason | undefined): void => { if (reason !== undefined) issues.push({ field, reason }); };
+  for (const k of expected) if (!Object.prototype.hasOwnProperty.call(raw, k)) add(k, 'MISSING');
+  for (const k of Object.keys(raw)) if (!expected.includes(k)) add(k, 'UNEXPECTED_FIELD');
+  const bad = (): ParseOutcome => ({ code: 'INVALID_FIELD', fields: sanitizeFieldIssues(issues) });
+  if (issues.length > 0) return bad();
+
+  const idIssue = (v: unknown) => strIssue(v, ID_PATTERN);
+  const secretIssue = (v: unknown) => strIssue(v, SECRET_PATTERN);
+  const boolIssue = (v: unknown): FieldReason | undefined => (typeof v === 'boolean' ? undefined : 'WRONG_TYPE');
 
   switch (type) {
     case 'PAIR': {
       const { port, challengeId, code } = raw;
-      if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
-      if (!idOk(challengeId) || !secretOk(code)) return undefined;
-      return { type, port, challengeId, code };
+      add('port', typeof port !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(port) || port < 1 || port > 65535 ? 'OUT_OF_RANGE' : undefined);
+      add('challengeId', idIssue(challengeId));
+      add('code', secretIssue(code));
+      return issues.length > 0 ? bad() : { m: { type, port: port as number, challengeId: challengeId as string, code: code as string } };
     }
     case 'PREPARE': {
       const { projectId, pluginId, operationId, prompt } = raw;
-      if (!idOk(projectId) || !idOk(pluginId) || !idOk(operationId)) return undefined;
+      add('projectId', idIssue(projectId)); add('pluginId', idIssue(pluginId)); add('operationId', idIssue(operationId));
       // The prompt is exact user text (line breaks, code fences, any Unicode). Only size, emptiness and well-formedness are checked here;
       // the daemon applies the per-operation byte ceiling (16384 by default, up to 32768 for stdin operations) and the 64 KiB body limit.
-      if (typeof prompt !== 'string' || prompt.trim().length === 0) return undefined;
-      if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(prompt)) return undefined;
-      if (new TextEncoder().encode(prompt).length > PROMPT_MAX_UTF8_BYTES_STDIN_V1) return undefined;
-      return { type, projectId, pluginId, operationId, prompt };
+      if (typeof prompt !== 'string') add('prompt', 'WRONG_TYPE');
+      else if (prompt.trim().length === 0) add('prompt', 'EMPTY');
+      else if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(prompt)) add('prompt', 'BAD_FORMAT');
+      else if (new TextEncoder().encode(prompt).length > PROMPT_MAX_UTF8_BYTES_STDIN_V1) add('prompt', 'TOO_LONG');
+      return issues.length > 0 ? bad() : { m: { type, projectId: projectId as string, pluginId: pluginId as string, operationId: operationId as string, prompt: prompt as string } };
     }
     case 'CAPTURE': {
       const { tabId, userActivation } = raw;
-      if (typeof tabId !== 'number' || !Number.isInteger(tabId) || tabId < 0 || tabId > 0x7fffffff || typeof userActivation !== 'boolean') return undefined;
-      return { type, tabId, userActivation };
+      add('tabId', typeof tabId !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(tabId) || tabId < 0 || tabId > 0x7fffffff ? 'OUT_OF_RANGE' : undefined);
+      add('userActivation', boolIssue(userActivation));
+      return issues.length > 0 ? bad() : { m: { type, tabId: tabId as number, userActivation: userActivation as boolean } };
     }
     case 'GET_CAPTURE':
-      return { type };
+      return { m: { type } };
     case 'DISPATCH': {
       const { captureId, projectId, pluginId, operationId } = raw;
-      if (!idOk(captureId) || !idOk(projectId) || !idOk(pluginId) || !idOk(operationId)) return undefined;
-      return { type, captureId, projectId, pluginId, operationId };
+      add('captureId', idIssue(captureId)); add('projectId', idIssue(projectId)); add('pluginId', idIssue(pluginId)); add('operationId', idIssue(operationId));
+      return issues.length > 0 ? bad() : { m: { type, captureId: captureId as string, projectId: projectId as string, pluginId: pluginId as string, operationId: operationId as string } };
     }
     case 'PREPARE_RETURN': {
-      if (!idOk(raw.runId)) return undefined;
-      return { type, runId: raw.runId };
+      add('runId', idIssue(raw.runId));
+      return issues.length > 0 ? bad() : { m: { type, runId: raw.runId as string } };
     }
     case 'GET_RETURN':
-      return { type };
+      return { m: { type } };
     case 'INSERT_RETURN': {
       const { returnId, userActivation } = raw;
-      if (typeof returnId !== 'string' || !/^ret\.[a-f0-9]{32}$/.test(returnId) || typeof userActivation !== 'boolean') return undefined;
-      return { type, returnId, userActivation };
+      add('returnId', typeof returnId !== 'string' ? 'WRONG_TYPE' : !/^ret\.[a-f0-9]{32}$/.test(returnId) ? 'BAD_FORMAT' : undefined);
+      add('userActivation', boolIssue(userActivation));
+      return issues.length > 0 ? bad() : { m: { type, returnId: returnId as string, userActivation: userActivation as boolean } };
     }
     case 'GET_STATUS': {
-      if (!idOk(raw.runId)) return undefined;
-      return { type, runId: raw.runId };
+      add('runId', idIssue(raw.runId));
+      return issues.length > 0 ? bad() : { m: { type, runId: raw.runId as string } };
     }
     case 'APPROVE': {
-      if (!idOk(raw.runId) || !idOk(raw.approvalId) || !secretOk(raw.approvalCode)) return undefined;
-      return { type, runId: raw.runId, approvalId: raw.approvalId, approvalCode: raw.approvalCode };
+      add('runId', idIssue(raw.runId)); add('approvalId', idIssue(raw.approvalId)); add('approvalCode', secretIssue(raw.approvalCode));
+      return issues.length > 0 ? bad() : { m: { type, runId: raw.runId as string, approvalId: raw.approvalId as string, approvalCode: raw.approvalCode as string } };
     }
     case 'CANCEL': {
       const { runId, reason } = raw;
-      if (!idOk(runId) || typeof reason !== 'string') return undefined;
-      const trimmed = reason.trim();
-      if (trimmed.length < 1 || trimmed.length > 128 || CONTROL_CHARS.test(trimmed)) return undefined;
-      return { type, runId, reason: trimmed };
+      add('runId', idIssue(runId));
+      let trimmed = '';
+      if (typeof reason !== 'string') add('reason', 'WRONG_TYPE');
+      else {
+        trimmed = reason.trim();
+        add('reason', trimmed.length < 1 ? 'EMPTY' : trimmed.length > 128 ? 'TOO_LONG' : CONTROL_CHARS.test(trimmed) ? 'BAD_FORMAT' : undefined);
+      }
+      return issues.length > 0 ? bad() : { m: { type, runId: runId as string, reason: trimmed } };
     }
     case 'DISCONNECT':
-      return { type };
+      return { m: { type } };
+    case 'GET_DIAGNOSTICS':
+      return { m: { type } };
     default:
-      return undefined;
+      return { code: 'INVALID_REQUEST', fields: [{ field: 'type', reason: 'NOT_ALLOWED' }] };
   }
 }
 
@@ -212,7 +277,7 @@ function senderAllowed(sender: chrome.runtime.MessageSender | undefined): boolea
 
 type HttpResult =
   | { kind: 'response'; status: number; json: unknown }
-  | { kind: 'failure'; code: ErrorCode };
+  | { kind: 'failure'; code: ErrorCode; extra: FailExtra };
 
 async function readCapped(res: Response): Promise<string | undefined> {
   if (!res.body) return '';
@@ -239,8 +304,18 @@ async function readCapped(res: Response): Promise<string | undefined> {
   }
 }
 
-async function http(endpoint: string, method: 'GET' | 'POST', path: string, bearer: string | undefined, body?: unknown): Promise<HttpResult> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+/** `/v1/runs/<id>/status` -> `/v1/runs/:runId/status`: a stable route label for logs, with no run id in it. */
+const routeLabel = (path: string): string => path.replace(/^\/v1\/runs\/(?!prepare(?:\/|$))[^/]+/, '/v1/runs/:runId');
+
+async function http(corr: string, endpoint: string, method: 'GET' | 'POST', path: string, bearer: string | undefined, body?: unknown): Promise<HttpResult> {
+  const t0 = Date.now();
+  const op = `${method} ${routeLabel(path)}`;
+  const port = Number(new URL(endpoint).port) || 0;
+  const fl = (code: ErrorCode, note?: string): HttpResult => {
+    wlog('ERROR', 'TRANSPORT', op, code, { correlationId: corr, outcome: 'FAILED', elapsedMs: Date.now() - t0, meta: { port } });
+    return { kind: 'failure', code, extra: { component: 'TRANSPORT', ...(note ? { note } : {}) } };
+  };
+  const headers: Record<string, string> = { accept: 'application/json', [CORRELATION_HEADER]: corr };
   if (bearer !== undefined) headers.authorization = `Bearer ${bearer}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
   let res: Response;
@@ -256,25 +331,28 @@ async function http(endpoint: string, method: 'GET' | 'POST', path: string, bear
     });
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
-    return { kind: 'failure', code: name === 'TimeoutError' || name === 'AbortError' ? 'DAEMON_TIMEOUT' : 'DAEMON_UNREACHABLE' };
+    return name === 'TimeoutError' || name === 'AbortError' ? fl('DAEMON_TIMEOUT', `PORT=${port}`) : fl('DAEMON_UNREACHABLE', `PORT=${port}`);
   }
-  if (res.redirected || !res.url.startsWith(`${endpoint}/`)) return { kind: 'failure', code: 'UNEXPECTED_RESPONSE' };
+  if (res.redirected || !res.url.startsWith(`${endpoint}/`)) return fl('UNEXPECTED_RESPONSE', 'REDIRECT_OR_FOREIGN_URL');
   let text: string | undefined;
   try {
     text = await readCapped(res);
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
-    return { kind: 'failure', code: name === 'TimeoutError' || name === 'AbortError' ? 'DAEMON_TIMEOUT' : 'DAEMON_UNREACHABLE' };
+    return name === 'TimeoutError' || name === 'AbortError' ? fl('DAEMON_TIMEOUT', `PORT=${port}`) : fl('DAEMON_UNREACHABLE', `PORT=${port}`);
   }
-  if (text === undefined || !(res.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
-    return { kind: 'failure', code: 'UNEXPECTED_RESPONSE' };
-  }
+  if (text === undefined || !(res.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return fl('UNEXPECTED_RESPONSE', `NOT_A_DAEMON_RESPONSE PORT=${port}`);
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    return { kind: 'failure', code: 'UNEXPECTED_RESPONSE' };
+    return fl('UNEXPECTED_RESPONSE', `NOT_A_DAEMON_RESPONSE PORT=${port}`);
   }
+  const echoed = validCorrelationId(res.headers.get(CORRELATION_HEADER));
+  wlog(res.status >= 500 ? 'ERROR' : res.status >= 400 ? 'WARN' : 'INFO', 'TRANSPORT', op, 'HTTP_RESPONSE', {
+    correlationId: corr, outcome: res.status < 400 ? 'OK' : 'FAILED', elapsedMs: Date.now() - t0,
+    meta: { status: res.status, port, daemonCorrelation: echoed === undefined ? 'ABSENT' : echoed === corr ? 'MATCH' : 'MISMATCH' },
+  });
   return { kind: 'response', status: res.status, json };
 }
 
@@ -292,14 +370,18 @@ function statusToCode(status: number): ErrorCode {
 /** Never forwards daemon text: only an allowlisted code, or a code derived from the HTTP status. */
 function errorFrom(r: { status: number; json: unknown }): Reply {
   const err = isPlainObject(r.json) && isPlainObject(r.json.error) ? r.json.error.code : undefined;
-  if (typeof err === 'string' && FORWARDED_CODES.has(err)) return fail(err as ErrorCode);
-  return fail(statusToCode(r.status));
+  // The daemon's typed code is preserved when allowlisted; its safe field-level detail (names + fixed reasons) rides along. Free text is never forwarded.
+  const fields = isPlainObject(r.json) && isPlainObject(r.json.error) ? sanitizeFieldIssues(r.json.error.fields) : [];
+  const extra: FailExtra = { httpStatus: r.status, ...(fields.length > 0 ? { fields } : {}) };
+  if (typeof err === 'string' && FORWARDED_CODES.has(err)) return fail(err as ErrorCode, extra);
+  return fail(statusToCode(r.status), extra);
 }
 
 function authedSession(): Session | undefined {
   if (!session) return undefined;
   if (session.expiresAtMs <= Date.now()) {
     session = undefined;
+    sessionEnd = 'EXPIRED';
     return undefined;
   }
   return session;
@@ -310,20 +392,20 @@ function authedSession(): Session | undefined {
  * keeps the session: it does not show the bearer is bad, and the bearer only ever goes to the pinned endpoint.
  */
 function dropSessionIfRejected(s: Session, reply: Reply): void {
-  if (!reply.ok && reply.code === 'UNAUTHENTICATED' && session === s) session = undefined;
+  if (!reply.ok && reply.code === 'UNAUTHENTICATED' && session === s) { session = undefined; sessionEnd = 'REJECTED_BY_DAEMON'; }
 }
 
 const runPath = (runId: string): string => `/v1/runs/${encodeURIComponent(runId)}`;
 
-async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>): Promise<Reply> {
+async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>, corr: string): Promise<Reply> {
   session = undefined; // pairing always starts from nothing: no bearer can follow the user to a new endpoint
   const endpoint = `http://127.0.0.1:${m.port}`;
-  const r = await http(endpoint, 'POST', '/v1/pairing/complete', undefined, {
+  const r = await http(corr, endpoint, 'POST', '/v1/pairing/complete', undefined, {
     schemaVersion: SCHEMA_VERSION_V1,
     challengeId: m.challengeId,
     code: m.code,
   });
-  if (r.kind === 'failure') return fail(r.code);
+  if (r.kind === 'failure') return fail(r.code, r.extra);
   if (r.status !== 200) return errorFrom(r);
   const parsed = PairCompleteResponseV1Schema.safeParse(r.json);
   if (!parsed.success) return fail('UNEXPECTED_RESPONSE');
@@ -332,18 +414,20 @@ async function pair(m: Extract<PanelMessage, { type: 'PAIR' }>): Promise<Reply> 
     return fail('UNEXPECTED_RESPONSE');
   }
   session = { endpoint, port: m.port, bearer: parsed.data.bearerToken, expiresAtMs };
+  everPaired = true;
+  sessionEnd = undefined;
   return { ok: true, type: 'PAIRED', port: m.port, expiresAt: parsed.data.expiresAt };
 }
 
-async function prepare(m: Extract<PanelMessage, { type: 'PREPARE' }>): Promise<Reply> {
-  return sendPrepare(m.projectId, m.pluginId, m.operationId, m.prompt);
+async function prepare(m: Extract<PanelMessage, { type: 'PREPARE' }>, corr: string): Promise<Reply> {
+  return sendPrepare(m.projectId, m.pluginId, m.operationId, m.prompt, corr);
 }
 
-async function sendPrepare(projectId: string, pluginId: string, operationId: string, prompt: string): Promise<Reply> {
+async function sendPrepare(projectId: string, pluginId: string, operationId: string, prompt: string, corr: string): Promise<Reply> {
   const s = authedSession();
   if (!s) return fail('NOT_PAIRED');
   const requestId = `req.${crypto.randomUUID()}`;
-  const r = await http(s.endpoint, 'POST', '/v1/runs/prepare', s.bearer, {
+  const r = await http(corr, s.endpoint, 'POST', '/v1/runs/prepare', s.bearer, {
     schemaVersion: SCHEMA_VERSION_V1,
     requestId,
     projectId,
@@ -354,7 +438,7 @@ async function sendPrepare(projectId: string, pluginId: string, operationId: str
     requestedAt: new Date().toISOString(),
     requiresUserApproval: true,
   });
-  if (r.kind === 'failure') return fail(r.code);
+  if (r.kind === 'failure') return fail(r.code, r.extra);
   if (r.status !== 200 && r.status !== 202) { const e = errorFrom(r); dropSessionIfRejected(s, e); return e; }
   const parsed = PrepareIntentResponseV1Schema.safeParse(r.json);
   if (!parsed.success || parsed.data.requestId !== requestId) return fail('UNEXPECTED_RESPONSE');
@@ -495,7 +579,7 @@ function getCapture(): Reply {
   return held ? { ok: true, type: 'CAPTURED', view: viewOf(held) } : { ok: true, type: 'NO_CAPTURE_HELD' };
 }
 
-async function dispatchCapture(m: Extract<PanelMessage, { type: 'DISPATCH' }>): Promise<Reply> {
+async function dispatchCapture(m: Extract<PanelMessage, { type: 'DISPATCH' }>, corr: string): Promise<Reply> {
   const snap = held;
   if (!snap || snap.captureId !== m.captureId) return fail('NO_CAPTURE');
   if (snap.consumed) return fail('ALREADY_DISPATCHED');
@@ -511,7 +595,7 @@ async function dispatchCapture(m: Extract<PanelMessage, { type: 'DISPATCH' }>): 
   if (now.result.ok !== true || now.result.text !== snap.text) return fail('SELECTION_CHANGED');
   if (snap.consumed) return fail('ALREADY_DISPATCHED'); // re-checked after the awaits above
   snap.consumed = true; // spent BEFORE the network call: a lost reply can never become a second durable intent
-  const reply = await sendPrepare(m.projectId, m.pluginId, m.operationId, snap.text);
+  const reply = await sendPrepare(m.projectId, m.pluginId, m.operationId, snap.text, corr);
   if (reply.ok && reply.type === 'PREPARED') {
     // B05: remember WHICH tab/document this run departed from, in worker memory only, so a later return can be inserted nowhere else.
     rememberOrigin(reply.runId, { tabId: snap.tabId, windowId: snap.windowId, documentId: snap.documentId, nonce: snap.nonce, source: snap.source, atMs: Date.now() });
@@ -574,9 +658,9 @@ let heldReturn: HeldReturn | undefined;
 const toReturnView = (h: HeldReturn): ReturnView => ({ returnId: h.returnId, runId: h.runId, text: h.text, sha256: h.sha256, bytes: h.bytes, source: h.source, state: h.state, provenance: h.provenance, warnings: h.warnings });
 
 /** Asks the daemon for the (idempotent) immutable snapshot and verifies it locally: same run, same digest, same byte length. */
-async function fetchReturn(s: Session, runId: string): Promise<{ snap: ReturnView } | Reply> {
-  const r = await http(s.endpoint, 'POST', `${runPath(runId)}/return`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1 });
-  if (r.kind === 'failure') return fail(r.code);
+async function fetchReturn(s: Session, runId: string, corr: string): Promise<{ snap: ReturnView } | Reply> {
+  const r = await http(corr, s.endpoint, 'POST', `${runPath(runId)}/return`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1 });
+  if (r.kind === 'failure') return fail(r.code, r.extra);
   if (r.status !== 200 && r.status !== 201) { const e = errorFrom(r); dropSessionIfRejected(s, e); return e; }
   const parsed = ReturnSnapshotResponseV1Schema.safeParse(r.json);
   if (!parsed.success || parsed.data.runId !== runId) return fail('UNEXPECTED_RESPONSE');
@@ -585,13 +669,13 @@ async function fetchReturn(s: Session, runId: string): Promise<{ snap: ReturnVie
   return { snap: { returnId: parsed.data.returnId, runId, text: parsed.data.text, sha256: parsed.data.sha256, bytes: parsed.data.bytes, source: '', state: 'PREPARED', provenance: parsed.data.provenance, warnings: [] } };
 }
 
-async function prepareReturn(m: Extract<PanelMessage, { type: 'PREPARE_RETURN' }>): Promise<Reply> {
+async function prepareReturn(m: Extract<PanelMessage, { type: 'PREPARE_RETURN' }>, corr: string): Promise<Reply> {
   heldReturn = undefined; // a new preparation always discards the previous one
   const s = authedSession();
   if (!s) return fail('NOT_PAIRED');
   const binding = origins.get(m.runId);
   if (!binding || binding.atMs + ORIGIN_TTL_MS <= Date.now()) { origins.delete(m.runId); return fail('NO_ORIGIN_BINDING'); } // only runs dispatched from a captured tab, and only while this worker remembers it
-  const f = await fetchReturn(s, m.runId);
+  const f = await fetchReturn(s, m.runId, corr);
   if ('ok' in f) return f;
   heldReturn = {
     ...f.snap, source: binding.source, state: 'PREPARED', binding,
@@ -606,7 +690,7 @@ function getReturn(): Reply {
 
 const INSERT_CODES: ReadonlySet<string> = new Set(['NOT_TOP_FRAME', 'DOCUMENT_CHANGED', 'COMPOSER_UNAVAILABLE', 'COMPOSER_UNSUPPORTED', 'COMPOSER_NOT_EMPTY', 'READBACK_MISMATCH']);
 
-async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>): Promise<Reply> {
+async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>, corr: string): Promise<Reply> {
   if (m.userActivation !== true) return fail('NO_USER_ACTION'); // a contemporaneous deliberate click, as for capture
   const h = heldReturn;
   if (!h || h.returnId !== m.returnId) return fail('NO_RETURN');
@@ -615,7 +699,7 @@ async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>)
   if (!s) return fail('NOT_PAIRED');
   if (h.binding.atMs + ORIGIN_TTL_MS <= Date.now()) { heldReturn = undefined; return fail('RETURN_EXPIRED'); }
   // 1. the daemon must still serve exactly these bytes to this paired, still-granted requester (revoked bearer/grant, tampered or changed snapshot => refuse)
-  const f = await fetchReturn(s, h.runId);
+  const f = await fetchReturn(s, h.runId, corr);
   if ('ok' in f) return f;
   if (f.snap.returnId !== h.returnId || f.snap.sha256 !== h.sha256 || f.snap.text !== h.text) return fail('RETURN_CHANGED');
   // 2. the SAME tab, window and URL, still allowlisted and still the active tab, right now
@@ -641,23 +725,23 @@ async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>)
   return { ok: true, type: 'INSERTED', receipt: { returnId: h.returnId, runId: h.runId, sha256: h.sha256, bytes: h.bytes, insertionMode: 'DOM_TEXTAREA', editor: r.editor, readback: 'MATCH', submission: 'NOT_SUBMITTED_BY_EXTENSION' } };
 }
 
-async function getStatus(m: Extract<PanelMessage, { type: 'GET_STATUS' }>): Promise<Reply> {
+async function getStatus(m: Extract<PanelMessage, { type: 'GET_STATUS' }>, corr: string): Promise<Reply> {
   const s = authedSession();
   if (!s) return fail('NOT_PAIRED');
   // POST, not GET: Chromium attaches the exact extension Origin to a JSON POST but never to an extension GET.
-  const r = await http(s.endpoint, 'POST', `${runPath(m.runId)}/status`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1 });
-  if (r.kind === 'failure') return fail(r.code);
+  const r = await http(corr, s.endpoint, 'POST', `${runPath(m.runId)}/status`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1 });
+  if (r.kind === 'failure') return fail(r.code, r.extra);
   if (r.status !== 200) { const e = errorFrom(r); dropSessionIfRejected(s, e); return e; }
   const parsed = RunStatusResponseV1Schema.safeParse(r.json);
   if (!parsed.success || parsed.data.runId !== m.runId) return fail('UNEXPECTED_RESPONSE');
   return { ok: true, type: 'STATUS', runId: parsed.data.runId, lifecycleState: parsed.data.lifecycleState, updatedAt: parsed.data.updatedAt };
 }
 
-async function decide(runId: string, action: 'approve' | 'cancel', body: Record<string, unknown>): Promise<Reply> {
+async function decide(runId: string, action: 'approve' | 'cancel', body: Record<string, unknown>, corr: string): Promise<Reply> {
   const s = authedSession();
   if (!s) return fail('NOT_PAIRED');
-  const r = await http(s.endpoint, 'POST', `${runPath(runId)}/${action}`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1, ...body });
-  if (r.kind === 'failure') return fail(r.code);
+  const r = await http(corr, s.endpoint, 'POST', `${runPath(runId)}/${action}`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1, ...body });
+  if (r.kind === 'failure') return fail(r.code, r.extra);
   if (action === 'cancel' && r.status === 202) {
     // A run that is already starting/running: the daemon persisted CANCEL_REQUESTED; the terminal state arrives via status.
     const accepted = RunCancelAcceptedResponseV1Schema.safeParse(r.json);
@@ -672,30 +756,76 @@ async function decide(runId: string, action: 'approve' | 'cancel', body: Record<
   return { ok: true, type: 'DECISION', runId: parsed.data.runId, lifecycleState: parsed.data.lifecycleState, updatedAt: parsed.data.updatedAt, duplicate: parsed.data.duplicate };
 }
 
+function diagnosticsExport(): string {
+  let version = 'unknown';
+  try { version = (chrome.runtime as unknown as { getManifest?: () => { version?: string } }).getManifest?.().version ?? 'unknown'; } catch { /* not available */ }
+  const head = [
+    '# my-centcom extension diagnostics (redacted: no secrets, codes, tokens, prompts, page text or paths)',
+    `extensionVersion=${version} workerStartedAt=${workerStartedAt} exportedAt=${new Date().toISOString()}`,
+    `paired=${session !== undefined && session.expiresAtMs > Date.now()}${session ? ` port=${session.port} sessionExpiresAt=${new Date(session.expiresAtMs).toISOString()}` : ''} everPairedThisWorkerRun=${everPaired}${sessionEnd ? ` lastSessionEnd=${sessionEnd}` : ''}`,
+    `heldCapture=${held !== undefined} heldReturn=${heldReturn !== undefined} knownRunOrigins=${origins.size} events=${diagRing.length}`,
+  ];
+  return [...head, ...diagRing.map(formatDiagEvent)].join('\n');
+}
+
+/** Turns an internal failure into the public, correlated, actionable one. The typed code is never replaced. */
+function finalize(r: Reply, type: string, corr: string): Reply {
+  if (r.ok) return r;
+  let note = r._x?.note;
+  if (r.code === 'NOT_PAIRED') {
+    note = sessionEnd === 'EXPIRED' ? 'PAIRING_EXPIRED' : sessionEnd === 'REJECTED_BY_DAEMON' ? 'DAEMON_REJECTED_THE_SESSION' : sessionEnd === 'DISCONNECTED' ? 'DISCONNECTED_BY_USER'
+      : everPaired ? 'NO_ACTIVE_SESSION' : `NEVER_PAIRED_SINCE_WORKER_START=${workerStartedAt}`;
+  }
+  const diag = describeFailure({
+    operation: OPERATION_LABELS[type] ?? type, code: r.code, correlationId: corr, fields: r._x?.fields, httpStatus: r._x?.httpStatus, component: r._x?.component, note,
+  });
+  wlog(r.code === 'INTERNAL_ERROR' || r.code === 'SERVER_ERROR' ? 'ERROR' : 'WARN', diag.component, type, r.code, {
+    correlationId: corr, outcome: 'FAILED', meta: { ...(diag.fields ? { fields: diag.fields.map((f) => `${f.field}:${f.reason}`).join(',') } : {}), ...(diag.httpStatus ? { status: diag.httpStatus } : {}), ...(diag.note ? { note: diag.note } : {}) },
+  });
+  return { ok: false, code: r.code, diag };
+}
+
 export async function handleMessage(raw: unknown, sender: chrome.runtime.MessageSender | undefined): Promise<Reply> {
+  const corr = newCorrelationId();
+  const t0 = Date.now();
+  const type = isPlainObject(raw) && typeof raw.type === 'string' && Object.prototype.hasOwnProperty.call(EXPECTED_KEYS, raw.type) ? raw.type : '(unknown)';
+  let out: Reply;
+  try {
+    out = await route(raw, sender, corr);
+  } catch {
+    out = fail('INTERNAL_ERROR'); // an unknown failure is never disguised as a validation or permission problem
+  }
+  if (out.ok) wlog(type === 'GET_STATUS' || type === 'GET_CAPTURE' || type === 'GET_RETURN' || type === 'GET_DIAGNOSTICS' ? 'DEBUG' : 'INFO', 'WORKER', type, out.type, { correlationId: corr, outcome: 'OK', elapsedMs: Date.now() - t0 });
+  return finalize(out, type, corr);
+}
+
+async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefined, corr: string): Promise<Reply> {
   if (!senderAllowed(sender)) return fail('SENDER_DENIED');
-  const m = parseMessage(raw);
-  if (!m) return fail('INVALID_REQUEST');
+  const parsed = parseMessage(raw);
+  if (!('m' in parsed)) return fail(parsed.code, { fields: parsed.fields });
+  const m = parsed.m;
   if (m.type === 'DISCONNECT') {
     session = undefined;
+    sessionEnd = 'DISCONNECTED';
     heldReturn = undefined; origins.clear();
     return { ok: true, type: 'DISCONNECTED' };
   }
-  if (m.type === 'GET_STATUS') return getStatus(m); // read-only; may overlap with other calls
+  if (m.type === 'GET_DIAGNOSTICS') return { ok: true, type: 'DIAGNOSTICS', text: diagnosticsExport(), count: diagRing.length };
+  if (m.type === 'GET_STATUS') return getStatus(m, corr); // read-only; may overlap with other calls
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
   // Pairing and decisions are serialised: one in flight at a time, never auto-retried.
   if (busy) return fail('BUSY');
   busy = true;
   try {
-    if (m.type === 'PAIR') return await pair(m);
-    if (m.type === 'PREPARE') return await prepare(m);
+    if (m.type === 'PAIR') return await pair(m, corr);
+    if (m.type === 'PREPARE') return await prepare(m, corr);
     if (m.type === 'CAPTURE') return await capture(m);
-    if (m.type === 'DISPATCH') return await dispatchCapture(m);
-    if (m.type === 'PREPARE_RETURN') return await prepareReturn(m);
-    if (m.type === 'INSERT_RETURN') return await insertReturn(m);
-    if (m.type === 'APPROVE') return await decide(m.runId, 'approve', { approvalId: m.approvalId, approvalCode: m.approvalCode });
-    return await decide(m.runId, 'cancel', { reason: m.reason });
+    if (m.type === 'DISPATCH') return await dispatchCapture(m, corr);
+    if (m.type === 'PREPARE_RETURN') return await prepareReturn(m, corr);
+    if (m.type === 'INSERT_RETURN') return await insertReturn(m, corr);
+    if (m.type === 'APPROVE') return await decide(m.runId, 'approve', { approvalId: m.approvalId, approvalCode: m.approvalCode }, corr);
+    return await decide(m.runId, 'cancel', { reason: m.reason }, corr);
   } finally {
     busy = false;
   }

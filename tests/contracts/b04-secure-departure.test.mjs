@@ -7,6 +7,19 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 
+/** SW-062: input that is not a recognisable message stays INVALID_REQUEST; a recognised message with a bad field is INVALID_FIELD (the field is named in the diag). */
+const KNOWN_TYPES = new Set(['PAIR', 'PREPARE', 'CAPTURE', 'GET_CAPTURE', 'DISPATCH', 'PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'GET_STATUS', 'APPROVE', 'CANCEL', 'DISCONNECT', 'GET_DIAGNOSTICS']);
+const badCode = (m) => (m === null || typeof m !== 'object' || Array.isArray(m) || Object.prototype.toString.call(m) !== '[object Object]' || typeof m.type !== 'string' || !KNOWN_TYPES.has(m.type) ? 'INVALID_REQUEST' : 'INVALID_FIELD');
+
+
+/** SW-062: failures now carry a public `diag`. The legacy assertions compare the typed reply only, so the diag is split off here and kept in globalThis.__lastDiag for the SW-062 suite. */
+function stripDiag(r) {
+  const c = JSON.parse(JSON.stringify(r));
+  if (c && c.ok === false) { globalThis.__lastDiag = c.diag; delete c.diag; }
+  return c;
+}
+
+
 /**
  * SW-055 contract tests for the secure extension's selected-text departure logic (worker side), run against the REAL worker source bundled
  * into a vm with a FAKE chrome.tabs / chrome.scripting / fetch boundary and a controllable clock. This is V2 evidence: it covers what a real
@@ -45,7 +58,7 @@ function makeWorker({ origins } = {}) {
   vm.runInContext(out.outputFiles[0].text, sandbox);
   const send = (message, ...rest) => new Promise((resolve) => {
     const sender = rest.length > 0 ? rest[0] : goodSender;
-    assert.equal(state.listener(message, sender, (r) => resolve(JSON.parse(JSON.stringify(r)))), true);
+    assert.equal(state.listener(message, sender, (r) => resolve(stripDiag(r))), true);
   });
   return { state, send };
 }
@@ -178,7 +191,7 @@ describe('SW-055 secure worker DISPATCH revalidation contract', () => {
     assert.equal(prepareCalls(w).length, 1, 'a second dispatch sent nothing');
     assert.equal((await w.send({ type: 'GET_CAPTURE' })).view.state, 'DISPATCHED');
     for (const bad of [{ ...dispatchMsg(view), text: 'replacement' }, { ...dispatchMsg(view), prompt: 'replacement' }, { type: 'DISPATCH', captureId: view.captureId }, { ...dispatchMsg(view), captureId: '../x' }]) {
-      assert.deepEqual(await w.send(bad), { ok: false, code: 'INVALID_REQUEST' });
+      assert.deepEqual(await w.send(bad), { ok: false, code: badCode(bad) });
     }
   });
 
@@ -244,7 +257,7 @@ describe('SW-055 secure worker DISPATCH revalidation contract', () => {
       for (const m of [{ type: 'CAPTURE', tabId: 7, userActivation: true }, { type: 'GET_CAPTURE' }, dispatchMsg(view)]) assert.deepEqual(await w.send(m, sender), { ok: false, code: 'SENDER_DENIED' });
     }
     for (const bad of [{ type: 'CAPTURE', tabId: '7', userActivation: true }, { type: 'CAPTURE', tabId: -1.5, userActivation: true }, { type: 'CAPTURE', tabId: 7 }, { type: 'CAPTURE', tabId: 7, userActivation: 1 }, { type: 'CAPTURE', tabId: 7, userActivation: true, url: 'https://chatgpt.com' }, { type: 'GET_CAPTURE', x: 1 }]) {
-      assert.deepEqual(await w.send(bad), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(bad));
+      assert.deepEqual(await w.send(bad), { ok: false, code: badCode(bad) }, JSON.stringify(bad));
     }
     assert.equal(w.state.injected.length, base); assert.equal(w.state.calls.length, 0);
   });

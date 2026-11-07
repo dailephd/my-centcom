@@ -80,7 +80,7 @@ async function clickAndWait(page, buttonId, ms = 30000) {
   await page.evaluate(() => { document.getElementById('result').textContent = ''; });
   await page.click(`#${buttonId}`);
   await page.waitForFunction(() => document.getElementById('result').textContent !== '', null, { timeout: ms });
-  return text(page, 'result');
+  return (await text(page, 'result')).split('\n')[0]; // SW-062: line 1 is the stable `FAILED <CODE>` / success line
 }
 async function uiPrepare(page, { op, prompt, project = PROJECT, plugin = P }) {
   await page.fill('#prep-project', project); await page.fill('#prep-plugin', plugin); await page.fill('#prep-operation', op);
@@ -300,7 +300,7 @@ describe('SW-054 real secure MV3 extension in headless Chromium -> real loopback
     assert.equal(runCount(), runs, 'no intent was created by any refusal so far');
     // stdin operation: 32769 bytes is refused by the worker before the network; 32768 is accepted as a pending run
     const reqsBefore = requests.length;
-    await expectRefused('stdin over 32768', await uiPrepare(panel, { op: 'op.stdin', prompt: exact(32769) }), 'INVALID_REQUEST');
+    await expectRefused('stdin over 32768', await uiPrepare(panel, { op: 'op.stdin', prompt: exact(32769) }), 'INVALID_FIELD');
     assert.equal(requests.length, reqsBefore, 'the oversize prompt never reached the daemon');
     const edge = await uiPrepare(panel, { op: 'op.stdin', prompt: exact(32768) });
     assert.match(edge, /AWAITING_USER_APPROVAL$/);
@@ -338,7 +338,7 @@ describe('SW-054 real secure MV3 extension in headless Chromium -> real loopback
   it('forged sender: a query-variant page of the extension cannot drive the worker', async () => {
     const page = await context.newPage();
     await page.goto(`${PANEL_URL}?forged=1`, { waitUntil: 'load' });
-    const reply = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_STATUS', runId: 'run.x' }));
+    const reply = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_STATUS', runId: 'run.x' }).then((r) => { if (r && r.ok === false) delete r.diag; return r; }));
     assert.deepEqual(reply, { ok: false, code: 'SENDER_DENIED' });
     await page.close();
   });

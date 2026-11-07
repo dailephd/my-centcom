@@ -14,3 +14,4 @@ export * from './browser.js';
 export * from './context.js';
 export * from './artifacts.js';
 export * from './secure.js';
+export * from './diagnostics.js';

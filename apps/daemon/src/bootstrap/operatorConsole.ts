@@ -20,6 +20,8 @@ export interface OperatorActions {
   provisionOperation?(a: { pluginId: string; operationId: string; profileId: string; executablePath: string; codeInputPath?: string }): Promise<{ executableSha256: string; manifestFingerprint: string }>;
   listProvisioned?(): ReadonlyArray<{ pluginId: string; operationId: string; profileId: string; enabled: boolean; executableSha256: string; disabledReason: string | null }>;
   disableProvisioned?(pluginId: string, operationId: string): boolean;
+  /** SW-062 (optional): redacted recent diagnostic lines, newest last. Optionally filtered to one correlation id. */
+  recentDiagnostics?(count: number, correlationId?: string): readonly string[];
 }
 
 export type OperatorStream = { isTTY?: boolean };
@@ -48,7 +50,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const EXTENSION_ID = /^[a-p]{32}$/;
 const LINE = /^[\x21-\x7e]+( [\x21-\x7e]+)*$/; // printable ASCII, single spaces, no control or escape characters
 const SAFE_FIELD = /^[A-Za-z0-9._:+-]{1,200}$/;
-const ARITY: Readonly<Record<string, readonly [number, number]>> = { help: [0, 0], pair: [1, 1], grant: [3, 3], revoke: [3, 3], approve: [1, 1], quit: [0, 0], provision: [4, 5], provisioned: [0, 0], disable: [2, 2] };
+const ARITY: Readonly<Record<string, readonly [number, number]>> = { help: [0, 0], pair: [1, 1], grant: [3, 3], revoke: [3, 3], approve: [1, 1], quit: [0, 0], provision: [4, 5], provisioned: [0, 0], disable: [2, 2], diag: [0, 2] };
 /** An absolute Windows path with no spaces or quotes (the console line language is single-spaced printable ASCII). */
 const PATH_FIELD = /^[A-Za-z]:\\[A-Za-z0-9._\\+@~#$%&()=,;-]{1,230}$/;
 const PROFILE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -83,7 +85,7 @@ export function createOperatorConsole(options: OperatorConsoleOptions): Operator
     try {
       switch (cmd) {
         case 'help':
-          write('COMMANDS help | pair <extension-id> | grant <principal-id> <plugin-id> <operation-id> | revoke <principal-id> <plugin-id> <operation-id> | approve <run-id> | provision <plugin-id> <operation-id> <profile-id> <exe-path> [<code-path>] | provisioned | disable <plugin-id> <operation-id> | quit');
+          write('COMMANDS help | pair <extension-id> | grant <principal-id> <plugin-id> <operation-id> | revoke <principal-id> <plugin-id> <operation-id> | approve <run-id> | provision <plugin-id> <operation-id> <profile-id> <exe-path> [<code-path>] | provisioned | disable <plugin-id> <operation-id> | diag [count] [correlation-id] | quit');
           return undefined;
         case 'provision': {
           if (!actions.provisionOperation) { write('ERR NOT_AVAILABLE'); return undefined; }
@@ -109,6 +111,15 @@ export function createOperatorConsole(options: OperatorConsoleOptions): Operator
           if (!actions.disableProvisioned) { write('ERR NOT_AVAILABLE'); return undefined; }
           if (!idOk(a) || !idOk(b)) { write('ERR BAD_ARGUMENT'); return undefined; }
           write(actions.disableProvisioned(a, b) ? 'DISABLE OK (one-way: provision again under a new plugin id after restart)' : 'ERR NOT_FOUND');
+          return undefined;
+        }
+        case 'diag': {
+          if (!actions.recentDiagnostics) { write('ERR NOT_AVAILABLE'); return undefined; }
+          const n = a === undefined ? 20 : /^[0-9]{1,3}$/.test(a) ? Number(a) : -1;
+          if (n < 1 || n > 200 || (b !== undefined && !/^corr\.[A-Za-z0-9_-]{8,40}$/.test(b))) { write('ERR BAD_ARGUMENT'); return undefined; }
+          const lines = actions.recentDiagnostics(n, b);
+          for (const l of lines) write(`DIAG ${l}`);
+          write(`DIAG COUNT=${lines.length}`);
           return undefined;
         }
         case 'quit':

@@ -66,7 +66,8 @@ export type AuthenticateResult =
 
 export type PairResult =
   | { ok: true; principalId: string; bearerToken: string; pairedOrigin: string; expiresAt: string }
-  | { ok: false };
+  /** `reason` is for the daemon's PRIVATE diagnostic log only. It is never put on the wire: the HTTP answer is identical for every refusal. */
+  | { ok: false; reason: 'BAD_ORIGIN' | 'INVALID' | 'ORIGIN' | 'USED' | 'EXPIRED' | 'LOCKED' };
 
 export class ProjectRootRejectedError extends Error {
   constructor(reason: string) {
@@ -161,7 +162,7 @@ export class PairedAuthority {
   // ---- request-time decisions ----------------------------------------------
 
   completePairing(challengeId: string, code: string, origin: string): PairResult {
-    if (!PairedAuthority.isValidExtensionOrigin(origin)) return { ok: false };
+    if (!PairedAuthority.isValidExtensionOrigin(origin)) return { ok: false, reason: 'BAD_ORIGIN' };
     const principalId = `prin.${b64url(18)}`;
     const bearerToken = b64url(32);
     const nowMs = this.now();
@@ -170,7 +171,7 @@ export class PairedAuthority {
       challengeId, origin, codeSha256: sha256Hex(code), nowMs, principalId,
       tokenSha256: sha256Hex(bearerToken), tokenExpiresAtIso: expiresAt,
     });
-    if (res !== 'OK') return { ok: false };
+    if (res !== 'OK') return { ok: false, reason: res };
     try { this.onPairingCompleted?.({ principalId, origin }); } catch { /* an observer can never affect pairing */ }
     return { ok: true, principalId, bearerToken, pairedOrigin: origin, expiresAt };
   }

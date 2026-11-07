@@ -14,6 +14,7 @@ import { SqliteLedger, sha256Hex } from '../../apps/daemon/dist/storage/sqliteLe
 import { PairedAuthority } from '../../apps/daemon/dist/projects/pairedAuthority.js';
 import { DurableIntentCoordinator } from '../../apps/daemon/dist/runs/durableIntentCoordinator.js';
 import { createOperationCatalog } from '../../apps/daemon/dist/plugins/registry/operationCatalog.js';
+import { DiagnosticLog } from '../../apps/daemon/dist/storage/diagnosticLog.js';
 
 /**
  * SW-036 secure extension control probe. Deliberately named .probe.mjs so npm test / test:vertical do not
@@ -92,13 +93,15 @@ function httpCall(method, urlPath, { headers = {}, body, targetPort = port } = {
   });
 }
 
+let daemonDiag;
 async function startDaemon(listenPort = 0) {
   ledger = new SqliteLedger(dbFile);
   const catalog = createOperationCatalog([{ pluginId: PLUGIN, operationId: OP, effectClass: 'read', verified: true }]);
   authority = new PairedAuthority({ ledger, now: () => clock.now, resolveVerifiedOperationEffect: catalog.resolve });
   coordinator = new DurableIntentCoordinator(ledger, () => clock.now, authority);
   const recovered = coordinator.recoverOnStartup();
-  app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger } });
+  daemonDiag = new DiagnosticLog(); // SW-062: memory-only here; the correlation assertion below joins the panel text to this log
+  app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag: daemonDiag } });
   app.addHook('onSend', async (req, _reply, payload) => {
     if (req.url === '/v1/pairing/complete' && typeof payload === 'string') {
       try { const j = JSON.parse(payload); if (j.bearerToken) secrets.bearer = j.bearerToken; } catch { /* error body */ }
@@ -135,14 +138,14 @@ async function openPanel(query = '') {
   await page.goto(`${PANEL_URL}${query}`, { waitUntil: 'load' });
   return page;
 }
-const msg = (page, message) => page.evaluate((m) => chrome.runtime.sendMessage(m), message);
+const msg = (page, message) => page.evaluate((m) => chrome.runtime.sendMessage(m).then((r) => { if (r && r.ok === false) delete r.diag; return r; }), message);
 const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
 
 async function clickAndWait(page, buttonId, { dbl = false } = {}) {
   await page.evaluate(() => { document.getElementById('result').textContent = ''; });
   if (dbl) await page.dblclick(`#${buttonId}`); else await page.click(`#${buttonId}`);
   await page.waitForFunction(() => document.getElementById('result').textContent !== '', null, { timeout: 20000 });
-  return text(page, 'result');
+  return (await text(page, 'result')).split('\n')[0]; // SW-062: line 1 is always `FAILED <CODE>` or the success line; the detail lines are asserted in the SW-062 suite
 }
 async function uiPair(page, { targetPort = port, challengeId, code }) {
   await page.fill('#port', String(targetPort));
@@ -361,8 +364,8 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
     }), PANEL_URL);
     const frame = page.frames().find((f) => f !== page.mainFrame() && f.url() === PANEL_URL);
     assert.ok(frame, 'iframe context exists');
-    assert.deepEqual(await frame.evaluate(() => chrome.runtime.sendMessage({ type: 'DISCONNECT' })), { ok: false, code: 'SENDER_DENIED' });
-    assert.deepEqual(await frame.evaluate((r) => chrome.runtime.sendMessage({ type: 'GET_STATUS', runId: r }), S.runA), { ok: false, code: 'SENDER_DENIED' });
+    assert.deepEqual(await frame.evaluate(() => chrome.runtime.sendMessage({ type: 'DISCONNECT' }).then((r) => { if (r && r.ok === false) delete r.diag; return r; })), { ok: false, code: 'SENDER_DENIED' });
+    assert.deepEqual(await frame.evaluate((r) => chrome.runtime.sendMessage({ type: 'GET_STATUS', runId: r }).then((x) => { if (x && x.ok === false) delete x.diag; return x; }), S.runA), { ok: false, code: 'SENDER_DENIED' });
 
     // same extension, same page, different URL (query) -> denied
     const variant = await openPanel('?x=1');
@@ -397,11 +400,11 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
       { type: 'APPROVE', runId: S.runA, approvalId: 'appr.1', approvalCode: long(129) },
       { type: 'CANCEL', runId: S.runA, reason: long(129) }, { type: 'CANCEL', runId: S.runA, reason: '' },
     ];
-    for (const m of bad) assert.deepEqual(await msg(S.panel, m), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(m)?.slice(0, 60));
+    for (const m of bad) { const r = await msg(S.panel, m); assert.equal(r.ok, false); assert.ok(['INVALID_REQUEST', 'INVALID_FIELD'].includes(r.code), JSON.stringify(m)?.slice(0, 60)); }
     // panel-level port validation never even sends a message
     await S.panel.fill('#port', 'abc');
     await S.panel.click('#pair-btn');
-    assert.equal(await text(S.panel, 'conn-status'), 'FAILED INVALID_PORT');
+    assert.equal((await text(S.panel, 'conn-status')).split('\n')[0], 'FAILED INVALID_FIELD');
     assert.equal(since(before).length, 0);
     assert.equal(decoyHits.length, 0);
   });
@@ -412,6 +415,16 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
 
     // reused (already consumed) proof
     assert.equal(await uiPair(page, S.firstChallenge), 'FAILED PAIRING_DENIED');
+    {
+      // SW-062 REAL-BROWSER correlation continuity: the id shown in the panel is the id the daemon logged, with the precise PRIVATE reason.
+      const full = await text(page, 'conn-status');
+      const corr = /Correlation id: (corr\.[A-Za-z0-9_-]+)/.exec(full)?.[1];
+      assert.ok(corr, full);
+      assert.match(full, /Next: Issue a new code in the operator console/);
+      const ev = daemonDiag.recent(100, corr);
+      assert.ok(ev.some((e) => e.event === 'PAIRING_DENIED' && e.meta?.internalReason === 'USED'), JSON.stringify(ev));
+      assert.equal(full.includes('USED'), false, 'the panel never reveals WHY pairing was refused');
+    }
     assert.deepEqual(await msg(page, { type: 'GET_STATUS', runId: S.runA }), { ok: false, code: 'NOT_PAIRED' }, 'failed re-pair erased the old session');
 
     // challenge bound to a different extension origin
@@ -555,7 +568,7 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
       chrome.runtime.sendMessage({ type: 'APPROVE', runId: r, approvalId: id, approvalCode: code }),
     ]), [runH, pH.approvalId, pH.approvalCode]);
     assert.equal(both.filter((x) => x.ok === true).length, 1);
-    assert.deepEqual(both.filter((x) => x.ok !== true), [{ ok: false, code: 'BUSY' }]);
+    assert.deepEqual(both.filter((x) => x.ok !== true).map(({ diag, ...x }) => x), [{ ok: false, code: 'BUSY' }]);
     assert.deepEqual(states(runH), ['CREATED', 'AWAITING_USER_APPROVAL', 'QUEUED']);
   });
 

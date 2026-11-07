@@ -314,8 +314,9 @@ describe('SW-034 secure restart, revocation, preflight privacy and no-launch pro
     assert.equal(unpaired.status, 204);
     assert.equal(paired.text, '');
     assert.equal(unpaired.text, '');
-    const norm = (r, o) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !['date', 'connection', 'keep-alive'].includes(k)).map(([k, v]) => [k, v === o ? '<ORIGIN>' : v]).sort());
-    assert.equal(norm(paired, ORIGIN), norm(unpaired, ORIGIN_OTHER), 'headers differ only by the echoed requester origin');
+    const norm = (r, o) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !['date', 'connection', 'keep-alive', 'x-centcom-correlation-id'].includes(k)).map(([k, v]) => [k, v === o ? '<ORIGIN>' : v]).sort());
+    assert.equal(norm(paired, ORIGIN), norm(unpaired, ORIGIN_OTHER), 'headers differ only by the echoed requester origin (SW-062: and the per-request correlation id, which carries no pairing state)');
+    assert.match(paired.headers['x-centcom-correlation-id'], /^corr\.[A-Za-z0-9_-]{8,40}$/);
     assert.equal(unpaired.headers['access-control-allow-origin'], ORIGIN_OTHER);
     assert.notEqual(paired.headers['access-control-allow-origin'], '*');
     for (const bad of [undefined, 'https://evil.example', 'null', 'chrome-extension://short']) {

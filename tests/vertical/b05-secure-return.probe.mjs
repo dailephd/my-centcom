@@ -339,7 +339,7 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
     await page.evaluate(() => { document.getElementById('result').textContent = ''; });
     await page.click(`#${buttonId}`);
     await page.waitForFunction(() => document.getElementById('result').textContent !== '', null, { timeout: ms });
-    return textOf(page, 'result');
+    return (await textOf(page, 'result')).split('\n')[0]; // SW-062: line 1 is the stable `FAILED <CODE>` / success line
   }
   async function openPage(p, pick) {
     const page = await context.newPage();
@@ -349,7 +349,7 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
     await page.bringToFront();
     return page;
   }
-  const sendMsg = (message, page = panel) => page.evaluate((m) => chrome.runtime.sendMessage(m), message);
+  const sendMsg = (message, page = panel) => page.evaluate((m) => chrome.runtime.sendMessage(m).then((r) => { if (r && r.ok === false) delete r.diag; return r; }), message);
   async function fillTarget() { await panel.fill('#cap-project', PROJECT); await panel.fill('#cap-plugin', P); await panel.fill('#cap-operation', 'op.stdin'); }
   /** capture (action 1) -> dispatch (action 2) -> operator approval (action 3) -> poll to COMPLETED; returns the run id */
   async function depart(page, pick = 'lit') {
@@ -540,7 +540,7 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
       const returnId = await returnIdOnPanel();
       assert.deepEqual(await sendMsg({ type: 'INSERT_RETURN', returnId, userActivation: false }), { ok: false, code: 'NO_USER_ACTION' });
       for (const bad of [{ type: 'INSERT_RETURN', returnId, userActivation: true, text: 'replacement' }, { type: 'INSERT_RETURN', returnId }, { type: 'INSERT_RETURN', returnId: 'ret.x', userActivation: true }, { type: 'PREPARE_RETURN', runId, text: 'x' }]) {
-        assert.deepEqual(await sendMsg(bad), { ok: false, code: 'INVALID_REQUEST' }, JSON.stringify(bad));
+        assert.deepEqual(await sendMsg(bad), { ok: false, code: 'INVALID_FIELD' }, JSON.stringify(bad));
       }
       assert.equal(await page.evaluate(() => typeof (globalThis.chrome && chrome.runtime && chrome.runtime.sendMessage)), 'undefined', 'a web page has no channel to the extension');
       const forged = await context.newPage(); await forged.goto(`${PANEL_URL}?forged=1`, { waitUntil: 'load' });

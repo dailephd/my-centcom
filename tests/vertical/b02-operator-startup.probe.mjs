@@ -361,9 +361,13 @@ describe('SW-038 trusted local operator -> startSecureDaemon -> HTTP -> SQLite (
     await d.operator.__run;
     await d.close();
     assert.ok(S.secrets.length >= 6);
-    for (const f of fs.readdirSync(dataRoot)) {
-      const bytes = fs.readFileSync(path.join(dataRoot, f));
-      for (const s of S.secrets) assert.equal(bytes.includes(Buffer.from(s)), false, `secret found in ${f}`);
+    // SW-062: the scan now descends into logs/ (the rotated diagnostic log lives inside the private data root), so the REAL daemon's log is checked for secrets too.
+    const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+    const files = walk(dataRoot);
+    assert.ok(files.some((f) => f.endsWith(path.join('logs', 'daemon.log'))), 'the daemon wrote its diagnostic log under <private data root>/logs');
+    for (const f of files) {
+      const bytes = fs.readFileSync(f);
+      for (const s of S.secrets) assert.equal(bytes.includes(Buffer.from(s)), false, `secret found in ${path.basename(f)}`);
     }
     const dist = (p) => fs.readFileSync(path.join(ROOT, 'apps', 'daemon', 'dist', ...p.split('/')), 'utf8');
     for (const f of ['transports/http/secureRoutes.js', 'runs/durableIntentCoordinator.js', 'projects/pairedAuthority.js', 'storage/sqliteLedger.js', 'bootstrap/secureMain.js', 'bootstrap/operatorConsole.js', 'plugins/registry/operationCatalog.js']) {

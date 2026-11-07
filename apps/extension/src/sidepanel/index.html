@@ -102,6 +102,12 @@
     <button id="insert-return-btn" type="button">Insert into the original composer as a draft</button>
   </fieldset>
 
+  <fieldset>
+    <legend>Diagnostics (redacted: no secrets, codes, prompts, page text or paths)</legend>
+    <button id="diag-btn" type="button">Show diagnostics</button>
+    <pre id="diag-out" class="out" aria-label="Redacted diagnostics (read-only)"></pre>
+  </fieldset>
+
   <div id="result" class="out" role="status" aria-live="polite"></div>
   <script type="module" src="main.js"></script>
 </body>
