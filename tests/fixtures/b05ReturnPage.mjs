@@ -40,15 +40,63 @@ const ox = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = functi
 if (navigator.sendBeacon) { const ob = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = function () { window.__net.beacon++; return ob.apply(null, arguments); }; }
 window.pick = (id) => { const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(document.getElementById(id)); s.addRange(r); };
 window.clearPick = () => getSelection().removeAllRanges();
-window.composerValue = () => { const el = document.querySelector('[id="prompt-textarea"]'); if (!el) return null; if (el.value !== undefined) return el.value; return Array.from(el.children).map((b) => b.textContent).join('\\n'); };
-window.composerHtmlShape = () => { const el = document.querySelector('[id="prompt-textarea"]'); return el ? { children: Array.from(el.children).map((c) => c.tagName), imgs: el.querySelectorAll('img').length, nodes: el.childNodes.length } : null; };
+const COMPOSER_SEL = '[id="prompt-textarea"], div.ProseMirror[role="textbox"]';
+window.composerValue = () => { const el = document.querySelector(COMPOSER_SEL); if (!el) return null; if (el.value !== undefined) return el.value; return Array.from(el.children).map((b) => b.textContent).join('\\n'); };
+window.composerHtmlShape = () => { const el = document.querySelector(COMPOSER_SEL); return el ? { children: Array.from(el.children).map((c) => c.tagName), imgs: el.querySelectorAll('img').length, nodes: el.childNodes.length } : null; };
+// SW-061 ProseMirror SIMULATOR. The attributes and the empty paragraph are copied from the DOM observed on the real chatgpt.com composer in Chrome (no id).
+// A tiny model (array of lines) stands in for the editor state: a MutationObserver re-reads the DOM into the model and re-renders it, which is what
+// ProseMirror's DOM observer does with a foreign mutation. The empty-placeholder marker (data-empty-paragraph) exists only while the model is one empty line.
+// modes: accept | late (accepts after 150 ms) | revert (rejects foreign DOM and re-renders its own state) | deaf (never notices) | mangle (accepts but
+// collapses blank lines, so the editor cannot hold the text exactly) | junk (replaces ANY foreign change with other content, so a rollback cannot succeed).
+window.pmSim = (el, mode) => {
+  let model = [''];
+  const render = () => {
+    const ps = model.map((line, i) => {
+      const p = document.createElement('p');
+      if (model.length === 1 && line === '') { p.setAttribute('data-empty-paragraph', 'true'); p.setAttribute('data-placeholder', 'Ask ChatGPT'); p.className = 'placeholder before:composer-placeholder'; }
+      if (line === '') { const br = document.createElement('br'); br.className = 'ProseMirror-trailingBreak'; p.appendChild(br); } else p.appendChild(document.createTextNode(line));
+      return p;
+    });
+    obs.disconnect(); el.replaceChildren(...ps); obs.observe(el, { childList: true, subtree: true, characterData: true });
+  };
+  const onMut = () => {
+    if (mode === 'deaf') return;
+    const apply = () => {
+      if (mode === 'revert') { render(); return; }
+      if (mode === 'junk') { model = ['JUNK']; render(); return; }
+      let lines = Array.from(el.children).map((c) => c.textContent);
+      if (mode === 'mangle') lines = lines.filter((l, i) => l !== '' || i === 0);
+      model = lines.length ? lines : [''];
+      render();
+    };
+    if (mode === 'late') setTimeout(apply, 150); else apply();
+  };
+  const obs = new MutationObserver(onMut);
+  window.__pmState = () => model.join('\\n');
+  window.__pmSetModel = (lines) => { model = lines; render(); };
+  render();
+};
 window.typeDraft = (text) => { document.getElementById('prompt-textarea').value = text; };
 window.hide = () => { document.getElementById('prompt-textarea').style.display = 'none'; };
 window.kind = (k) => {
   const slot = document.getElementById('slot');
   // ProseMirror-LIKE shape only (a block editor with an empty placeholder paragraph). It is NOT the real site's editor.
   const ED = (attrs, inner) => '<div id="prompt-textarea" class="ProseMirror" ' + attrs + ' style="min-height:3em;border:1px solid #888">' + inner + '</div>';
-  if (k === 'rich') slot.innerHTML = ED('contenteditable="true"', '<p data-placeholder="Ask anything"><br class="ProseMirror-trailingBreak"></p>');
+  const PM = (extra) => '<div contenteditable="true" aria-multiline="true" dir="auto" role="textbox" spellcheck="true" tabindex="0" translate="no" class="ProseMirror" data-composer-markdown="" aria-label="Ask ChatGPT" data-virtualkeyboard="true" style="min-height:3em;border:1px solid #888"' + (extra || '') + '></div>';
+  const pm = (mode, extra) => { slot.innerHTML = PM(extra); window.pmSim(slot.firstElementChild, mode); };
+  if (k === 'pm') pm('accept');
+  else if (k === 'pmlate') pm('late');
+  else if (k === 'pmrevert') pm('revert');
+  else if (k === 'pmdeaf') pm('deaf');
+  else if (k === 'pmjunk') pm('junk');
+  else if (k === 'pmmangle') pm('mangle');
+  else if (k === 'pmdraft') { pm('accept'); window.__pmSetModel(['existing draft']); }
+  else if (k === 'pmhidden') { pm('accept'); slot.firstElementChild.style.display = 'none'; }
+  else if (k === 'pmreadonly') pm('accept', ' aria-readonly="true"');
+  else if (k === 'pmtwin') { slot.innerHTML = PM() + PM(); window.pmSim(slot.children[0], 'accept'); window.pmSim(slot.children[1], 'accept'); }
+  else if (k === 'pmbare') slot.innerHTML = '<div contenteditable="true" class="notes" style="min-height:3em;border:1px solid #888"><p><br></p></div>';
+  else if (k === 'pmnorole') slot.innerHTML = '<div contenteditable="true" class="ProseMirror" style="min-height:3em;border:1px solid #888"><p><br></p></div>';
+  else if (k === 'rich') slot.innerHTML = ED('contenteditable="true"', '<p data-placeholder="Ask anything"><br class="ProseMirror-trailingBreak"></p>');
   else if (k === 'plain') slot.innerHTML = ED('contenteditable="plaintext-only"', '');
   else if (k === 'richdraft') slot.innerHTML = ED('contenteditable="true"', '<p>existing draft</p>');
   else if (k === 'richro') slot.innerHTML = ED('contenteditable="true" aria-readonly="true"', '<p><br></p>');

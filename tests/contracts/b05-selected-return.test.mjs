@@ -398,6 +398,7 @@ describe('SW-058 worker INSERT_RETURN', () => {
       ['document replaced (no nonce in the new isolated world)', insertRefuse('DOCUMENT_CHANGED'), 'DOCUMENT_CHANGED'],
       ['composer missing/hidden', insertRefuse('COMPOSER_UNAVAILABLE'), 'COMPOSER_UNAVAILABLE'],
       ['composer is not a textarea', insertRefuse('COMPOSER_UNSUPPORTED'), 'COMPOSER_UNSUPPORTED'],
+      ['SW-061 more than one composer matched', insertRefuse('COMPOSER_AMBIGUOUS'), 'COMPOSER_AMBIGUOUS'],
       ['draft not empty', insertRefuse('COMPOSER_NOT_EMPTY'), 'COMPOSER_NOT_EMPTY'],
       ['page-side rollback after mismatch', insertRefuse('READBACK_MISMATCH'), 'READBACK_MISMATCH'],
       ['not the top frame', insertRefuse('NOT_TOP_FRAME'), 'NOT_TOP_FRAME'],
@@ -433,7 +434,7 @@ describe('SW-058 worker INSERT_RETURN', () => {
   });
 
   it('SW-060 editor class: the receipt names the editor that took the draft; an unknown or missing editor in the page result is never reported as inserted', async () => {
-    for (const [label, over, expect] of [['textarea', { result: { editor: 'TEXTAREA' } }, 'TEXTAREA'], ['rich contenteditable', { result: { editor: 'CONTENTEDITABLE' } }, 'CONTENTEDITABLE']]) {
+    for (const [label, over, expect] of [['textarea', { result: { editor: 'TEXTAREA' } }, 'TEXTAREA'], ['rich contenteditable', { result: { editor: 'CONTENTEDITABLE' } }, 'CONTENTEDITABLE'], ['SW-061 validated ProseMirror composer', { result: { editor: 'PROSEMIRROR' } }, 'PROSEMIRROR']]) {
       const { w, view } = await prepared();
       w.state.queue.push(returnOk(FINAL, {}, 200)); w.state.scriptQueue.push(insertOk(FINAL, over));
       const r = await w.send(insertMsg(view));
@@ -444,6 +445,24 @@ describe('SW-058 worker INSERT_RETURN', () => {
       w.state.queue.push(returnOk(FINAL, {}, 200)); w.state.scriptQueue.push(insertOk(FINAL, over));
       assert.deepEqual(await w.send(insertMsg(view)), { ok: false, code: 'INSERT_FAILED' }, label);
       assert.equal((await w.send({ type: 'GET_RETURN' })).view.state, 'PREPARED', label);
+    }
+  });
+
+  it('SW-061 a page failure carries only fixed-vocabulary facts (candidate count, whether the draft was restored); page-supplied free text is dropped', async () => {
+    for (const [label, result, code, note] of [
+      ['no candidate', { ok: false, code: 'COMPOSER_UNAVAILABLE', detail: 'CANDIDATES=0' }, 'COMPOSER_UNAVAILABLE', 'CANDIDATES=0'],
+      ['ambiguity', { ok: false, code: 'COMPOSER_AMBIGUOUS', detail: 'CANDIDATES=2' }, 'COMPOSER_AMBIGUOUS', 'CANDIDATES=2'],
+      ['rolled back', { ok: false, code: 'READBACK_MISMATCH', restored: true }, 'READBACK_MISMATCH', 'DRAFT_RESTORED'],
+      ['rollback not verified', { ok: false, code: 'READBACK_MISMATCH', restored: false }, 'READBACK_MISMATCH', 'DRAFT_NOT_RESTORED_CHECK_COMPOSER'],
+      ['hostile detail text is dropped', { ok: false, code: 'COMPOSER_UNAVAILABLE', detail: 'my secret prompt text' }, 'COMPOSER_UNAVAILABLE', undefined],
+    ]) {
+      const { w, view } = await prepared();
+      w.state.queue.push(returnOk(FINAL, {}, 200)); w.state.scriptQueue.push([{ frameId: 0, documentId: 'DOC-1', result }]);
+      const r = await w.send(insertMsg(view));
+      assert.equal(r.code, code, label);
+      assert.equal(globalThis.__lastDiag.note, note, label);
+      assert.equal(JSON.stringify(globalThis.__lastDiag).includes('secret'), false, label);
+      assert.equal(typeof globalThis.__lastDiag.action, 'string', label);
     }
   });
 

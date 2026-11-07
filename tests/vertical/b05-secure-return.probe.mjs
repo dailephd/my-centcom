@@ -485,7 +485,7 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
     await refusal('composer is a plaintext-only contenteditable (not a supported editor class)', { mutate: async (p) => { await p.evaluate(() => window.kind('plain')); }, expect: 'COMPOSER_UNSUPPORTED', composerAfter: '' });
     await refusal('rich composer already holds a draft: never erased', { mutate: async (p) => { await p.evaluate(() => window.kind('richdraft')); }, expect: 'COMPOSER_NOT_EMPTY', composerAfter: 'existing draft' });
     await refusal('rich composer is read-only', { mutate: async (p) => { await p.evaluate(() => window.kind('richro')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: '' });
-    await refusal('two composers match: ambiguous target', { mutate: async (p) => { await p.evaluate(() => window.kind('twin')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: '' });
+    await refusal('two composers match: ambiguous target', { mutate: async (p) => { await p.evaluate(() => window.kind('twin')); }, expect: 'COMPOSER_AMBIGUOUS', composerAfter: '' });
     await refusal('composer exists only inside an iframe', { mutate: async (p) => { await p.evaluate(() => window.kind('frame')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: null });
     await refusal('no composer at all', { mutate: async (p) => { await p.evaluate(() => window.kind('none')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: null });
     // a final text whose bytes a textarea cannot hold exactly (CR LF is normalised to LF): rolled back, refused, never reported as inserted
@@ -518,6 +518,31 @@ describe('SW-058 GATE B: capture -> run -> immutable preview -> explicit insert 
       assert.deepEqual(await page.evaluate(() => window.__net), { fetch: 0, xhr: 0, beacon: 0 });
       assert.equal(await insertClick(page), 'FAILED ALREADY_INSERTED');
     } finally { await page.close(); }
+  });
+
+  it('B2c SW-061 the OBSERVED chatgpt.com composer DOM (ProseMirror, NO id): inserted through the real extension (isolated world) with exact readback, editor model included, nothing submitted; ambiguity and a rejecting editor refused with the composer restored', { timeout: 300000 }, async () => {
+    const page = await openPage('/a', 'lit');
+    try {
+      await page.evaluate(() => window.kind('pm'));
+      assert.equal(await page.evaluate(() => document.querySelectorAll('[id="prompt-textarea"]').length), 0, 'the composer has no id: the former lookup found nothing');
+      const runId = await depart(page);
+      await prepareReturn(runId);
+      assert.equal(await composer(page), '', 'the empty placeholder paragraph reads as an empty draft');
+      const inserted = await insertClick(page);
+      assert.equal(inserted, `INSERTED ${Buffer.byteLength(EXPECTED, 'utf8')} bytes sha256=${EXPECTED_SHA} readback=MATCH NOT_SUBMITTED_BY_EXTENSION`);
+      assert.equal(await composer(page), EXPECTED);
+      assert.equal(await page.evaluate(() => window.__pmState()), EXPECTED, 'the editor model holds the exact text');
+      assert.equal(await page.evaluate(() => document.querySelector('[data-empty-paragraph="true"]')), null, 'the editor cleared its own empty marker');
+      assert.equal(await page.evaluate(() => document.title), 'ChatGPT-like return fixture /a', 'the literal onerror markup did not execute');
+      const log = await page.evaluate(() => window.__log);
+      for (const bad of ['submit', 'keydown', 'keypress', 'keyup', 'SEND_CLICKED']) assert.equal(log.some((x) => x.startsWith(bad)), false, bad);
+      assert.deepEqual(await page.evaluate(() => window.__net), { fetch: 0, xhr: 0, beacon: 0 });
+      assert.equal(await insertClick(page), 'FAILED ALREADY_INSERTED');
+    } finally { await page.close(); }
+    await refusal('two ProseMirror composers: ambiguous, nothing guessed', { mutate: async (p) => { await p.evaluate(() => window.kind('pmtwin')); }, expect: 'COMPOSER_AMBIGUOUS', composerAfter: '' });
+    await refusal('an arbitrary contenteditable is not a composer', { mutate: async (p) => { await p.evaluate(() => window.kind('pmbare')); }, expect: 'COMPOSER_UNAVAILABLE', composerAfter: null });
+    await refusal('ProseMirror composer already holds a draft: never erased', { mutate: async (p) => { await p.evaluate(() => window.kind('pmdraft')); }, expect: 'COMPOSER_NOT_EMPTY', composerAfter: 'existing draft' });
+    await refusal('the editor rejects the inserted text: refused and the empty state is restored', { mutate: async (p) => { await p.evaluate(() => window.kind('pmrevert')); }, expect: 'READBACK_MISMATCH', composerAfter: '' });
   });
 
   it('B3 REFUSALS at the daemon: revoked grant and tampered snapshot are refused at insert time, even though the preview was already on screen', { timeout: 300000 }, async () => {

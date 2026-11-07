@@ -188,6 +188,7 @@ export const ERROR_GUIDE: Readonly<Record<string, ErrorGuideEntry>> = {
   RETURN_CHANGED: G('SNAPSHOT', 'The returned text no longer matches what was previewed.', 'Prepare the return again.'),
   INSERT_NOT_PERMITTED: G('SNAPSHOT', 'Chrome refused script access to the originating tab.', 'Click the toolbar icon on that tab to re-grant access, then retry.'),
   COMPOSER_UNAVAILABLE: G('SNAPSHOT', 'The message box was not found on the page.', 'Open the original conversation and retry.'),
+  COMPOSER_AMBIGUOUS: G('SNAPSHOT', 'More than one message box matched, so the extension did not guess which one to write to.', 'Close extra editors (for example an open message edit) and retry.'),
   COMPOSER_UNSUPPORTED: G('SNAPSHOT', 'The message box is of a type the extension cannot safely write to.', 'Paste the result manually.'),
   COMPOSER_NOT_EMPTY: G('SNAPSHOT', 'The message box already contains text; nothing was overwritten.', 'Clear the message box and retry.'),
   READBACK_MISMATCH: G('SNAPSHOT', 'The page did not keep the inserted text exactly.', 'Clear the message box and paste manually.'),

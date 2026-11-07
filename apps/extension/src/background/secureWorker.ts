@@ -58,7 +58,7 @@ export type ErrorCode =
   | 'SELECTION_TOO_LARGE' | 'EDITABLE_SELECTION' | 'AMBIGUOUS_SELECTION' | 'HIDDEN_SELECTION' | 'NOT_TOP_FRAME' | 'NO_CAPTURE'
   | 'CAPTURE_EXPIRED' | 'TAB_CHANGED' | 'DOCUMENT_CHANGED' | 'SELECTION_CHANGED' | 'ALREADY_DISPATCHED'
   | 'NO_ORIGIN_BINDING' | 'NO_RETURN' | 'RETURN_EXPIRED' | 'ALREADY_INSERTED' | 'RETURN_NOT_AVAILABLE' | 'RETURN_CONFLICT' | 'RETURN_CHANGED' | 'INSERT_NOT_PERMITTED'
-  | 'COMPOSER_UNAVAILABLE' | 'COMPOSER_UNSUPPORTED' | 'COMPOSER_NOT_EMPTY' | 'READBACK_MISMATCH' | 'INSERT_FAILED'
+  | 'COMPOSER_UNAVAILABLE' | 'COMPOSER_AMBIGUOUS' | 'COMPOSER_UNSUPPORTED' | 'COMPOSER_NOT_EMPTY' | 'READBACK_MISMATCH' | 'INSERT_FAILED'
   | 'SENDER_DENIED' | 'INVALID_REQUEST' | 'INVALID_FIELD' | 'NOT_PAIRED' | 'BUSY'
   | 'DAEMON_UNREACHABLE' | 'DAEMON_TIMEOUT' | 'UNEXPECTED_RESPONSE' | 'INTERNAL_ERROR'
   | 'VALIDATION_FAILED' | 'UNAUTHENTICATED' | 'ORIGIN_DENIED' | 'PAIRING_DENIED' | 'GRANT_DENIED'
@@ -643,8 +643,8 @@ export interface InsertReceipt {
   readonly sha256: string;
   readonly bytes: number;
   readonly insertionMode: 'DOM_TEXTAREA';
-  /** Which editor class took the draft (both are DOM writes of literal text; the real site's editor is NOT verified). */
-  readonly editor: 'TEXTAREA' | 'CONTENTEDITABLE';
+  /** Which editor class took the draft (all are DOM writes of literal text, read back after the editor settled; PROSEMIRROR is the validated chatgpt.com composer shape). */
+  readonly editor: 'TEXTAREA' | 'CONTENTEDITABLE' | 'PROSEMIRROR';
   readonly readback: 'MATCH';
   /** The extension never submits. USER_SUBMITTED is something only the user can do and this worker never observes. */
   readonly submission: 'NOT_SUBMITTED_BY_EXTENSION';
@@ -688,7 +688,7 @@ function getReturn(): Reply {
   return heldReturn ? { ok: true, type: 'RETURN_PREPARED', view: toReturnView(heldReturn) } : { ok: true, type: 'NO_RETURN_HELD' };
 }
 
-const INSERT_CODES: ReadonlySet<string> = new Set(['NOT_TOP_FRAME', 'DOCUMENT_CHANGED', 'COMPOSER_UNAVAILABLE', 'COMPOSER_UNSUPPORTED', 'COMPOSER_NOT_EMPTY', 'READBACK_MISMATCH']);
+const INSERT_CODES: ReadonlySet<string> = new Set(['NOT_TOP_FRAME', 'DOCUMENT_CHANGED', 'COMPOSER_UNAVAILABLE', 'COMPOSER_AMBIGUOUS', 'COMPOSER_UNSUPPORTED', 'COMPOSER_NOT_EMPTY', 'READBACK_MISMATCH']);
 
 async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>, corr: string): Promise<Reply> {
   if (m.userActivation !== true) return fail('NO_USER_ACTION'); // a contemporaneous deliberate click, as for capture
@@ -712,11 +712,17 @@ async function insertReturn(m: Extract<PanelMessage, { type: 'INSERT_RETURN' }>,
     out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, allFrames: false }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
   } catch { return fail('INSERT_NOT_PERMITTED'); }
   if (!Array.isArray(out) || out.length !== 1 || out[0].frameId !== 0 || typeof out[0].documentId !== 'string' || !isPlainObject(out[0].result)) return fail('INSERT_FAILED');
-  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown; editor?: unknown };
-  if (r.ok !== true) return fail(typeof r.code === 'string' && INSERT_CODES.has(r.code) ? (r.code as ErrorCode) : 'INSERT_FAILED');
+  const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown; editor?: unknown; restored?: unknown; detail?: unknown };
+  if (r.ok !== true) {
+    // fixed-vocabulary, count-only facts from the page function; anything else is dropped (never page text)
+    const parts: string[] = [];
+    if (typeof r.detail === 'string' && /^[A-Z_]{1,32}(=\d{1,3})?$/.test(r.detail)) parts.push(r.detail);
+    if (r.restored === true) parts.push('DRAFT_RESTORED'); else if (r.restored === false) parts.push('DRAFT_NOT_RESTORED_CHECK_COMPOSER');
+    return fail(typeof r.code === 'string' && INSERT_CODES.has(r.code) ? (r.code as ErrorCode) : 'INSERT_FAILED', parts.length ? { component: 'SNAPSHOT', note: parts.join(' ') } : undefined);
+  }
   // INSERTED is claimed only after the draft read back byte-for-byte, in the document the run departed from
   if (r.readback !== h.text || out[0].documentId !== h.binding.documentId) return fail('READBACK_MISMATCH');
-  if (r.editor !== 'TEXTAREA' && r.editor !== 'CONTENTEDITABLE') return fail('INSERT_FAILED');
+  if (r.editor !== 'TEXTAREA' && r.editor !== 'CONTENTEDITABLE' && r.editor !== 'PROSEMIRROR') return fail('INSERT_FAILED');
   h.state = 'INSERTED';
   const nowIso = new Date().toISOString();
   const cargo = ReturnCargoV1Schema.safeParse({ schemaVersion: SCHEMA_VERSION_V1, shipmentId: `ship.${h.returnId}`, runId: h.runId, conversationId: h.binding.source, userApproved: true, markdownSnippet: h.text, selectedArtifactIds: [], generatedAt: nowIso });
