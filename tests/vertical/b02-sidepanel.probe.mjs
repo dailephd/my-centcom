@@ -244,7 +244,7 @@ describe('SW-036 B02-D secure extension control probe (real headless Chromium, r
       ? 'API_UNAVAILABLE_IN_HEADLESS'
       : JSON.stringify(await chrome.sidePanel.getPanelBehavior())));
     console.log(`SIDE_PANEL_API=${sidePanel}`);
-    if (sidePanel !== 'API_UNAVAILABLE_IN_HEADLESS') assert.equal(JSON.parse(sidePanel).openPanelOnActionClick, true);
+    if (sidePanel !== 'API_UNAVAILABLE_IN_HEADLESS') assert.equal(JSON.parse(sidePanel).openPanelOnActionClick, false);
     // SW-056 (B04 migration of a B02-era API ceiling, same intent: the worker has no more reach than this variant needs).
     // B02 asserted storage/tabs/scripting were ALL 'undefined'. Measured in SW-056: right after the worker appears every chrome.* API (chrome.runtime too) is still
     // 'undefined' for ~80 ms before the bindings install, so that assertion passed VACUOUSLY and failed intermittently (1 run in 4) once tabs/scripting became

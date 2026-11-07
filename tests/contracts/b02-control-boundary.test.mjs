@@ -88,7 +88,7 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.equal(/chatgpt/i.test(workerCode.replace(/'https:\/\/chatgpt\.com'/, '')), false);
     // exact Chrome API surface per file (type-only references such as chrome.runtime.MessageSender and chrome.tabs.Tab included)
     const apis = (src) => [...new Set(src.match(/chrome\.[A-Za-z]+\.[A-Za-z]+/g) ?? [])].sort();
-    assert.deepEqual(apis(workerCode), ['chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.onMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
+    assert.deepEqual(apis(workerCode), ['chrome.action.onClicked', 'chrome.runtime.MessageSender', 'chrome.runtime.getURL', 'chrome.runtime.id', 'chrome.runtime.onMessage', 'chrome.scripting.executeScript', 'chrome.sidePanel.open', 'chrome.sidePanel.setPanelBehavior', 'chrome.tabs.Tab', 'chrome.tabs.get']);
     assert.deepEqual(apis(panelCode), ['chrome.runtime.sendMessage', 'chrome.tabs.query']);
     assert.deepEqual(apis(panelHtml), []);
     // exactly TWO injections (SW-058 added the insertion), each single tab, main frame only, isolated world, a function (never files or a code string), never all frames
@@ -135,14 +135,15 @@ function makeWorker() {
     bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'silent',
   });
   const code = out.outputFiles[0].text;
-  const state = { listener: undefined, calls: [], queue: [], panelBehavior: undefined };
+  const state = { listener: undefined, calls: [], queue: [], panelBehavior: undefined, opened: [] };
   const chrome = {
     runtime: {
       id: EXT_ID,
       getURL: (p) => `${ORIGIN}/${String(p).replace(/^\//, '')}`,
       onMessage: { addListener: (fn) => { state.listener = fn; } },
     },
-    sidePanel: { setPanelBehavior: (o) => { state.panelBehavior = o; return Promise.resolve(); } },
+    sidePanel: { setPanelBehavior: (o) => { state.panelBehavior = o; return Promise.resolve(); }, open: (o) => { state.opened.push(o); return Promise.resolve(); } },
+    action: { onClicked: { addListener: (fn) => { state.actionListener = fn; } } },
   };
   const fakeFetch = (url, init) => {
     state.calls.push({ url: String(url), init });
@@ -198,7 +199,11 @@ async function paired() {
 describe('SW-036 secure worker sender contract', () => {
   it('registers the supported side-panel behavior without needing it to succeed', () => {
     const w = makeWorker();
-    assert.deepEqual(JSON.parse(JSON.stringify(w.state.panelBehavior)), { openPanelOnActionClick: true });
+    // SW-061: the panel is opened from action.onClicked so that executing the action grants activeTab for the clicked tab.
+    assert.deepEqual(JSON.parse(JSON.stringify(w.state.panelBehavior)), { openPanelOnActionClick: false });
+    w.state.actionListener({ id: 12, url: 'https://chatgpt.com/c/1' });
+    w.state.actionListener({});
+    assert.deepEqual(JSON.parse(JSON.stringify(w.state.opened)), [{ tabId: 12 }], 'opens the panel for exactly the clicked tab, and never without a tab id');
   });
 
   it('answers only this extension\'s own side panel top frame; everything else is SENDER_DENIED with no network', async () => {

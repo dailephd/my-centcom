@@ -39,7 +39,7 @@ const CAPTURE_TTL_MS = 120_000;
 const CAPTURE_MAX_BYTES = 32_768;
 
 export type ErrorCode =
-  | 'NO_USER_ACTION' | 'TAB_UNAVAILABLE' | 'TAB_NOT_ACTIVE' | 'ORIGIN_NOT_ALLOWED' | 'CAPTURE_NOT_PERMITTED' | 'EMPTY_SELECTION'
+  | 'NO_USER_ACTION' | 'TAB_UNAVAILABLE' | 'TAB_NOT_ACTIVE' | 'TAB_ACCESS_NOT_GRANTED' | 'ORIGIN_NOT_ALLOWED' | 'CAPTURE_NOT_PERMITTED' | 'EMPTY_SELECTION'
   | 'SELECTION_TOO_LARGE' | 'EDITABLE_SELECTION' | 'AMBIGUOUS_SELECTION' | 'HIDDEN_SELECTION' | 'NOT_TOP_FRAME' | 'NO_CAPTURE'
   | 'CAPTURE_EXPIRED' | 'TAB_CHANGED' | 'DOCUMENT_CHANGED' | 'SELECTION_CHANGED' | 'ALREADY_DISPATCHED'
   | 'NO_ORIGIN_BINDING' | 'NO_RETURN' | 'RETURN_EXPIRED' | 'ALREADY_INSERTED' | 'RETURN_NOT_AVAILABLE' | 'RETURN_CONFLICT' | 'RETURN_CHANGED' | 'INSERT_NOT_PERMITTED'
@@ -446,6 +446,9 @@ const originOfUrl = (u: unknown): string | undefined => {
 async function targetTab(tabId: number): Promise<{ tab: chrome.tabs.Tab; origin: string } | Reply> {
   let tab: chrome.tabs.Tab;
   try { tab = await chrome.tabs.get(tabId); } catch { return fail('TAB_UNAVAILABLE'); }
+  // Without a per-tab activeTab grant (or a host permission) Chrome withholds tab.url entirely. That is "access not granted", not a foreign
+  // origin: still fail closed (nothing is injected) but say so, so the operator re-invokes the extension on this tab instead of chasing the allowlist.
+  if (tab.url === undefined) return fail('TAB_ACCESS_NOT_GRANTED');
   const origin = originOfUrl(tab.url);
   if (origin === undefined || !captureOrigins().includes(origin)) return fail('ORIGIN_NOT_ALLOWED');
   if (tab.active !== true) return fail('TAB_NOT_ACTIVE');
@@ -703,10 +706,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // asynchronous response
 });
 
-// Supported mechanism for opening the panel from the toolbar action. Whether a physical click works in
-// headless Chromium is NOT verified here; failure to configure it must not break the worker.
+// The panel is opened from the toolbar action's onClicked handler, NOT with openPanelOnActionClick. Executing the action on a tab is what grants
+// activeTab for THAT tab (its url and one-shot scripting), and the extension holds no standing host permission for the capture origin. A panel
+// opened any other way (Chrome's side-panel menu) carries no grant, and CAPTURE then fails closed with TAB_ACCESS_NOT_GRANTED.
 try {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
+  chrome.action.onClicked.addListener((tab) => {
+    if (typeof tab?.id === 'number') void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+  });
 } catch {
-  /* sidePanel unavailable */
+  /* sidePanel/action unavailable */
 }

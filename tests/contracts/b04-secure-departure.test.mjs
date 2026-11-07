@@ -83,11 +83,26 @@ describe('SW-055 secure worker CAPTURE contract', () => {
     prod.state.tabs.set(7, { ...TAB });
     assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 7, userActivation: false }), { ok: false, code: 'NO_USER_ACTION' });
     assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 7, userActivation: true }), { ok: false, code: 'ORIGIN_NOT_ALLOWED' }, 'a local fixture origin is NOT allowed in a production build');
-    for (const url of ['https://chatgpt.com.evil.example/c/1', 'http://chatgpt.com/c/1', 'https://chat.openai.com/', 'https://evil.example/https://chatgpt.com/', 'chrome-extension://abc/p.html', 'file:///C:/x.html', 'https://user:pw@chatgpt.com/c/1', undefined]) {
+    for (const url of ['https://chatgpt.com.evil.example/c/1', 'http://chatgpt.com/c/1', 'https://chat.openai.com/', 'https://evil.example/https://chatgpt.com/', 'chrome-extension://abc/p.html', 'file:///C:/x.html', 'https://user:pw@chatgpt.com/c/1']) {
       prod.state.tabs.set(8, { id: 8, windowId: 3, active: true, url });
       assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 8, userActivation: true }), { ok: false, code: 'ORIGIN_NOT_ALLOWED' }, String(url));
     }
+    // SW-061 regression: with no activeTab/host grant Chrome withholds tab.url (undefined) for https://chatgpt.com. That is its own refusal, not a
+    // foreign origin, and it still fails closed: nothing is injected.
+    prod.state.tabs.set(8, { id: 8, windowId: 3, active: true });
+    assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 8, userActivation: true }), { ok: false, code: 'TAB_ACCESS_NOT_GRANTED' });
     assert.equal(prod.state.injected.length, 0, 'nothing was injected into a non-allowlisted tab');
+    // SW-061 regression: the exact observed production shape (a granted tab on https://chatgpt.com/c/<id>) is accepted by the PRODUCTION allowlist.
+    prod.state.tabs.set(11, { id: 11, windowId: 3, active: true, url: 'https://chatgpt.com/c/6720a1b2-0000-4000-8000-123456789abc' });
+    prod.state.scriptQueue.push([{ frameId: 0, documentId: 'DOC-P', result: { ok: true, text: 'selected message', href: 'https://chatgpt.com/c/6720a1b2-0000-4000-8000-123456789abc', origin: 'https://chatgpt.com', nonce: 'N-P', isTop: true } }]);
+    const okProd = await prod.send({ type: 'CAPTURE', tabId: 11, userActivation: true });
+    assert.equal(okProd.ok, true, JSON.stringify(okProd));
+    assert.equal(okProd.view.source, 'https://chatgpt.com/c/6720a1b2-0000-4000-8000-123456789abc');
+    assert.equal(prod.state.injected.length, 1); assert.equal(prod.state.injected[0].target.allFrames, false);
+    // an unauthorized frame still cannot be captured even on the allowed origin
+    prod.state.tabs.set(12, { id: 12, windowId: 3, active: true, url: 'https://chatgpt.com/c/2' });
+    prod.state.scriptQueue.push([{ frameId: 5, documentId: 'DOC-F', result: { ok: true, text: 'x', href: 'https://chatgpt.com/c/2', origin: 'https://chatgpt.com', nonce: 'N', isTop: false } }]);
+    assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 12, userActivation: true }), { ok: false, code: 'CAPTURE_NOT_PERMITTED' });
     prod.state.tabs.set(9, { id: 9, windowId: 3, active: false, url: 'https://chatgpt.com/c/1' });
     assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 9, userActivation: true }), { ok: false, code: 'TAB_NOT_ACTIVE' });
     assert.deepEqual(await prod.send({ type: 'CAPTURE', tabId: 404, userActivation: true }), { ok: false, code: 'TAB_UNAVAILABLE' });
