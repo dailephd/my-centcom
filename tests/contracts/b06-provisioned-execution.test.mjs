@@ -139,7 +139,7 @@ describe('SW-060 reviewed profiles', () => {
       assert.ok(/\.exe$/i.test(p.executableName) && p.timeoutMs > 0 && p.timeoutMs <= 120_000, p.id);
       assert.ok(p.codeInputs === 0 || p.codeInputs === 1);
     }
-    assert.deepEqual(REVIEWED_PROFILES['codex-exec-readonly-stdin'].buildArgs([]), ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check']);
+    assert.deepEqual(REVIEWED_PROFILES['codex-exec-readonly-stdin'].buildArgs([]), ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file']);
     assert.equal(Object.isFrozen(REVIEWED_PROFILES), true);
   });
 });

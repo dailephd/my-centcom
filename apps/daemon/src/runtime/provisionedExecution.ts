@@ -13,6 +13,7 @@ import type { SqliteLedger } from '../storage/sqliteLedger.js';
 import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 import { createGitObserver, type GitObserver } from '../context/gitObservation.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
+import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
 /**
  * C06 PRODUCTION COMPOSITION OF OPERATOR-PROVISIONED EXECUTION (SW-060).
@@ -46,6 +47,11 @@ export interface ReviewedProfile {
    * signed in is a separate user decision. Names are fixed here, never operator input.
    */
   readonly agentHome?: Readonly<Record<string, string>>;
+  /**
+   * SW-067: the id of a REVIEWED_AGENT_BUILDS entry. When set, the operator's executable must be the entrypoint of that build staged under
+   * <project>/.switchyard-data/agents/<id>/ and the WHOLE staged tree must match the reviewed file list at provisioning, at every start and right before every launch.
+   */
+  readonly stagedBuild?: string;
 }
 
 /**
@@ -58,9 +64,11 @@ export const PRODUCTION_PROFILES: Readonly<Record<string, ReviewedProfile>> = Ob
     description: 'installed codex.exe exec --json --ephemeral --sandbox read-only; prompt on stdin',
     executableName: 'codex.exe',
     codeInputs: 0,
-    buildArgs: () => ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check'],
+    // SW-067: the sign-in must live in the isolated CODEX_HOME as a file (the default 'auto' may use the user's Windows credential store, which the restricted identity cannot reach and which would not be isolated).
+    buildArgs: () => ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file'],
     timeoutMs: 120_000,
     agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
+    stagedBuild: 'codex-0.167.0-win32-x64',
   },
 });
 
@@ -219,10 +227,26 @@ export async function createProvisionedExecution(owners: {
       for (const [envName, sub] of Object.entries(profile.agentHome)) { const d = join(base, sub); mkdirSync(d, { recursive: true }); entries[envName] = realpathSync.native(d); }
       trustedEnvironment = { containmentRoot: realpathSync.native(base), entries };
     }
-    const driver = createFiniteCliDriver({
+    const baseDriver = createFiniteCliDriver({
       pluginId, registry, supervisor: supervisor as WindowsJobSupervisor, childTempDirectory: childTemp as string, outputProfile: 'codex-exec-jsonl-v1', enableStdinTransport: true, now,
       ...(trustedEnvironment ? { trustedEnvironment } : {}),
     });
+    // SW-067: a staged-tree profile re-verifies every sibling file of the vendor tree immediately before the launch decision (prepare) and again right before the
+    // process is created (invoke). The registry already re-hashes the entrypoint itself on both paths.
+    let driver: typeof baseDriver = baseDriver;
+    if (profile.stagedBuild !== undefined) {
+      const build = REVIEWED_AGENT_BUILDS[profile.stagedBuild];
+      const dir = stagedDirOf(join(projectRoot, '.switchyard-data', 'agents'), build.id);
+      const intact = (): boolean => verifyTree(dir, build, { hashEntrypoint: false }).ok;
+      driver = Object.freeze({
+        ...baseDriver,
+        prepare: async (runId: string, operationId: string) => (intact() ? baseDriver.prepare(runId, operationId) : { ok: false as const, code: 'EXECUTABLE_CHANGED' as const }),
+        invoke: async (request: Parameters<typeof baseDriver.invoke>[0]) => {
+          if (!intact()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
+          return baseDriver.invoke(request);
+        },
+      });
+    }
     executors.set(pluginId, new RunExecutor(ledger, authority, driver, git as GitObserver, now));
   }
 
@@ -236,6 +260,14 @@ export async function createProvisionedExecution(owners: {
     if (code.length !== profile.codeInputs) throw new ProvisionError('ARGUMENT_INVALID');
     for (const p of [a.executablePath, ...code]) if (typeof p !== 'string' || !isAbsolute(p) || p.split(/[\\/]+/).includes('..')) throw new ProvisionError('ARGUMENT_INVALID');
     if (basename(a.executablePath).toLowerCase() !== profile.executableName) throw new ProvisionError('EXECUTABLE_REFUSED');
+    if (profile.stagedBuild !== undefined) {
+      // The executable must BE the staged entrypoint of the reviewed build, and the whole staged tree must still match the reviewed list.
+      const build = REVIEWED_AGENT_BUILDS[profile.stagedBuild];
+      const stagingRoot = join(projectRoot, '.switchyard-data', 'agents');
+      let same = false;
+      try { same = realpathSync.native(a.executablePath).toLowerCase() === realpathSync.native(stagedEntrypointOf(stagingRoot, build)).toLowerCase(); } catch { same = false; }
+      if (!build || !same || !verifyTree(stagedDirOf(stagingRoot, build.id), build).ok) throw new ProvisionError('EXECUTABLE_REFUSED');
+    }
     return { profile, code };
   }
 

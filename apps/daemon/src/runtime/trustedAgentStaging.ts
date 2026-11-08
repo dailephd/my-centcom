@@ -1,0 +1,145 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+
+/**
+ * C06 trusted agent staging (SW-067). A vendor CLI that is installed under the user's profile cannot be read by the RESTRICTED_LOW_INTEGRITY identity, and a bare
+ * `codex.exe` is not the whole program: it starts sibling executables (a command runner, a sandbox helper, a code-mode host, ripgrep). This module therefore pins
+ * the WHOLE reviewed file set, not one file:
+ *
+ *  - REVIEWED_AGENT_BUILDS lists every file (relative path, size, SHA-256) of one exact vendor build. The list was taken from the official npm package
+ *    `@openai/codex@0.167.0-win32-x64` (registry integrity recorded below) and matches the installed copy byte for byte. Adding or changing a build is a code review.
+ *  - stageAgentBuild() copies a SOURCE tree only if every reviewed file matches; it never overwrites an existing staged directory (a differing one is refused as
+ *    tampered, not repaired), copies to a partial directory first and renames, marks the files read-only and grants the restricted identity READ+EXECUTE only.
+ *  - verifyStagedTree() re-checks the exact file set (no missing, changed, extra or linked file). It is called at provisioning, at every daemon start and again
+ *    right before every launch (without re-hashing the executable the registry already re-hashes), so a silently updated or modified tree can never run.
+ * A newer installed version simply does not match a reviewed build and is refused (STAGE_SOURCE_NOT_REVIEWED): updates are never silently equivalent to the pin.
+ */
+
+export interface ReviewedFile { readonly rel: string; readonly bytes: number; readonly sha256: string }
+export interface ReviewedAgentBuild {
+  readonly id: string;
+  readonly version: string;
+  /** The registry-published integrity of the official package this list was taken from (provenance record; not re-checked offline). */
+  readonly npmPackage: string;
+  readonly npmIntegrity: string;
+  /** The entrypoint inside the staged directory (forward slashes). */
+  readonly entrypoint: string;
+  readonly files: readonly ReviewedFile[];
+}
+
+export const REVIEWED_AGENT_BUILDS: Readonly<Record<string, ReviewedAgentBuild>> = Object.freeze({
+  'codex-0.167.0-win32-x64': Object.freeze({
+    id: 'codex-0.167.0-win32-x64',
+    version: '0.167.0',
+    npmPackage: '@openai/codex@0.167.0-win32-x64',
+    npmIntegrity: 'sha512-duPCBwflc8qhQdLekbL8fDYF646tW4gj0/l9BDnsVhEzoqm6OwxMAJXDFwSOLUUJPCmjBeM+eHYAx4fP/hwfjg==',
+    entrypoint: 'bin/codex.exe',
+    // The voice runtime of the package (codex-resources/voice) is deliberately NOT staged: the reviewed operation never uses it.
+    files: Object.freeze([
+      { rel: 'codex-package.json', bytes: 206, sha256: '1052a791252f14520d3b218c0d0b7a2555c24b4f7b8d60c5b4694c9b4c6787f1' },
+      { rel: 'bin/codex.exe', bytes: 369062704, sha256: 'edfdd48f8b458af0906e507b4cb05217b326c3d6e515e9f024e05e3b8d650f70' },
+      { rel: 'bin/codex-code-mode-host.exe', bytes: 80328496, sha256: '5acd42f62966dd4a498ebfe04c5cae4c4a644a342a65a21bb53f8f36235c3d35' },
+      { rel: 'codex-path/rg.exe', bytes: 4218880, sha256: '14231169855ec5205cf5a1b6f1db358ff4aed4247c86b69ce8aae647c77f6680' },
+      { rel: 'codex-resources/codex-command-runner.exe', bytes: 8946992, sha256: '798919649d3069dd6c16292d73f3a5e5239a69843bf4b7ca6e77f412ce6e0d82' },
+      { rel: 'codex-resources/codex-windows-sandbox-setup.exe', bytes: 19564848, sha256: '6c55bfe87b35de7842c8025c6a9c041f682fcc5a80d26095579b50b4fa4ba57e' },
+    ]),
+  }),
+});
+
+export type StagingCode = 'BUILD_UNKNOWN' | 'STAGE_SOURCE_NOT_REVIEWED' | 'STAGED_TREE_MODIFIED' | 'STAGE_IO_FAILED' | 'STAGED_TREE_MISSING';
+export class StagingError extends Error {
+  constructor(public readonly code: StagingCode, public readonly detail?: string) { super(detail ? `${code}:${detail}` : code); this.name = 'StagingError'; }
+}
+
+export function sha256FileSync(path: string): string {
+  const h = createHash('sha256');
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(4 * 1024 * 1024);
+    for (;;) { const n = readSync(fd, buf, 0, buf.length, null); if (n === 0) break; h.update(buf.subarray(0, n)); }
+  } finally { closeSync(fd); }
+  return h.digest('hex');
+}
+
+function listFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p); else out.push(relative(dir, p).split(sep).join('/'));
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+/** Checks one directory against a reviewed build. Returns the first problem (a fixed code plus the relative path), never file content. */
+export function verifyTree(dir: string, build: ReviewedAgentBuild, o: { hashEntrypoint?: boolean; exact?: boolean } = {}): { ok: true } | { ok: false; code: StagingCode; detail: string } {
+  if (!existsSync(dir)) return { ok: false, code: 'STAGED_TREE_MISSING', detail: '.' };
+  const hashEntry = o.hashEntrypoint !== false;
+  if (o.exact !== false) {
+    let present: string[];
+    try { present = listFiles(dir); } catch { return { ok: false, code: 'STAGE_IO_FAILED', detail: '.' }; }
+    const want = build.files.map((f) => f.rel).sort();
+    const extra = present.find((p) => !want.includes(p));
+    if (extra !== undefined) return { ok: false, code: 'STAGED_TREE_MODIFIED', detail: `extra:${extra}` };
+  }
+  for (const f of build.files) {
+    const p = join(dir, ...f.rel.split('/'));
+    try {
+      const st = lstatSync(p);
+      if (!st.isFile() || st.isSymbolicLink() || st.size !== f.bytes) return { ok: false, code: 'STAGED_TREE_MODIFIED', detail: f.rel };
+      if ((f.rel !== build.entrypoint || hashEntry) && sha256FileSync(p) !== f.sha256) return { ok: false, code: 'STAGED_TREE_MODIFIED', detail: f.rel };
+    } catch { return { ok: false, code: 'STAGED_TREE_MODIFIED', detail: f.rel }; }
+  }
+  return { ok: true };
+}
+
+/** The reviewed staging directory of one build under a staging root, and its entrypoint. Pure path arithmetic. */
+export const stagedDirOf = (stagingRoot: string, buildId: string): string => join(stagingRoot, buildId);
+export const stagedEntrypointOf = (stagingRoot: string, build: ReviewedAgentBuild): string => join(stagedDirOf(stagingRoot, build.id), ...build.entrypoint.split('/'));
+
+function grantRestrictedReadExecute(dir: string): void {
+  const sysRoot = process.env.SystemRoot;
+  if (typeof sysRoot !== 'string') throw new StagingError('STAGE_IO_FAILED', 'SystemRoot');
+  // S-1-5-12 = RESTRICTED. READ + EXECUTE only: the restricted identity can run the tree and can never modify it.
+  execFileSync(join(sysRoot, 'System32', 'icacls.exe'), [dir, '/grant', '*S-1-5-12:(OI)(CI)(RX)'], { windowsHide: true, shell: false, stdio: 'ignore', timeout: 60_000 });
+}
+
+/**
+ * Stages one reviewed build from `sourceDir` (the vendor directory that contains bin/, codex-path/, codex-resources/ ...) into `<stagingRoot>/<build.id>`.
+ * Returns the staged entrypoint. Idempotent: an existing directory is only ever verified, never changed.
+ */
+export function stageAgentBuild(o: { sourceDir: string; stagingRoot: string; buildId: string }): { entrypoint: string; dir: string; reused: boolean } {
+  const build = Object.prototype.hasOwnProperty.call(REVIEWED_AGENT_BUILDS, o.buildId) ? REVIEWED_AGENT_BUILDS[o.buildId] : undefined;
+  if (!build) throw new StagingError('BUILD_UNKNOWN');
+  const dest = stagedDirOf(o.stagingRoot, build.id);
+  if (existsSync(dest)) {
+    const v = verifyTree(dest, build);
+    if (!v.ok) throw new StagingError('STAGED_TREE_MODIFIED', v.detail);
+    return { entrypoint: stagedEntrypointOf(o.stagingRoot, build), dir: dest, reused: true };
+  }
+  const src = verifyTree(o.sourceDir, build, { exact: false });
+  if (!src.ok) throw new StagingError('STAGE_SOURCE_NOT_REVIEWED', src.detail);
+  const partial = `${dest}.partial-${process.pid}`;
+  try {
+    rmSync(partial, { recursive: true, force: true });
+    for (const f of build.files) {
+      const to = join(partial, ...f.rel.split('/'));
+      mkdirSync(dirname(to), { recursive: true });
+      copyFileSync(join(o.sourceDir, ...f.rel.split('/')), to);
+    }
+    const copied = verifyTree(partial, build);
+    if (!copied.ok) throw new StagingError('STAGED_TREE_MODIFIED', copied.detail);
+    for (const f of build.files) chmodSync(join(partial, ...f.rel.split('/')), 0o444);
+    renameSync(partial, dest);
+    grantRestrictedReadExecute(dest);
+  } catch (e) {
+    try { rmSync(partial, { recursive: true, force: true }); } catch { /* best effort; the partial name is task-owned */ }
+    if (e instanceof StagingError) throw e;
+    throw new StagingError('STAGE_IO_FAILED');
+  }
+  return { entrypoint: realpathSync.native(stagedEntrypointOf(o.stagingRoot, build)), dir: realpathSync.native(dest), reused: false };
+}

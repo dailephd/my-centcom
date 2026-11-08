@@ -31,12 +31,14 @@ const SYSTEM_ROOT = process.env.SystemRoot;
 const DRIVE = process.env.SystemDrive ?? SYSTEM_ROOT.slice(0, 2);
 const ICACLS = join(SYSTEM_ROOT, 'System32', 'icacls.exe');
 const CODEX_SRC = join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
-const TRUSTED_CODEX_SHA256 = '9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42'; // codex-cli 0.166.0 as recorded by SW-022..050
+// SW-067: moved from codex-cli 0.166.0 (9d563ee4...4eb42, SW-022..050) after independent verification: full SHA-256 equal to the file inside the official npm package
+// @openai/codex@0.167.0-win32-x64 (registry integrity matched), Authenticode Valid (OpenAI OpCo, LLC), every flag of the reviewed profile present in `exec --help`.
+const TRUSTED_CODEX_SHA256 = 'edfdd48f8b458af0906e507b4cb05217b326c3d6e515e9f024e05e3b8d650f70'; // codex-cli 0.167.0
 // SW-066: a SECOND build was measured on this machine (npm @openai/codex 0.167.0). It is a CANDIDATE, not a pin: its identity is verified independently of this
 // repository (Windows Authenticode signature: Valid, publisher "OpenAI OpCo, LLC", checked below on every run), but making it the pin that real runs require is a
 // Global Planner / user decision recorded in the SW-066 report. Until then real runs stay skipped for any build that is not TRUSTED_CODEX_SHA256.
-const CANDIDATE_CODEX_BUILDS = Object.freeze({ edfdd48f8b458af0906e507b4cb05217b326c3d6e515e9f024e05e3b8d650f70: 'codex-cli 0.167.0' });
-const CODEX_CAP = 6;
+const CANDIDATE_CODEX_BUILDS = Object.freeze({ '9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42': 'codex-cli 0.166.0 (previous pin)' });
+const CODEX_CAP = 12; // SW-067: up to six more (two revalidation runs of the three non-model cases) NON-model invocations (version, help, replay) to revalidate the new pin; the earlier six stay spent
 // The six-invocation budget of SW-053 is fully spent (see .switchyard-dev/cache/sw053/logs/codex-invocations.txt). Real installed-CLI runs are OPT-IN
 // (SW053_RUN_INSTALLED_CLI=1) so that the regular suite never spends or exceeds it; every spawn-free refusal below always runs.
 const RUN_REAL = process.env.SW053_RUN_INSTALLED_CLI === '1';
@@ -51,7 +53,7 @@ let run, wt, ctmp, homes, bin, native, codexCopy, gitExe, counter, logFile, inst
 // SW-062: the identity of the installed binary is an ENVIRONMENT fact, measured once. Only REAL runs depend on it being the independently verified build;
 // the spawn-free refusal tests pin whatever bytes they measured (they test this code's refusals, not Codex), so a vendor update no longer cancels them.
 let measuredSha, identity;
-const NEEDS_TRUSTED = () => `INSTALLED_CODEX_CHANGED: installed sha256=${measuredSha} is not the independently verified ${TRUSTED_CODEX_SHA256.slice(0, 16)}... (codex-cli 0.166.0). A real run needs re-verification and Planner approval of a new pin; not run.`;
+const NEEDS_TRUSTED = () => `INSTALLED_CODEX_CHANGED: installed sha256=${measuredSha} is not the independently verified ${TRUSTED_CODEX_SHA256.slice(0, 16)}... (codex-cli 0.167.0). A real run needs re-verification and Planner approval of a new pin; not run.`;
 let ledger, authority, coordinator, registry, principalId, git, supR, driver, executor;
 
 const used = () => (existsSync(counter) ? readFileSync(counter, 'utf8').split('\n').filter(Boolean).length : 0);
@@ -61,7 +63,7 @@ const op = (id, args, extra = {}) => ({
   executablePolicy: { executable: 'codex.exe', args, allowShell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
   timeoutMs: 30000, outputBounds: { maxOutputBytes: 65536 }, projectCwdRequired: true, ...extra,
 });
-const manifest = (id, ops) => JSON.stringify({ schemaVersion: 1, id, kind: 'agent', name: id, version: '0.166.0-declared', description: 'SW-053 installed CLI metadata operations (no model)', state: 'registered', operations: Object.fromEntries(ops.map((o) => [o.id, o])) });
+const manifest = (id, ops) => JSON.stringify({ schemaVersion: 1, id, kind: 'agent', name: id, version: '0.167.0-declared', description: 'SW-053 installed CLI metadata operations (no model)', state: 'registered', operations: Object.fromEntries(ops.map((o) => [o.id, o])) });
 const gitIn = (cwd, ...a) => execFileSync(gitExe, a, { cwd, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 
 async function queue(pluginId, operationId) {
@@ -147,7 +149,7 @@ describe('SW-053 Track A: installed Codex CLI, non-model metadata operations thr
   });
   it('SW-066 independent integrity of the installed build: a recognised build carries a VALID vendor Authenticode signature (reads the file; never executes it)', (t) => {
     if (!installed) return t.skip('installed codex.exe not found');
-    const known = identity === 'TRUSTED' ? 'codex-cli 0.166.0 (pinned)' : CANDIDATE_CODEX_BUILDS[measuredSha];
+    const known = identity === 'TRUSTED' ? 'codex-cli 0.167.0 (pinned)' : CANDIDATE_CODEX_BUILDS[measuredSha];
     if (!known) return t.skip(`UNRECOGNISED_CODEX_BUILD sha256=${measuredSha}: neither the pin nor a recorded candidate; nothing to verify against.`);
     // Operating-system signature check on the exact file that was measured (the scratch copy keeps the signature: it is a byte-identical copy).
     const ps = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -157,7 +159,7 @@ describe('SW-053 Track A: installed Codex CLI, non-model metadata operations thr
     assert.match(subject, /(^|, )O="?OpenAI OpCo, LLC"?(,|$)/, 'signed by the vendor organisation');
     log(`identity ${known} sha256=${measuredSha} authenticode=${status} real-runs=${identity === 'TRUSTED' ? 'ALLOWED' : 'GATED_PENDING_PIN_DECISION'}`);
   });
-  for (const [label, opId, expect] of [['version', 'op.version', /codex-cli 0\.166\.0/], ['help', 'op.help', /Usage: codex/]]) {
+  for (const [label, opId, expect] of [['version', 'op.version', /codex-cli 0\.167\.0/], ['help', 'op.help', /Usage: codex/]]) {
     it(`${label}: pinned digest, fixed argv, restricted Job process, durable record, Git before/after`, async (t) => {
       if (!installed || !RUN_REAL) return t.skip('opt-in: set SW053_RUN_INSTALLED_CLI=1 (spends installed-CLI invocations)');
       if (identity !== 'TRUSTED') return t.skip(NEEDS_TRUSTED());

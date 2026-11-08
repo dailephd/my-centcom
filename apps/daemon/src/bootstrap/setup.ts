@@ -13,6 +13,7 @@ import {
 } from './installLayout.js';
 import { windowsDpapi, type Dpapi } from '../storage/protectedSecrets.js';
 import { findGit } from '../runtime/provisionedExecution.js';
+import { stageAgentBuild, StagingError } from '../runtime/trustedAgentStaging.js';
 
 /**
  * SW-062 ONE user-invoked setup entrypoint:   npm run centcom -- <command> [options]
@@ -537,6 +538,16 @@ export async function cli(argv: string[], deps: SetupDeps = productionSetupDeps(
         return 0;
       }
       case 'status': for (const [k, v] of Object.entries(status(root, deps))) deps.out(`${k}=${v}`); return 0;
+      case 'stage-codex': {
+        // SW-067: copy the REVIEWED Codex build (every file digest-checked) to an immutable project-local directory the restricted identity can execute. Nothing is run.
+        const appData = process.env.APPDATA;
+        const source = val(argv, '--source') ?? (appData ? join(appData, 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc') : '');
+        try {
+          const r = stageAgentBuild({ sourceDir: source, stagingRoot: join(root, '.switchyard-data', 'agents'), buildId: 'codex-0.167.0-win32-x64' });
+          deps.out(`STAGED ${r.reused ? 'REUSED_VERIFIED' : 'NEW'} entrypoint=${r.entrypoint}`);
+          return 0;
+        } catch (e) { deps.out(`STAGE_FAILED ${e instanceof StagingError ? e.message : 'UNEXPECTED'}`); return 1; }
+      }
       case 'stop': stop(root, deps); return 0;
       case 'uninstall': await uninstall(root, { consent: flags.has('--consent') }, deps); return 0;
       case 'selftest': { const r = await selftest(root, deps); deps.out(`SELFTEST ${r.ok ? 'PASS' : 'FAIL'} correlationId=${r.correlationId} report=${r.reportPath}`); return r.ok ? 0 : 1; }
