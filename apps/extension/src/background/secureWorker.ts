@@ -107,7 +107,7 @@ export type PanelMessage =
   | { type: 'REPAIR' }
   // SW-065 explicit clipboard paths. The worker itself never touches the clipboard: CAPTURE_PASTED carries text the USER pasted into the panel
   // (normalized to LF there), COPY_RETURN only hands the panel the digest-verified immutable result; the panel writes it on the user's click.
-  | { type: 'CAPTURE_PASTED'; tabId: number; text: string; userActivation: boolean }
+  | { type: 'CAPTURE_PASTED'; tabId: number; text: string; lineEndingsNormalized: number; userActivation: boolean }
   | { type: 'COPY_RETURN'; returnId: string; userActivation: boolean };
 
 export type Reply =
@@ -152,7 +152,7 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   SET_DEFAULT: ['operationId', 'pluginId', 'projectId', 'type'],
   DISMISS: ['captureId', 'type'],
   REPAIR: ['type'],
-  CAPTURE_PASTED: ['tabId', 'text', 'type', 'userActivation'],
+  CAPTURE_PASTED: ['lineEndingsNormalized', 'tabId', 'text', 'type', 'userActivation'],
   COPY_RETURN: ['returnId', 'type', 'userActivation'],
 };
 
@@ -327,15 +327,17 @@ function parseMessage(raw: unknown): ParseOutcome {
     case 'REPAIR':
       return { m: { type } };
     case 'CAPTURE_PASTED': {
-      const { tabId, text, userActivation } = raw;
+      const { tabId, text, userActivation, lineEndingsNormalized } = raw;
       add('tabId', typeof tabId !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(tabId) || tabId < 0 || tabId > 0x7fffffff ? 'OUT_OF_RANGE' : undefined);
+      // SW-066: the panel's count of CRLF/CR breaks it turned into LF (recorded with the capture; the only text change on this path).
+      add('lineEndingsNormalized', typeof lineEndingsNormalized !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(lineEndingsNormalized) || lineEndingsNormalized < 0 || lineEndingsNormalized > CAPTURE_MAX_BYTES ? 'OUT_OF_RANGE' : undefined);
       // Exact user text: only emptiness, well-formedness, the canonical LF line break (the panel normalizes; a CR here is refused, never guessed) and size.
       if (typeof text !== 'string') add('text', 'WRONG_TYPE');
       else if (text.trim().length === 0) add('text', 'EMPTY');
       else if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text) || text.includes('\r')) add('text', 'BAD_FORMAT');
       else if (new TextEncoder().encode(text).length > CAPTURE_MAX_BYTES) add('text', 'TOO_LONG');
       add('userActivation', boolIssue(userActivation));
-      return issues.length > 0 ? bad() : { m: { type, tabId: tabId as number, text: text as string, userActivation: userActivation as boolean } };
+      return issues.length > 0 ? bad() : { m: { type, tabId: tabId as number, text: text as string, lineEndingsNormalized: lineEndingsNormalized as number, userActivation: userActivation as boolean } };
     }
     case 'COPY_RETURN': {
       const { returnId, userActivation } = raw;
@@ -637,6 +639,8 @@ export interface CaptureView {
    * PASTED_PLAIN_TEXT (SW-065): the text/plain flavor the user pasted into the panel, LF line breaks; Markdown when copied with ChatGPT's Copy button (unverified).
    */
   readonly fidelity: CaptureFidelity;
+  /** SW-066: CRLF/CR line breaks turned into LF before this text was held (pasted path only; 0 for a rendered selection, which is never rewritten). */
+  readonly lineEndingsNormalized: number;
   /** Nothing proves the selected node is an assistant message; the user's explicit action is the only attestation. */
   readonly attestation: 'USER_ATTESTED_ONLY';
   readonly warnings: readonly string[];
@@ -696,7 +700,7 @@ function captureInPage(): PageResult {
 const toHex = (buf: ArrayBuffer): string => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 function viewOf(s: Snapshot): CaptureView {
-  return { captureId: s.captureId, text: s.text, sha256: s.sha256, bytes: s.bytes, source: s.source, capturedAt: s.capturedAt, expiresAt: s.expiresAt, state: s.consumed ? 'DISPATCHED' : 'CAPTURED', fidelity: s.fidelity, attestation: s.attestation, warnings: s.warnings };
+  return { captureId: s.captureId, text: s.text, sha256: s.sha256, bytes: s.bytes, source: s.source, capturedAt: s.capturedAt, expiresAt: s.expiresAt, state: s.consumed ? 'DISPATCHED' : 'CAPTURED', fidelity: s.fidelity, lineEndingsNormalized: s.lineEndingsNormalized, attestation: s.attestation, warnings: s.warnings };
 }
 
 const originOfUrl = (u: unknown): string | undefined => {
@@ -744,7 +748,7 @@ async function capture(m: Extract<PanelMessage, { type: 'CAPTURE' }>): Promise<R
   const snap: Snapshot = {
     captureId: `cap.${crypto.randomUUID()}`, text: r.text, sha256: toHex(await crypto.subtle.digest('SHA-256', bytes)), bytes: bytes.length,
     source: r.href, capturedAt: new Date(now).toISOString(), expiresAt: new Date(now + CAPTURE_TTL_MS).toISOString(), state: 'CAPTURED',
-    fidelity: 'CAPTURED_RENDERED_TEXT', attestation: 'USER_ATTESTED_ONLY',
+    fidelity: 'CAPTURED_RENDERED_TEXT', lineEndingsNormalized: 0, attestation: 'USER_ATTESTED_ONLY',
     warnings: ['RENDERED_TEXT_NOT_SOURCE_MARKDOWN: code fences or formatting in the original message may not be present in the captured text', 'USER_ATTESTED_ONLY: the page is not verified to be an assistant message'],
     tabId: m.tabId, windowId: t.tab.windowId, documentId: injected.documentId, nonce: r.nonce, expiresAtMs: now + CAPTURE_TTL_MS, consumed: false,
   };
@@ -770,7 +774,7 @@ async function capturePasted(m: Extract<PanelMessage, { type: 'CAPTURE_PASTED' }
   held = {
     captureId: `cap.${crypto.randomUUID()}`, text: m.text, sha256: toHex(await crypto.subtle.digest('SHA-256', bytes)), bytes: bytes.length,
     source: r.href, capturedAt: new Date(now).toISOString(), expiresAt: new Date(now + CAPTURE_TTL_MS).toISOString(), state: 'CAPTURED',
-    fidelity: 'PASTED_PLAIN_TEXT', attestation: 'USER_ATTESTED_ONLY',
+    fidelity: 'PASTED_PLAIN_TEXT', lineEndingsNormalized: m.lineEndingsNormalized, attestation: 'USER_ATTESTED_ONLY',
     warnings: ['PASTED_PLAIN_TEXT: the text/plain content you pasted (line breaks normalized to LF); Markdown if it was copied with the message\'s own Copy button, not verified', 'USER_ATTESTED_ONLY: the text is not verified to come from an assistant message'],
     tabId: m.tabId, windowId: t.tab.windowId, documentId: injected.documentId, nonce: r.nonce, expiresAtMs: now + CAPTURE_TTL_MS, consumed: false,
   };
@@ -995,7 +999,7 @@ export interface WorkflowView {
   readonly connection: 'CONNECTED' | 'MANUAL' | 'REPAIR';
   readonly operations: WorkflowCurrentResponseV1['operations'];
   readonly preferred: WorkflowCurrentResponseV1['preferred'];
-  readonly capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity: CaptureFidelity; attestation: 'USER_ATTESTED_ONLY' } | null;
+  readonly capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity: CaptureFidelity; lineEndingsNormalized: number; attestation: 'USER_ATTESTED_ONLY' } | null;
   readonly run: { runId: string; lifecycleState: string; consent: string } | null;
   readonly ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
   /** The last failure the user should see (connection, capture or insertion), already correlated and actionable. */
@@ -1024,7 +1028,7 @@ function bindingOf(s: Snapshot): TabBindingV1 {
 async function persistHeld(corr: string): Promise<Reply | undefined> {
   const snap = held;
   if (!snap || snap.remoteId || snap.expiresAtMs <= Date.now()) return undefined;
-  const r = await wcall(corr, '/v1/captures', { schemaVersion: SCHEMA_VERSION_V1, text: snap.text, sha256: snap.sha256, bytes: snap.bytes, fidelity: snap.fidelity, binding: bindingOf(snap) });
+  const r = await wcall(corr, '/v1/captures', { schemaVersion: SCHEMA_VERSION_V1, text: snap.text, sha256: snap.sha256, bytes: snap.bytes, fidelity: snap.fidelity, lineEndingsNormalized: snap.lineEndingsNormalized, binding: bindingOf(snap) });
   if ('ok' in r) return r;
   if (r.status !== 201 && r.status !== 200) return errorFrom(r);
   const p = CaptureStoreResponseV1Schema.safeParse(r.json);
@@ -1105,8 +1109,8 @@ async function reconcile(corr: string): Promise<{ w?: WorkflowCurrentResponseV1;
 function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: FailureDetailV1 | null, connected: boolean): WorkflowView {
   const localOnly = held && !held.remoteId && held.expiresAtMs > Date.now() ? held : undefined;
   const cap = w?.capture && w.capture.state !== 'EXPIRED'
-    ? { captureId: w.capture.captureId, text: w.capture.text, sha256: w.capture.sha256, bytes: w.capture.bytes, source: w.capture.binding.sourceUrl, state: w.capture.state, expiresAt: w.capture.expiresAt, fidelity: w.capture.fidelity, attestation: 'USER_ATTESTED_ONLY' as const }
-    : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: localOnly.fidelity, attestation: 'USER_ATTESTED_ONLY' as const } : null;
+    ? { captureId: w.capture.captureId, text: w.capture.text, sha256: w.capture.sha256, bytes: w.capture.bytes, source: w.capture.binding.sourceUrl, state: w.capture.state, expiresAt: w.capture.expiresAt, fidelity: w.capture.fidelity, lineEndingsNormalized: w.capture.lineEndingsNormalized, attestation: 'USER_ATTESTED_ONLY' as const }
+    : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: localOnly.fidelity, lineEndingsNormalized: localOnly.lineEndingsNormalized, attestation: 'USER_ATTESTED_ONLY' as const } : null;
   return {
     version: wfVersion,
     phase: phaseOf(w, connected),

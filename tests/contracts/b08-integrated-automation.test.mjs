@@ -367,8 +367,8 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     x.tab(12, { url: 'https://chatgpt.com/c/sw065-paste', documentId: 'DOC12', nonce: 'nonce-12' });
     await x.click(12); // empty selection: the gesture still grants the tab
     const capsBefore = raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n;
-    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, userActivation: false })).code, 'NO_USER_ACTION');
-    const pasted = await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, userActivation: true });
+    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, lineEndingsNormalized: 0, userActivation: false })).code, 'NO_USER_ACTION');
+    const pasted = await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, lineEndingsNormalized: 0, userActivation: true });
     assert.equal(pasted.ok, true, JSON.stringify(pasted));
     let v = await x.workflow();
     assert.equal(v.phase, 'CAPTURED', JSON.stringify(v.problem));
@@ -376,7 +376,7 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, capsBefore + 1);
     assert.equal(fs.readFileSync(dbFile).includes(Buffer.from('Summarise')), false, 'the pasted text is encrypted at rest like a selection');
     // the same paste again (a duplicate action) is the same durable capture, not a second one
-    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, userActivation: true })).ok, true);
+    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 12, text: MD, lineEndingsNormalized: 0, userActivation: true })).ok, true);
     assert.equal((await x.workflow()).capture.captureId, v.capture.captureId); assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, capsBefore + 1);
     const run = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
     assert.equal(run.ok, true, JSON.stringify(run));
@@ -418,6 +418,137 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.equal((await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true })).text, EXPECTED_MD);
     assert.equal((await x.send({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: true })).code, 'ALREADY_INSERTED', 'replay prevention unchanged');
     assert.equal(launches(), launched);
+  });
+
+  // ------------------------------------------------------------------------------------------------------------------------------------------
+  // SW-066 CONTENT FIDELITY. The fixtures are LITERALS, and their byte counts and SHA-256 digests are PINNED constants computed once, outside this file and
+  // outside the product (node crypto over the literal). Every stage is compared with those constants and with Buffers built from the literals, never with
+  // another value derived from the string the pipeline just produced, so a transformation anywhere (trim, CRLF, Unicode normalization, fence stripping,
+  // re-encoding) fails here instead of being echoed back as "equal".
+  // ------------------------------------------------------------------------------------------------------------------------------------------
+  const FID_SRC = '# Release notes\n\n\n```ts\nfunction f() {\n\treturn "é 世界 🚀";\n}\n```\n\n    four-space indented block\n\n~~~python\n  print("x")\n~~~\n\n\n\nTrailing spaces here  \n\n';
+  const FID_SRC_SHA = '4472834bf42c0f142ad8c2c2399298aca7b761394ff88ff75cda868e117c02e5'; const FID_SRC_BYTES = 157; const FID_LF_COUNT = 19;
+  const FID_RESULT_SHA = '5f135141be5b4f926e7e1467987870407d6ebcd46a55a37f075d39d95a609a7e'; const FID_RESULT_BYTES = 158; // the benign operation appends exactly one LF
+  // What a page selection yields for the same message: the displayed text, with no ``` / ~~~ markers (a code block shows its language label and its code).
+  const FID_REN = 'Release notes\n\nts\nfunction f() {\n\treturn "é 世界 🚀";\n}\n\nfour-space indented block\n\nprint("x")\n\nTrailing spaces here';
+  const FID_REN_SHA = '99bda36ed0e71815eb4f982d14d92e78f4a548cbd596e767cd6a2212fa0be5ca'; const FID_REN_BYTES = 121;
+  const FID_REN_RESULT_SHA = 'b7a6ddf071348220f8c09a61156401c1bfee21cd9ee3474f003a9214ac434241';
+
+  it('SW-066 fixtures are exactly the pinned bytes (guards the guard: an editor or checkout that rewrote the literals fails here first)', () => {
+    assert.equal(Buffer.byteLength(FID_SRC), FID_SRC_BYTES); assert.equal(sha(FID_SRC), FID_SRC_SHA); assert.equal((FID_SRC.match(/\n/g) ?? []).length, FID_LF_COUNT);
+    assert.equal(FID_SRC.includes('\r'), false); assert.equal(FID_SRC.includes('\t'), true); assert.ok(FID_SRC.includes('```ts\n') && FID_SRC.includes('~~~python\n') && FID_SRC.includes('\n\n\n\n') && FID_SRC.endsWith('  \n\n'));
+    assert.equal(Buffer.byteLength(FID_REN), FID_REN_BYTES); assert.equal(sha(FID_REN), FID_REN_SHA); assert.equal(FID_REN.includes('```') || FID_REN.includes('~~~'), false);
+    assert.equal(sha(FID_SRC + '\n'), FID_RESULT_SHA); assert.equal(sha(FID_REN + '\n'), FID_REN_RESULT_SHA);
+  });
+
+  it('SW-066 RENDERED SELECTION: lost Markdown is reported as a SOURCE LIMITATION and is never reconstructed; the operation echoes what it was given', { timeout: 180000 }, async () => {
+    const x = makeWorker();
+    x.tab(13, { url: 'https://chatgpt.com/c/sw066-rendered', documentId: 'DOC13', nonce: 'nonce-13', selection: FID_REN });
+    await x.click(13);
+    const held = await x.send({ type: 'GET_CAPTURE' });
+    assert.equal(held.view.fidelity, 'CAPTURED_RENDERED_TEXT'); assert.equal(held.view.lineEndingsNormalized, 0, 'a selection is never rewritten');
+    assert.ok(held.view.warnings.some((w) => w.startsWith('RENDERED_TEXT_NOT_SOURCE_MARKDOWN')), 'the limitation is stated with the capture');
+    let v = await x.workflow();
+    assert.equal(v.phase, 'CAPTURED', JSON.stringify(v.problem));
+    assert.equal(v.capture.fidelity, 'CAPTURED_RENDERED_TEXT'); assert.equal(v.capture.lineEndingsNormalized, 0);
+    assert.equal(v.capture.sha256, FID_REN_SHA); assert.equal(v.capture.bytes, FID_REN_BYTES); assert.deepEqual(Buffer.from(v.capture.text, 'utf8'), Buffer.from(FID_REN, 'utf8'));
+    assert.equal(v.capture.text.includes('```') || v.capture.text.includes('~~~'), false, 'no fence appears from nowhere');
+    const run = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+    assert.equal(run.ok, true, JSON.stringify(run));
+    v = (await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN'])).v;
+    assert.equal(v.phase, 'RETURN_READY');
+    assert.equal(v.ret.sha256, FID_REN_RESULT_SHA); assert.deepEqual(Buffer.from(v.ret.text, 'utf8'), Buffer.from(FID_REN + '\n', 'utf8'));
+    assert.notEqual(v.ret.sha256, FID_RESULT_SHA, 'the result is NOT the original Markdown: the fences were never in the input, so the echo cannot contain them (a source limitation, not output corruption)');
+    assert.equal(v.ret.text.includes('```'), false);
+    assert.equal((await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true })).sha256, FID_REN_RESULT_SHA);
+  });
+
+  it('SW-066 PASTED MARKDOWN round trip: raw Markdown -> validation -> daemon persistence -> CLI stdin -> actual output -> immutable result -> Copy Result, byte for byte; refusals and duplicates', { timeout: 240000 }, async () => {
+    const x = makeWorker();
+    x.tab(14, { url: 'https://chatgpt.com/c/sw066-pasted', documentId: 'DOC14', nonce: 'nonce-14' });
+    await x.click(14); // grants the tab (empty selection)
+    // What the Windows clipboard holds for this Markdown, and the panel's one deliberate change (CRLF/CR -> LF), counted independently of the product.
+    const CLIPBOARD_TEXT = FID_SRC.split('\n').join('\r\n');
+    assert.equal(Buffer.byteLength(CLIPBOARD_TEXT), FID_SRC_BYTES + FID_LF_COUNT);
+    const normalized = CLIPBOARD_TEXT.split('\r\n').join('\n');
+    assert.equal(sha(normalized), FID_SRC_SHA, 'only line breaks differ between the clipboard text and the source');
+    const caps0 = raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n;
+    const pasted = await x.send({ type: 'CAPTURE_PASTED', tabId: 14, text: normalized, lineEndingsNormalized: FID_LF_COUNT, userActivation: true });
+    assert.equal(pasted.ok, true, JSON.stringify(pasted));
+    let v = await x.workflow();
+    assert.equal(v.phase, 'CAPTURED', JSON.stringify(v.problem));
+    // input validation / acquisition: provenance and the recorded normalization are durable, not panel memory
+    assert.equal(v.capture.fidelity, 'PASTED_PLAIN_TEXT'); assert.equal(v.capture.lineEndingsNormalized, FID_LF_COUNT);
+    assert.deepEqual(Buffer.from(v.capture.text, 'utf8'), Buffer.from(FID_SRC, 'utf8')); assert.equal(v.capture.sha256, FID_SRC_SHA); assert.equal(v.capture.bytes, FID_SRC_BYTES);
+    // daemon persistence: digest and size recorded by the daemon, text sealed (no plaintext of any fixture line in the database file)
+    const capRow = raw('SELECT text_sha256 AS sha256, text_bytes AS bytes FROM capture_snapshots WHERE capture_id=?', v.capture.captureId)[0];
+    assert.deepEqual({ ...capRow }, { sha256: FID_SRC_SHA, bytes: FID_SRC_BYTES });
+    assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, caps0 + 1);
+    const dbBytes = fs.readFileSync(dbFile);
+    for (const canary of ['four-space indented block', 'Release notes', '~~~python']) assert.equal(dbBytes.includes(Buffer.from(canary)), false, `sealed at rest: ${canary}`);
+    // duplicates: the same paste again is the same capture
+    assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 14, text: normalized, lineEndingsNormalized: FID_LF_COUNT, userActivation: true })).ok, true);
+    assert.equal((await x.workflow()).capture.captureId, v.capture.captureId); assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, caps0 + 1);
+    const l0 = launches();
+    const run = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+    assert.equal(run.ok, true, JSON.stringify(run));
+    const run2 = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+    assert.equal(run2.runId, run.runId, 'a duplicate Run is the same run');
+    v = (await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN'])).v;
+    assert.equal(v.phase, 'RETURN_READY');
+    assert.equal(launches(), l0 + 1, 'exactly one process launch for two clicks');
+    // CLI stdin: the prompt snapshot, the transport and the delivered byte count (independent of the text the worker shows)
+    const launch = raw('SELECT prompt_sha256, prompt_bytes, input_transport FROM run_launches WHERE run_id=?', run.runId)[0];
+    assert.deepEqual({ ...launch }, { prompt_sha256: FID_SRC_SHA, prompt_bytes: FID_SRC_BYTES, input_transport: 'STDIN' });
+    const out = raw('SELECT stdin_status, stdin_bytes_written, stdout_sha256, stdout_bytes, stdout_truncated, final_message, exit_code FROM run_outcomes WHERE run_id=?', run.runId)[0];
+    assert.equal(out.stdin_status, 'DELIVERED_EOF'); assert.equal(out.stdin_bytes_written, FID_SRC_BYTES, 'every source byte reached the CLI, and no other byte');
+    // ACTUAL CLI output: the exact JSONL the benign operation writes, rebuilt from the fixture literal (JSON string escaping is the only encoding in play)
+    const frames = [
+      '{"type":"thread.started","thread_id":"reference-thread"}', '{"type":"turn.started"}',
+      `{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":${JSON.stringify(FID_SRC + '\n')}}}`,
+      '{"type":"turn.completed","usage":{"input_tokens":0,"cached_input_tokens":0,"output_tokens":0}}',
+    ].map((f) => f + '\n').join('');
+    assert.equal(out.stdout_truncated, 0); assert.equal(out.stdout_bytes, Buffer.byteLength(frames)); assert.equal(out.stdout_sha256, sha(frames), 'the actual CLI stdout, byte for byte');
+    assert.equal(out.final_message, FID_SRC + '\n');
+    // immutable result snapshot
+    const snap = raw('SELECT text_sha256, text_bytes, text_content FROM return_snapshots WHERE run_id=?', run.runId)[0];
+    assert.deepEqual({ text_sha256: snap.text_sha256, text_bytes: snap.text_bytes }, { text_sha256: FID_RESULT_SHA, text_bytes: FID_RESULT_BYTES });
+    assert.deepEqual(Buffer.from(snap.text_content, 'utf8'), Buffer.concat([Buffer.from(FID_SRC, 'utf8'), Buffer.from([0x0a])]));
+    assert.throws(() => { const db = new DatabaseSync(dbFile); try { db.prepare('UPDATE return_snapshots SET text_content=? WHERE run_id=?').run('tampered', run.runId); } finally { db.close(); } }, /RETURN_SNAPSHOT_IMMUTABLE/);
+    // panel view = snapshot
+    assert.equal(v.ret.sha256, FID_RESULT_SHA); assert.equal(v.ret.bytes, FID_RESULT_BYTES); assert.deepEqual(Buffer.from(v.ret.text, 'utf8'), Buffer.from(snap.text_content, 'utf8'));
+    // Copy Result: the worker releases the immutable bytes (the panel writes them to the clipboard; the Chromium probe measures that last hop)
+    const copy = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.equal(copy.ok, true, JSON.stringify(copy));
+    assert.deepEqual(Buffer.from(copy.text, 'utf8'), Buffer.concat([Buffer.from(FID_SRC, 'utf8'), Buffer.from([0x0a])]), 'the copied bytes are the source bytes plus the one LF the operation appends');
+    assert.equal(copy.sha256, FID_RESULT_SHA); assert.equal(copy.bytes, FID_RESULT_BYTES);
+
+    // ---- negatives ----
+    // incorrect digest / size / forged normalization at the daemon boundary (raw requests with the real session)
+    const conn = await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' });
+    assert.equal(conn.ok, true, JSON.stringify(conn));
+    const binding = { tabId: 14, windowId: 1, frameId: 0, documentId: 'DOC14', nonce: 'nonce-14', sourceUrl: 'https://chatgpt.com/c/sw066-pasted' };
+    const post = async (body) => { const r = await fetch(`http://127.0.0.1:${conn.port}/v1/captures`, { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, authorization: `Bearer ${conn.bearerToken}` }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+    const base = { schemaVersion: 1, text: FID_SRC.replace('Release', 'Releasf'), sha256: FID_SRC_SHA, bytes: FID_SRC_BYTES, fidelity: 'PASTED_PLAIN_TEXT', binding };
+    const caps1 = raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n;
+    assert.equal((await post(base)).status, 400, 'text that does not match its digest is never stored');
+    assert.equal((await post({ ...base, text: FID_SRC, bytes: FID_SRC_BYTES + 1 })).status, 400, 'a wrong byte count is refused');
+    assert.equal((await post({ ...base, text: CLIPBOARD_TEXT, sha256: sha(CLIPBOARD_TEXT), bytes: Buffer.byteLength(CLIPBOARD_TEXT) })).status, 400, 'a pasted capture that still has CR is refused, never guessed');
+    assert.equal((await post({ ...base, text: FID_REN, sha256: FID_REN_SHA, bytes: FID_REN_BYTES, fidelity: 'CAPTURED_RENDERED_TEXT', lineEndingsNormalized: 3 })).status, 400, 'a rendered selection cannot claim a normalization');
+    assert.equal((await post({ ...base, text: FID_SRC, fidelity: 'PASTED_MARKDOWN' })).status, 400, 'an unknown fidelity (e.g. an unverifiable "Markdown" claim) is refused');
+    assert.equal((await post({ ...base, text: FID_SRC, lineEndingsNormalized: -1 })).status, 400);
+    assert.equal(raw('SELECT COUNT(*) n FROM capture_snapshots')[0].n, caps1, 'none of the refused captures was stored');
+    // unauthorized / unknown / replayed return operations release nothing
+    const noAct = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: false }); assert.equal(noAct.code, 'NO_USER_ACTION'); assert.equal(noAct.text, undefined);
+    const other = await x.send({ type: 'COPY_RETURN', returnId: 'ret.' + '0'.repeat(32), userActivation: true }); assert.equal(other.ok, false); assert.equal(other.text, undefined);
+    const smuggle = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true, text: 'attacker text' }); assert.equal(smuggle.ok, false); assert.equal(smuggle.text, undefined);
+    // stale source: the conversation page changed after the run; the result is NOT written into the new document, and the immutable result is unchanged
+    const tab = x.st.tabs.get(14); tab.documentId = 'DOC14-NEW'; tab.nonce = 'nonce-14-new';
+    const stale = await x.send({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.equal(stale.ok, false, 'a changed document is never written to'); assert.equal(tab.composer, undefined);
+    const after = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
+    assert.equal(after.sha256, FID_RESULT_SHA, 'Copy Result still releases the same immutable bytes after a stale target');
+    assert.equal(launches(), l0 + 1, 'nothing was re-run by any of the above');
   });
 
   it('(risk) an operation without a run-click grant waits for the separate LOCAL confirmation; the browser cannot approve it', { timeout: 150000 }, async () => {

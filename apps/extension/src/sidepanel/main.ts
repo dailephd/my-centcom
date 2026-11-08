@@ -240,7 +240,7 @@ interface WfOp { projectId: string; pluginId: string; operationId: string; effec
 interface WfView {
   version: number; phase: string; connection: string;
   operations: WfOp[]; preferred: { projectId: string; pluginId: string; operationId: string } | null;
-  capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity?: string } | null;
+  capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity?: string; lineEndingsNormalized?: number } | null;
   run: { runId: string; lifecycleState: string; consent: string } | null;
   ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
   problem: FailureDetailV1 | null;
@@ -291,14 +291,19 @@ let copyInFlight = false;
 function captureDescription(c: NonNullable<WfView['capture']>): string[] {
   if (c.fidelity === 'PASTED_PLAIN_TEXT') {
     const out = [`${c.bytes} bytes you pasted (the plain-text clipboard content), for the conversation ${shortHost(c.source)}. Text copied with the assistant message's own Copy button is normally its Markdown source; that is not verified.`];
+    // SW-066: the normalization count is part of the stored capture (it survives a refresh and a restart), not just this panel's memory.
+    if ((c.lineEndingsNormalized ?? 0) > 0) out.push(`Line breaks normalized: ${c.lineEndingsNormalized} Windows CRLF/CR line break(s) became LF. Nothing else was changed.`);
+    else out.push('Line breaks: no CRLF/CR was converted; the text is exactly what the clipboard held.');
     if (pasteInfo && pasteInfo.text === c.text) {
-      if (pasteInfo.crToLf > 0) out.push(`Line breaks normalized: ${pasteInfo.crToLf} Windows CRLF/CR line break(s) became LF. Nothing else was changed.`);
       if (pasteInfo.html) out.push('The clipboard also held an HTML version; it was ignored (plain text only, never HTML).');
       out.push(pasteInfo.markdownHint ? 'Markdown syntax detected (heuristic): it is kept exactly as typed characters.' : 'No Markdown syntax detected (heuristic).');
     }
     return out;
   }
-  return [`${c.bytes} bytes from ${shortHost(c.source)}. Rendered selection text (not the original Markdown source).`];
+  return [
+    `${c.bytes} bytes from ${shortHost(c.source)}. Rendered selection text (not the original Markdown source).`,
+    'Source limitation: a selection carries only what the page displays. Markdown markers such as code fences cannot be recovered from it and are not added back. To keep them, use the message\'s own Copy button and "Paste copied text".',
+  ];
 }
 
 function renderWorkflow(v: WfView): void {
@@ -552,7 +557,7 @@ pasteBox.addEventListener('paste', (e) => {
   void (async () => {
     // The conversation tab the user clicked the toolbar icon on (that click is what grants access); the worker re-validates it.
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const r = await wfAct({ type: 'CAPTURE_PASTED', tabId: typeof tab?.id === 'number' ? tab.id : -1, text, userActivation: activation });
+    const r = await wfAct({ type: 'CAPTURE_PASTED', tabId: typeof tab?.id === 'number' ? tab.id : -1, text, lineEndingsNormalized: pasteInfo.crToLf, userActivation: activation });
     if (r?.ok) { $('wf-paste-area').hidden = true; show('wf-paste-status', ''); }
     else if (r) show('wf-paste-status', failureText(r));
   })();

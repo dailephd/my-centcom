@@ -106,6 +106,10 @@ versioned payload types, event models, and plugin manifest interfaces.
     write site; paste read only from the paste box's own event), C01 secureWorker.ts (COPY_RETURN, CAPTURE_PASTED; never touches the clipboard), shared
     packages/contracts/src/{automation.ts (CAPTURE_FIDELITIES), diagnostics.ts}, C05 workflowService.ts (sealed fidelity), apps/extension/scripts/build.mjs +
     bootstrap installLayout.ts/setup.ts (build identity, status/selftest staleness). No manifest permission added.
+  [SW-066, existing owners only; no new files or directories] Content fidelity + Codex readiness: shared packages/contracts/src/automation.ts (lineEndingsNormalized), C05 workflowService.ts + C02 workflowRoutes.ts
+    (sealed/returned count), C01 secureWorker.ts (CAPTURE_PASTED carries the count), C11 sidepanel/main.ts (durable disclosure, rendered-selection source limitation), C06 finiteCliDriver.ts
+    (assistant-message decoding, exported parser), C09 sqliteLedger.ts (busy_timeout before WAL); tests: b02-control-boundary, b03-installed-cli-qualification, b03-stdin-transport,
+    b05-selected-return, b08-integrated-automation, vertical/b08-workflow.probe. No permission, profile or registry change.
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.

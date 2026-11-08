@@ -118,7 +118,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
     if (!body.success) return h.validationFail(reply, body.error);
     try {
       const out = workflow.storeCapture(p.principalId, body.data);
-      h.note(req, 'INFO', 'SNAPSHOT', 'capture.store', out.duplicate ? 'CAPTURE_REUSED' : 'CAPTURE_STORED', 'OK', { captureId: out.captureId, bytes: out.bytes, sha256: out.sha256, fidelity: body.data.fidelity });
+      h.note(req, 'INFO', 'SNAPSHOT', 'capture.store', out.duplicate ? 'CAPTURE_REUSED' : 'CAPTURE_STORED', 'OK', { captureId: out.captureId, bytes: out.bytes, sha256: out.sha256, fidelity: body.data.fidelity, lineEndingsNormalized: body.data.lineEndingsNormalized ?? 0 });
       return noStore(reply).code(out.duplicate ? 200 : 201).send(CaptureStoreResponseV1Schema.parse({ schemaVersion: SCHEMA_VERSION_V1, ...out }));
     } catch (e) { return refusal(reply, req, e, 'capture.store'); }
   });

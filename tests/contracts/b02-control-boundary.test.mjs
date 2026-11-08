@@ -74,7 +74,7 @@ describe('SW-036 static control-boundary restrictions', () => {
     assert.deepEqual([...new Set(types)].sort(), ['APPROVE', 'CANCEL', 'CAPTURE', 'CAPTURE_PASTED', 'COPY_RETURN', 'DISCONNECT', 'DISMISS', 'DISPATCH', 'GET_CAPTURE', 'GET_DIAGNOSTICS', 'GET_RETURN', 'GET_STATUS', 'GET_WORKFLOW', 'INSERT_RETURN', 'PAIR', 'PREPARE', 'PREPARE_RETURN', 'REBIND_RETURN', 'REPAIR', 'RUN', 'SET_DEFAULT']);
     // the new messages carry ids and a user-action flag only: no field can hold text to insert
     for (const k of ['PREPARE_RETURN', 'GET_RETURN', 'INSERT_RETURN', 'COPY_RETURN']) assert.equal(/text|prompt|markdown|content/i.test(new RegExp(`${k}: \\[([^\\]]*)\\]`).exec(worker)[1]), false, k + ' carries no text field');
-    assert.deepEqual(/CAPTURE_PASTED: \[([^\]]*)\]/.exec(worker)[1].split(',').map((s) => s.trim().replace(/'/g, '')), ['tabId', 'text', 'type', 'userActivation'], 'the paste message carries a tab id, the pasted text and the user-action flag only');
+    assert.deepEqual(/CAPTURE_PASTED: \[([^\]]*)\]/.exec(worker)[1].split(',').map((s) => s.trim().replace(/'/g, '')), ['lineEndingsNormalized', 'tabId', 'text', 'type', 'userActivation'], 'the paste message carries a tab id, the pasted text, the panel line-break normalization count (SW-066) and the user-action flag only');
     // no message can carry replacement text: DISPATCH names a capture id and ids only
     assert.equal(/text|prompt/i.test(/DISPATCH: \[([^\]]*)\]/.exec(worker)[1]), false);
     assert.equal(/CAPTURE: \[([^\]]*)\]/.exec(worker)[1].includes('text'), false);

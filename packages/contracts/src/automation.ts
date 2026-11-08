@@ -100,6 +100,11 @@ export const CaptureStoreRequestV1Schema = z.strictObject({
   sha256: Sha256Hex,
   bytes: z.number().int().min(1).max(CAPTURE_MAX_UTF8_BYTES),
   fidelity: CaptureFidelitySchema,
+  /**
+   * SW-066: how many CRLF/CR line breaks the producer turned into LF before sending (the one deliberate, disclosed text change on the pasted path; always 0 for a
+   * rendered selection). Absent = 0. It is the producer's own count: the daemon cannot recover the original bytes and does not claim to have verified it.
+   */
+  lineEndingsNormalized: z.number().int().min(0).max(CAPTURE_MAX_UTF8_BYTES).optional(),
   binding: TabBindingV1Schema,
 });
 export type CaptureStoreRequestV1 = z.infer<typeof CaptureStoreRequestV1Schema>;
@@ -173,6 +178,7 @@ export const WorkflowCurrentResponseV1Schema = z.strictObject({
   capture: z.strictObject({
     captureId: z.string(), text: z.string(), sha256: Sha256Hex, bytes: z.number().int(), createdAt: Iso, expiresAt: Iso,
     state: z.enum(['CAPTURED', 'DISPATCHED', 'EXPIRED']), binding: TabBindingV1Schema, fidelity: CaptureFidelitySchema,
+    lineEndingsNormalized: z.number().int().min(0).default(0),
   }).nullable(),
   run: z.strictObject({ runId: z.string(), lifecycleState: RunLifecycleStateSchema, updatedAt: Iso, consent: ConsentModeSchema }).nullable(),
   ret: z.strictObject({

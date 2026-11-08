@@ -230,7 +230,13 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
   // SW-065 reliable input and return. REAL here: Chromium's async clipboard and paste event path, the real panel buttons and paste box, the real worker
   // and daemon. NOT REAL: the Windows OS clipboard (headless Chromium keeps its own clipboard; measured in SW-065, see the report) and chatgpt.com.
   // -------------------------------------------------------------------------------------------------------------------------------------------
-  const MD = '## Plan\n\n1. Read `README.txt`\n2. **Summarise** it\n\n```bash\nnpm test\n```\n\nUnicode: é 世界 🚀\ttab  \n  indented line';
+  // SW-066: the fixture is the content-fidelity source: literal fences (``` and ~~~), a language id, a tab, 4-space and 2-space indentation, runs of blank lines,
+  // Unicode, trailing spaces and TWO trailing line breaks. Its byte count and SHA-256 are pinned constants computed outside the product, so the clipboard hop is
+  // compared with an independent value, not with something derived from what the panel produced.
+  const MD = '# Release notes\n\n\n```ts\nfunction f() {\n\treturn "é 世界 🚀";\n}\n```\n\n    four-space indented block\n\n~~~python\n  print("x")\n~~~\n\n\n\nTrailing spaces here  \n\n';
+  const MD_SHA = '4472834bf42c0f142ad8c2c2399298aca7b761394ff88ff75cda868e117c02e5'; const MD_RESULT_SHA = '5f135141be5b4f926e7e1467987870407d6ebcd46a55a37f075d39d95a609a7e';
+  const sha256 = (t) => crypto.createHash('sha256').update(t, 'utf8').digest('hex');
+  assert.equal(Buffer.byteLength(MD), 157); assert.equal(sha256(MD), MD_SHA);
   const MD_RESULT = MD + '\n';
   const readClipboard = async (page) => { await page.bringToFront(); return page.evaluate(() => navigator.clipboard.readText()); };
   const copyStatus = () => text('wf-copy-status');
@@ -287,6 +293,8 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.evaluate(() => window.clearPick());
     const clip = await readClipboard(page);
     assert.equal(clip.replace(/\r\n/g, '\n'), MD_RESULT, 'the clipboard holds exactly the result (line breaks as the platform stores them)');
+    assert.equal(sha256(clip.replace(/\r\n/g, '\n')), MD_RESULT_SHA, 'SW-066: the clipboard bytes (LF form) equal the PINNED digest of the source plus the one LF the operation appends');
+    assert.equal((clip.match(/\r\n/g) ?? []).length, 20, 'SW-066: the only platform change is LF -> CRLF, 20 breaks (19 in the source + the appended one)');
     assert.equal(clip.replace(/\r\n/g, '').includes('\r'), false, 'no stray CR');
     console.log(`SW065_CLIPBOARD_AFTER_COPY_RESULT crlf=${(clip.match(/\r\n/g) ?? []).length} exactBytes=${clip === MD_RESULT}`);
     // the user's normal paste into the composer (a textarea normalizes CRLF to LF, as every browser does)

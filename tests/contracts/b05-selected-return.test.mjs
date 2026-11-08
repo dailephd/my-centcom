@@ -600,17 +600,21 @@ describe('SW-065 worker COPY_RETURN', () => {
   it('the worker never touches the clipboard itself, and CAPTURE_PASTED refuses empty, CR-bearing, malformed and oversized text before any page access', async () => {
     const w = makeWorker();
     w.state.tabs.set(7, { ...TAB });
-    const pasted = (over) => ({ type: 'CAPTURE_PASTED', tabId: 7, text: 'x', userActivation: true, ...over });
+    const pasted = (over) => ({ type: 'CAPTURE_PASTED', tabId: 7, text: 'x', lineEndingsNormalized: 0, userActivation: true, ...over });
     for (const text of ['', '   \n\t', 'a\r\nb', 'a\rb', 'bad \ud800 surrogate', 'x'.repeat(32769), 42]) {
       assert.deepEqual(await w.send(pasted({ text })), { ok: false, code: 'INVALID_FIELD' }, JSON.stringify(String(text).slice(0, 20)));
     }
+    // SW-066: the normalization count must be a plain non-negative integer within the capture bound (it is recorded with the capture)
+    for (const n of [-1, 1.5, '2', null, 32769]) assert.deepEqual(await w.send(pasted({ lineEndingsNormalized: n })), { ok: false, code: 'INVALID_FIELD' }, String(n));
+    assert.deepEqual(await w.send({ type: 'CAPTURE_PASTED', tabId: 7, text: 'x', userActivation: true }), { ok: false, code: 'INVALID_FIELD' }, 'the count is required, never defaulted');
     assert.deepEqual(await w.send(pasted({ text: 'ok', userActivation: false })), { ok: false, code: 'NO_USER_ACTION' });
     assert.equal(w.state.injected.length, 0, 'nothing reached a page');
     // accepted: exact bytes (Markdown, Unicode, whitespace kept), bound to the granted tab's document; the page's selection is ignored
     const MD = '# Title\n\n- item `code`\n\n```js\nconst é = "世界 🚀";\n```\n  trailing  ';
     w.state.scriptQueue.push(page({ result: { ok: false, code: 'EMPTY_SELECTION', text: undefined } }));
-    const r = await w.send(pasted({ text: MD }));
+    const r = await w.send(pasted({ text: MD, lineEndingsNormalized: 3 }));
     assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.view.lineEndingsNormalized, 3, 'the disclosed normalization count travels with the capture');
     assert.equal(r.view.text, MD); assert.equal(r.view.sha256, sha(MD)); assert.equal(r.view.fidelity, 'PASTED_PLAIN_TEXT'); assert.equal(r.view.source, TAB.url);
     // without the toolbar grant on that tab Chrome withholds its URL: refused, nothing injected
     w.state.tabs.set(8, { ...TAB, id: 8, url: undefined });
