@@ -167,7 +167,7 @@ export function createFiniteCliDriver(config: {
   /** TRUSTED canonical directory for the child's TEMP/TMP (must be usable by the restricted identity). */
   childTempDirectory: string;
   /** TRUSTED extra environment (see the host's trustedEnvironment). */
-  trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>> };
+  trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>>; files?: Readonly<Record<string, { path: string; sha256: string }>> };
   outputProfile: OutputProfile;
   /** TRUSTED (SW-052): allow operations that declare the stdin_utf8 input transport. Default false = such operations are refused at prepare. */
   enableStdinTransport?: boolean;

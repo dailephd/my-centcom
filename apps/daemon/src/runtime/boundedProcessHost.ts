@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { lstatSync, realpathSync, statSync, existsSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, statSync, existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join, isAbsolute, normalize, sep } from 'node:path';
 import { RunIdSchema } from '@my-centcom/contracts';
@@ -336,7 +336,7 @@ const TRUSTED_ENV_RESERVED = new Set([
 ]);
 const TRUSTED_ENV_DENY = [/^node_/i, /^npm_/i, /^git_/i, /^dyld_/i, /^ld_/i, /token|secret|passw|credential|api_?key|bearer|approval|pairing|cookie|session/i];
 
-interface TrustedEnvEntry { key: string; value: string; kind: 'drive' | 'dir' }
+interface TrustedEnvEntry { key: string; value: string; kind: 'drive' | 'dir' | 'file'; sha256?: string }
 interface TrustedEnv { root: string; entries: readonly TrustedEnvEntry[] }
 
 const within = (path: string, root: string): boolean => sameFs(path, root) || (WIN ? path.toLowerCase().startsWith((root + sep).toLowerCase()) : path.startsWith(root + sep));
@@ -352,7 +352,9 @@ function validateTrustedEnvironment(cfg: unknown): TrustedEnv | undefined {
   const proto = Object.getPrototypeOf(cfg);
   if (proto !== Object.prototype && proto !== null) return fail('CONFIG_INVALID');
   const top = Object.keys(cfg as Record<string, unknown>);
-  if (top.length !== 2 || !top.includes('containmentRoot') || !top.includes('entries')) return fail('CONFIG_INVALID');
+  // SW-069: an optional third key, `files`, names PINNED FILE values (for example a CA bundle path): name -> { path, sha256 }. The file must be an existing regular, non-link file of at
+  // most 2 MiB whose SHA-256 equals the pinned digest, and is re-hashed before EVERY run.
+  if (!(top.length === 2 || (top.length === 3 && top.includes('files'))) || !top.includes('containmentRoot') || !top.includes('entries')) return fail('CONFIG_INVALID');
   const root = canonicalReal((cfg as { containmentRoot: unknown }).containmentRoot, 'dir', 'CONFIG_INVALID');
   const raw = (cfg as { entries: unknown }).entries;
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return fail('CONFIG_INVALID');
@@ -379,7 +381,34 @@ function validateTrustedEnvironment(cfg: unknown): TrustedEnv | undefined {
       entries.push({ key, value: real, kind: 'dir' });
     }
   }
+  const filesRaw = (cfg as { files?: unknown }).files;
+  if (filesRaw !== undefined) {
+    if (filesRaw === null || typeof filesRaw !== 'object' || Array.isArray(filesRaw)) return fail('CONFIG_INVALID');
+    const fproto = Object.getPrototypeOf(filesRaw);
+    if (fproto !== Object.prototype && fproto !== null) return fail('CONFIG_INVALID');
+    for (const [key, spec] of Object.entries(filesRaw as Record<string, unknown>)) {
+      const lower = key.toLowerCase();
+      if (!TRUSTED_ENV_NAME.test(key) || seen.has(lower) || TRUSTED_ENV_RESERVED.has(lower) || TRUSTED_ENV_DENY.some((re) => re.test(key))) return fail('CONFIG_INVALID');
+      seen.add(lower);
+      if (spec === null || typeof spec !== 'object' || Array.isArray(spec)) return fail('CONFIG_INVALID');
+      const sk = Object.keys(spec as Record<string, unknown>);
+      const sp = (spec as { path?: unknown }).path; const sd = (spec as { sha256?: unknown }).sha256;
+      if (sk.length !== 2 || typeof sd !== 'string' || !/^[a-f0-9]{64}$/.test(sd)) return fail('CONFIG_INVALID');
+      const real = canonicalReal(sp, 'file', 'CONFIG_INVALID');
+      if (!pinnedFileOk(real, sd)) return fail('CONFIG_INVALID');
+      entries.push({ key, value: real, kind: 'file', sha256: sd });
+    }
+  }
   return Object.freeze({ root, entries: Object.freeze(entries.map((e) => Object.freeze(e))) });
+}
+
+/** A pinned file value: regular, not a link, at most 2 MiB, SHA-256 equals the pin. Read synchronously (small files only). */
+function pinnedFileOk(path: string, sha256: string): boolean {
+  try {
+    const st = lstatSync(path);
+    if (!st.isFile() || st.isSymbolicLink() || st.size < 1 || st.size > 2 * 1024 * 1024) return false;
+    return createHash('sha256').update(readFileSync(path)).digest('hex') === sha256;
+  } catch { return false; }
 }
 
 /**
@@ -465,6 +494,9 @@ export function createBoundedProcessHost(config: {
       if (e.kind === 'dir') {
         const real = canonicalReal(e.value, 'dir', 'ENV_INVALID');
         if (!sameFs(real, e.value) || !within(real, rootNow)) return fail('ENV_INVALID');
+      } else if (e.kind === 'file') {
+        // SW-069: a missing, replaced, modified, linked or unreadable pinned file stops the launch (fail closed) - no process exists yet.
+        if (!pinnedFileOk(e.value, e.sha256 as string)) return fail('ENV_INVALID');
       }
       out[e.key] = e.value;
     }

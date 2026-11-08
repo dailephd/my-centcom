@@ -101,7 +101,7 @@ export function verifyTree(dir: string, build: ReviewedAgentBuild, o: { hashEntr
 export const stagedDirOf = (stagingRoot: string, buildId: string): string => join(stagingRoot, buildId);
 export const stagedEntrypointOf = (stagingRoot: string, build: ReviewedAgentBuild): string => join(stagedDirOf(stagingRoot, build.id), ...build.entrypoint.split('/'));
 
-function grantRestrictedReadExecute(dir: string): void {
+export function grantRestrictedReadExecute(dir: string): void {
   const sysRoot = process.env.SystemRoot;
   if (typeof sysRoot !== 'string') throw new StagingError('STAGE_IO_FAILED', 'SystemRoot');
   // S-1-5-12 = RESTRICTED. READ + EXECUTE only: the restricted identity can run the tree and can never modify it.

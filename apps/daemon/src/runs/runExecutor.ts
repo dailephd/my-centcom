@@ -29,7 +29,7 @@ export interface ExecutionDriverPort {
   readonly outputProfile?: string;
   attachObserver?(runId: string, observer: ExecutionObserverPort): void;
   prepare(runId: string, operationId: string): Promise<
-    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null; effectClass?: string; maxOutputBytes?: number; argvTemplate?: readonly string[] } }
+    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null; effectClass?: string; maxOutputBytes?: number; argvTemplate?: readonly string[]; environmentNames?: readonly string[]; pinnedFiles?: Readonly<Record<string, string>> } }
     | { ok: false; code: string }
   >;
   invoke(request: AuthorizedInvocation): Promise<RunReceipt>;
@@ -256,7 +256,7 @@ export class RunExecutor {
           config: {
             effectClass: plan.effectClass ?? null, executionIdentity: plan.executionIdentity, securityTier: 'PATH_CHECKS_ONLY', timeoutMs: plan.timeoutMs, inputTransport: plan.inputTransport,
             argvTemplate: plan.argvTemplate ?? null, maxOutputBytes: plan.maxOutputBytes ?? null, promptBytes: Buffer.byteLength(input.promptText, 'utf8'), promptSha256: input.promptSnapshotSha256,
-            codeInputsSha256: plan.codeInputsSha256,
+            codeInputsSha256: plan.codeInputsSha256, environmentNames: plan.environmentNames ?? null, pinnedFiles: plan.pinnedFiles ?? null,
           },
         });
       } catch { telemetryFailed = true; }

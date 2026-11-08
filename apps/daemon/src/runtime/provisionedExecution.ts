@@ -14,6 +14,7 @@ import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 import { createGitObserver, type GitObserver } from '../context/gitObservation.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
+import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
 import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
 /**
@@ -53,6 +54,12 @@ export interface ReviewedProfile {
    * <project>/.switchyard-data/agents/<id>/ and the WHOLE staged tree must match the reviewed file list at provisioning, at every start and right before every launch.
    */
   readonly stagedBuild?: string;
+  /**
+   * SW-069: the id of a REVIEWED_CA_BUNDLES entry. The staged, digest-pinned PEM is handed to the CLI as CODEX_CA_CERTIFICATE through the host's trusted environment (a fixed, reviewed
+   * value; never operator input, never inherited from the user's environment). Verified at provisioning, at start and before every launch; the host re-hashes it before every run.
+   * Requires agentHome (the trusted environment).
+   */
+  readonly caBundle?: string;
 }
 
 /**
@@ -70,6 +77,7 @@ export const PRODUCTION_PROFILES: Readonly<Record<string, ReviewedProfile>> = Ob
     timeoutMs: 120_000,
     agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
     stagedBuild: 'codex-0.167.0-win32-x64',
+    caBundle: 'mozilla-node-v24.20.0-win-x64',
   },
 });
 
@@ -88,6 +96,18 @@ export const DEV_SMOKE_PROFILES: Readonly<Record<string, ReviewedProfile>> = Obj
     buildArgs: (code) => ['--preserve-symlinks', '--preserve-symlinks-main', code[0], 'exec', '--json', '--mode', 'stdin-echo'],
     timeoutMs: 40_000,
   },
+  // SW-069: the benign reference with the SAME trusted environment (isolated home + pinned CA bundle) as the Codex profile, so the effective environment and file access of the
+  // restricted identity can be verified through the real production path without any agent or model.
+  'reference-script-agent-env': {
+    id: 'reference-script-agent-env',
+    description: 'node.exe running one pinned script with the Codex-style isolated home and pinned CA bundle; prompt on stdin; JSONL frames',
+    executableName: 'node.exe',
+    codeInputs: 1,
+    buildArgs: (code) => ['--preserve-symlinks', '--preserve-symlinks-main', code[0], 'exec', '--json', '--mode', 'stdin-echo'],
+    timeoutMs: 40_000,
+    agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
+    caBundle: 'mozilla-node-v24.20.0-win-x64',
+  },
   // Benign reference: same pinned-script shape, but the script stays alive and never reads stdin, so cancellation, timeout and crash behaviour can be tested.
   'reference-script-stall': {
     id: 'reference-script-stall',
@@ -105,7 +125,7 @@ export const profilesFor = (devSmokeProfiles: boolean): Readonly<Record<string, 
 
 export type ProvisionErrorCode =
   | 'PROFILE_UNKNOWN' | 'ARGUMENT_INVALID' | 'ALREADY_PROVISIONED' | 'EXECUTABLE_REFUSED' | 'HELPER_UNAVAILABLE' | 'GIT_UNAVAILABLE'
-  | 'TELEMETRY_UNAVAILABLE' | 'CHILD_TEMP_UNAVAILABLE' | 'REGISTRATION_REFUSED' | 'PERSIST_FAILED' | 'NOT_FOUND';
+  | 'TELEMETRY_UNAVAILABLE' | 'CA_BUNDLE_INVALID' | 'CHILD_TEMP_UNAVAILABLE' | 'REGISTRATION_REFUSED' | 'PERSIST_FAILED' | 'NOT_FOUND';
 
 export class ProvisionError extends Error {
   constructor(public readonly code: ProvisionErrorCode) {
@@ -224,12 +244,15 @@ export async function createProvisionedExecution(owners: {
   }
 
   function attachExecutor(pluginId: string, profile: ReviewedProfile): void {
-    let trustedEnvironment: { containmentRoot: string; entries: Record<string, string> } | undefined;
+    let trustedEnvironment: { containmentRoot: string; entries: Record<string, string>; files?: Record<string, { path: string; sha256: string }> } | undefined;
+    const agentsRoot = join(projectRoot, '.switchyard-data', 'agents');
+    const caEntry = profile.caBundle !== undefined ? REVIEWED_CA_BUNDLES[profile.caBundle] : undefined;
     if (profile.agentHome) {
       const base = join(childTemp as string, 'agent-home', pluginId);
       const entries: Record<string, string> = {};
       for (const [envName, sub] of Object.entries(profile.agentHome)) { const d = join(base, sub); mkdirSync(d, { recursive: true }); entries[envName] = realpathSync.native(d); }
       trustedEnvironment = { containmentRoot: realpathSync.native(base), entries };
+      if (caEntry) trustedEnvironment.files = { CODEX_CA_CERTIFICATE: { path: realpathSync.native(stagedCaFileOf(agentsRoot, caEntry)), sha256: caEntry.pemSha256 } };
     }
     const baseDriver = createFiniteCliDriver({
       pluginId, registry, supervisor: supervisor as WindowsJobSupervisor, childTempDirectory: childTemp as string, outputProfile: 'codex-exec-jsonl-v1', enableStdinTransport: true, now,
@@ -238,18 +261,29 @@ export async function createProvisionedExecution(owners: {
     // SW-067: a staged-tree profile re-verifies every sibling file of the vendor tree immediately before the launch decision (prepare) and again right before the
     // process is created (invoke). The registry already re-hashes the entrypoint itself on both paths.
     let driver: typeof baseDriver = baseDriver;
-    if (profile.stagedBuild !== undefined) {
-      const build = REVIEWED_AGENT_BUILDS[profile.stagedBuild];
-      const dir = stagedDirOf(join(projectRoot, '.switchyard-data', 'agents'), build.id);
-      const intact = (): boolean => verifyTree(dir, build, { hashEntrypoint: false }).ok;
+    if (profile.stagedBuild !== undefined || caEntry !== undefined) {
+      const build = profile.stagedBuild !== undefined ? REVIEWED_AGENT_BUILDS[profile.stagedBuild] : undefined;
+      const dir = build ? stagedDirOf(agentsRoot, build.id) : undefined;
+      const caFile = caEntry ? stagedCaFileOf(agentsRoot, caEntry) : undefined;
+      const treeOk = (): boolean => (build && dir ? verifyTree(dir, build, { hashEntrypoint: false }).ok : true);
+      const caOk = (): boolean => (caEntry && caFile ? verifyCaBundleFile(caFile, caEntry).ok : true);
+      const envNames = trustedEnvironment ? ['SystemRoot', 'TEMP', 'TMP', ...Object.keys(trustedEnvironment.entries), ...Object.keys(trustedEnvironment.files ?? {})].sort() : undefined;
+      const ca = caEntry && caFile ? verifyCaBundleFile(caFile, caEntry) : undefined;
+      const pinnedFiles = caEntry ? { CODEX_CA_CERTIFICATE: `sha256:${caEntry.pemSha256} certs=${caEntry.certCount} earliestNotAfter=${ca && ca.ok ? ca.earliestNotAfter : 'unknown'}` } : undefined;
       driver = Object.freeze({
         ...baseDriver,
-        prepare: async (runId: string, operationId: string) => (intact() ? baseDriver.prepare(runId, operationId) : { ok: false as const, code: 'EXECUTABLE_CHANGED' as const }),
+        prepare: async (runId: string, operationId: string) => {
+          if (!treeOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
+          if (!caOk()) return { ok: false as const, code: 'CA_BUNDLE_CHANGED' as never };
+          const r = await baseDriver.prepare(runId, operationId);
+          return r.ok ? { ok: true as const, plan: Object.freeze({ ...r.plan, ...(envNames ? { environmentNames: envNames } : {}), ...(pinnedFiles ? { pinnedFiles } : {}) }) } : r;
+        },
         invoke: async (request: Parameters<typeof baseDriver.invoke>[0]) => {
-          if (!intact()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
+          if (!treeOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
+          if (!caOk()) throw Object.assign(new Error('CA_BUNDLE_CHANGED'), { code: 'CA_BUNDLE_CHANGED' });
           return baseDriver.invoke(request);
         },
-      });
+      }) as typeof baseDriver;
     }
     executors.set(pluginId, new RunExecutor(ledger, authority, driver, git as GitObserver, now, { telemetry, requireTelemetry: true }));
   }
@@ -264,6 +298,10 @@ export async function createProvisionedExecution(owners: {
     if (code.length !== profile.codeInputs) throw new ProvisionError('ARGUMENT_INVALID');
     for (const p of [a.executablePath, ...code]) if (typeof p !== 'string' || !isAbsolute(p) || p.split(/[\\/]+/).includes('..')) throw new ProvisionError('ARGUMENT_INVALID');
     if (basename(a.executablePath).toLowerCase() !== profile.executableName) throw new ProvisionError('EXECUTABLE_REFUSED');
+    if (profile.caBundle !== undefined) {
+      const ca = REVIEWED_CA_BUNDLES[profile.caBundle];
+      if (!ca || profile.agentHome === undefined || !verifyCaBundleFile(stagedCaFileOf(join(projectRoot, '.switchyard-data', 'agents'), ca), ca).ok) throw new ProvisionError('CA_BUNDLE_INVALID');
+    }
     if (profile.stagedBuild !== undefined) {
       // The executable must BE the staged entrypoint of the reviewed build, and the whole staged tree must still match the reviewed list.
       const build = REVIEWED_AGENT_BUILDS[profile.stagedBuild];

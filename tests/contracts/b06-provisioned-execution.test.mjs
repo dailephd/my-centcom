@@ -126,10 +126,10 @@ describe('SW-060 attended console: provision / provisioned / disable', () => {
 describe('SW-060 reviewed profiles', () => {
   it('every profile is a fixed, prompt-less, stdin, read-only template; no shell, no bypass flag, no placeholder, no environment', () => {
     const names = Object.keys(REVIEWED_PROFILES).sort();
-    assert.deepEqual(names, ['codex-exec-readonly-stdin', 'reference-script-stall', 'reference-script-stdin'], 'adding a profile is a code change that must update this list');
+    assert.deepEqual(names, ['codex-exec-readonly-stdin', 'reference-script-agent-env', 'reference-script-stall', 'reference-script-stdin'], 'adding a profile is a code change that must update this list');
     // SW-061: a normal start offers ONLY the production profile; the benign reference profiles exist only when trusted startup asks for them
     assert.deepEqual(Object.keys(PRODUCTION_PROFILES), ['codex-exec-readonly-stdin']);
-    assert.deepEqual(Object.keys(DEV_SMOKE_PROFILES).sort(), ['reference-script-stall', 'reference-script-stdin']);
+    assert.deepEqual(Object.keys(DEV_SMOKE_PROFILES).sort(), ['reference-script-agent-env', 'reference-script-stall', 'reference-script-stdin']); // SW-069: agent-env = the benign twin of the Codex environment
     assert.deepEqual(Object.keys(profilesFor(false)), ['codex-exec-readonly-stdin']); assert.deepEqual(Object.keys(profilesFor(true)).sort(), names);
     assert.equal(Object.isFrozen(PRODUCTION_PROFILES) && Object.isFrozen(DEV_SMOKE_PROFILES), true);
     for (const p of Object.values(REVIEWED_PROFILES)) {

@@ -4,6 +4,11 @@ All notable changes to my-centcom (Switchyard) are recorded here. Entries descri
 
 ## [Unreleased] - feature/v0.3.0
 
+### Added (SW-069 restricted Codex TLS connectivity; verified without any model call)
+- Cause of the SW-067 failure confirmed and fixed: under the restricted Windows identity Codex's HTTPS client could not validate certificates through the Windows verifier. The Codex profile now passes `CODEX_CA_CERTIFICATE` = an immutable, SHA-256-pinned PEM of the 118 Mozilla roots bundled in the verified Node.js v24.20.0 release (`npm run centcom -- stage-ca`); the host re-hashes it before every run and fails closed if it is missing, modified, malformed or unreadable. No inherited CA/proxy/TLS override reaches the child. Codex ADDS these roots to its existing trust (measured); the bundle is not exclusive trust and not an endpoint restriction.
+- Proven as the restricted identity with Codex's own non-model `doctor`: HTTPS reachable and Responses WebSocket handshake HTTP 101 with certificate verification on; without the bundle the failure reproduces; untrusted CA, expired, wrong-host and incomplete-chain certificates are still refused with the bundle configured.
+- Host: optional pinned-file environment values (`trustedEnvironment.files`: name -> { path, sha256 }), re-verified per run.
+
 ### Added (SW-068 execution observability and failure forensics; offline verification only, no model call)
 - Mandatory execution evidence for every external CLI: a durable header is written before the process exists (fail closed otherwise), then lifecycle stages, bounded redacted stdout/stderr lines, parser problems and exit facts are committed incrementally (ledger schema 8), so crashes and restarts keep what was recorded. Redacted export: `npm run centcom -- diagnose`.
 - Generic failure taxonomy (14 categories, each with an observed/inferred/not-determined basis) at the process-host and provider-adapter boundary; Codex wording lives in one additive PROVIDER_RULES entry. The side panel shows the category and the correlation id.

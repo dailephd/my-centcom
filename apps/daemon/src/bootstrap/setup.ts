@@ -14,6 +14,7 @@ import {
 import { windowsDpapi, type Dpapi } from '../storage/protectedSecrets.js';
 import { findGit } from '../runtime/provisionedExecution.js';
 import { stageAgentBuild, StagingError } from '../runtime/trustedAgentStaging.js';
+import { CaBundleError, stageCaBundle } from '../runtime/trustedCaBundle.js';
 import { DatabaseSync } from 'node:sqlite';
 import { LEDGER_SCHEMA_VERSION, SqliteLedger } from '../storage/sqliteLedger.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
@@ -573,6 +574,15 @@ export async function cli(argv: string[], deps: SetupDeps = productionSetupDeps(
           deps.out(`EXPORT ${file}`);
           return 0;
         } finally { ledger.close(); }
+      }
+      case 'stage-ca': {
+        // SW-069: writes the REVIEWED Mozilla root bundle of the RUNNING Node to an immutable, digest-pinned file the restricted identity can read but never modify. It refuses (writes
+        // nothing) unless this Node is exactly the reviewed release and its bundle is exactly the reviewed digest: a Node update needs a reviewed new entry, never a silent regeneration.
+        try {
+          const r = stageCaBundle({ stagingRoot: join(root, '.switchyard-data', 'agents'), id: 'mozilla-node-v24.20.0-win-x64' });
+          deps.out(`STAGED_CA ${r.reused ? 'REUSED_VERIFIED' : 'NEW'} certs=${r.certCount} file=${r.path}`);
+          return 0;
+        } catch (e) { deps.out(`STAGE_CA_FAILED ${e instanceof CaBundleError ? e.message : 'UNEXPECTED'}`); return 1; }
       }
       case 'stage-codex': {
         // SW-067: copy the REVIEWED Codex build (every file digest-checked) to an immutable project-local directory the restricted identity can execute. Nothing is run.

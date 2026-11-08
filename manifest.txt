@@ -118,6 +118,9 @@ versioned payload types, event models, and plugin manifest interfaces.
     (observer attachment, output profile), C05 runs/runExecutor.ts (evidence before launch, fail closed), C09 storage/{executionTelemetry.ts, sqliteLedger.ts (schema 8 execution_evidence*)},
     C09/C02 bootstrap (secureMain wiring, `diagnose` command), C01/C11 (category + correlation id in the panel); tests/contracts/sw068-execution-observability.test.mjs and
     tests/fixtures/sw068FailureCli.mjs (failure-injection harness). Local state: .switchyard-data/diagnostics/ (redacted exports).
+  [SW-069, C06 owner directory apps/daemon/src/runtime/] trustedCaBundle.ts (reviewed Mozilla root bundle of a verified Node release, generation, verification, immutable staging), boundedProcessHost.ts
+    (pinned-file trusted environment values: `files`), provisionedExecution.ts (caBundle on the Codex profile; DEV_SMOKE profile reference-script-agent-env), bootstrap/setup.ts (`stage-ca`);
+    tests/contracts/sw069-ca-bundle.test.mjs, tests/fixtures/sw069ProbeCli.mjs, tests/real-cli/sw069-codex-tls.test.mjs (opt-in, non-model). Local state: .switchyard-data/agents/ca-<id>/ca-bundle.pem.
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.

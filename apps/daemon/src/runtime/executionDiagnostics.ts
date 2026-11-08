@@ -70,7 +70,7 @@ export function classifyExecution(i: ClassifierInput): ExecutionClassification {
 
   if (i.lifecycleState === 'CANCELLED') return make('CANCELLED', 'OBSERVED_HOST_FACT', true, 'host:cancelled', [], stage, null);
   if (o.kind === 'NOT_LAUNCHED') {
-    const exe = /EXECUTABLE_CHANGED|EXECUTABLE_MISMATCH|PREPARE_EXECUTABLE|SCRIPT_UNPINNED|CODE_INPUT/.test(o.code);
+    const exe = /EXECUTABLE_CHANGED|EXECUTABLE_MISMATCH|PREPARE_EXECUTABLE|SCRIPT_UNPINNED|CODE_INPUT|CA_BUNDLE|ENV_INVALID/.test(o.code);
     return make(exe ? 'EXECUTABLE_INVALID' : 'PROCESS_START_FAILURE', 'OBSERVED_HOST_FACT', true, `host:not-launched:${o.code}`.slice(0, 64), [], stage, o.code.slice(0, 60));
   }
   if (o.kind === 'NONE') {
