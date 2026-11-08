@@ -17,6 +17,7 @@ import { callNativeHost, createScratchProject, stageBenignScript, writeHostFiles
 import { windowsDpapi } from '../../apps/daemon/dist/storage/protectedSecrets.js';
 import { SqliteLedger } from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
+import { ExecutionTelemetry } from '../../apps/daemon/dist/storage/executionTelemetry.js';
 import { findGit } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
 
 /**
@@ -254,6 +255,7 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     assert.equal(login.status, 0, 'not signed in for the restricted identity: ' + login.text);
     assert.match(login.text, /^Logged in/i);
     const x = makeWorker();
+    { const rows = fs.readFileSync(path.join(projectRoot, 'inventory.txt'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).slice(1).map((l) => l.split(',')); const top = rows.sort((q, r) => Number(r[1]) - Number(q[1]))[0]; console.log('SW070_EXPECTED_FROM_FILE', top[0], top[1], '(expected token', repoToken, ')'); assert.equal(top[0], repoToken); }
     x.tab(22, { url: 'https://chatgpt.com/c/sw067-model', documentId: 'DOC22', nonce: 'nonce-22' });
     await x.click(22);
     const PROMPT = `Read the file inventory.txt in the current directory. Report the item_code that has the highest quantity, its quantity, and the file name you read it from. Answer in one line. Do not modify anything.\n`;
@@ -272,6 +274,21 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     const gobs = raw('SELECT phase, status, head_commit, clean, dirty_json, untracked_json FROM git_observations WHERE run_id=? ORDER BY phase', run.runId).map((o) => ({ ...o }));
     const evidence = { phases: seen, lifecycle: raw('SELECT state, reason FROM run_events WHERE run_id=? ORDER BY sequence_no', run.runId).map((e) => ({ ...e })), outcome: out ? { ...out } : null, eventKinds: events, git: gobs, launchesDelta: launches() - launches0 };
     fs.writeFileSync(path.join(EVIDENCE_DIR, 'model-run-evidence.json'), JSON.stringify(evidence, null, 2));
+    // SW-070: the redacted, schema-validated diagnostic export (category, correlation id, ordered lifecycle + bounded stdout/stderr lines) and the usage the CLI actually reported.
+    let exportInfo = null;
+    {
+      const l2 = new SqliteLedger(dbFile);
+      try {
+        const lc = l2.getRunEvidence(run.runId).lifecycle; const state = lc.length ? lc[lc.length - 1].state : 'UNKNOWN';
+        const exp = new ExecutionTelemetry(l2).exportEvidence({ runId: run.runId }, state);
+        const sw070 = path.join(ROOT, '.switchyard-dev', 'cache', 'sw070'); fs.mkdirSync(sw070, { recursive: true });
+        fs.writeFileSync(path.join(sw070, 'execution-evidence-export.json'), JSON.stringify(exp, null, 2));
+        exportInfo = exp;
+        const usage = (exp?.events ?? []).filter((e) => e.kind === 'STDOUT' && /"usage"/.test(e.data)).map((e) => e.data);
+        fs.writeFileSync(path.join(sw070, 'usage-reported.json'), JSON.stringify({ usageFrames: usage, note: 'only what Codex actually emitted; nothing is inferred or priced' }, null, 2));
+        console.log('SW070_CLASSIFICATION', JSON.stringify(exp?.classification), 'CORR', exp?.correlationId, 'EVENTS', exp?.events.length);
+      } finally { l2.close(); }
+    }
     fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} finished phase=${v.phase}\n`);
     assert.equal(evidence.launchesDelta, 1, 'executed exactly once (two clicks)');
     assert.equal(v.phase, 'RETURN_READY', 'run did not complete: ' + JSON.stringify(evidence.lifecycle) + ' ' + JSON.stringify(v.problem));
@@ -291,5 +308,9 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     assert.equal(git('rev-parse', 'HEAD'), scratchHead); assert.equal(git('status', '--porcelain'), '');
     assert.deepEqual(gobs.map((o) => [o.phase, o.status, o.head_commit, o.clean]), [['AFTER', 'OBSERVED', scratchHead, 1], ['BEFORE', 'OBSERVED', scratchHead, 1]]);
     assert.equal(launches(), launches0 + 1);
+    // no child left behind: no codex.exe from the staged tree is still running
+    const left = execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\.switchyard-data\\agents\\codex-*' } | Measure-Object).Count"], { windowsHide: true, encoding: 'utf8' }).trim();
+    assert.equal(left, '0', 'a staged codex process is still running');
+    assert.ok(exportInfo && exportInfo.classification.category === null, 'the run is classified as a success');
   });
 });
