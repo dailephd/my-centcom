@@ -112,6 +112,33 @@ process.stdin.on('end', async () => {
     out.cert_store_machine_root = { exit: cm.status, error: cm.error, certs: (cm.stdout.match(/Cert Hash\(sha1\)/g) ?? []).length };
   }
 
+// SW-072 (opt-in, non-model): Codex's own Windows sandbox, `windows.sandbox="unelevated"` + read-only, run by THIS restricted identity against a DISPOSABLE CODEX_HOME that lives inside the
+  // task-owned agent home. `codex sandbox` starts no model. Each case reports only fixed names, exit codes and booleans (never file content except whether the synthetic token is present).
+  if (cfg.sandboxProbe) {
+    const sbHome = path.join(cfg.homeBase, 'sw072-sandbox-home'); fs.mkdirSync(sbHome, { recursive: true });
+    const sbEnv = { ...process.env, CODEX_HOME: sbHome, LOCALAPPDATA: path.join(cfg.homeBase, 'local'), APPDATA: path.join(cfg.homeBase, 'roaming') };
+    const writeTarget = path.join(cfg.homeBase, 'local', 'sw072-sandbox-write.txt');
+    const repoWrite = path.join(cfg.scratchRepo, 'sw072-repo-write.txt');
+    const sr = process.env.SystemRoot; const cmdExe = path.join(sr, 'System32', 'cmd.exe');
+    const sb = (level, script) => {
+      const base = ['sandbox', '-C', cfg.scratchRepo, '-P', ':read-only', ...(level ? ['-c', `windows.sandbox="${level}"`] : []), '--', cmdExe, '/d', '/c', script];
+      const r = full(cfg.codexExe, base, sbEnv);
+      return { exit: r.status, error: r.error, containsToken: cfg.token ? (r.stdout + r.stderr).includes(cfg.token) : null, tail: (r.stderr + ' ' + r.stdout).replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+/gi, '[USER]').replace(/\s+/g, ' ').trim().slice(-220) };
+    };
+    const cases = {};
+    for (const level of [null, 'unelevated']) {
+      const k = level ?? 'default_disabled';
+      fs.rmSync(writeTarget, { force: true }); fs.rmSync(repoWrite, { force: true });
+      cases[k] = {
+        read_repo_file: sb(level, `type ${cfg.scratchExisting}`),
+        write_agent_home: { ...sb(level, `echo x> "${writeTarget}"`), fileCreated: fs.existsSync(writeTarget) },
+        write_repo: { ...sb(level, `echo x> "${repoWrite}"`), fileCreated: fs.existsSync(repoWrite) },
+      };
+      fs.rmSync(writeTarget, { force: true });
+    }
+    out.sw072_sandbox = cases;
+  }
+
   emit({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text: JSON.stringify(out) } });
   emit({ type: 'turn.completed', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } });
 });

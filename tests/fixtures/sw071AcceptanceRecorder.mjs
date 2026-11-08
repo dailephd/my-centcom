@@ -125,6 +125,18 @@ export function cleanupScratch({ root, label, confirm, env = process.env }) {
   return { ok: true, removed, refused };
 }
 
+/**
+ * SW-072 MODEL-RUN GATE. A model-backed repository-inspection run is allowed only when BOTH hold: (1) the recorded readiness says toolPolicy = VERIFIED, and (2) the Codex 0.167.0 policy
+ * model predicts that the reviewed argv does NOT forbid a rule-unmatched command. A hand-edited readiness file therefore cannot enable a run that the reviewed argv still predicts to refuse.
+ */
+export function modelRunGate({ readiness, argv, predict }) {
+  const reasons = [];
+  if (readiness?.toolPolicy !== 'VERIFIED') reasons.push(`readiness is ${readiness?.toolPolicy ?? 'missing'}, not VERIFIED`);
+  const predicted = predict(argv);
+  if (predicted === 'forbidden') reasons.push('the reviewed argv is predicted to FORBID an unmatched read command (Windows sandbox disabled + managed restricted filesystem + approval never)');
+  return { allowed: reasons.length === 0, predicted, reasons };
+}
+
 /** Deletes evidence directories whose newest file is older than the retention period. Never touches a run that is in progress. */
 export function purgeExpiredEvidence({ root, days = EVIDENCE_LIMITS.retentionDays, nowMs = Date.now() }) {
   const base = evidenceBase(root);

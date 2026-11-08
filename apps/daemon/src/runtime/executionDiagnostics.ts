@@ -187,3 +187,59 @@ export function assessTaskVerdict(i: VerdictInput): TaskVerdict {
   const inspection: TaskVerdict['repositoryInspection'] = counts.completed > 0 && answer === 'CORRECT' ? 'PROVEN' : counts.completed === 0 && counts.refused > 0 ? 'REFUSED' : 'NOT_PROVEN';
   return { process: processDim, model: modelDim, tool: toolDim, answer, repositoryInspection: inspection, toolCounts: counts, toolEvidenceSeq: seq };
 }
+
+/**
+ * SW-072 CODEX 0.167.0 UNMATCHED-COMMAND POLICY MODEL (provider knowledge; lives here with the other Codex wording).
+ *
+ * This mirrors, and is pinned against, `render_decision_for_unmatched_command_for_platform` in codex-rs/core/src/exec_policy.rs at tag rust-v0.167.0: a command that no exec-policy rule
+ * matches is decided by this function. Conditions that held in the SW-070 run (each independently evidenced, see the SW-072 report): Windows host; Windows sandbox level DISABLED (no
+ * `windows.sandbox` setting -> the sandbox log said "selection: disabled"); a managed permission profile with RESTRICTED filesystem access (`--sandbox read-only`); approval policy NEVER
+ * (`codex exec` forces it for headless runs). Together they return FORBIDDEN, and the router reports "`<cmd>` rejected: blocked by policy" (a dangerous-command match would have printed
+ * its own reason instead). This is the SOURCE-LEVEL explanation; it is a model, not a runtime trace, and it must be re-verified against the source when the pinned Codex build changes.
+ */
+export type CodexWindowsSandboxLevel = 'disabled' | 'unelevated' | 'elevated';
+export type CodexApprovalPolicy = 'never' | 'on-request' | 'unless-trusted' | 'granular';
+export type CodexFilesystemKind = 'restricted' | 'unrestricted' | 'external';
+export type CodexUnmatchedDecision = 'allow' | 'prompt' | 'forbidden';
+
+export interface CodexUnmatchedInput {
+  windowsHost: boolean;
+  sandboxLevel: CodexWindowsSandboxLevel;
+  profileManaged: boolean;
+  filesystem: CodexFilesystemKind;
+  approval: CodexApprovalPolicy;
+  /** True when Codex's own dangerous-command screening matched the command. */
+  dangerousCommand: boolean;
+  /** True when the model asked to run outside the sandbox (sandbox_permissions override). */
+  requestsSandboxOverride?: boolean;
+}
+
+export function codexUnmatchedCommandDecision(i: CodexUnmatchedInput): CodexUnmatchedDecision {
+  // "managed filesystem restrictions are only a policy shape when no platform sandbox backend exists to enforce them" (upstream comment); kept conservative.
+  const restrictionsWithoutBackend = i.windowsHost && i.sandboxLevel === 'disabled' && i.profileManaged && i.filesystem === 'restricted';
+  if (i.dangerousCommand || restrictionsWithoutBackend) return i.approval === 'never' ? 'forbidden' : 'prompt';
+  switch (i.approval) {
+    case 'never': return 'allow'; // relies on the sandbox for protection
+    case 'unless-trusted': return 'prompt';
+    case 'on-request': case 'granular':
+      return i.filesystem === 'restricted' ? (i.requestsSandboxOverride ? 'prompt' : 'allow') : 'allow';
+  }
+}
+
+/** What `codex exec <argv>` resolves to for the policy inputs above, from the reviewed argv alone (no config files exist in the isolated home; see SW-072). */
+export function codexExecEffectivePolicy(argv: readonly string[]): { approval: CodexApprovalPolicy; sandboxLevel: CodexWindowsSandboxLevel; profileManaged: boolean; filesystem: CodexFilesystemKind } {
+  const flag = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+  let sandboxLevel: CodexWindowsSandboxLevel = 'disabled';
+  for (let k = 0; k < argv.length - 1; k += 1) {
+    if (argv[k] !== '-c') continue;
+    const m = /^windows\.sandbox\s*=\s*"?(unelevated|elevated|disabled)"?$/.exec(argv[k + 1]);
+    if (m) sandboxLevel = m[1] as CodexWindowsSandboxLevel;
+  }
+  const mode = flag('--sandbox') ?? flag('-s');
+  const filesystem: CodexFilesystemKind = mode === 'danger-full-access' ? 'unrestricted' : 'restricted'; // read-only and workspace-write (the default) are restricted
+  return { approval: 'never', sandboxLevel, profileManaged: mode !== 'danger-full-access', filesystem };
+}
+
+/** Predicted decision for an ordinary, non-dangerous, rule-unmatched command (such as a PowerShell Get-Content) under a reviewed argv on Windows. */
+export const predictCodexUnmatchedCommand = (argv: readonly string[]): CodexUnmatchedDecision =>
+  codexUnmatchedCommandDecision({ windowsHost: true, dangerousCommand: false, ...codexExecEffectivePolicy(argv) });

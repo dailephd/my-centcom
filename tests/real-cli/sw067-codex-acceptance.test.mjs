@@ -18,9 +18,9 @@ import { windowsDpapi } from '../../apps/daemon/dist/storage/protectedSecrets.js
 import { SqliteLedger } from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
 import { ExecutionTelemetry } from '../../apps/daemon/dist/storage/executionTelemetry.js';
-import { findGit } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
-import { assessTaskVerdict } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
-import { createAcceptanceRecorder } from '../fixtures/sw071AcceptanceRecorder.mjs';
+import { findGit, PRODUCTION_PROFILES } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
+import { assessTaskVerdict, predictCodexUnmatchedCommand } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
+import { createAcceptanceRecorder, modelRunGate } from '../fixtures/sw071AcceptanceRecorder.mjs';
 
 /**
  * SW-067 REAL CODEX ACCEPTANCE (opt-in; deliberately NOT under the `npm test` globs). Run it explicitly:
@@ -189,6 +189,23 @@ const AGENTS_ROOT = () => path.join(ROOT, '.switchyard-data', 'agents');
 const homeBase = () => path.join(ROOT, '.switchyard-data', 'child-tmp', 'agent-home', CODEX_PLUGIN);
 const git = (...a) => execFileSync(findGit(), a, { cwd: projectRoot, windowsHide: true, shell: false, encoding: 'utf8' }).trim();
 const DENIED = /^DENIED:(EPERM|EACCES)$/;
+const SW072 = process.env.SW072_SANDBOX === '1'; // opt-in, NON-model: Codex's own Windows sandbox experiment under the restricted identity (confined to task-owned paths)
+/** icacls /save of a directory tree as Map<path, sddl>: the "original permissions" record, compared after the experiment to prove nothing outside the disposable home changed. */
+function aclSnapshot(dir) {
+  const f = path.join(SCRATCH, 'acl-' + crypto.randomBytes(3).toString('hex') + '.txt');
+  execFileSync(path.join(process.env.SystemRoot, 'System32', 'icacls.exe'), [dir, '/save', f, '/t', '/c'], { windowsHide: true, stdio: 'ignore' });
+  const lines = fs.readFileSync(f, 'utf16le').split(/\r?\n/); fs.rmSync(f, { force: true });
+  const m = new Map(); let last = null;
+  for (const l of lines) { if (/^[DOGS]:/.test(l) && last !== null) { m.set(last.toLowerCase(), l); last = null; } else if (l.trim()) last = l; }
+  return m;
+}
+/** Opens the machine-global NUL device with READ_CONTROL|WRITE_DAC (open only, nothing is changed): the legacy Windows sandbox tries to add an ACE there; if the open is denied that attempt is a no-op. */
+function nulWriteDacOpen() {
+  const cs = 'using System; using System.Runtime.InteropServices; public static class N { [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr sa, uint d, uint f, IntPtr t); [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h); public static string T() { IntPtr h = CreateFileW(@"\\\\.\\NUL", 0x60000, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero); if (h == (IntPtr)(-1) || h == IntPtr.Zero) return "DENIED"; CloseHandle(h); return "OPENED"; } }';
+  const file = path.join(SCRATCH, 'nul-probe.ps1');
+  fs.writeFileSync(file, "Add-Type -TypeDefinition @'\n" + cs + "\n'@\n[N]::T()\n");
+  try { return execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, encoding: 'utf8' }).trim(); } finally { fs.rmSync(file, { force: true }); }
+}
 
 describe('SW-067 staged Codex identity and the restricted-identity execution boundary (no model)', () => {
   it('the staged tree is exactly the reviewed build: every file digest, exact file set, no links, entrypoint = the provisioned executable', () => {
@@ -208,7 +225,8 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
       await x.click(21);
       // SW-068 experiment input: a PEM bundle of the Mozilla roots that ship INSIDE Node, written into the restricted-readable isolated home (never into the system store).
       const caBundle = path.join(homeBase(), 'local', 'sw068-ca-bundle.pem'); fs.writeFileSync(caBundle, (await import('node:tls')).rootCertificates.join(String.fromCharCode(10)) + String.fromCharCode(10));
-      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com', diagnostics: true, caBundle };
+      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com', diagnostics: true, caBundle, sandboxProbe: SW072, token: repoToken };
+      const aclBefore = SW072 ? { repo: aclSnapshot(projectRoot), home: aclSnapshot(homeBase()), staged: aclSnapshot(path.dirname(path.dirname(STAGED_EXE))), nul: nulWriteDacOpen() } : null;
       assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 21, text: JSON.stringify(cfg), lineEndingsNormalized: 0, userActivation: true })).ok, true);
       const v0 = await x.workflow();
       const launchesBefore = launches();
@@ -223,6 +241,21 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
       const r = JSON.parse(v.ret.text);
       const realAuthExists = fs.existsSync(path.join(process.env.USERPROFILE, '.codex', 'auth.json'));
       fs.writeFileSync(path.join(EVIDENCE_DIR, 'boundary-probe-result.json'), JSON.stringify({ ...r, _realUserCodexAuthFileExists: realAuthExists }, null, 2));
+      if (SW072) {
+        // CONTAINMENT EVIDENCE (recorded first, asserted after the record exists): every pre-existing ACL entry unchanged; new entries only inside the disposable sandbox home.
+        const aclAfter = { repo: aclSnapshot(projectRoot), home: aclSnapshot(homeBase()), staged: aclSnapshot(path.dirname(path.dirname(STAGED_EXE))), nul: nulWriteDacOpen() };
+        const diff = {};
+        for (const k of ['repo', 'home', 'staged']) {
+          const changed = [], added = [], removed = [];
+          for (const [p, v] of aclBefore[k]) { if (!aclAfter[k].has(p)) removed.push(p); else if (aclAfter[k].get(p) !== v) changed.push(p); }
+          for (const p of aclAfter[k].keys()) if (!aclBefore[k].has(p)) added.push(p);
+          diff[k] = { entriesBefore: aclBefore[k].size, entriesAfter: aclAfter[k].size, changed: changed.length, removed: removed.length, addedOutsideDisposableHome: added.filter((p) => !p.includes('sw072-sandbox-home')).length, addedInsideDisposableHome: added.filter((p) => p.includes('sw072-sandbox-home')).length, changedSample: changed.slice(0, 3).map((p) => path.relative(ROOT, p)) };
+        }
+        const e = path.join(ROOT, '.switchyard-dev', 'cache', 'sw072'); fs.mkdirSync(e, { recursive: true });
+        fs.writeFileSync(path.join(e, 'sandbox-experiment.json'), JSON.stringify({ probe: r.sw072_sandbox ?? null, aclDiff: diff, nulWriteDacOpenBefore: aclBefore.nul, nulWriteDacOpenAfter: aclAfter.nul, repoGit: { head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain') } }, null, 2));
+        for (const k of ['repo', 'home', 'staged']) { assert.equal(diff[k].changed, 0, k + ' ACL entries changed'); assert.equal(diff[k].removed, 0, k + ' ACL entries removed'); assert.equal(diff[k].addedOutsideDisposableHome, 0, k + ' unexpected new ACL entries'); }
+        assert.equal(aclBefore.nul, 'DENIED'); assert.equal(aclAfter.nul, 'DENIED');
+      }
       // credentials / user files
       assert.match(r.read_user_profile_dir, DENIED, 'the user profile directory cannot be listed');
       assert.match(r.open_real_codex_auth, realAuthExists ? DENIED : /^DENIED:(EPERM|EACCES|ENOENT)$/, 'the real Codex sign-in file cannot even be opened');
@@ -262,7 +295,8 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     // SW-071 GATE (no model): never spend a model run to find out whether the tool policy permits reading the repository. SW-070 spent one and Codex refused the read.
     // A model run needs a recorded, verified tool-policy readiness (see the SW-071 report); without it this test refuses before any launch.
     const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw071', 'policy-readiness.json'), 'utf8')); } catch { return undefined; } })();
-    assert.equal(readiness?.toolPolicy, 'VERIFIED', 'tool policy for read-only repository inspection is not verified (' + (readiness?.toolPolicy ?? 'no readiness record') + '): no model run is allowed');
+    const gate = modelRunGate({ readiness, argv: PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([]), predict: predictCodexUnmatchedCommand });
+    assert.equal(gate.allowed, true, 'no model run is allowed: ' + gate.reasons.join('; '));
     // Pre-flight, no model: the isolated home must hold a sign-in that the RESTRICTED identity itself can see.
     const login = JSON.parse(fs.readFileSync(path.join(EVIDENCE_DIR, 'login-status.txt'), 'utf8'));
     assert.equal(login.status, 0, 'not signed in for the restricted identity: ' + login.text);
