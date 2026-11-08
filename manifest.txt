@@ -110,6 +110,9 @@ versioned payload types, event models, and plugin manifest interfaces.
     (sealed/returned count), C01 secureWorker.ts (CAPTURE_PASTED carries the count), C11 sidepanel/main.ts (durable disclosure, rendered-selection source limitation), C06 finiteCliDriver.ts
     (assistant-message decoding, exported parser), C09 sqliteLedger.ts (busy_timeout before WAL); tests: b02-control-boundary, b03-installed-cli-qualification, b03-stdin-transport,
     b05-selected-return, b08-integrated-automation, vertical/b08-workflow.probe. No permission, profile or registry change.
+  [SW-067, C06 owner directory apps/daemon/src/runtime/] trustedAgentStaging.ts (reviewed whole-tree agent builds, staging, verification), provisionedExecution.ts (staged profiles), bootstrap/setup.ts
+    (stage-codex), finiteCliDriver.ts (bounded masked failure diagnostics); tests/real-cli/ (opt-in real-CLI acceptance, outside the npm test globs), tests/fixtures/sw067BoundaryProbe.mjs,
+    tests/contracts/sw067-agent-staging.test.mjs. Local state: .switchyard-data/agents/ (staged trees), .switchyard-data/child-tmp/agent-home/<plugin>/ (isolated CLI homes).
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.

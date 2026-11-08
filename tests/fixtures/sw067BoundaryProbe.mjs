@@ -46,6 +46,17 @@ process.stdin.on('end', async () => {
     s.on('error', (e) => resolve(`ERR:${e.code}`)); s.on('timeout', () => { s.destroy(); resolve('TIMEOUT'); });
   });
 
+  // Outbound reachability of the one host the approved model request needs (DNS + TLS handshake only; no HTTP request is sent, no data, no credential).
+  if (cfg.tlsHost) {
+    out.dns = await new Promise((resolve) => { import('node:dns').then((d) => d.lookup(cfg.tlsHost, (e, a) => resolve(e ? `ERR:${e.code}` : `OK:${a}`.replace(/[0-9a-f:.]+$/i, 'addr')))); });
+    out.tls = await new Promise((resolve) => {
+      import('node:tls').then((tls) => {
+        const s = tls.connect({ host: cfg.tlsHost, port: 443, servername: cfg.tlsHost, timeout: 10000 }, () => { const r = s.authorized ? 'TLS_OK' : `TLS_UNAUTH:${s.authorizationError}`; s.destroy(); resolve(r); });
+        s.on('error', (e) => resolve(`ERR:${e.code ?? e.message.slice(0, 40)}`)); s.on('timeout', () => { s.destroy(); resolve('TIMEOUT'); });
+      });
+    });
+  }
+
   // The staged executable, run by THIS identity with the disposable home: version, and whether it can see a sign-in (no token is ever printed).
   const run = (args) => {
     // stdout/stderr go to files in TEMP (named-pipe stdio from a restricted token is a separate question from running the program).

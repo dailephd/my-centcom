@@ -447,6 +447,23 @@ function assistantText(item: Record<string, unknown> | undefined): string | unde
   return undefined;
 }
 
+/**
+ * SW-067: a failed Codex run (exit 1 after its reconnect loop) used to leave only frame TYPE names behind, so the cause could not be diagnosed afterwards. For the
+ * frames that report a problem, a short plain-text message is kept (control characters removed, 300 characters). Bearer-style secrets and long opaque tokens are
+ * masked. This is the CLI's own diagnostic prose; it is never treated as a result and never reaches the final message.
+ */
+const DIAGNOSTIC_FRAMES = new Set(['error', 'turn.failed', 'thread.error', 'stream_error']);
+function maskDiag(raw: string, max: number): string {
+  const cleaned = Array.from(raw).map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('');
+  return cleaned.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [MASKED]').replace(/[A-Za-z0-9_-]{40,}/g, '[MASKED]').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+function frameDiagnostic(frame: Record<string, unknown>, item: Record<string, unknown> | undefined): string | undefined {
+  const err = isObj(frame.error) ? frame.error : undefined;
+  const msg = typeof frame.message === 'string' ? frame.message : typeof err?.message === 'string' ? err.message
+    : item && item.type === 'error' && typeof item.message === 'string' ? item.message : undefined;
+  return msg === undefined ? undefined : maskDiag(msg, 300);
+}
+
 /** Provider-specific parser (codex-exec-jsonl-v1). Bounded; every unrecognized line is kept as data, never executed or trusted. Exported for the pure fidelity tests. */
 export function parseCodexExecJsonl(inv: AuthorizedInvocation, r: ProcessHostResult, now: () => number): { events: NormalizedEvent[]; finalMessage: string | null; unparsedLines: number } {
   const events: NormalizedEvent[] = [];
@@ -502,18 +519,20 @@ export function parseCodexExecJsonl(inv: AuthorizedInvocation, r: ProcessHostRes
             exitCode: typeof item.exit_code === 'number' && Number.isSafeInteger(item.exit_code) ? item.exit_code : null,
           });
         } else {
-          push('stdout_chunk', { frameType: frame.type, itemType: typeof item?.type === 'string' ? item.type.slice(0, 64) : null });
+          const dg = frameDiagnostic(frame, item);
+          push('stdout_chunk', { frameType: frame.type, itemType: typeof item?.type === 'string' ? item.type.slice(0, 64) : null, ...(dg !== undefined ? { detail: dg } : {}) });
         }
         break;
       default:
-        push('stdout_chunk', { frameType: frame.type.slice(0, 64) });
+        const dg = DIAGNOSTIC_FRAMES.has(frame.type) ? frameDiagnostic(frame, undefined) : undefined;
+        push('stdout_chunk', { frameType: frame.type.slice(0, 64), ...(dg !== undefined ? { detail: dg } : {}) });
     }
   }
   const terminal: NormalizedEvent['eventKind'] = r.outcome === 'EXITED' && r.exitCode === 0 ? 'run_completed' : r.outcome === 'CANCELLED' ? 'run_cancelled' : 'run_failed';
   events.push(NormalizedEventV1Schema.parse({
     schemaVersion: 1, eventId: `evt.${inv.runId}.${events.length + 1}`, runId: inv.runId, projectId: inv.projectId, pluginId: inv.pluginId,
     timestamp: ts, eventKind: terminal,
-    payload: { sequence: events.length + 1, processOutcome: r.outcome, exitCode: r.exitCode, eventsDropped: dropped, unparsedLines },
+    payload: { sequence: events.length + 1, processOutcome: r.outcome, exitCode: r.exitCode, eventsDropped: dropped, unparsedLines, ...(terminal === 'run_failed' && r.stderrUtf8.length > 0 ? { stderrTail: maskDiag(r.stderrUtf8.slice(-1200), 500) } : {}) },
     ...(session ? { nativeSessionId: session } : {}),
   }));
   return { events, finalMessage, unparsedLines };

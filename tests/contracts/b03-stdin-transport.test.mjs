@@ -682,3 +682,29 @@ describe('SW-066 provider-neutral decoding of the CLI final message: exact text,
     assert.equal(r.finalMessage, null); assert.equal(r.unparsedLines, 1);
   });
 });
+
+describe('SW-067 failure diagnostics survive a failed run (bounded, masked, never a result)', () => {
+  const inv = { runId: 'run.' + 'b'.repeat(32), projectId: 'project.sw067', pluginId: 'plugin.sw067', operationId: 'op.sw067' };
+  const parse = (frames, over = {}) => parseCodexExecJsonl(inv, { outcome: 'EXITED', exitCode: 1, stdoutUtf8: frames.map((f) => JSON.stringify(f)).join('\n') + '\n', stderrUtf8: '', ...over }, () => 1_700_000_000_000);
+  it('error / turn.failed / error-item messages are kept as a short detail; secrets are masked; the final message stays null', () => {
+    const secret = 'A'.repeat(45);
+    const r = parse([
+      { type: 'thread.started', thread_id: 't' }, { type: 'turn.started' },
+      { type: 'error', message: 'Reconnecting... 3/5 (stream disconnected) Bearer abc.DEF-123 ' + secret },
+      { type: 'item.completed', item: { id: 'i', type: 'error', message: 'boom\nline2' } },
+      { type: 'turn.failed', error: { message: 'word '.repeat(100) } },
+    ]);
+    const details = r.events.filter((e) => e.eventKind === 'stdout_chunk').map((e) => e.payload.detail);
+    assert.match(details[0], /^Reconnecting\.\.\. 3\/5 \(stream disconnected\) Bearer \[MASKED\] \[MASKED\]$/);
+    assert.equal(details[1], 'boom line2'); assert.equal(details[2].length, 300);
+    assert.equal(r.finalMessage, null);
+    assert.equal(JSON.stringify(r.events).includes(secret), false);
+  });
+  it('a failed run keeps a masked stderr tail on its terminal event; a successful one keeps none', () => {
+    const bad = parse([{ type: 'turn.started' }], { stderrUtf8: 'ERROR: request failed\nAuthorization: Bearer tok.en-1234 ' + 'Z'.repeat(60) });
+    const term = bad.events.at(-1);
+    assert.equal(term.eventKind, 'run_failed'); assert.equal(term.payload.stderrTail, 'ERROR: request failed Authorization: Bearer [MASKED] [MASKED]');
+    const ok = parse([{ type: 'turn.started' }], { exitCode: 0, stderrUtf8: 'warning only' });
+    assert.equal(ok.events.at(-1).eventKind, 'run_completed'); assert.equal('stderrTail' in ok.events.at(-1).payload, false);
+  });
+});

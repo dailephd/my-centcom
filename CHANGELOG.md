@@ -4,6 +4,13 @@ All notable changes to my-centcom (Switchyard) are recorded here. Entries descri
 
 ## [Unreleased] - feature/v0.3.0
 
+### Added (SW-067 real Codex 0.167.0 activation; engineering ready, the one authorized model run FAILED and is not accepted)
+- Codex 0.167.0 is a reviewed WHOLE-TREE build (6 files from the official @openai/codex@0.167.0-win32-x64 package), staged by `npm run centcom -- stage-codex` into an immutable, digest-checked, read-and-execute-only directory for the restricted identity, and re-verified at provisioning, at start and before every launch. A different Codex version is refused, not accepted as equivalent.
+- The Codex profile requires the staged build and keeps the sign-in in the isolated CODEX_HOME as a file (`-c cli_auth_credentials_store=file`).
+- Restricted-identity boundary probe: user profile, real Codex credentials and the private data root denied; repository and staged tree read-only; only TEMP and the isolated home writable. No OS network restriction exists (DNS/TLS to the model host succeed).
+- Failed runs now keep a bounded, masked diagnostic message per error frame and a masked stderr tail (previously only frame type names, which made the first real failure undiagnosable).
+- Opt-in acceptance under tests/real-cli (SW067_MODEL=1 spends the single authorized model run; a marker file refuses a second).
+
 ### Added / Fixed (SW-066 raw content fidelity and Codex readiness; automated verification only, real model run NOT performed)
 - Content provenance is now explicit and durable: a pasted capture records how many CRLF/CR line breaks the panel turned into LF (`lineEndingsNormalized`, sealed with the capture and shown in the panel; refused for a rendered selection, which is never rewritten). A rendered-selection capture states a source limitation in the panel: Markdown markers such as code fences are not in a selection and are never added back. No `PASTED_MARKDOWN` fidelity exists on purpose: nothing can verify that pasted text is Markdown, so the honest value stays `PASTED_PLAIN_TEXT`.
 - Fidelity regression with pinned digests computed outside the product (literal fences, `~~~`, tabs, indentation, runs of blank lines, Unicode, trailing spaces, two trailing LF): paste -> validation -> sealed persistence -> prompt snapshot -> CLI stdin byte count -> actual CLI stdout bytes -> final message -> immutable snapshot -> Copy Result, plus the same fixture through real Chromium's clipboard (LF -> CRLF measured and the only change). Negatives: wrong digest or size, residual CR, forged normalization, unknown fidelity, unknown/smuggled/unauthorized return, stale document, duplicate Run/paste.

@@ -201,7 +201,7 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
     try {
       x.tab(21, { url: 'https://chatgpt.com/c/sw067-probe', documentId: 'DOC21', nonce: 'nonce-21' });
       await x.click(21);
-      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port };
+      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com' };
       assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 21, text: JSON.stringify(cfg), lineEndingsNormalized: 0, userActivation: true })).ok, true);
       const v0 = await x.workflow();
       const run = await x.send({ type: 'RUN', captureId: v0.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
@@ -266,7 +266,7 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     assert.equal(dup.runId, run.runId, 'a duplicate click is the same run');
     const { v, seen } = await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN', 'CANCELLED'], 200000);
     const out = raw('SELECT process_outcome, exit_code, tree_terminated, child_token_verified, stdout_bytes, stdout_sha256, stdout_truncated, stderr_bytes, duration_ms, final_message, stdin_status, stdin_bytes_written FROM run_outcomes WHERE run_id=?', run.runId)[0];
-    const events = raw('SELECT event_kind, payload_json FROM run_output_events WHERE run_id=? ORDER BY sequence_no', run.runId).map((e) => ({ kind: e.event_kind, keys: Object.keys(JSON.parse(e.payload_json)) }));
+    const events = raw('SELECT event_kind, payload_json FROM run_output_events WHERE run_id=? ORDER BY sequence_no', run.runId).map((e) => { const pl = JSON.parse(e.payload_json); return { kind: e.event_kind, frameType: pl.frameType ?? null, itemType: pl.itemType ?? null, detail: pl.detail ?? null, stderrTail: pl.stderrTail ?? null, exitCode: pl.exitCode ?? null }; });
     const gobs = raw('SELECT phase, status, head_commit, clean, dirty_json, untracked_json FROM git_observations WHERE run_id=? ORDER BY phase', run.runId).map((o) => ({ ...o }));
     const evidence = { phases: seen, lifecycle: raw('SELECT state, reason FROM run_events WHERE run_id=? ORDER BY sequence_no', run.runId).map((e) => ({ ...e })), outcome: out ? { ...out } : null, eventKinds: events, git: gobs, launchesDelta: launches() - launches0 };
     fs.writeFileSync(path.join(EVIDENCE_DIR, 'model-run-evidence.json'), JSON.stringify(evidence, null, 2));
