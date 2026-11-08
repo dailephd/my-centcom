@@ -129,11 +129,14 @@ export function cleanupScratch({ root, label, confirm, env = process.env }) {
  * SW-072 MODEL-RUN GATE. A model-backed repository-inspection run is allowed only when BOTH hold: (1) the recorded readiness says toolPolicy = VERIFIED, and (2) the Codex 0.167.0 policy
  * model predicts that the reviewed argv does NOT forbid a rule-unmatched command. A hand-edited readiness file therefore cannot enable a run that the reviewed argv still predicts to refuse.
  */
-export function modelRunGate({ readiness, argv, predict }) {
+export function modelRunGate({ readiness, argv, predict, canStartInnerSandbox, outerTokenRestricted = true }) {
   const reasons = [];
   if (readiness?.toolPolicy !== 'VERIFIED') reasons.push(`readiness is ${readiness?.toolPolicy ?? 'missing'}, not VERIFIED`);
   const predicted = predict(argv);
   if (predicted === 'forbidden') reasons.push('the reviewed argv is predicted to FORBID an unmatched read command (Windows sandbox disabled + managed restricted filesystem + approval never)');
+  // SW-073: an argv that asks for an inner Windows sandbox must be able to START under the outer identity (a restricted token cannot host Codex's WRITE_RESTRICTED inner token).
+  const level = (() => { for (let k = 0; k < argv.length - 1; k += 1) { if (argv[k] !== '-c') continue; const m = /^windows\.sandbox\s*=\s*"?(unelevated|elevated|disabled)"?$/.exec(argv[k + 1]); if (m) return m[1]; } return 'disabled'; })();
+  if (canStartInnerSandbox) { const c = canStartInnerSandbox({ sandboxLevel: level, outerTokenRestricted }); if (!c.canStart) reasons.push('the inner sandbox cannot start: ' + c.reason); }
   return { allowed: reasons.length === 0, predicted, reasons };
 }
 

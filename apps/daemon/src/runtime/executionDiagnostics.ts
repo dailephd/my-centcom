@@ -243,3 +243,24 @@ export function codexExecEffectivePolicy(argv: readonly string[]): { approval: C
 /** Predicted decision for an ordinary, non-dangerous, rule-unmatched command (such as a PowerShell Get-Content) under a reviewed argv on Windows. */
 export const predictCodexUnmatchedCommand = (argv: readonly string[]): CodexUnmatchedDecision =>
   codexUnmatchedCommandDecision({ windowsHost: true, dangerousCommand: false, ...codexExecEffectivePolicy(argv) });
+
+/**
+ * SW-073 NESTED-SANDBOX STARTABILITY. Codex 0.167.0's legacy ("unelevated") Windows sandbox builds its inner token with
+ * CreateRestrictedToken(DISABLE_MAX_PRIVILEGE | LUA_TOKEN | WRITE_RESTRICTED, restricting SIDs {capability SID, logon SID, Everyone}) from the CURRENT process token.
+ * Windows rejects WRITE_RESTRICTED when that base token is already restricted (IsTokenRestricted = TRUE) with ERROR_INVALID_PARAMETER (87), for every SID set (proved by the SW-073
+ * stage probe, tests/fixtures/sw073NestedSandboxProbe.cs, under the real supervisor identity and on controlled token shapes). Hence a Codex process whose token carries restricting SIDs
+ * (the my-centcom RESTRICTED_LOW_INTEGRITY identity) cannot start the unelevated sandbox: structural, not a configuration or ACL problem. `elevated` is a different mechanism (sandbox
+ * accounts created by an administrator-run setup) and is not modelled as startable here.
+ */
+export function codexInnerSandboxCanStart(i: { sandboxLevel: CodexWindowsSandboxLevel; outerTokenRestricted: boolean; outerCanWriteUserProfile?: boolean }): { canStart: boolean; reason: string } {
+  if (i.sandboxLevel === 'disabled') return { canStart: true, reason: 'no inner sandbox requested' };
+  if (i.sandboxLevel === 'unelevated') {
+    // Two independent blockers, in the order Codex hits them. (1) With a read-only profile Codex applies a network block that creates "<Known-Folder user profile>/.sbx-denybin"
+    // (dirs_next::home_dir, not the USERPROFILE variable); an identity that cannot write the real profile gets ERROR_ACCESS_DENIED (5). (2) The inner token needs an unrestricted base.
+    const blockers: string[] = [];
+    if (i.outerCanWriteUserProfile === false || (i.outerCanWriteUserProfile === undefined && i.outerTokenRestricted)) blockers.push('cannot create <user profile>/.sbx-denybin (ERROR_ACCESS_DENIED 5; the path comes from the Known Folder API and cannot be redirected by environment)');
+    if (i.outerTokenRestricted) blockers.push('CreateRestrictedToken(WRITE_RESTRICTED) from an already-restricted token fails with ERROR_INVALID_PARAMETER (87)');
+    return blockers.length ? { canStart: false, reason: blockers.join('; then ') } : { canStart: true, reason: 'the base token is unrestricted and the profile is writable' };
+  }
+  return { canStart: false, reason: 'elevated sandbox needs administrator-run machine setup (not authorized, not modelled as startable)' };
+}

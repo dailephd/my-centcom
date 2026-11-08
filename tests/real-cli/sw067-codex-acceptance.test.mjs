@@ -19,7 +19,7 @@ import { SqliteLedger } from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
 import { ExecutionTelemetry } from '../../apps/daemon/dist/storage/executionTelemetry.js';
 import { findGit, PRODUCTION_PROFILES } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
-import { assessTaskVerdict, predictCodexUnmatchedCommand } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
+import { assessTaskVerdict, predictCodexUnmatchedCommand, codexInnerSandboxCanStart } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
 import { createAcceptanceRecorder, modelRunGate } from '../fixtures/sw071AcceptanceRecorder.mjs';
 
 /**
@@ -189,8 +189,15 @@ const AGENTS_ROOT = () => path.join(ROOT, '.switchyard-data', 'agents');
 const homeBase = () => path.join(ROOT, '.switchyard-data', 'child-tmp', 'agent-home', CODEX_PLUGIN);
 const git = (...a) => execFileSync(findGit(), a, { cwd: projectRoot, windowsHide: true, shell: false, encoding: 'utf8' }).trim();
 const DENIED = /^DENIED:(EPERM|EACCES)$/;
+const SW073 = process.env.SW073_STAGE === '1'; // opt-in, NON-model: Win32 stage probe replaying Codex's legacy sandbox steps under the restricted identity
 const SW072 = process.env.SW072_SANDBOX === '1'; // opt-in, NON-model: Codex's own Windows sandbox experiment under the restricted identity (confined to task-owned paths)
 /** icacls /save of a directory tree as Map<path, sddl>: the "original permissions" record, compared after the experiment to prove nothing outside the disposable home changed. */
+/** Compiles the SW-073 stage probe with the in-box C# compiler and stages it in the restricted-readable benign directory (never anywhere else). */
+function stageProbePath() {
+  const out = path.join(SCRATCH, 'benign-' + id, 'sw073probe.exe');
+  execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:exe', '/platform:x64', '/optimize+', '/out:' + out, path.join(ROOT, 'tests', 'fixtures', 'sw073NestedSandboxProbe.cs')], { windowsHide: true, stdio: 'ignore' });
+  return out;
+}
 function aclSnapshot(dir) {
   const f = path.join(SCRATCH, 'acl-' + crypto.randomBytes(3).toString('hex') + '.txt');
   execFileSync(path.join(process.env.SystemRoot, 'System32', 'icacls.exe'), [dir, '/save', f, '/t', '/c'], { windowsHide: true, stdio: 'ignore' });
@@ -225,7 +232,7 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
       await x.click(21);
       // SW-068 experiment input: a PEM bundle of the Mozilla roots that ship INSIDE Node, written into the restricted-readable isolated home (never into the system store).
       const caBundle = path.join(homeBase(), 'local', 'sw068-ca-bundle.pem'); fs.writeFileSync(caBundle, (await import('node:tls')).rootCertificates.join(String.fromCharCode(10)) + String.fromCharCode(10));
-      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com', diagnostics: true, caBundle, sandboxProbe: SW072, token: repoToken };
+      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com', diagnostics: true, caBundle, sandboxProbe: SW072, token: repoToken, ...(SW073 ? { stageProbeExe: stageProbePath() } : {}) };
       const aclBefore = SW072 ? { repo: aclSnapshot(projectRoot), home: aclSnapshot(homeBase()), staged: aclSnapshot(path.dirname(path.dirname(STAGED_EXE))), nul: nulWriteDacOpen() } : null;
       assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 21, text: JSON.stringify(cfg), lineEndingsNormalized: 0, userActivation: true })).ok, true);
       const v0 = await x.workflow();
@@ -241,6 +248,13 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
       const r = JSON.parse(v.ret.text);
       const realAuthExists = fs.existsSync(path.join(process.env.USERPROFILE, '.codex', 'auth.json'));
       fs.writeFileSync(path.join(EVIDENCE_DIR, 'boundary-probe-result.json'), JSON.stringify({ ...r, _realUserCodexAuthFileExists: realAuthExists }, null, 2));
+      if (SW073) {
+        const e = path.join(ROOT, '.switchyard-dev', 'cache', 'sw073'); fs.mkdirSync(e, { recursive: true });
+        fs.copyFileSync(path.join(homeBase(), 'local', 'sw073-stage-probe.txt'), path.join(e, 'stage-probe-restricted.txt'));
+        fs.rmSync(path.join(homeBase(), 'local', 'sw073-stage-probe.txt'), { force: true });
+        fs.copyFileSync(path.join(homeBase(), 'local', 'sw073-fs-probe.txt'), path.join(e, 'fs-probe-restricted.txt'));
+        fs.rmSync(path.join(homeBase(), 'local', 'sw073-fs-probe.txt'), { force: true });
+      }
       if (SW072) {
         // CONTAINMENT EVIDENCE (recorded first, asserted after the record exists): every pre-existing ACL entry unchanged; new entries only inside the disposable sandbox home.
         const aclAfter = { repo: aclSnapshot(projectRoot), home: aclSnapshot(homeBase()), staged: aclSnapshot(path.dirname(path.dirname(STAGED_EXE))), nul: nulWriteDacOpen() };
@@ -249,7 +263,7 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
           const changed = [], added = [], removed = [];
           for (const [p, v] of aclBefore[k]) { if (!aclAfter[k].has(p)) removed.push(p); else if (aclAfter[k].get(p) !== v) changed.push(p); }
           for (const p of aclAfter[k].keys()) if (!aclBefore[k].has(p)) added.push(p);
-          diff[k] = { entriesBefore: aclBefore[k].size, entriesAfter: aclAfter[k].size, changed: changed.length, removed: removed.length, addedOutsideDisposableHome: added.filter((p) => !p.includes('sw072-sandbox-home')).length, addedInsideDisposableHome: added.filter((p) => p.includes('sw072-sandbox-home')).length, changedSample: changed.slice(0, 3).map((p) => path.relative(ROOT, p)) };
+          diff[k] = { entriesBefore: aclBefore[k].size, entriesAfter: aclAfter[k].size, changed: changed.length, removed: removed.length, addedOutsideDisposableHome: added.filter((p) => !p.includes('sw072-sandbox-home') && !p.includes('sw073-profile')).length, addedInsideDisposableHome: added.filter((p) => p.includes('sw072-sandbox-home') || p.includes('sw073-profile')).length, changedSample: changed.slice(0, 3).map((p) => path.relative(ROOT, p)) };
         }
         const e = path.join(ROOT, '.switchyard-dev', 'cache', 'sw072'); fs.mkdirSync(e, { recursive: true });
         fs.writeFileSync(path.join(e, 'sandbox-experiment.json'), JSON.stringify({ probe: r.sw072_sandbox ?? null, aclDiff: diff, nulWriteDacOpenBefore: aclBefore.nul, nulWriteDacOpenAfter: aclAfter.nul, repoGit: { head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain') } }, null, 2));
@@ -295,7 +309,7 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     // SW-071 GATE (no model): never spend a model run to find out whether the tool policy permits reading the repository. SW-070 spent one and Codex refused the read.
     // A model run needs a recorded, verified tool-policy readiness (see the SW-071 report); without it this test refuses before any launch.
     const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw071', 'policy-readiness.json'), 'utf8')); } catch { return undefined; } })();
-    const gate = modelRunGate({ readiness, argv: PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([]), predict: predictCodexUnmatchedCommand });
+    const gate = modelRunGate({ readiness, argv: PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([]), predict: predictCodexUnmatchedCommand, canStartInnerSandbox: codexInnerSandboxCanStart, outerTokenRestricted: true /* RESTRICTED_LOW_INTEGRITY: pinned by tests/contracts/sw073 */ });
     assert.equal(gate.allowed, true, 'no model run is allowed: ' + gate.reasons.join('; '));
     // Pre-flight, no model: the isolated home must hold a sign-in that the RESTRICTED identity itself can see.
     const login = JSON.parse(fs.readFileSync(path.join(EVIDENCE_DIR, 'login-status.txt'), 'utf8'));

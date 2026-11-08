@@ -116,7 +116,9 @@ process.stdin.on('end', async () => {
   // task-owned agent home. `codex sandbox` starts no model. Each case reports only fixed names, exit codes and booleans (never file content except whether the synthetic token is present).
   if (cfg.sandboxProbe) {
     const sbHome = path.join(cfg.homeBase, 'sw072-sandbox-home'); fs.mkdirSync(sbHome, { recursive: true });
-    const sbEnv = { ...process.env, CODEX_HOME: sbHome, LOCALAPPDATA: path.join(cfg.homeBase, 'local'), APPDATA: path.join(cfg.homeBase, 'roaming') };
+    const sbEnvBase = { ...process.env, CODEX_HOME: sbHome, LOCALAPPDATA: path.join(cfg.homeBase, 'local'), APPDATA: path.join(cfg.homeBase, 'roaming') };
+    const disposableProfile = path.join(cfg.homeBase, 'sw073-profile');
+    let sbEnv = sbEnvBase; // SW-073: switched per variant below (the default restricted environment has NO USERPROFILE)
     const writeTarget = path.join(cfg.homeBase, 'local', 'sw072-sandbox-write.txt');
     const repoWrite = path.join(cfg.scratchRepo, 'sw072-repo-write.txt');
     const sr = process.env.SystemRoot; const cmdExe = path.join(sr, 'System32', 'cmd.exe');
@@ -126,8 +128,23 @@ process.stdin.on('end', async () => {
       return { exit: r.status, error: r.error, containsToken: cfg.token ? (r.stdout + r.stderr).includes(cfg.token) : null, tail: (r.stderr + ' ' + r.stdout).replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+/gi, '[USER]').replace(/\s+/g, ' ').trim().slice(-220) };
     };
     const cases = {};
-    for (const level of [null, 'unelevated']) {
-      const k = level ?? 'default_disabled';
+    // SW-073: replay, with plain filesystem calls, what Codex does between its START log line and token creation (create_dir_all of CODEX_HOME and .sandbox, then the cap_sid file write), as THIS identity.
+    const rp = (fn) => { try { fn(); return 'OK'; } catch (e) { return `${e.code ?? 'ERR'}:${String(e.syscall ?? '')}`; } };
+    const capProbe = path.join(sbHome, 'cap_sid-sw073-probe');
+    cases.fsReplay = {
+      mkdir_home_recursive: rp(() => fs.mkdirSync(sbHome, { recursive: true })),
+      mkdir_sandbox_recursive: rp(() => fs.mkdirSync(path.join(sbHome, '.sandbox'), { recursive: true })),
+      stat_sandbox: rp(() => fs.statSync(path.join(sbHome, '.sandbox'))),
+      write_home_file_create_always: rp(() => fs.writeFileSync(capProbe, '{}')),
+      read_home_file: rp(() => fs.readFileSync(capProbe, 'utf8')),
+      append_sandbox_log: rp(() => fs.appendFileSync(path.join(sbHome, '.sandbox', 'sw073-probe.log'), 'x')),
+      listing_before_codex: fs.readdirSync(sbHome),
+    };
+    fs.rmSync(capProbe, { force: true }); fs.rmSync(path.join(sbHome, '.sandbox', 'sw073-probe.log'), { force: true });
+    fs.mkdirSync(disposableProfile, { recursive: true });
+    for (const [variant, level] of [['default_env', null], ['default_env', 'unelevated'], ['userprofile_disposable', 'unelevated']]) {
+      sbEnv = variant === 'userprofile_disposable' ? { ...sbEnvBase, USERPROFILE: disposableProfile } : sbEnvBase;
+      const k = `${variant}.${level ?? 'default_disabled'}`;
       fs.rmSync(writeTarget, { force: true }); fs.rmSync(repoWrite, { force: true });
       cases[k] = {
         read_repo_file: sb(level, `type ${cfg.scratchExisting}`),
@@ -137,6 +154,17 @@ process.stdin.on('end', async () => {
       fs.rmSync(writeTarget, { force: true });
     }
     out.sw072_sandbox = cases;
+  }
+
+  // SW-073 (opt-in, non-model): the stage probe (tests/fixtures/sw073NestedSandboxProbe.cs, compiled by the test) replays Codex's legacy-sandbox Win32 steps under THIS identity. Its report goes to a file in the
+  // task-owned agent home (the final message has a size ceiling); the test reads it.
+  if (cfg.stageProbeExe) {
+    const r = full(cfg.stageProbeExe, [], { ...process.env });
+    fs.writeFileSync(path.join(cfg.homeBase, 'local', 'sw073-stage-probe.txt'), r.stdout + (r.stderr ? '\n[stderr] ' + r.stderr.slice(0, 400) : ''));
+    out.sw073_stage_probe = { exit: r.status, error: r.error, bytes: r.stdout.length };
+    const fsHome = path.join(cfg.homeBase, 'sw072-sandbox-home'); fs.mkdirSync(path.join(fsHome, '.sandbox'), { recursive: true });
+    const r2 = full(cfg.stageProbeExe, ['fs', fsHome], { ...process.env });
+    fs.writeFileSync(path.join(cfg.homeBase, 'local', 'sw073-fs-probe.txt'), r2.stdout + (r2.stderr ? '\n[stderr] ' + r2.stderr.slice(0, 400) : ''));
   }
 
   emit({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text: JSON.stringify(out) } });
