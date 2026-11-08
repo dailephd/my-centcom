@@ -72,6 +72,46 @@ process.stdin.on('end', async () => {
   out.codex_version = run(['--version']);
   out.codex_login_status = run(['login', 'status']);
 
+  // SW-068 non-model diagnostics as THIS identity: Codex's own health report (config, auth, runtime, sandbox helpers, provider HTTP + WebSocket handshake; none of it is
+  // an inference request), the proxy configuration the HTTPS stack would read, and certificate-store visibility.
+  const full = (exe, args, env) => {
+    const o = path.join(process.env.TEMP, 'sw068-o.txt'); const e = path.join(process.env.TEMP, 'sw068-e.txt');
+    const fo = fs.openSync(o, 'w'); const fe = fs.openSync(e, 'w');
+    let r;
+    try { r = spawnSync(exe, args, { env: env ?? process.env, timeout: 90000, windowsHide: true, shell: false, stdio: ['ignore', fo, fe] }); } finally { fs.closeSync(fo); fs.closeSync(fe); }
+    const res = { status: r.status, error: r.error ? r.error.code || 'SPAWN_ERR' : null, stdout: fs.readFileSync(o, 'utf8'), stderr: fs.readFileSync(e, 'utf8') };
+    fs.rmSync(o, { force: true }); fs.rmSync(e, { force: true });
+    return res;
+  };
+  if (cfg.diagnostics) {
+    const homeEnv = { ...process.env, CODEX_HOME: path.join(cfg.homeBase, 'codex'), LOCALAPPDATA: path.join(cfg.homeBase, 'local'), APPDATA: path.join(cfg.homeBase, 'roaming') };
+    const d = full(cfg.codexExe, ['doctor', '--json', '-c', 'cli_auth_credentials_store=file'], homeEnv);
+    try {
+      const j = JSON.parse(d.stdout);
+      const checks = Object.entries(j.checks ?? {}).map(([k, v]) => ({ id: k, status: v.status, summary: String(v.summary ?? '').replace(/\s+/g, ' ').slice(0, 110) }));
+      out.codex_doctor = { exit: d.status, overall: j.overallStatus, ok: checks.filter((c) => c.status === 'ok').length, notOk: checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}=${c.status}: ${c.summary}`) };
+      out.codex_doctor_network = Object.entries(j.checks ?? {}).filter(([k]) => k.startsWith('network.')).map(([k, v]) => ({ id: k, status: v.status, details: Object.fromEntries(Object.entries(v.details ?? {}).map(([a, b]) => [a, String(b).replace(/\s+/g, ' ').slice(0, 240)])), remediation: v.remediation ? String(v.remediation).slice(0, 160) : null }));
+      out.codex_doctor_key =checks.filter((c) => /^(auth|network|sandbox|config|installation)/.test(c.id)).map((c) => `${c.id}=${c.status}`);
+    } catch { out.codex_doctor = { exit: d.status, error: d.error, unparsed: true, stderrHead: d.stderr.replace(/\s+/g, ' ').slice(0, 140) }; }
+    if (cfg.caBundle) {
+      // Discriminating experiment (non-model): same health report, but Codex is told to trust a CA bundle FILE (its supported CODEX_CA_CERTIFICATE) instead of the Windows verifier.
+      const d2 = full(cfg.codexExe, ['doctor', '--json', '-c', 'cli_auth_credentials_store=file'], { ...homeEnv, CODEX_CA_CERTIFICATE: cfg.caBundle });
+      try {
+        const j2 = JSON.parse(d2.stdout);
+        out.codex_doctor_with_ca_bundle = Object.entries(j2.checks ?? {}).filter(([k]) => k.startsWith('network.')).map(([k, v]) => ({ id: k, status: v.status, details: Object.fromEntries(Object.entries(v.details ?? {}).filter(([a]) => /inference|handshake|assets/i.test(a)).map(([a, b]) => [a, String(b).replace(/\s+/g, ' ').slice(0, 200)])) }));
+      } catch { out.codex_doctor_with_ca_bundle = { exit: d2.status, unparsed: true }; }
+    }
+    const sr = process.env.SystemRoot;
+    const reg = full(path.join(sr, 'System32', 'reg.exe'), ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings']);
+    out.proxy_registry = { exit: reg.status, error: reg.error, ProxyEnable: (/ProxyEnable\s+REG_DWORD\s+(\S+)/.exec(reg.stdout) ?? [])[1] ?? null, hasProxyServer: /ProxyServer\s+REG_SZ/.test(reg.stdout), hasAutoConfigURL: /AutoConfigURL\s+REG_SZ/.test(reg.stdout), hasAutoDetect: /AutoDetect\s+REG_DWORD\s+0x1/.test(reg.stdout) };
+    const wh = full(path.join(sr, 'System32', 'netsh.exe'), ['winhttp', 'show', 'proxy']);
+    out.winhttp_proxy = { exit: wh.status, error: wh.error, direct: /Direct access/i.test(wh.stdout) };
+    const cu = full(path.join(sr, 'System32', 'certutil.exe'), ['-user', '-store', 'Root']);
+    out.cert_store_user_root = { exit: cu.status, error: cu.error, certs: (cu.stdout.match(/Cert Hash\(sha1\)/g) ?? []).length };
+    const cm = full(path.join(sr, 'System32', 'certutil.exe'), ['-store', 'Root']);
+    out.cert_store_machine_root = { exit: cm.status, error: cm.error, certs: (cm.stdout.match(/Cert Hash\(sha1\)/g) ?? []).length };
+  }
+
   emit({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text: JSON.stringify(out) } });
   emit({ type: 'turn.completed', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } });
 });

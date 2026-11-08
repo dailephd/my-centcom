@@ -201,7 +201,9 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
     try {
       x.tab(21, { url: 'https://chatgpt.com/c/sw067-probe', documentId: 'DOC21', nonce: 'nonce-21' });
       await x.click(21);
-      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com' };
+      // SW-068 experiment input: a PEM bundle of the Mozilla roots that ship INSIDE Node, written into the restricted-readable isolated home (never into the system store).
+      const caBundle = path.join(homeBase(), 'local', 'sw068-ca-bundle.pem'); fs.writeFileSync(caBundle, (await import('node:tls')).rootCertificates.join(String.fromCharCode(10)) + String.fromCharCode(10));
+      const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com', diagnostics: true, caBundle };
       assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 21, text: JSON.stringify(cfg), lineEndingsNormalized: 0, userActivation: true })).ok, true);
       const v0 = await x.workflow();
       const run = await x.send({ type: 'RUN', captureId: v0.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
