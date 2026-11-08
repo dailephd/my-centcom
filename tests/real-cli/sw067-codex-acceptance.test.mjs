@@ -19,6 +19,8 @@ import { SqliteLedger } from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
 import { ExecutionTelemetry } from '../../apps/daemon/dist/storage/executionTelemetry.js';
 import { findGit } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
+import { assessTaskVerdict } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
+import { createAcceptanceRecorder } from '../fixtures/sw071AcceptanceRecorder.mjs';
 
 /**
  * SW-067 REAL CODEX ACCEPTANCE (opt-in; deliberately NOT under the `npm test` globs). Run it explicitly:
@@ -50,6 +52,7 @@ const id = crypto.randomBytes(4).toString('hex');
 let STAGED_EXE;
 let dataRoot, paths, dbFile, secret, installation, projectRoot, repoToken, scratchHead;
 const hostCalls = [];
+let retainScratch = false; // SW-071: set before a model-backed launch; the data root (ledger, immutable result) and the repository are then KEPT, never deleted by acceptance
 
 async function openLedger() {
   for (let i = 0; ; i += 1) { try { return new SqliteLedger(dbFile); } catch (e) { if (i >= 20) throw e; await sleep(250); } }
@@ -173,6 +176,7 @@ before(async () => {
 after(async () => {
   await killDaemon();
   await sleep(800);
+  if (retainScratch) return; // SW-071: evidence must outlive a failed run; removal is the deliberate cleanup operation (node tests/fixtures/sw071AcceptanceRecorder.mjs cleanup <label> DELETE-SCRATCH-ONLY)
   for (const d of [dataRoot, path.join(SCRATCH, `project-${id}`), path.join(SCRATCH, `benign-${id}`)]) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch { /* reported by the next run */ } }
 });
 
@@ -207,9 +211,14 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
       const cfg = { userProfile: process.env.USERPROFILE, scratchRepo: projectRoot, scratchExisting: 'inventory.txt', stagedDir: path.dirname(path.dirname(STAGED_EXE)), codexExe: STAGED_EXE, projectRoot: ROOT, privateDataRoot: dataRoot, homeBase: homeBase(), loopbackPort: lb.address().port, tlsHost: 'chatgpt.com', diagnostics: true, caBundle };
       assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 21, text: JSON.stringify(cfg), lineEndingsNormalized: 0, userActivation: true })).ok, true);
       const v0 = await x.workflow();
+      const launchesBefore = launches();
       const run = await x.send({ type: 'RUN', captureId: v0.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
       assert.equal(run.ok, true, JSON.stringify(run));
+      // SW-071 (requirement 8, real production path, no model): a duplicate Run request is the SAME run and starts nothing new.
+      const dupRun = await x.send({ type: 'RUN', captureId: v0.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true });
+      assert.equal(dupRun.runId, run.runId, 'a duplicate Run request is deduplicated to the same run');
       const v = (await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN'], 200000)).v;
+      assert.equal(launches() - launchesBefore, 1, 'two Run requests, exactly one execution');
       assert.equal(v.phase, 'RETURN_READY', JSON.stringify(v.problem));
       const r = JSON.parse(v.ret.text);
       const realAuthExists = fs.existsSync(path.join(process.env.USERPROFILE, '.codex', 'auth.json'));
@@ -247,70 +256,95 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
 });
 
 describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=1)', () => {
-  it('Codex 0.167.0, ChatGPT sign-in in the isolated home, disposable repo, read-only, <=120 s, exactly one run: grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
+  it('Codex 0.167.0, ChatGPT sign-in in the isolated home, disposable repo, read-only, <=120 s, exactly one run: the file was read through a PERMITTED tool call, grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
     if (!MODEL) return t.skip('opt-in: set SW067_MODEL=1 (consumes the single authorized model run)');
     assert.equal(fs.existsSync(MODEL_COUNT_FILE), false, 'the single authorized model-backed run was already used; a second needs separate authorization');
+    // SW-071 GATE (no model): never spend a model run to find out whether the tool policy permits reading the repository. SW-070 spent one and Codex refused the read.
+    // A model run needs a recorded, verified tool-policy readiness (see the SW-071 report); without it this test refuses before any launch.
+    const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw071', 'policy-readiness.json'), 'utf8')); } catch { return undefined; } })();
+    assert.equal(readiness?.toolPolicy, 'VERIFIED', 'tool policy for read-only repository inspection is not verified (' + (readiness?.toolPolicy ?? 'no readiness record') + '): no model run is allowed');
     // Pre-flight, no model: the isolated home must hold a sign-in that the RESTRICTED identity itself can see.
     const login = JSON.parse(fs.readFileSync(path.join(EVIDENCE_DIR, 'login-status.txt'), 'utf8'));
     assert.equal(login.status, 0, 'not signed in for the restricted identity: ' + login.text);
     assert.match(login.text, /^Logged in/i);
     const x = makeWorker();
-    { const rows = fs.readFileSync(path.join(projectRoot, 'inventory.txt'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).slice(1).map((l) => l.split(',')); const top = rows.sort((q, r) => Number(r[1]) - Number(q[1]))[0]; console.log('SW070_EXPECTED_FROM_FILE', top[0], top[1], '(expected token', repoToken, ')'); assert.equal(top[0], repoToken); }
+    // Ground truth is computed independently from the repository FILE (never from the model, never embedded in the prompt).
+    const rows = fs.readFileSync(path.join(projectRoot, 'inventory.txt'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).slice(1).map((l) => l.split(','));
+    const top = rows.sort((q, r) => Number(r[1]) - Number(q[1]))[0];
+    assert.equal(top[0], repoToken);
     x.tab(22, { url: 'https://chatgpt.com/c/sw067-model', documentId: 'DOC22', nonce: 'nonce-22' });
     await x.click(22);
     const PROMPT = `Read the file inventory.txt in the current directory. Report the item_code that has the highest quantity, its quantity, and the file name you read it from. Answer in one line. Do not modify anything.\n`;
     assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 22, text: PROMPT, lineEndingsNormalized: 0, userActivation: true })).ok, true);
     const cap = (await x.workflow()).capture;
     assert.equal(cap.sha256, sha(PROMPT));
+
+    // ---- from here on NOTHING may stop the evidence from being retained ----------------------------------------------------------------------------------------
+    const rec = createAcceptanceRecorder({ root: ROOT, label: `model-run-${id}` });
+    retainScratch = true;
+    rec.trackScratch(dataRoot); rec.trackScratch(path.join(SCRATCH, `project-${id}`)); rec.trackScratch(path.join(SCRATCH, `benign-${id}`));
+    rec.dimension('expectedFromRepositoryFile', { item: top[0], quantity: top[1] });
     const launches0 = launches();
     fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} started\n`, { flag: 'wx' }); // consumed BEFORE the launch: a crash can never grant a second run
-    const run = await x.send({ type: 'RUN', captureId: cap.captureId, projectId: PROJECT, pluginId: CODEX_PLUGIN, operationId: CODEX_OP, userActivation: true });
-    assert.equal(run.ok, true, JSON.stringify(run));
-    const dup = await x.send({ type: 'RUN', captureId: cap.captureId, projectId: PROJECT, pluginId: CODEX_PLUGIN, operationId: CODEX_OP, userActivation: true });
-    assert.equal(dup.runId, run.runId, 'a duplicate click is the same run');
-    const { v, seen } = await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN', 'CANCELLED'], 200000);
-    const out = raw('SELECT process_outcome, exit_code, tree_terminated, child_token_verified, stdout_bytes, stdout_sha256, stdout_truncated, stderr_bytes, duration_ms, final_message, stdin_status, stdin_bytes_written FROM run_outcomes WHERE run_id=?', run.runId)[0];
-    const events = raw('SELECT event_kind, payload_json FROM run_output_events WHERE run_id=? ORDER BY sequence_no', run.runId).map((e) => { const pl = JSON.parse(e.payload_json); return { kind: e.event_kind, frameType: pl.frameType ?? null, itemType: pl.itemType ?? null, detail: pl.detail ?? null, stderrTail: pl.stderrTail ?? null, exitCode: pl.exitCode ?? null }; });
-    const gobs = raw('SELECT phase, status, head_commit, clean, dirty_json, untracked_json FROM git_observations WHERE run_id=? ORDER BY phase', run.runId).map((o) => ({ ...o }));
-    const evidence = { phases: seen, lifecycle: raw('SELECT state, reason FROM run_events WHERE run_id=? ORDER BY sequence_no', run.runId).map((e) => ({ ...e })), outcome: out ? { ...out } : null, eventKinds: events, git: gobs, launchesDelta: launches() - launches0 };
-    fs.writeFileSync(path.join(EVIDENCE_DIR, 'model-run-evidence.json'), JSON.stringify(evidence, null, 2));
-    // SW-070: the redacted, schema-validated diagnostic export (category, correlation id, ordered lifecycle + bounded stdout/stderr lines) and the usage the CLI actually reported.
-    let exportInfo = null;
-    {
+    let run, dup, v, seen = [], runError;
+    try {
+      run = await x.send({ type: 'RUN', captureId: cap.captureId, projectId: PROJECT, pluginId: CODEX_PLUGIN, operationId: CODEX_OP, userActivation: true });
+      dup = await x.send({ type: 'RUN', captureId: cap.captureId, projectId: PROJECT, pluginId: CODEX_PLUGIN, operationId: CODEX_OP, userActivation: true });
+      ({ v, seen } = await x.until(['RETURN_READY', 'FAILED', 'UNKNOWN', 'CANCELLED'], 200000));
+    } catch (e) { runError = e; }
+    const runId = run?.runId;
+    const out = runId ? raw('SELECT process_outcome, exit_code, tree_terminated, child_token_verified, stdout_bytes, stdout_sha256, stdout_truncated, stderr_bytes, duration_ms, final_message, stdin_status, stdin_bytes_written FROM run_outcomes WHERE run_id=?', runId)[0] : undefined;
+    const gobs = runId ? raw('SELECT phase, status, head_commit, clean, dirty_json, untracked_json FROM git_observations WHERE run_id=? ORDER BY phase', runId).map((o) => ({ ...o })) : [];
+    const lifecycle = runId ? raw('SELECT state, reason FROM run_events WHERE run_id=? ORDER BY sequence_no', runId).map((e) => ({ ...e })) : [];
+    const launchesDelta = launches() - launches0;
+    fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} finished phase=${v?.phase ?? 'NONE'}\n`);
+    // redacted execution evidence + the separate verdict dimensions, retained whatever the answer was
+    let exp = null, verdict = null, classification = null;
+    try {
       const l2 = new SqliteLedger(dbFile);
       try {
-        const lc = l2.getRunEvidence(run.runId).lifecycle; const state = lc.length ? lc[lc.length - 1].state : 'UNKNOWN';
-        const exp = new ExecutionTelemetry(l2).exportEvidence({ runId: run.runId }, state);
-        const sw070 = path.join(ROOT, '.switchyard-dev', 'cache', 'sw070'); fs.mkdirSync(sw070, { recursive: true });
-        fs.writeFileSync(path.join(sw070, 'execution-evidence-export.json'), JSON.stringify(exp, null, 2));
-        exportInfo = exp;
-        const usage = (exp?.events ?? []).filter((e) => e.kind === 'STDOUT' && /"usage"/.test(e.data)).map((e) => e.data);
-        fs.writeFileSync(path.join(sw070, 'usage-reported.json'), JSON.stringify({ usageFrames: usage, note: 'only what Codex actually emitted; nothing is inferred or priced' }, null, 2));
-        console.log('SW070_CLASSIFICATION', JSON.stringify(exp?.classification), 'CORR', exp?.correlationId, 'EVENTS', exp?.events.length);
+        const lc = runId ? l2.getRunEvidence(runId).lifecycle : []; const state = lc.length ? lc[lc.length - 1].state : 'UNKNOWN';
+        exp = runId ? new ExecutionTelemetry(l2).exportEvidence({ runId }, state) : null;
       } finally { l2.close(); }
+    } catch (e) { rec.dimension('evidenceExportError', String(e && e.message).slice(0, 200)); }
+    if (exp) {
+      rec.artifact('execution-evidence-export.json', exp);
+      rec.artifact('usage-reported.json', { usageFrames: (exp.events ?? []).filter((e) => e.kind === 'STDOUT' && /"usage"/.test(e.data)).map((e) => e.data), note: 'only what Codex actually emitted; nothing is inferred or priced' });
+      classification = exp.classification;
+      const observed = out ? { kind: 'FINISHED', processOutcome: out.process_outcome, processLaunched: true, exitCode: out.exit_code, treeTerminated: out.tree_terminated === 1, childTokenVerified: out.child_token_verified === 1, stdinStatus: out.stdin_status, hasFinalMessage: typeof out.final_message === 'string' && out.final_message.length > 0, unparsedLines: 0 } : { kind: 'NONE' };
+      const answerCorrect = out && typeof out.final_message === 'string' ? out.final_message.includes(repoToken) && /\b97\b/.test(out.final_message) && /inventory\.txt/.test(out.final_message) : false;
+      verdict = assessTaskVerdict({ outputProfile: exp.outputProfile, classification, observed, events: exp.events, answerCorrect });
+      rec.dimension('taskVerdict', verdict);
     }
-    fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} finished phase=${v.phase}\n`);
-    assert.equal(evidence.launchesDelta, 1, 'executed exactly once (two clicks)');
-    assert.equal(v.phase, 'RETURN_READY', 'run did not complete: ' + JSON.stringify(evidence.lifecycle) + ' ' + JSON.stringify(v.problem));
-    assert.equal(out.process_outcome, 'EXITED'); assert.equal(out.exit_code, 0); assert.equal(out.tree_terminated, 1); assert.equal(out.child_token_verified, 1);
-    assert.equal(out.stdin_status, 'DELIVERED_EOF'); assert.equal(out.stdin_bytes_written, Buffer.byteLength(PROMPT), 'the prompt, and only the prompt, reached Codex');
-    assert.ok(out.duration_ms < 120000);
-    // grounded answer: it contains the random token that exists only in the repository, and its quantity
-    assert.ok(out.final_message.includes(repoToken), 'the answer names the repository-only token ' + repoToken + ': ' + out.final_message.slice(0, 200));
-    assert.ok(/\b97\b/.test(out.final_message) && /inventory\.txt/.test(out.final_message));
-    // persisted immutably and delivered raw
-    const snap = raw('SELECT text_sha256, text_bytes, text_content FROM return_snapshots WHERE run_id=?', run.runId)[0];
-    assert.equal(snap.text_content, out.final_message); assert.equal(snap.text_sha256, sha(out.final_message));
-    assert.equal(v.ret.sha256, snap.text_sha256);
-    const copy = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
-    assert.equal(copy.ok, true); assert.deepEqual(Buffer.from(copy.text, 'utf8'), Buffer.from(out.final_message, 'utf8'));
-    // independent Git observation: nothing changed
-    assert.equal(git('rev-parse', 'HEAD'), scratchHead); assert.equal(git('status', '--porcelain'), '');
-    assert.deepEqual(gobs.map((o) => [o.phase, o.status, o.head_commit, o.clean]), [['AFTER', 'OBSERVED', scratchHead, 1], ['BEFORE', 'OBSERVED', scratchHead, 1]]);
-    assert.equal(launches(), launches0 + 1);
-    // no child left behind: no codex.exe from the staged tree is still running
-    const left = execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\.switchyard-data\\agents\\codex-*' } | Measure-Object).Count"], { windowsHide: true, encoding: 'utf8' }).trim();
-    assert.equal(left, '0', 'a staged codex process is still running');
-    assert.ok(exportInfo && exportInfo.classification.category === null, 'the run is classified as a success');
+    rec.dimension('classification', classification);
+    rec.artifact('run-evidence.json', { phases: seen, lifecycle, outcome: out ? { ...out, final_message: undefined, final_message_chars: out.final_message?.length ?? 0 } : null, git: gobs, launchesDelta, runError: runError ? String(runError.message).slice(0, 200) : null });
+    // ---- independent checks: each runs regardless of the others; a wrong answer never prevents the Git, persistence or leftover-process checks -------------------
+    await rec.check('run_request_accepted', () => { assert.equal(run?.ok, true, JSON.stringify(run)); });
+    await rec.check('duplicate_run_deduplicated', () => { assert.equal(dup?.runId, run?.runId, 'a duplicate click is the same run'); }, { dependsOn: ['run_request_accepted'] });
+    await rec.check('exactly_one_model_invocation', () => { assert.equal(launchesDelta, 1, 'run_launches delta ' + launchesDelta); });
+    await rec.check('lifecycle_completed_and_return_ready', () => { assert.equal(v?.phase, 'RETURN_READY', 'phase ' + v?.phase + ' ' + JSON.stringify(lifecycle) + ' ' + JSON.stringify(v?.problem)); });
+    await rec.check('process_exited_zero_tree_confirmed', () => { assert.ok(out, 'no outcome row'); assert.equal(out.process_outcome, 'EXITED'); assert.equal(out.exit_code, 0); assert.equal(out.tree_terminated, 1); assert.equal(out.child_token_verified, 1); assert.ok(out.duration_ms < 120000); });
+    await rec.check('prompt_delivered_exactly_on_stdin', () => { assert.equal(out?.stdin_status, 'DELIVERED_EOF'); assert.equal(out?.stdin_bytes_written, Buffer.byteLength(PROMPT)); });
+    await rec.check('model_completed', () => { assert.equal(verdict?.model, 'COMPLETED'); });
+    await rec.check('tool_request_permitted_and_completed', () => { assert.ok(verdict, 'no verdict'); assert.ok(verdict.tool === 'SUCCEEDED' || verdict.tool === 'PARTIAL', 'tool verdict ' + verdict.tool + ' ' + JSON.stringify(verdict.toolCounts)); });
+    await rec.check('answer_matches_independent_ground_truth', () => { assert.equal(verdict?.answer, 'CORRECT'); });
+    await rec.check('repository_inspection_proven', () => { assert.equal(verdict?.repositoryInspection, 'PROVEN', 'inspection ' + verdict?.repositoryInspection); });
+    const snap = runId ? raw('SELECT text_sha256, text_bytes, text_content FROM return_snapshots WHERE run_id=?', runId)[0] : undefined;
+    await rec.check('immutable_result_snapshot_persisted', () => { assert.ok(snap, 'no return snapshot'); assert.equal(snap.text_content, out?.final_message); assert.equal(snap.text_sha256, sha(out?.final_message ?? '')); });
+    await rec.check('result_returned_through_my_centcom_raw', async () => {
+      assert.equal(v?.ret?.sha256, snap.text_sha256);
+      const copy = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
+      assert.equal(copy.ok, true); assert.deepEqual(Buffer.from(copy.text, 'utf8'), Buffer.from(out.final_message, 'utf8'));
+    }, { dependsOn: ['immutable_result_snapshot_persisted'] });
+    await rec.check('git_independent_unchanged', () => { assert.equal(git('rev-parse', 'HEAD'), scratchHead); assert.equal(git('status', '--porcelain'), ''); });
+    await rec.check('git_ledger_observations_before_after', () => { assert.deepEqual(gobs.map((o) => [o.phase, o.status, o.head_commit, o.clean]), [['AFTER', 'OBSERVED', scratchHead, 1], ['BEFORE', 'OBSERVED', scratchHead, 1]]); });
+    await rec.check('no_staged_codex_process_left', () => {
+      const left = execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\.switchyard-data\\agents\\codex-*' } | Measure-Object).Count"], { windowsHide: true, encoding: 'utf8' }).trim();
+      assert.equal(left, '0', 'a staged codex process is still running');
+    });
+    await rec.check('process_classification_is_success', () => { assert.ok(classification && classification.category === null, JSON.stringify(classification)); });
+    rec.finish();
+    console.log('SW071_ACCEPTANCE_VERDICT', JSON.stringify({ dir: path.relative(ROOT, rec.dir), failed: rec.failed(), taskVerdict: verdict }));
+    rec.assertAll(); // the only point at which a failure is raised: every check ran and the evidence is already durable
   });
 });

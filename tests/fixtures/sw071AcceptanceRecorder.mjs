@@ -1,0 +1,147 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { redactText } from '../../apps/daemon/dist/runtime/evidenceRedaction.js';
+import { EVIDENCE_LIMITS } from '../../packages/contracts/dist/index.js';
+
+/**
+ * SW-071 acceptance evidence recorder (test-tree helper for the opt-in real-CLI acceptance; it owns no product behaviour).
+ *
+ * The SW-070 defect: the acceptance test stopped at the first failed assertion and its teardown then deleted the data root, so the immutable result, the ledger and the
+ * independent checks that had not run yet were lost. The rules here make that impossible:
+ *  - every check runs; a failure is RECORDED and never stops the others, except a check that declares a genuine dependency (reported as SKIPPED_DEPENDENCY, not as a pass);
+ *  - the verdict file is written (atomically) BEFORE the final assertion throws, so a failing run always leaves it behind;
+ *  - evidence lives under <root>/.switchyard-dev/cache/sw071/acceptance/<label>/ and is never removed by acceptance; scratch (repo, data root) of a run that reached the model
+ *    is retained, and cleanup refuses while the run is in progress, before a verdict exists, and without the explicit confirmation token;
+ *  - only expired evidence (EVIDENCE_LIMITS.retentionDays, 30) can ever be purged, and only by the dedicated purge call;
+ *  - recorded text is redacted and bounded; prompts, model answers and credentials never enter the verdict.
+ */
+
+export const CLEANUP_CONFIRMATION = 'DELETE-SCRATCH-ONLY';
+const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const MAX_DETAIL = 300;
+
+export const evidenceBase = (root) => path.join(root, '.switchyard-dev', 'cache', 'sw071', 'acceptance');
+
+function atomicWrite(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+export function createAcceptanceRecorder({ root, label, now = () => new Date() }) {
+  if (!LABEL.test(label)) throw new Error('invalid acceptance label');
+  const dir = path.join(evidenceBase(root), label);
+  fs.mkdirSync(dir, { recursive: true });
+  const checks = [];
+  const dimensions = {};
+  const artifacts = {};
+  const scratch = new Set();
+  const inProgress = path.join(dir, 'IN_PROGRESS');
+  atomicWrite(inProgress, `${now().toISOString()}\n`);
+  let finished = false;
+
+  const safe = (v) => redactText(String(v ?? ''), { max: MAX_DETAIL }).text;
+  const failedNames = () => checks.filter((c) => c.status === 'FAIL').map((c) => c.name);
+  const flush = (complete) => {
+    const verdict = {
+      schemaVersion: 1, label, writtenAt: now().toISOString(), complete,
+      checks, dimensions, artifacts,
+      summary: { pass: checks.filter((c) => c.status === 'PASS').length, fail: failedNames().length, skipped: checks.filter((c) => c.status === 'SKIPPED_DEPENDENCY').length },
+    };
+    atomicWrite(path.join(dir, 'verdict.json'), JSON.stringify(verdict, null, 2));
+    return verdict;
+  };
+
+  return {
+    dir,
+    /** Records a scratch location (repo, data root) that cleanup may later remove. It is only recorded, never deleted here. */
+    trackScratch(p) { scratch.add(path.resolve(p)); atomicWrite(path.join(dir, 'scratch.json'), JSON.stringify([...scratch], null, 2)); },
+    dimension(name, value) { dimensions[name] = value; flush(false); },
+    /** Copies a JSON-serializable, already-redacted artifact into the evidence directory immediately. */
+    artifact(name, value) {
+      if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) throw new Error('invalid artifact name');
+      atomicWrite(path.join(dir, name), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+      artifacts[name] = true;
+      flush(false);
+    },
+    /** Runs one check. NEVER throws. `dependsOn` lists checks that must have PASSED for this one to be meaningful. */
+    async check(name, fn, { dependsOn = [] } = {}) {
+      if (finished) throw new Error('recorder already finished');
+      const unmet = dependsOn.filter((d) => checks.find((c) => c.name === d)?.status !== 'PASS');
+      if (unmet.length) { checks.push({ name, status: 'SKIPPED_DEPENDENCY', detail: `needs: ${unmet.join(', ')}` }); flush(false); return false; }
+      try {
+        const r = await fn();
+        checks.push({ name, status: 'PASS', ...(r !== undefined && r !== true ? { detail: safe(typeof r === 'string' ? r : JSON.stringify(r)) } : {}) });
+        flush(false);
+        return true;
+      } catch (e) {
+        checks.push({ name, status: 'FAIL', detail: safe(e && e.message) });
+        flush(false);
+        return false;
+      }
+    },
+    /** Writes the final verdict and clears the in-progress marker. Evidence is already on disk by now. */
+    finish() {
+      finished = true;
+      const v = flush(true);
+      fs.rmSync(inProgress, { force: true });
+      return v;
+    },
+    /** The ONLY place a failure surfaces: after every check ran and the verdict is durable. */
+    assertAll() {
+      if (!finished) this.finish();
+      const bad = failedNames();
+      if (bad.length) throw new Error(`acceptance failed: ${bad.join(', ')} (evidence kept in ${path.relative(root, dir)})`);
+    },
+    failed: failedNames,
+  };
+}
+
+/**
+ * Removes the DISPOSABLE SCRATCH of a finished run (repository, data root) listed in scratch.json. It cannot remove evidence: the evidence directory is never a target, and it
+ * refuses unless the run is finished, a verdict exists, the confirmation token is given, and acceptance is not running (SW067_MODEL=1).
+ */
+export function cleanupScratch({ root, label, confirm, env = process.env }) {
+  if (!LABEL.test(label)) return { ok: false, reason: 'INVALID_LABEL' };
+  if (confirm !== CLEANUP_CONFIRMATION) return { ok: false, reason: 'CONFIRMATION_REQUIRED' };
+  if (env.SW067_MODEL === '1') return { ok: false, reason: 'ACCEPTANCE_RUNNING' };
+  const dir = path.join(evidenceBase(root), label);
+  if (!fs.existsSync(dir)) return { ok: false, reason: 'NO_SUCH_RUN' };
+  if (fs.existsSync(path.join(dir, 'IN_PROGRESS'))) return { ok: false, reason: 'RUN_IN_PROGRESS' };
+  if (!fs.existsSync(path.join(dir, 'verdict.json'))) return { ok: false, reason: 'NO_VERDICT' };
+  let list;
+  try { list = JSON.parse(fs.readFileSync(path.join(dir, 'scratch.json'), 'utf8')); } catch { return { ok: true, removed: [], refused: [] }; }
+  const base = path.resolve(root);
+  const removed = [], refused = [];
+  for (const p of list) {
+    const abs = path.resolve(p);
+    const inside = abs.toLowerCase().startsWith((base + path.sep).toLowerCase());
+    const protectedPath = abs.toLowerCase().startsWith((dir + path.sep).toLowerCase()) || abs.toLowerCase() === dir.toLowerCase() || abs.toLowerCase() === base.toLowerCase();
+    if (!inside || protectedPath) { refused.push(abs); continue; }
+    fs.rmSync(abs, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+    removed.push(abs);
+  }
+  atomicWrite(path.join(dir, 'cleanup.json'), JSON.stringify({ at: new Date().toISOString(), removed, refused }, null, 2));
+  return { ok: true, removed, refused };
+}
+
+/** Deletes evidence directories whose newest file is older than the retention period. Never touches a run that is in progress. */
+export function purgeExpiredEvidence({ root, days = EVIDENCE_LIMITS.retentionDays, nowMs = Date.now() }) {
+  const base = evidenceBase(root);
+  const purged = [];
+  if (!fs.existsSync(base)) return purged;
+  for (const name of fs.readdirSync(base)) {
+    const d = path.join(base, name);
+    if (!LABEL.test(name) || !fs.statSync(d).isDirectory() || fs.existsSync(path.join(d, 'IN_PROGRESS'))) continue;
+    const newest = Math.max(...fs.readdirSync(d).map((f) => fs.statSync(path.join(d, f)).mtimeMs), 0);
+    if (nowMs - newest > days * 86_400_000) { fs.rmSync(d, { recursive: true, force: true }); purged.push(name); }
+  }
+  return purged;
+}
+
+if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])) && process.argv[2] === 'cleanup') {
+  const root = fs.realpathSync.native(path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..', '..'));
+  const r = cleanupScratch({ root, label: process.argv[3] ?? '', confirm: process.argv[4] });
+  console.log(JSON.stringify(r));
+  process.exit(r.ok ? 0 : 1);
+}
