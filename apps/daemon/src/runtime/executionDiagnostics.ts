@@ -1,4 +1,4 @@
-import type { ExecutionClassification, ExecutionFailureCategory } from '@my-centcom/contracts';
+import type { ExecutionClassification, ExecutionFailureCategory, TaskVerdict } from '@my-centcom/contracts';
 import type { ExecutionEvidenceEventRow } from '../storage/sqliteLedger.js';
 
 /**
@@ -112,4 +112,78 @@ export function classifyExecution(i: ClassifierInput): ExecutionClassification {
   if (bad && !o.hasFinalMessage && o.unparsedLines > 0) return make('EVENT_PROTOCOL_ERROR', 'OBSERVED_ERROR_TEXT', false, 'parser:invalid-events', [bad.seq], stage, bad.data);
   // A known exit code without a known reason is an observed FACT but NOT a diagnosis.
   return make('PROCESS_EXIT_FAILURE', 'NOT_DETERMINED', false, 'host:nonzero-exit-no-reason', [], stage, `exit=${o.exitCode}`);
+}
+
+/**
+ * SW-071 TASK VERDICT. Provider wording for TOOL activity lives here, next to PROVIDER_RULES, and nowhere else. It reads only the redacted evidence rows, so it works for any
+ * run (live, exported or recovered). A profile with no entry reports tool = NOT_OBSERVED, never a guessed success.
+ *  - refusal : the CLI states it refused/rejected the tool request (for Codex: a router error "Rejected(...) blocked by policy", or a command item with status "declined");
+ *  - completed: a finished command item whose status is "completed" and whose exit code is 0 (the command output text itself is never stored);
+ *  - failed  : a finished command item that ran and failed (non-zero exit or status "failed").
+ * Process, model, tool and answer stay separate; none is derived from another except that repositoryInspection needs a completed tool call AND a correct answer.
+ */
+export interface ToolRules {
+  /** Matches a stderr/stdout evidence line that reports a refused or rejected tool request. */
+  readonly refusal: readonly RegExp[];
+  /** Matches a line that reports a tool request that was permitted but failed to run (not a policy refusal). */
+  readonly toolError: RegExp;
+  /** Matches an evidence line that is a FINISHED command/tool item (status and exit code are read from the same line). */
+  readonly finishedItem: RegExp;
+  /** Matches an evidence line that is a STARTED command/tool item (counted as requested when nothing finished it). */
+  readonly startedItem: RegExp;
+}
+
+export const PROVIDER_TOOL_RULES: Readonly<Record<string, ToolRules>> = Object.freeze({
+  'codex-exec-jsonl-v1': Object.freeze({
+    refusal: Object.freeze([/createprocess\s*\{\s*message:\s*rejected/i, /rejected:\s*(?:blocked by policy|policy forbids)/i, /approval required by policy/i]),
+    toolError: /exec_command failed/i,
+    finishedItem: /"type":"item\.completed".*"type":"command_execution"|"type":"command_execution".*"type":"item\.completed"/,
+    startedItem: /"type":"item\.started".*"type":"command_execution"|"type":"command_execution".*"type":"item\.started"/,
+  }),
+});
+
+export interface VerdictInput {
+  outputProfile: string | null;
+  classification: ExecutionClassification | null;
+  observed: ClassifierInput['observed'];
+  events: readonly ExecutionEvidenceEventRow[];
+  /** Task-answer correctness judged INDEPENDENTLY by the caller against ground truth it computed itself. Omit when it was not (or could not be) checked. */
+  answerCorrect?: boolean;
+}
+
+export function assessTaskVerdict(i: VerdictInput): TaskVerdict {
+  const o = i.observed;
+  const processDim: TaskVerdict['process'] = i.classification === null || o.kind === 'NONE' || o.kind === 'NOT_LAUNCHED' || i.classification.category === 'UNKNOWN_OUTCOME' ? 'NOT_OBSERVED'
+    : i.classification.category === null ? 'SUCCEEDED' : 'FAILED';
+  const modelDim: TaskVerdict['model'] = o.kind !== 'FINISHED' ? 'NOT_OBSERVED' : o.hasFinalMessage ? 'COMPLETED' : 'NO_FINAL_MESSAGE';
+  const rules = i.outputProfile ? PROVIDER_TOOL_RULES[i.outputProfile] : undefined;
+  const counts = { requested: 0, completed: 0, refused: 0, failed: 0 };
+  const seq: number[] = [];
+  const note = (n: number): void => { if (seq.length < 8) seq.push(n); };
+  if (rules) {
+    let started = 0;
+    for (const e of i.events) {
+      if (e.kind === 'STDERR' || e.kind === 'STDOUT' || e.kind === 'PARSER') {
+        if (rules.refusal.some((r) => r.test(e.data))) { counts.refused += 1; note(e.seq); continue; }
+        if (rules.toolError.test(e.data)) { counts.failed += 1; note(e.seq); continue; }
+      }
+      if (e.kind !== 'STDOUT') continue;
+      if (rules.startedItem.test(e.data)) { started += 1; continue; }
+      if (!rules.finishedItem.test(e.data)) continue;
+      const status = /"status":"([a-z_]+)"/.exec(e.data)?.[1] ?? null;
+      const exit = /"exit_code":(-?\d+)/.exec(e.data)?.[1];
+      if (status === 'declined' || status === 'rejected') { counts.refused += 1; note(e.seq); }
+      else if (status === 'completed' && (exit === undefined || exit === '0')) { counts.completed += 1; note(e.seq); }
+      else { counts.failed += 1; note(e.seq); }
+    }
+    counts.requested = Math.max(started, counts.completed + counts.refused + counts.failed);
+  }
+  const toolDim: TaskVerdict['tool'] = !rules ? 'NOT_OBSERVED'
+    : counts.requested === 0 ? (o.kind === 'FINISHED' ? 'NOT_REQUESTED' : 'NOT_OBSERVED')
+    : counts.completed > 0 && counts.refused === 0 && counts.failed === 0 ? 'SUCCEEDED'
+    : counts.completed > 0 ? 'PARTIAL'
+    : counts.refused > 0 ? 'REFUSED' : counts.failed > 0 ? 'FAILED' : 'NOT_OBSERVED';
+  const answer: TaskVerdict['answer'] = i.answerCorrect === undefined ? 'NOT_CHECKED' : i.answerCorrect ? 'CORRECT' : 'INCORRECT';
+  const inspection: TaskVerdict['repositoryInspection'] = counts.completed > 0 && answer === 'CORRECT' ? 'PROVEN' : counts.completed === 0 && counts.refused > 0 ? 'REFUSED' : 'NOT_PROVEN';
+  return { process: processDim, model: modelDim, tool: toolDim, answer, repositoryInspection: inspection, toolCounts: counts, toolEvidenceSeq: seq };
 }

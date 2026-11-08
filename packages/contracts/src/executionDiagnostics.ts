@@ -91,3 +91,26 @@ export const ExecutionEvidenceExportSchema = z.strictObject({
   notes: z.array(z.string()).max(20),
 });
 export type ExecutionEvidenceExport = z.infer<typeof ExecutionEvidenceExportSchema>;
+
+/**
+ * SW-071 TASK VERDICT: four SEPARATE dimensions that must never be collapsed into one "success". An exit code of 0 proves only that the process ended; it does not prove the model
+ * finished the task, that a tool request was permitted, or that the answer is right. `repositoryInspection` is PROVEN only when a tool call that read the repository actually
+ * completed AND the independently computed answer matches; a refused tool call can never be reported as an inspection, whatever the answer says.
+ */
+export const TASK_VERDICT_PROCESS = ['SUCCEEDED', 'FAILED', 'NOT_OBSERVED'] as const;
+export const TASK_VERDICT_MODEL = ['COMPLETED', 'NO_FINAL_MESSAGE', 'NOT_OBSERVED'] as const;
+export const TASK_VERDICT_TOOL = ['NOT_REQUESTED', 'SUCCEEDED', 'PARTIAL', 'REFUSED', 'FAILED', 'NOT_OBSERVED'] as const;
+export const TASK_VERDICT_ANSWER = ['CORRECT', 'INCORRECT', 'NOT_CHECKED'] as const;
+export const TASK_VERDICT_INSPECTION = ['PROVEN', 'REFUSED', 'NOT_PROVEN'] as const;
+
+export const TaskVerdictSchema = z.strictObject({
+  process: z.enum(TASK_VERDICT_PROCESS),
+  model: z.enum(TASK_VERDICT_MODEL),
+  tool: z.enum(TASK_VERDICT_TOOL),
+  answer: z.enum(TASK_VERDICT_ANSWER),
+  repositoryInspection: z.enum(TASK_VERDICT_INSPECTION),
+  toolCounts: z.strictObject({ requested: z.number().int().min(0), completed: z.number().int().min(0), refused: z.number().int().min(0), failed: z.number().int().min(0) }),
+  /** Evidence sequence numbers behind the tool dimension (bounded). */
+  toolEvidenceSeq: z.array(z.number().int().min(1)).max(8),
+});
+export type TaskVerdict = z.infer<typeof TaskVerdictSchema>;
