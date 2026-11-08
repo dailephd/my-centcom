@@ -1000,7 +1000,7 @@ export interface WorkflowView {
   readonly operations: WorkflowCurrentResponseV1['operations'];
   readonly preferred: WorkflowCurrentResponseV1['preferred'];
   readonly capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity: CaptureFidelity; lineEndingsNormalized: number; attestation: 'USER_ATTESTED_ONLY' } | null;
-  readonly run: { runId: string; lifecycleState: string; consent: string } | null;
+  readonly run: { runId: string; lifecycleState: string; consent: string; failure: { category: string; basis: string; causeDetermined: boolean; correlationId: string } | null } | null;
   readonly ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
   /** The last failure the user should see (connection, capture or insertion), already correlated and actionable. */
   readonly problem: FailureDetailV1 | null;
@@ -1118,7 +1118,7 @@ function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: Failu
     operations: w?.operations ?? [],
     preferred: w?.preferred ?? null,
     capture: cap,
-    run: w?.run ? { runId: w.run.runId, lifecycleState: w.run.lifecycleState, consent: w.run.consent } : null,
+    run: w?.run ? { runId: w.run.runId, lifecycleState: w.run.lifecycleState, consent: w.run.consent, failure: w.run.failure ?? null } : null,
     ret: w?.ret ? { returnId: w.ret.returnId, text: w.ret.text, sha256: w.ret.sha256, bytes: w.ret.bytes, state: w.ret.state, code: w.ret.code, rebinds: w.ret.rebinds } : null,
     problem,
   };

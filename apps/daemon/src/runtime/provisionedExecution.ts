@@ -13,6 +13,7 @@ import type { SqliteLedger } from '../storage/sqliteLedger.js';
 import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 import { createGitObserver, type GitObserver } from '../context/gitObservation.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
+import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
 /**
@@ -104,7 +105,7 @@ export const profilesFor = (devSmokeProfiles: boolean): Readonly<Record<string, 
 
 export type ProvisionErrorCode =
   | 'PROFILE_UNKNOWN' | 'ARGUMENT_INVALID' | 'ALREADY_PROVISIONED' | 'EXECUTABLE_REFUSED' | 'HELPER_UNAVAILABLE' | 'GIT_UNAVAILABLE'
-  | 'CHILD_TEMP_UNAVAILABLE' | 'REGISTRATION_REFUSED' | 'PERSIST_FAILED' | 'NOT_FOUND';
+  | 'TELEMETRY_UNAVAILABLE' | 'CHILD_TEMP_UNAVAILABLE' | 'REGISTRATION_REFUSED' | 'PERSIST_FAILED' | 'NOT_FOUND';
 
 export class ProvisionError extends Error {
   constructor(public readonly code: ProvisionErrorCode) {
@@ -166,9 +167,12 @@ export async function createProvisionedExecution(owners: {
   ledger: SqliteLedger; authority: PairedAuthority; coordinator: DurableIntentCoordinator; now: () => number; projectRoot: string;
   /** SW-061: offer the benign DEV_SMOKE_PROFILES. Default false. */
   devSmokeProfiles?: boolean;
+  /** SW-068: the execution evidence recorder shared with the rest of the daemon. Created here when absent. */
+  telemetry?: ExecutionTelemetry;
 }): Promise<ProvisionedExecution> {
   const { ledger, authority, now, projectRoot } = owners;
   const active = profilesFor(owners.devSmokeProfiles === true);
+  const telemetry = owners.telemetry ?? new ExecutionTelemetry(ledger, now);
   void owners.coordinator;
   const registry: VerifiedCapabilityRegistry = createVerifiedCapabilityRegistry({ now });
   let catalog: OperationCatalog = createOperationCatalog();
@@ -247,7 +251,7 @@ export async function createProvisionedExecution(owners: {
         },
       });
     }
-    executors.set(pluginId, new RunExecutor(ledger, authority, driver, git as GitObserver, now));
+    executors.set(pluginId, new RunExecutor(ledger, authority, driver, git as GitObserver, now, { telemetry, requireTelemetry: true }));
   }
 
   type Req = { pluginId: string; operationId: string; profileId: string; executablePath: string; codeInputPath?: string };
@@ -282,7 +286,14 @@ export async function createProvisionedExecution(owners: {
 
   // ---- startup: re-verify every enabled row against the digests the operator saw -----------------------------------------------------------------
   let enabledAtStartup = 0;
+  try { telemetry.purgeExpired(); } catch { /* retention is best-effort; it runs again at the next start */ }
+  let telemetryOk = true;
+  try { telemetry.assertWritable(); } catch { telemetryOk = false; }
   const rows = ledger.listProvisionedOperations().filter((r) => r.enabled);
+  if (!telemetryOk) {
+    for (const r of rows) { ledger.disableProvisionedOperation(r.pluginId, r.operationId, 'TELEMETRY_UNAVAILABLE', iso()); invalidated.push(`${r.pluginId}/${r.operationId}`); }
+    rows.length = 0;
+  }
   if (rows.length > 0) {
     try { await ensureRuntime(); } catch {
       for (const r of rows) { ledger.disableProvisionedOperation(r.pluginId, r.operationId, 'RUNTIME_UNAVAILABLE', iso()); invalidated.push(`${r.pluginId}/${r.operationId}`); }
@@ -316,6 +327,8 @@ export async function createProvisionedExecution(owners: {
       if (ledger.listProvisionedOperations().some((r) => r.pluginId === a.pluginId && r.operationId === a.operationId)) throw new ProvisionError('ALREADY_PROVISIONED');
       if (registry.get(a.pluginId)) throw new ProvisionError('ALREADY_PROVISIONED'); // the registry has no unregister: one plugin id per daemon lifetime
       validate(a); // a malformed or unreviewed request is refused before the helper, Git or any directory is touched
+      // SW-068 acceptance gate: a real-CLI operation is not enabled unless execution telemetry is initialized and writable (fail closed).
+      try { telemetry.assertWritable(); } catch { throw new ProvisionError('TELEMETRY_UNAVAILABLE'); }
       await ensureRuntime();
       const pinned = await pin(a);
       try {

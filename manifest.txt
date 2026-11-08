@@ -113,6 +113,11 @@ versioned payload types, event models, and plugin manifest interfaces.
   [SW-067, C06 owner directory apps/daemon/src/runtime/] trustedAgentStaging.ts (reviewed whole-tree agent builds, staging, verification), provisionedExecution.ts (staged profiles), bootstrap/setup.ts
     (stage-codex), finiteCliDriver.ts (bounded masked failure diagnostics); tests/real-cli/ (opt-in real-CLI acceptance, outside the npm test globs), tests/fixtures/sw067BoundaryProbe.mjs,
     tests/contracts/sw067-agent-staging.test.mjs. Local state: .switchyard-data/agents/ (staged trees), .switchyard-data/child-tmp/agent-home/<plugin>/ (isolated CLI homes).
+  [SW-068, existing owner directories; new files only inside them] Execution observability (Section 13): packages/contracts/src/executionDiagnostics.ts (taxonomy, export schema), C06
+    runtime/{evidenceRedaction.ts, executionDiagnostics.ts} (generic redaction + classifier + PROVIDER_RULES), boundedProcessHost.ts (trusted incremental observer), plugins/drivers/finiteCliDriver.ts
+    (observer attachment, output profile), C05 runs/runExecutor.ts (evidence before launch, fail closed), C09 storage/{executionTelemetry.ts, sqliteLedger.ts (schema 8 execution_evidence*)},
+    C09/C02 bootstrap (secureMain wiring, `diagnose` command), C01/C11 (category + correlation id in the panel); tests/contracts/sw068-execution-observability.test.mjs and
+    tests/fixtures/sw068FailureCli.mjs (failure-injection harness). Local state: .switchyard-data/diagnostics/ (redacted exports).
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
@@ -310,3 +315,26 @@ Each coding-agent task report must state:
 
 A clean worktree is not sufficient finalization evidence by itself. A deferred capability must be reported
 as NOT_VERIFIED or NOT_IMPLEMENTED; fixture tests never establish real-adapter capabilities.
+
+======================================================================
+13. EXECUTION OBSERVABILITY (MANDATORY BEFORE ANY EXTERNAL EXECUTION; SW-068)
+======================================================================
+
+No operation that starts an external CLI (Codex, Claude Code, or any custom driver) may be enabled, provisioned or launched unless ALL of the following hold. This is an
+acceptance gate, not a recommendation; a change that weakens it is rejected.
+
+  1. Telemetry first: a durable execution-evidence record (storage/executionTelemetry.ts, ledger tables execution_evidence*) is written BEFORE the process exists. If the
+     store cannot be written, the operation is NOT launched and NOT provisioned (fail closed: reason TELEMETRY_UNAVAILABLE).
+  2. Incremental: lifecycle stages, bounded stdout and stderr LINES (in arrival order), parser problems, exit/signal/timeout/kill facts and the last confirmed stage are each
+     committed as they happen, so a crash, kill, timeout or daemon restart never erases what was already recorded.
+  3. Generic taxonomy: every failed or unexplained execution gets ONE classification from the shared set (packages/contracts executionDiagnostics.ts) with its basis
+     (OBSERVED_ERROR_TEXT, OBSERVED_HOST_FACT, INFERRED, NOT_DETERMINED). A known exit code without a known reason is PROCESS_EXIT_FAILURE / NOT_DETERMINED, never a diagnosis.
+     Provider wording lives only in PROVIDER_RULES (runtime/executionDiagnostics.ts); the coordinator, ledger schema and Chrome workflow do not change per provider.
+  4. Privacy: only redacted, bounded text is stored (runtime/evidenceRedaction.ts): no credentials, no prompt text, no model output text, no raw stream. Retention is
+     EVIDENCE_LIMITS.retentionDays (30) enforced at daemon start. The shareable export is `npm run centcom -- diagnose [<run-id>|<corr.id>|latest]`
+     -> .switchyard-data/diagnostics/<correlation-id>.json (the single predictable location). The application shows category + correlation id directly.
+  5. Proof: the failure-injection harness (tests/contracts/sw068-execution-observability.test.mjs and tests/fixtures/sw068FailureCli.mjs) must cover the new driver or
+     output profile - launch failure, invalid executable, stdin failure, structured error, stderr-only error, authentication, TLS, provider rejection, rate limit, sandbox,
+     invalid JSON, abrupt exit, timeout, cancellation, crash, truncation, malformed bytes, embedded secrets - and pass. A new output profile MUST add its PROVIDER_RULES entry
+     (even if empty) so the pin test in that file passes.
+  6. A model-backed or otherwise irreversible real-CLI run is never the way to find out whether logging works; the injection harness is.

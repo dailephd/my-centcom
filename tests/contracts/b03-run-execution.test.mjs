@@ -417,7 +417,7 @@ describe('SW-051 static boundary', () => {
     const ex = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runs', 'runExecutor.ts'), 'utf8');
     assert.doesNotMatch(ex, /child_process|runtime\/|boundedProcessHost|windowsJobSupervisor|plugins\/drivers/);
     const imports = [...ex.matchAll(/^import[^;]*from '([^']+)';/gm)].map((m) => m[1]).sort();
-    assert.deepEqual(imports, ['../storage/sqliteLedger.js', './durableIntentCoordinator.js', '@my-centcom/contracts']);
+    assert.deepEqual(imports, ['../storage/executionTelemetry.js', '../storage/sqliteLedger.js', './durableIntentCoordinator.js', '@my-centcom/contracts']); // SW-068: the evidence recorder (type-only import) joins the ledger as the executor's second storage dependency
     assert.doesNotMatch(strip(readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runs', 'durableIntentCoordinator.ts'), 'utf8')), /runExecutor|child_process|spawn\(/);
     for (const f of ['bootstrap/secureMain.ts', 'bootstrap/main.ts', 'bootstrap/app.ts', 'transports/http/secureRoutes.ts', 'transports/http/dispatch.ts']) {
       assert.doesNotMatch(readFileSync(join(ROOT, 'apps', 'daemon', 'src', ...f.split('/')), 'utf8'), /runExecutor|finiteCliDriver|gitObservation/, f);

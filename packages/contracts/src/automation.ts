@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SchemaVersionV1Schema } from './identity.js';
 import { RunLifecycleStateSchema } from './lifecycle.js';
+import { ExecutionFailureViewSchema } from './executionDiagnostics.js';
 
 /**
  * SW-062 (integrated automation and recovery) contracts. Additive, schema version 1.
@@ -180,7 +181,7 @@ export const WorkflowCurrentResponseV1Schema = z.strictObject({
     state: z.enum(['CAPTURED', 'DISPATCHED', 'EXPIRED']), binding: TabBindingV1Schema, fidelity: CaptureFidelitySchema,
     lineEndingsNormalized: z.number().int().min(0).default(0),
   }).nullable(),
-  run: z.strictObject({ runId: z.string(), lifecycleState: RunLifecycleStateSchema, updatedAt: Iso, consent: ConsentModeSchema }).nullable(),
+  run: z.strictObject({ runId: z.string(), lifecycleState: RunLifecycleStateSchema, updatedAt: Iso, consent: ConsentModeSchema, failure: ExecutionFailureViewSchema.nullable().optional() }).nullable(),
   ret: z.strictObject({
     returnId: z.string(), sha256: Sha256Hex, bytes: z.number().int(), text: z.string(), state: ReturnStateSchema, code: z.string().nullable(), binding: TabBindingV1Schema, rebinds: z.number().int(),
   }).nullable(),

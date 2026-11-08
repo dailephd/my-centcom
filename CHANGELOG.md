@@ -4,6 +4,12 @@ All notable changes to my-centcom (Switchyard) are recorded here. Entries descri
 
 ## [Unreleased] - feature/v0.3.0
 
+### Added (SW-068 execution observability and failure forensics; offline verification only, no model call)
+- Mandatory execution evidence for every external CLI: a durable header is written before the process exists (fail closed otherwise), then lifecycle stages, bounded redacted stdout/stderr lines, parser problems and exit facts are committed incrementally (ledger schema 8), so crashes and restarts keep what was recorded. Redacted export: `npm run centcom -- diagnose`.
+- Generic failure taxonomy (14 categories, each with an observed/inferred/not-determined basis) at the process-host and provider-adapter boundary; Codex wording lives in one additive PROVIDER_RULES entry. The side panel shows the category and the correlation id.
+- Acceptance gate: provisioning and launch refuse when telemetry is unavailable. A 46-test failure-injection suite (real restricted-identity processes, crash by SIGKILL, secrets deliberately embedded) proves each failure leaves useful, secret-free evidence.
+- manifest.txt Section 13, agents.txt Section 11 and claude.txt Section 6 make observability a binding precondition for any real-CLI work.
+
 ### Added (SW-067 real Codex 0.167.0 activation; engineering ready, the one authorized model run FAILED and is not accepted)
 - Codex 0.167.0 is a reviewed WHOLE-TREE build (6 files from the official @openai/codex@0.167.0-win32-x64 package), staged by `npm run centcom -- stage-codex` into an immutable, digest-checked, read-and-execute-only directory for the restricted identity, and re-verified at provisioning, at start and before every launch. A different Codex version is refused, not accepted as equivalent.
 - The Codex profile requires the staged build and keeps the sign-in in the isolated CODEX_HOME as a file (`-c cli_auth_credentials_store=file`).

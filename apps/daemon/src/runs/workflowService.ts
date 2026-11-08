@@ -4,6 +4,7 @@ import type { PairedAuthority, ConsentMode } from '../projects/pairedAuthority.j
 import type { CaptureRow, ReturnStateName, SqliteLedger, ReturnSnapshotRow } from '../storage/sqliteLedger.js';
 import type { Sealer } from '../storage/protectedSecrets.js';
 import { DurableIntentCoordinator, IdempotencyConflictError } from './durableIntentCoordinator.js';
+import type { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 
 /**
  * C05 durable workflow (SW-062). The daemon's SQLite is the single source of truth for "where is the user in capture -> run -> return"; the MV3 worker is
@@ -39,6 +40,8 @@ export class WorkflowService {
     private readonly coordinator: DurableIntentCoordinator,
     private readonly sealer: () => Sealer,
     private readonly now: () => number = Date.now,
+    /** SW-068: lets the workflow show a failed execution's category and correlation id directly. */
+    private readonly telemetry?: ExecutionTelemetry,
   ) {}
 
   private iso(): string { return new Date(this.now()).toISOString(); }
@@ -216,7 +219,7 @@ export class WorkflowService {
       }
       if (c.consumedRunId) {
         const r = this.ledger.getRunForPrincipal(principalId, c.consumedRunId);
-        if (r) run = { runId: r.runId, lifecycleState: r.lifecycleState as never, updatedAt: r.updatedAt, consent: c.consentMode ?? 'LOCAL_CONFIRM' };
+        if (r) run = { runId: r.runId, lifecycleState: r.lifecycleState as never, updatedAt: r.updatedAt, consent: c.consentMode ?? 'LOCAL_CONFIRM', failure: (r.lifecycleState === 'FAILED' || r.lifecycleState === 'UNKNOWN' || r.lifecycleState === 'COMPLETED' || r.lifecycleState === 'CANCELLED') ? (this.telemetry?.describeFailure(r.runId, r.lifecycleState) ?? null) : null };
         const snap = r && r.lifecycleState === 'COMPLETED' ? this.ledger.getReturnSnapshot(principalId, r.runId) : undefined;
         const target = snap ? this.targetOf(snap.returnId) : undefined;
         if (snap && target) {

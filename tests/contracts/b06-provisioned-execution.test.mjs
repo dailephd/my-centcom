@@ -33,7 +33,7 @@ describe('SW-060 ledger: provisioned_operations (schema v6)', () => {
   const row = (over = {}) => ({ pluginId: 'plugin.a', operationId: 'op.a', profileId: 'reference-script-stdin', executablePath: 'C:\\x\\node.exe', executableSha256: sha('e'), codeInputs: ['C:\\x\\s.mjs'], codeInputsSha256: sha('c'), manifestFingerprint: sha('m'), createdAt: '2026-11-06T00:00:00.000Z', ...over });
 
   it('stores only non-secret configuration, lists it back, refuses a duplicate, and disabling is one-way', () => {
-    assert.equal(LEDGER_SCHEMA_VERSION, 7); // SW-062 additive migration 6 -> 7
+    assert.equal(LEDGER_SCHEMA_VERSION, 8); // SW-068 additive migration 7 -> 8 (execution evidence)
     const o = open();
     try {
       o.ledger.insertProvisionedOperation(row(), '2026-11-06T00:00:01.000Z');

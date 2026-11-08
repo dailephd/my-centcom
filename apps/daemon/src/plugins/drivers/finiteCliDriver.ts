@@ -16,7 +16,7 @@ import {
 } from '@my-centcom/contracts';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import { createBoundedProcessHost, DEFAULT_PROCESS_HOST_LIMITS, MAX_PROCESS_HOST_TIMEOUT_MS, ProcessHostError, type ProcessHostResult } from '../../runtime/boundedProcessHost.js';
+import { createBoundedProcessHost, DEFAULT_PROCESS_HOST_LIMITS, MAX_PROCESS_HOST_TIMEOUT_MS, ProcessHostError, type ProcessHostResult, type ProcessObserver } from '../../runtime/boundedProcessHost.js';
 import type { ExecutionIdentity, StdinStatus, WindowsJobSupervisor } from '../../runtime/windows/windowsJobSupervisor.js';
 import type { VerifiedCapabilityRegistry } from '../registry/verifiedCapabilityRegistry.js';
 
@@ -93,6 +93,8 @@ export type LaunchPlan = Readonly<{
   /** SW-052: how the prompt reaches the CLI for this operation (from the pinned manifest). */
   inputTransport: 'ARGV' | 'STDIN' | 'NONE';
   stdinMaxBytes: number | null;
+  /** SW-068: the pinned argv TEMPLATE (never a prompt: stdin/fixed operations contain no placeholder), recorded as launch configuration evidence. */
+  argvTemplate: readonly string[];
   /** SW-052: digest over the pinned code-bearing inputs, or null when none are pinned. */
   codeInputsSha256: string | null;
 }>;
@@ -130,6 +132,10 @@ export interface FiniteCliDriver extends PluginDriver {
   prepare(runId: string, operationId: string): Promise<PrepareResult>;
   /** Settles once the run is over (or was never launched). */
   outcome(runId: string): Promise<DriverRunOutcome>;
+  /** SW-068: the provider output profile (selects provider diagnostic rules and the parser). */
+  readonly outputProfile: OutputProfile;
+  /** SW-068: attaches the incremental evidence sink for a PREPARED run; honoured by the next invoke of that run. */
+  attachObserver(runId: string, observer: ProcessObserver): void;
 }
 
 const INTERPRETERS = new Set(['node', 'nodejs', 'python', 'python3', 'pythonw', 'py', 'powershell', 'pwsh', 'cmd', 'wscript', 'cscript', 'mshta', 'bash', 'sh', 'deno', 'bun', 'ruby', 'perl', 'java', 'javaw', 'php', 'lua']);
@@ -151,6 +157,7 @@ interface RunEntry {
   projectId?: string;
   settled?: Promise<DriverRunOutcome>;
   cancel?: () => Promise<boolean>;
+  observer?: ProcessObserver;
 }
 
 export function createFiniteCliDriver(config: {
@@ -222,6 +229,7 @@ export function createFiniteCliDriver(config: {
       maxOutputBytes: Math.min(ins.operation.maxOutputBytes, DEFAULT_PROCESS_HOST_LIMITS.maxStdoutBytes),
       executionIdentity: supervisor.executionIdentity,
       inputTransport: mode,
+      argvTemplate: Object.freeze([...ins.operation.argvTemplate]),
       stdinMaxBytes: transport === null ? null : transport.maxBytes,
       codeInputsSha256: ins.record.codeInputsSha256,
     });
@@ -253,7 +261,10 @@ export function createFiniteCliDriver(config: {
       if (entry.plan.operationId !== inv.operationId) throw new DriverError('INVOCATION_INVALID');
       entry.invoked = true; // spent before any await: a run id is invoked at most once
       entry.projectId = inv.projectId;
-      const settle = (o: DriverRunOutcome): Promise<DriverRunOutcome> => Promise.resolve(Object.freeze(o));
+      const settle = (o: DriverRunOutcome): Promise<DriverRunOutcome> => {
+        if (o.kind === 'NOT_LAUNCHED') { try { entry.observer?.lifecycle('FAILED_NOT_LAUNCHED', { code: o.code }); } catch { /* evidence is best-effort */ } }
+        return Promise.resolve(Object.freeze(o));
+      };
       if (entry.cancelRequested) {
         entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'CANCELLED_BEFORE_LAUNCH' });
         return receipt(inv);
@@ -301,6 +312,7 @@ export function createFiniteCliDriver(config: {
           },
           ...(trustedEnvironment ? { trustedEnvironment } : {}),
           ...(stdinMode ? { stdin: { maxBytes: entry.plan.stdinMaxBytes as number } } : {}),
+          ...(entry.observer ? { observer: entry.observer } : {}),
         });
       } catch (e) {
         entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof ProcessHostError ? e.code : 'HOST_UNAVAILABLE' });
@@ -321,7 +333,7 @@ export function createFiniteCliDriver(config: {
       entry.cancel = () => host.cancel(inv.runId);
       entry.settled = running.then(
         (r) => Object.freeze(toOutcome(inv, r)),
-        (e) => Object.freeze({ kind: 'NOT_LAUNCHED' as const, code: e instanceof ProcessHostError ? e.code : 'HOST_FAILED' })
+        (e) => { const code = e instanceof ProcessHostError ? e.code : 'HOST_FAILED'; try { entry.observer?.lifecycle('FAILED_NOT_LAUNCHED', { code }); } catch { /* best-effort */ } return Object.freeze({ kind: 'NOT_LAUNCHED' as const, code }); }
       ).finally(() => { void host.close(); });
       return receipt(inv);
     })();
@@ -416,6 +428,11 @@ export function createFiniteCliDriver(config: {
   return Object.freeze({
     pluginId,
     executionIdentity: supervisor.executionIdentity,
+    outputProfile,
+    attachObserver(runId: string, observer: ProcessObserver): void {
+      const e = runs.get(runId);
+      if (e && !e.invoked) e.observer = observer; // only before the run is invoked: evidence is attached to exactly one launch
+    },
     prepare,
     outcome,
     probe,

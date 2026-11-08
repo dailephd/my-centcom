@@ -9,6 +9,7 @@ import { createOperatorConsole, type OperatorActions, type OperatorConsole, type
 import { PrivateDataRootError, assertOrInitializePrivateDataRoot, verifyPrivateDataFiles } from './privateDataRoot.js';
 import { createOperationCatalog, type OperationCatalog } from '../plugins/registry/operationCatalog.js';
 import { createProvisionedExecution, type ProvisionedExecution } from '../runtime/provisionedExecution.js';
+import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import type { OperationEffectResolver } from '../projects/pairedAuthority.js';
 import { PairedAuthority } from '../projects/pairedAuthority.js';
 import { DurableIntentCoordinator } from '../runs/durableIntentCoordinator.js';
@@ -352,7 +353,8 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     const recovered = coordinator.recoverOnStartup(); // exactly once, before any request is accepted
     if (recovered > 0) diag.warn('RUN', 'startup.recover', 'RUNS_MARKED_UNKNOWN', { outcome: 'OK', meta: { count: recovered } });
     // SW-060: with no injected test seam, execution comes ONLY from operator-provisioned, re-verified ledger rows (none = launches nothing).
-    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root, devSmokeProfiles: options.devSmokeProfiles === true });
+    const telemetry = new ExecutionTelemetry(ledger, now); // SW-068: one evidence recorder for provisioning, execution and the workflow view
+    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root, devSmokeProfiles: options.devSmokeProfiles === true, telemetry });
     const rawLauncher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
     // SW-062: execution is observed at its single port. Process internals stay with the C06 owner; this records what was asked and what answered.
     const launcher: QueuedRunLauncher | undefined = rawLauncher === undefined ? undefined : {
@@ -365,7 +367,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     };
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
     // SW-062: the durable workflow. The capture data key is created/unsealed with DPAPI only when the first capture is stored or read.
-    const workflow = new WorkflowService(ledger, authority, coordinator, lazySealer(dataDir, options.dpapi ?? windowsDpapi), now);
+    const workflow = new WorkflowService(ledger, authority, coordinator, lazySealer(dataDir, options.dpapi ?? windowsDpapi), now, telemetry);
     app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();

@@ -14,6 +14,10 @@ import {
 import { windowsDpapi, type Dpapi } from '../storage/protectedSecrets.js';
 import { findGit } from '../runtime/provisionedExecution.js';
 import { stageAgentBuild, StagingError } from '../runtime/trustedAgentStaging.js';
+import { DatabaseSync } from 'node:sqlite';
+import { LEDGER_SCHEMA_VERSION, SqliteLedger } from '../storage/sqliteLedger.js';
+import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
+import { SECURE_DB_FILE_NAME } from './secureMain.js';
 
 /**
  * SW-062 ONE user-invoked setup entrypoint:   npm run centcom -- <command> [options]
@@ -538,6 +542,38 @@ export async function cli(argv: string[], deps: SetupDeps = productionSetupDeps(
         return 0;
       }
       case 'status': for (const [k, v] of Object.entries(status(root, deps))) deps.out(`${k}=${v}`); return 0;
+      case 'diagnose': {
+        // SW-068: the ONE predictable place for a failed execution's evidence. `npm run centcom -- diagnose [<run-id>|<corr.id>|latest]` prints the category and correlation id and
+        // writes the redacted, shareable export to .switchyard-data/diagnostics/<correlation-id>.json. Nothing raw is stored anywhere, so nothing raw can be exported.
+        const key = argv[1] && !argv[1].startsWith('--') ? argv[1] : 'latest';
+        // --data-root <dir> reads another data root (a copy, a test ledger). The ledger is NEVER migrated by this command: opening a ledger would apply pending schema changes, and an
+        // installed daemon that has not been updated would then refuse its own database. An older ledger is reported and left untouched (run `update` first).
+        const dataRootArg = val(argv, '--data-root');
+        const dbFile = join(dataRootArg ? resolve(dataRootArg) : installPaths(root).dataRoot, SECURE_DB_FILE_NAME);
+        if (!existsSync(dbFile)) { deps.out('DIAGNOSE_NO_LEDGER'); return 1; }
+        const peek = new DatabaseSync(dbFile, { readOnly: true });
+        let version = 0;
+        try { version = Number((peek.prepare('PRAGMA user_version').get() as { user_version: number }).user_version); } finally { peek.close(); }
+        if (version !== LEDGER_SCHEMA_VERSION) { deps.out(`DIAGNOSE_LEDGER_VERSION ${version} (this build reads ${LEDGER_SCHEMA_VERSION}); nothing was changed. Run: npm run centcom -- update`); return 1; }
+        const ledger = new SqliteLedger(dbFile);
+        try {
+          const tel = new ExecutionTelemetry(ledger);
+          const runId = key === 'latest' ? ledger.findExecutionEvidenceRun() : key.startsWith('corr.') ? ledger.findExecutionEvidenceRun(key) : key;
+          if (!runId || !ledger.getExecutionEvidence(runId)) { deps.out('DIAGNOSE_NO_EVIDENCE'); return 1; }
+          const ev = ledger.getRunEvidence(runId).lifecycle;
+          const state = ev.length > 0 ? ev[ev.length - 1].state : 'UNKNOWN';
+          const exp = tel.exportEvidence({ runId }, state);
+          if (!exp) { deps.out('DIAGNOSE_NO_EVIDENCE'); return 1; }
+          const dir = join(root, '.switchyard-data', 'diagnostics');
+          mkdirSync(dir, { recursive: true });
+          const file = join(dir, `${exp.correlationId}.json`);
+          writeFileSync(file, JSON.stringify(exp, null, 2));
+          const c = exp.classification;
+          deps.out(`DIAGNOSE correlationId=${exp.correlationId} run=${exp.runId} state=${state} category=${c?.category ?? 'NONE'} basis=${c?.basis ?? '-'} causeDetermined=${c?.causeDetermined ?? false} lastStage=${exp.lastStage} events=${exp.events.length}`);
+          deps.out(`EXPORT ${file}`);
+          return 0;
+        } finally { ledger.close(); }
+      }
       case 'stage-codex': {
         // SW-067: copy the REVIEWED Codex build (every file digest-checked) to an immutable project-local directory the restricted identity can execute. Nothing is run.
         const appData = process.env.APPDATA;

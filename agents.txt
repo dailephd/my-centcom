@@ -79,3 +79,8 @@
 - Version-branch policy (EXPECTED_BRANCH and EXPECTED_STARTING_COMMIT checked first; explicit-path staging; push, PR,
   merge, tag and release each separately authorized): manifest.txt Section 11.
 - Finalization report contents (a clean worktree alone is not evidence): manifest.txt Section 12.
+
+11. EXECUTION OBSERVABILITY (DEFERS TO manifest.txt SECTION 13)
+- Observability is mandatory BEFORE external execution: durable, incremental, redacted execution evidence; fail closed when it cannot be written; the shared failure taxonomy; the
+  failure-injection harness. A real CLI operation may not be enabled, and a real model-backed run may not be requested, until manifest.txt Section 13 holds for it.
+- Never request a model-backed run merely to learn whether logging works.

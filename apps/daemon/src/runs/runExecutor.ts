@@ -1,5 +1,6 @@
 import type { AuthorizedInvocation, CancelReceipt, GitWorkingTreeStateV1, NormalizedEvent, RunLifecycleState, RunReceipt } from '@my-centcom/contracts';
 import { validatedPath } from './durableIntentCoordinator.js';
+import type { ExecutionTelemetry, RunTelemetryHandle } from '../storage/executionTelemetry.js';
 import type { GitObservationRow, LifecycleStateName, OutputEventRow, RunOutcomeInput, SqliteLedger } from '../storage/sqliteLedger.js';
 
 /**
@@ -24,8 +25,11 @@ import type { GitObservationRow, LifecycleStateName, OutputEventRow, RunOutcomeI
 export interface ExecutionDriverPort {
   readonly pluginId: string;
   readonly executionIdentity: string;
+  /** SW-068 (optional): provider output profile, and the incremental evidence sink attachment used for execution telemetry. */
+  readonly outputProfile?: string;
+  attachObserver?(runId: string, observer: ExecutionObserverPort): void;
   prepare(runId: string, operationId: string): Promise<
-    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null } }
+    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null; effectClass?: string; maxOutputBytes?: number; argvTemplate?: readonly string[] } }
     | { ok: false; code: string }
   >;
   invoke(request: AuthorizedInvocation): Promise<RunReceipt>;
@@ -52,6 +56,7 @@ export type DriverOutcomePort =
       stdinBytesWritten: number | null;
       durationMs: number;
       finalMessage: string | null;
+      unparsedLines?: number;
       events: readonly NormalizedEvent[];
     }>;
 
@@ -110,6 +115,21 @@ export function classifyOutcome(current: LifecycleStateName, o: DriverOutcomePor
   }
 }
 
+/** Structural evidence sink handed to the driver (identical in shape to the process host's observer; this module names no runtime module). */
+export interface ExecutionObserverPort {
+  lifecycle(stage: string, data?: Record<string, string | number | boolean | null>): void;
+  chunk(stream: 'stdout' | 'stderr', bytes: Uint8Array): void;
+}
+
+export interface ExecutorTelemetryOptions {
+  readonly telemetry?: ExecutionTelemetry;
+  /**
+   * SW-068 acceptance gate: when true the executor FAILS CLOSED - if execution telemetry cannot be written, no external process is launched (the run ends FAILED with
+   * reason TELEMETRY_UNAVAILABLE before launch intent is committed, or NOT_LAUNCHED_TELEMETRY_UNAVAILABLE if it failed after it). Required for every real-CLI operation.
+   */
+  readonly requireTelemetry?: boolean;
+}
+
 export class RunExecutor {
   private readonly inflight = new Set<string>();
 
@@ -118,7 +138,8 @@ export class RunExecutor {
     private readonly authority: LaunchAuthorizationPort,
     private readonly driver: ExecutionDriverPort,
     private readonly git: GitObserverPort,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly tel: ExecutorTelemetryOptions = {}
   ) {}
 
   private iso(): string {
@@ -145,6 +166,10 @@ export class RunExecutor {
     const prep = await this.driver.prepare(run.runId, run.operationId); // no process
     const before = prep.ok ? await this.git.observe(run.projectId, projectRoot) : undefined; // no agent process
     const nowIso = this.iso();
+    let telemetryReady = true;
+    if (this.tel.requireTelemetry === true) {
+      try { if (!this.tel.telemetry) throw new Error('NO_TELEMETRY'); this.tel.telemetry.assertWritable(); } catch { telemetryReady = false; }
+    }
     let grantId: string | undefined;
     const committed = this.ledger.commitLaunch(principalId, run.runId, nowIso, (ctx) => {
       if (ctx.run.lifecycleState !== 'QUEUED') return { kind: 'REJECT', code: 'NOT_QUEUED' };
@@ -159,6 +184,7 @@ export class RunExecutor {
       const grant = this.authority.authorizeLaunch(ctx.run.principalId, ctx.run.projectId, ctx.run.pluginId, ctx.run.operationId);
       if (!grant) return fail('GRANT_DENIED_AT_LAUNCH');
       if (!prep.ok) return fail(`PREPARE_${prep.code}`);
+      if (!telemetryReady) return fail('TELEMETRY_UNAVAILABLE');
       if (!promptOk) return fail(ctx.promptSnapshot === undefined ? 'PROMPT_SNAPSHOT_MISSING' : 'PROMPT_DIGEST_MISMATCH');
       if (prep.plan.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY' || this.driver.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY') return fail('IDENTITY_UNSUPPORTED');
       if (!before || !before.ok) return fail('GIT_OBSERVATION_FAILED', before ? toGitRow(before, nowIso) : undefined);
@@ -185,7 +211,20 @@ export class RunExecutor {
     if (committed.kind === 'REJECTED') return { kind: 'CONFLICT', code: committed.code };
     if (committed.kind === 'FAILED') {
       const ev = this.ledger.getRunEvidence(run.runId).lifecycle;
-      return { kind: 'FAILED_BEFORE_LAUNCH', runId: run.runId, lifecycleState: 'FAILED', reason: ev[ev.length - 1]?.reason ?? 'FAILED' };
+      const failReason = ev[ev.length - 1]?.reason ?? 'FAILED';
+      // SW-068: a failure BEFORE any process (invalid executable, denied grant, unavailable telemetry...) still leaves a classified evidence record when the store allows it.
+      if (this.tel.telemetry) {
+        try {
+          const zero = '0'.repeat(64);
+          const rt0 = this.tel.telemetry.begin({
+            runId: run.runId, driver: this.driver.pluginId, outputProfile: this.driver.outputProfile ?? null, pluginId: run.pluginId, operationId: run.operationId,
+            executableSha256: prep.ok ? prep.plan.executableSha256 : zero, manifestFingerprint: prep.ok ? prep.plan.manifestFingerprint : zero, prompt: '', config: { prelaunch: true, reason: failReason },
+          });
+          rt0.stage('FAILED_PRELAUNCH', { reason: failReason });
+          rt0.finish({ lifecycleState: 'FAILED', observed: { kind: 'NOT_LAUNCHED', code: failReason } });
+        } catch { /* no evidence store: the lifecycle reason above is still durable */ }
+      }
+      return { kind: 'FAILED_BEFORE_LAUNCH', runId: run.runId, lifecycleState: 'FAILED', reason: failReason };
     }
     if (!prep.ok || grantId === undefined) throw new Error('UNREACHABLE_LAUNCH_STATE');
 
@@ -205,12 +244,35 @@ export class RunExecutor {
       createdAt: this.iso(),
     } as unknown as AuthorizedInvocation;
     let observed: DriverOutcomePort;
-    try {
-      await this.driver.invoke(invocation);
-      observed = await this.driver.outcome(run.runId);
-    } catch (e) {
-      const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'INVOKE_FAILED';
-      observed = { kind: 'NOT_LAUNCHED', code };
+    // SW-068: the evidence header is written BEFORE any external process can exist. When telemetry is required and cannot be written, nothing is launched.
+    let rt: RunTelemetryHandle | undefined;
+    let telemetryFailed = false;
+    if (this.tel.telemetry) {
+      try {
+        const plan = prep.plan;
+        rt = this.tel.telemetry.begin({
+          runId: run.runId, driver: this.driver.pluginId, outputProfile: this.driver.outputProfile ?? null, pluginId: run.pluginId, operationId: run.operationId,
+          executableSha256: plan.executableSha256, manifestFingerprint: plan.manifestFingerprint, prompt: input.promptText,
+          config: {
+            effectClass: plan.effectClass ?? null, executionIdentity: plan.executionIdentity, securityTier: 'PATH_CHECKS_ONLY', timeoutMs: plan.timeoutMs, inputTransport: plan.inputTransport,
+            argvTemplate: plan.argvTemplate ?? null, maxOutputBytes: plan.maxOutputBytes ?? null, promptBytes: Buffer.byteLength(input.promptText, 'utf8'), promptSha256: input.promptSnapshotSha256,
+            codeInputsSha256: plan.codeInputsSha256,
+          },
+        });
+      } catch { telemetryFailed = true; }
+    }
+    if (telemetryFailed && this.tel.requireTelemetry === true) {
+      observed = { kind: 'NOT_LAUNCHED', code: 'TELEMETRY_UNAVAILABLE' };
+    } else {
+      try {
+        if (rt && this.driver.attachObserver) { this.driver.attachObserver(run.runId, rt.observer); rt.stage('DRIVER_INVOKE_REQUESTED'); }
+        await this.driver.invoke(invocation);
+        observed = await this.driver.outcome(run.runId);
+      } catch (e) {
+        const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'INVOKE_FAILED';
+        observed = { kind: 'NOT_LAUNCHED', code };
+        try { rt?.stage('FAILED_INVOKE', { code }); } catch { /* best-effort */ }
+      }
     }
     const after = await this.git.observe(run.projectId, projectRoot);
     const endIso = this.iso();
@@ -244,6 +306,17 @@ export class RunExecutor {
       }));
       return { kind: 'APPLY', states, outcome, events, gitAfter: toGitRow(after, endIso) };
     });
+    if (recorded.kind === 'RECORDED' && summary && rt) {
+      try {
+        rt.stage('OUTCOME_COMMITTED', { state: summary.state, reason: summary.reason });
+        const f = observed.kind === 'FINISHED' ? observed : undefined;
+        rt.finish({
+          lifecycleState: summary.state,
+          observed: observed.kind === 'NOT_LAUNCHED' ? { kind: 'NOT_LAUNCHED', code: observed.code }
+            : f ? { kind: 'FINISHED', processOutcome: f.processOutcome, processLaunched: f.processLaunched, exitCode: f.exitCode, treeTerminated: f.treeTerminated, childTokenVerified: f.childTokenVerified, stdinStatus: f.stdinStatus, hasFinalMessage: f.finalMessage !== null, unparsedLines: f.unparsedLines ?? 0 } : { kind: 'NONE' },
+        });
+      } catch { /* evidence finalization is best-effort; the recorded rows remain and the export recomputes */ }
+    }
     if (recorded.kind !== 'RECORDED' || !summary) return { kind: 'CONFLICT', code: recorded.kind === 'REJECTED' ? recorded.code : 'NOT_FOUND' };
     return {
       kind: 'FINISHED',

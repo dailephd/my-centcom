@@ -30,3 +30,7 @@
 - Respect the structure prohibitions (Section 9) and public/private boundaries (Section 10).
 - Follow the version-branch policy (Section 11): explicit-path staging, no push, PR, merge, tag or release without separate authorization.
 - Report using the finalization requirements (Section 12).
+
+6. EXECUTION OBSERVABILITY (manifest.txt Section 13)
+- Before enabling or launching any external CLI: telemetry must be initialized and writable (it fails closed), stdout/stderr/lifecycle are captured incrementally and redacted, failures
+  carry a taxonomy category and a correlation id (`npm run centcom -- diagnose`), and the failure-injection tests must pass for the driver. Do not weaken them.

@@ -241,7 +241,7 @@ interface WfView {
   version: number; phase: string; connection: string;
   operations: WfOp[]; preferred: { projectId: string; pluginId: string; operationId: string } | null;
   capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity?: string; lineEndingsNormalized?: number } | null;
-  run: { runId: string; lifecycleState: string; consent: string } | null;
+  run: { runId: string; lifecycleState: string; consent: string; failure?: { category: string; basis: string; causeDetermined: boolean; correlationId: string } | null } | null;
   ret: { returnId: string; text: string; sha256: string; bytes: number; state: string; code: string | null; rebinds: number } | null;
   problem: FailureDetailV1 | null;
 }
@@ -316,6 +316,8 @@ function renderWorkflow(v: WfView): void {
   if (v.phase === 'AWAITING_RISK_APPROVAL') lines.push('This operation needs a separate confirmation on this computer. In a terminal run: npm run centcom -- confirm');
   if (v.phase === 'RETURN_STALE') lines.push('Open the conversation where you want the draft, click the toolbar icon there, then "Use this tab for the result" (the operation is not run again). Or click Copy Result and paste it wherever you choose.');
   if (v.run && v.phase !== 'CAPTURED') lines.push(`Run ${v.run.lifecycleState}${v.run.consent === 'RUN_CLICK' ? ' (started by your Run click)' : ''}.`);
+  // SW-068: a failed execution shows its category, whether the cause is known, and the correlation id its evidence is stored under (npm run centcom -- diagnose <id>).
+  if (v.run?.failure) lines.push(`Execution failure: ${v.run.failure.category} (${v.run.failure.causeDetermined ? 'cause observed' : v.run.failure.basis === 'INFERRED' ? 'cause only inferred' : 'cause NOT determined'}). Reference ${v.run.failure.correlationId}; details: npm run centcom -- diagnose ${v.run.failure.correlationId}`);
   if (v.problem) lines.push('', formatFailure(v.problem));
   if (actionFailure && actionFailure.diag?.correlationId !== v.problem?.correlationId) lines.push('', failureText(actionFailure));
   show('wf-status', v.phase === 'CAPTURED' && v.capture?.fidelity === 'PASTED_PLAIN_TEXT' ? 'Captured from your paste. Review the text, then click Run.' : PHASE_TEXT[v.phase] ?? v.phase);

@@ -41,6 +41,16 @@ export type ProcessHostLimits = Readonly<{
   maxArguments: number;
 }>;
 
+/**
+ * SW-068: TRUSTED, in-process evidence sink (never part of a run request). The host reports each lifecycle fact and every output chunk AS IT HAPPENS, so evidence
+ * survives a crash, timeout or kill. Calls are best-effort: an observer failure is swallowed and can never change the execution. A stage name beginning with FAILED_
+ * records a problem without advancing the "last confirmed stage".
+ */
+export interface ProcessObserver {
+  lifecycle(stage: string, data?: Record<string, string | number | boolean | null>): void;
+  chunk(stream: 'stdout' | 'stderr', bytes: Uint8Array): void;
+}
+
 export type ProcessHostRequest = Readonly<{
   runId: string;
   executablePath: string;
@@ -405,6 +415,8 @@ export function createBoundedProcessHost(config: {
   trustedEnvironment?: { containmentRoot: string; entries: Readonly<Record<string, string>> };
   /** TRUSTED, in-process only (SW-052): enables bounded stdin delivery; requires a supervisor. Absent = a request carrying stdin is refused. */
   stdin?: { maxBytes: number };
+  /** TRUSTED (SW-068): incremental evidence sink; see ProcessObserver. */
+  observer?: ProcessObserver;
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
   cancel(runId: string): Promise<boolean>;
@@ -412,6 +424,9 @@ export function createBoundedProcessHost(config: {
 } {
   if (config === null || typeof config !== 'object') fail('CONFIG_INVALID');
   const limits = resolveLimits(config.limits);
+  const observer = config.observer;
+  const obsLife = (stage: string, data?: Record<string, string | number | boolean | null>): void => { try { observer?.lifecycle(stage, data); } catch { /* evidence is best-effort */ } };
+  const obsChunk = (stream: 'stdout' | 'stderr', b: Buffer): void => { try { observer?.chunk(stream, b); } catch { /* evidence is best-effort */ } };
   const supervisor = config.supervisor;
   if (supervisor !== undefined && !WIN) fail('UNSUPPORTED_PLATFORM');
   if (supervisor !== undefined && !isWindowsJobSupervisor(supervisor)) fail('CONFIG_INVALID');
@@ -562,6 +577,7 @@ export function createBoundedProcessHost(config: {
           durationMs: elapsedMs(),
           ...(sev ? { supervision: sev } : {}),
         });
+        obsLife('HOST_SETTLED', { outcome, exitCode: result.exitCode, signal: result.signal, tree: String(result.processTreeTerminated), stdin: sev ? sev.stdinStatus : 'NOT_SUPERVISED', protocol: sev ? sev.protocol : 'NONE', helperFailure: sev?.helperFailureCode ?? null, stdoutTruncated: out.truncated, stderrTruncated: err.truncated, durationMs: result.durationMs });
         if (active?.runId === runId) active = undefined;
         resolve(result);
         resolveDone();
@@ -571,6 +587,7 @@ export function createBoundedProcessHost(config: {
         if (cause !== undefined || exited || settled) return false;
         cause = why;
         killIssued = true;
+        obsLife('FAILED_KILL_ISSUED', { cause: why, elapsedMs: elapsedMs() });
         try { child?.kill(); } catch { /* the exit/close events decide the outcome */ }
         const escalate = setTimeout(() => {
           if (exited || settled) return;
@@ -582,7 +599,8 @@ export function createBoundedProcessHost(config: {
         return true;
       };
 
-      const collect = (s: typeof out, limit: number) => (chunk: Buffer): void => {
+      const collect = (s: typeof out, limit: number, which: 'stdout' | 'stderr') => (chunk: Buffer): void => {
+        if (!s.truncated) obsChunk(which, chunk.length > limit - s.len ? chunk.subarray(0, Math.max(0, limit - s.len)) : chunk);
         if (s.truncated) return;
         const room = limit - s.len;
         if (chunk.length > room) {
@@ -598,6 +616,7 @@ export function createBoundedProcessHost(config: {
 
       ctl.requestKill = (why) => issueKill(why);
 
+      obsLife('HOST_ACCEPTED', { stdinBytes: stdinBytes ? stdinBytes.length : 0, timeoutMs: limits.timeoutMs, supervised: supervisor !== undefined });
       try {
         if (supervisor) {
           supervised = supervisor.spawn({ exe, sha256: config.approvedExecutableSha256, cwd, args, env, ...(stdinBytes ? { stdin: stdinBytes } : {}) });
@@ -612,21 +631,25 @@ export function createBoundedProcessHost(config: {
             stdio: ['ignore', 'pipe', 'pipe'],
           });
         }
-      } catch {
+      } catch (e) {
         spawnFailed = true;
+        obsLife('FAILED_SPAWN', { code: String((e as { code?: unknown })?.code ?? (e as Error)?.name ?? 'THROWN').slice(0, 40), phase: 'SYNC' });
         finish();
         return;
       }
+      obsLife('SPAWN_REQUESTED');
       const c = child;
-      c.once('spawn', () => { spawned = true; });
-      c.once('error', () => {
+      c.once('spawn', () => { spawned = true; obsLife('PROCESS_SPAWNED'); });
+      c.once('error', (e: unknown) => {
+        obsLife('FAILED_SPAWN', { code: String((e as { code?: unknown })?.code ?? 'ERROR').slice(0, 40), phase: spawned ? 'AFTER_SPAWN' : 'ASYNC' });
         if (!spawned) { spawnFailed = true; finish(); }
       });
-      c.stdout?.on('data', collect(out, limits.maxStdoutBytes));
-      c.stderr?.on('data', collect(err, limits.maxStderrBytes));
+      c.stdout?.on('data', collect(out, limits.maxStdoutBytes, 'stdout'));
+      c.stderr?.on('data', collect(err, limits.maxStderrBytes, 'stderr'));
       c.stdout?.on('error', () => undefined);
       c.stderr?.on('error', () => undefined);
       c.once('exit', (code, signal) => {
+        obsLife('PROCESS_EXITED', { code: code ?? null, signal: signal ?? null, elapsedMs: elapsedMs() });
         exited = true;
         exitCode = code;
         exitSignal = signal;

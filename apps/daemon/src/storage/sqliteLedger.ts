@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 7;
+export const LEDGER_SCHEMA_VERSION = 8;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -285,6 +285,47 @@ CREATE TABLE workflow_preferences (
 );
 `;
 
+/**
+ * Additive migration 7 -> 8 (SW-068): EXECUTION EVIDENCE. One header row per launched run is written BEFORE any external process exists (fail closed when it cannot be),
+ * and every later lifecycle step, bounded redacted stdout/stderr line and parser problem is appended as its own committed row, so a crash, timeout or daemon restart keeps
+ * everything recorded so far. Rows hold REDACTED, bounded text only (see evidenceRedaction.ts); retention is enforced by purgeExecutionEvidence.
+ */
+export const MIGRATION_V8_SQL = `
+CREATE TABLE execution_evidence (
+  run_id TEXT PRIMARY KEY REFERENCES run_intents(run_id),
+  correlation_id TEXT NOT NULL UNIQUE CHECK (correlation_id GLOB 'corr.*'),
+  created_at TEXT NOT NULL,
+  driver TEXT NOT NULL,
+  output_profile TEXT,
+  plugin_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  executable_sha256 TEXT NOT NULL CHECK (length(executable_sha256) = 64),
+  manifest_fingerprint TEXT NOT NULL,
+  config_json TEXT NOT NULL CHECK (length(config_json) <= 4096),
+  last_stage TEXT NOT NULL,
+  classification_json TEXT CHECK (classification_json IS NULL OR length(classification_json) <= 2048),
+  finalized_at TEXT
+);
+CREATE TABLE execution_evidence_events (
+  run_id TEXT NOT NULL REFERENCES execution_evidence(run_id),
+  seq INTEGER NOT NULL CHECK (seq >= 1),
+  ts TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('LIFECYCLE','STDOUT','STDERR','PARSER','NOTE')),
+  stage TEXT,
+  data TEXT NOT NULL CHECK (length(data) <= 1024),
+  truncated INTEGER NOT NULL CHECK (truncated IN (0,1)),
+  PRIMARY KEY (run_id, seq)
+);
+CREATE TRIGGER execution_evidence_events_no_update BEFORE UPDATE ON execution_evidence_events BEGIN SELECT RAISE(ABORT, 'EVIDENCE_EVENT_APPEND_ONLY'); END;
+CREATE TABLE execution_telemetry_probe (token TEXT PRIMARY KEY, written_at TEXT NOT NULL);
+`;
+
+export interface ExecutionEvidenceHeader {
+  runId: string; correlationId: string; createdAt: string; driver: string; outputProfile: string | null; pluginId: string; operationId: string;
+  executableSha256: string; manifestFingerprint: string; configJson: string; lastStage: string; classificationJson: string | null; finalizedAt: string | null;
+}
+export interface ExecutionEvidenceEventRow { seq: number; ts: string; kind: string; stage: string | null; data: string; truncated: boolean }
+
 export type ConsentModeName = 'LOCAL_CONFIRM' | 'RUN_CLICK';
 
 export interface InstallationRow {
@@ -559,6 +600,7 @@ export class SqliteLedger {
           if (from < 5) this.db.exec(MIGRATION_V5_SQL);
           if (from < 6) this.db.exec(MIGRATION_V6_SQL);
           if (from < 7) this.db.exec(MIGRATION_V7_SQL);
+          if (from < 8) this.db.exec(MIGRATION_V8_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -567,6 +609,64 @@ export class SqliteLedger {
         throw err;
       }
     }
+  }
+
+  // ---- execution evidence (SW-068) ------------------------------------------------------------------------------------------------------
+  /** Proves the evidence store is writable AND readable right now (a committed write, read back, removed). Throws when it is not. */
+  telemetryProbe(nowIso: string): void {
+    const token = `probe.${nowIso}.${Math.random().toString(36).slice(2, 10)}`;
+    this.db.prepare('INSERT INTO execution_telemetry_probe (token, written_at) VALUES (?, ?)').run(token, nowIso);
+    const back = this.db.prepare('SELECT token FROM execution_telemetry_probe WHERE token = ?').get(token) as { token: string } | undefined;
+    this.db.prepare('DELETE FROM execution_telemetry_probe WHERE token = ?').run(token);
+    if (!back || back.token !== token) throw new Error('TELEMETRY_READBACK_FAILED');
+  }
+
+  beginExecutionEvidence(h: Omit<ExecutionEvidenceHeader, 'classificationJson' | 'finalizedAt'>): void {
+    this.db.prepare('INSERT INTO execution_evidence (run_id, correlation_id, created_at, driver, output_profile, plugin_id, operation_id, executable_sha256, manifest_fingerprint, config_json, last_stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(h.runId, h.correlationId, h.createdAt, h.driver, h.outputProfile, h.pluginId, h.operationId, h.executableSha256, h.manifestFingerprint, h.configJson, h.lastStage);
+  }
+
+  /** One committed row per call (WAL): survives a crash of this process right after it returns. Also advances the last confirmed stage when `stage` is given. */
+  appendExecutionEvidence(runId: string, ev: { ts: string; kind: string; stage?: string; data: string; truncated?: boolean }): number {
+    const row = this.db.prepare('INSERT INTO execution_evidence_events (run_id, seq, ts, kind, stage, data, truncated) SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ? FROM execution_evidence_events WHERE run_id = ? RETURNING seq')
+      .get(runId, ev.ts, ev.kind, ev.stage ?? null, ev.data, ev.truncated ? 1 : 0, runId) as { seq: number };
+    if (ev.stage) this.db.prepare('UPDATE execution_evidence SET last_stage = ? WHERE run_id = ?').run(ev.stage, runId);
+    return row.seq;
+  }
+
+  finalizeExecutionEvidence(runId: string, classificationJson: string, nowIso: string): void {
+    this.db.prepare('UPDATE execution_evidence SET classification_json = ?, finalized_at = ? WHERE run_id = ?').run(classificationJson, nowIso, runId);
+  }
+
+  getExecutionEvidence(runId: string): { header: ExecutionEvidenceHeader; events: ExecutionEvidenceEventRow[] } | undefined {
+    const h = this.db.prepare('SELECT * FROM execution_evidence WHERE run_id = ?').get(runId) as Record<string, unknown> | undefined;
+    if (!h) return undefined;
+    const events = (this.db.prepare('SELECT seq, ts, kind, stage, data, truncated FROM execution_evidence_events WHERE run_id = ? ORDER BY seq').all(runId) as Array<Record<string, unknown>>)
+      .map((e) => ({ seq: e.seq as number, ts: e.ts as string, kind: e.kind as string, stage: (e.stage as string | null) ?? null, data: e.data as string, truncated: e.truncated === 1 }));
+    return {
+      header: {
+        runId: h.run_id as string, correlationId: h.correlation_id as string, createdAt: h.created_at as string, driver: h.driver as string, outputProfile: (h.output_profile as string | null) ?? null,
+        pluginId: h.plugin_id as string, operationId: h.operation_id as string, executableSha256: h.executable_sha256 as string, manifestFingerprint: h.manifest_fingerprint as string,
+        configJson: h.config_json as string, lastStage: h.last_stage as string, classificationJson: (h.classification_json as string | null) ?? null, finalizedAt: (h.finalized_at as string | null) ?? null,
+      },
+      events,
+    };
+  }
+
+  /** The run id whose evidence carries this correlation id, or (no argument) the most recently started execution. */
+  findExecutionEvidenceRun(correlationId?: string): string | undefined {
+    const r = (correlationId
+      ? this.db.prepare('SELECT run_id FROM execution_evidence WHERE correlation_id = ?').get(correlationId)
+      : this.db.prepare('SELECT run_id FROM execution_evidence ORDER BY created_at DESC, rowid DESC LIMIT 1').get()) as { run_id: string } | undefined;
+    return r?.run_id;
+  }
+
+  /** Retention: deletes evidence (events first) created before the cut-off. Returns the number of executions removed. */
+  purgeExecutionEvidence(beforeIso: string): number {
+    return this.immediate(() => {
+      this.db.prepare('DELETE FROM execution_evidence_events WHERE run_id IN (SELECT run_id FROM execution_evidence WHERE created_at < ?)').run(beforeIso);
+      return Number(this.db.prepare('DELETE FROM execution_evidence WHERE created_at < ?').run(beforeIso).changes);
+    });
   }
 
   close(): void {

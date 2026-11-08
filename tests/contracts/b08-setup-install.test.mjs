@@ -124,7 +124,7 @@ describe('SW-062 schema migration 6 -> 7 (real SQLite)', () => {
       new SqliteLedger(f).close();
       const r = new DatabaseSync(f);
       // shape the database back to v6 exactly (drop only the v7 artefacts), then put real v6 data in
-      r.exec('DROP TABLE return_targets; DROP TABLE return_receipts; DROP TABLE workflow_preferences; DROP TABLE capture_snapshots; DROP TABLE installations; DROP TRIGGER grants_run_click_read_only_insert; DROP TRIGGER grants_consent_immutable; ALTER TABLE grants DROP COLUMN consent_mode; PRAGMA user_version=6');
+      r.exec('DROP TABLE execution_evidence_events; DROP TABLE execution_evidence; DROP TABLE execution_telemetry_probe; DROP TABLE return_targets; DROP TABLE return_receipts; DROP TABLE workflow_preferences; DROP TABLE capture_snapshots; DROP TABLE installations; DROP TRIGGER grants_run_click_read_only_insert; DROP TRIGGER grants_consent_immutable; ALTER TABLE grants DROP COLUMN consent_mode; PRAGMA user_version=6');
       r.exec("INSERT INTO projects VALUES ('project.m','C:\\\\m','2026-01-01T00:00:00.000Z'); INSERT INTO principals VALUES ('prin.m','chrome-extension://" + 'a'.repeat(32) + "','" + 'b'.repeat(64) + "','2099-01-01T00:00:00.000Z',1); INSERT INTO grants VALUES ('grant.m','prin.m','project.m','plugin.m','op.m','read','2099-01-01T00:00:00.000Z',1)");
       r.close();
       assert.ok(MIGRATION_V7_SQL.includes('CREATE TABLE installations'));
@@ -135,7 +135,7 @@ describe('SW-062 schema migration 6 -> 7 (real SQLite)', () => {
       } finally { l.close(); }
       const c = new DatabaseSync(f);
       try {
-        assert.equal(c.prepare('PRAGMA user_version').get().user_version, 7);
+        assert.equal(c.prepare('PRAGMA user_version').get().user_version, 8);
         assert.throws(() => c.exec("UPDATE grants SET max_effect_class='destructive' WHERE grant_id='grant.m'"), /GRANT_SCOPE_IMMUTABLE/);
         assert.throws(() => c.exec("UPDATE grants SET consent_mode='RUN_CLICK' WHERE grant_id='grant.m'"), /GRANT_SCOPE_IMMUTABLE/);
       } finally { c.close(); }
