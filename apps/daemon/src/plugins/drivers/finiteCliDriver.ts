@@ -426,8 +426,29 @@ export function createFiniteCliDriver(config: {
   });
 }
 
-/** Provider-specific parser (codex-exec-jsonl-v1). Bounded; every unrecognized line is kept as data, never executed or trusted. */
-function parseCodexExecJsonl(inv: AuthorizedInvocation, r: ProcessHostResult, now: () => number): { events: NormalizedEvent[]; finalMessage: string | null; unparsedLines: number } {
+/**
+ * SW-066: the assistant text of one completed item, EXACTLY as the CLI wrote it (no trimming, joining separators or normalization). Two shapes were observed from
+ * real Codex runs across versions and both are accepted, so a CLI update that switches shape does not silently turn every run into NO_FINAL_TEXT:
+ *   {type:'agent_message', text}                                   (SW-024/025)
+ *   {type:'message', role:'assistant', content:[{type:'text'|'output_text', text}, ...]}   (SW-003; the parts are concatenated in order, nothing between them)
+ * Anything else (a user message, a reasoning item, a part of another kind) yields undefined and is kept only as a bounded event, never as the final message.
+ */
+function assistantText(item: Record<string, unknown> | undefined): string | undefined {
+  if (!item) return undefined;
+  if (item.type === 'agent_message') return typeof item.text === 'string' ? item.text : undefined;
+  if (item.type === 'message' && item.role === 'assistant' && Array.isArray(item.content) && item.content.length > 0) {
+    let out = '';
+    for (const part of item.content) {
+      if (!isObj(part) || (part.type !== 'text' && part.type !== 'output_text') || typeof part.text !== 'string') return undefined; // a part this parser does not understand: not guessed
+      out += part.text;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+/** Provider-specific parser (codex-exec-jsonl-v1). Bounded; every unrecognized line is kept as data, never executed or trusted. Exported for the pure fidelity tests. */
+export function parseCodexExecJsonl(inv: AuthorizedInvocation, r: ProcessHostResult, now: () => number): { events: NormalizedEvent[]; finalMessage: string | null; unparsedLines: number } {
   const events: NormalizedEvent[] = [];
   let session: string | undefined;
   let finalMessage: string | null = null;
@@ -468,8 +489,8 @@ function parseCodexExecJsonl(inv: AuthorizedInvocation, r: ProcessHostResult, no
       }
       case 'item.started':
       case 'item.completed':
-        if (item?.type === 'agent_message' && frame.type === 'item.completed' && typeof item.text === 'string') {
-          const b = bounded(item.text);
+        if (frame.type === 'item.completed' && assistantText(item) !== undefined) {
+          const b = bounded(assistantText(item) as string);
           finalMessage = b.text;
           push('agent_message', { text: b.text, truncated: b.truncated });
         } else if (item?.type === 'command_execution') {

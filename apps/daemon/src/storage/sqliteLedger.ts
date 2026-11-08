@@ -532,8 +532,10 @@ export class SqliteLedger {
   constructor(dbPath: string) {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA foreign_keys=ON');
-    this.db.exec('PRAGMA journal_mode=WAL');
+    // SW-066: the busy timeout must be in force BEFORE the journal-mode switch. Several processes opening a fresh database at once make that switch take a short
+    // exclusive lock; with the timeout set afterwards the losers failed at once with SQLITE_BUSY ("database is locked", seen as an intermittent b02-multiwriter failure).
     this.db.exec('PRAGMA busy_timeout=5000');
+    this.db.exec('PRAGMA journal_mode=WAL');
     const row = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
     if (row.user_version > LEDGER_SCHEMA_VERSION) {
       this.db.close();

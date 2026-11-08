@@ -32,6 +32,10 @@ const DRIVE = process.env.SystemDrive ?? SYSTEM_ROOT.slice(0, 2);
 const ICACLS = join(SYSTEM_ROOT, 'System32', 'icacls.exe');
 const CODEX_SRC = join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
 const TRUSTED_CODEX_SHA256 = '9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42'; // codex-cli 0.166.0 as recorded by SW-022..050
+// SW-066: a SECOND build was measured on this machine (npm @openai/codex 0.167.0). It is a CANDIDATE, not a pin: its identity is verified independently of this
+// repository (Windows Authenticode signature: Valid, publisher "OpenAI OpCo, LLC", checked below on every run), but making it the pin that real runs require is a
+// Global Planner / user decision recorded in the SW-066 report. Until then real runs stay skipped for any build that is not TRUSTED_CODEX_SHA256.
+const CANDIDATE_CODEX_BUILDS = Object.freeze({ edfdd48f8b458af0906e507b4cb05217b326c3d6e515e9f024e05e3b8d650f70: 'codex-cli 0.167.0' });
 const CODEX_CAP = 6;
 // The six-invocation budget of SW-053 is fully spent (see .switchyard-dev/cache/sw053/logs/codex-invocations.txt). Real installed-CLI runs are OPT-IN
 // (SW053_RUN_INSTALLED_CLI=1) so that the regular suite never spends or exceeds it; every spawn-free refusal below always runs.
@@ -140,6 +144,18 @@ describe('SW-053 Track A: installed Codex CLI, non-model metadata operations thr
     if (!installed) return t.skip('installed codex.exe not found');
     if (identity !== 'TRUSTED') return t.skip(NEEDS_TRUSTED());
     assert.equal(measuredSha, TRUSTED_CODEX_SHA256);
+  });
+  it('SW-066 independent integrity of the installed build: a recognised build carries a VALID vendor Authenticode signature (reads the file; never executes it)', (t) => {
+    if (!installed) return t.skip('installed codex.exe not found');
+    const known = identity === 'TRUSTED' ? 'codex-cli 0.166.0 (pinned)' : CANDIDATE_CODEX_BUILDS[measuredSha];
+    if (!known) return t.skip(`UNRECOGNISED_CODEX_BUILD sha256=${measuredSha}: neither the pin nor a recorded candidate; nothing to verify against.`);
+    // Operating-system signature check on the exact file that was measured (the scratch copy keeps the signature: it is a byte-identical copy).
+    const ps = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const out = execFileSync(ps, ['-NoProfile', '-NonInteractive', '-Command', "$s = Get-AuthenticodeSignature -LiteralPath $env:SW066_FILE; $s.Status.ToString() + '|' + $s.SignerCertificate.Subject"], { windowsHide: true, shell: false, encoding: 'utf8', timeout: 60000, env: { ...process.env, SW066_FILE: codexCopy } }).trim();
+    const [status, subject] = out.split('|');
+    assert.equal(status, 'Valid', 'the vendor signature must verify');
+    assert.match(subject, /(^|, )O="?OpenAI OpCo, LLC"?(,|$)/, 'signed by the vendor organisation');
+    log(`identity ${known} sha256=${measuredSha} authenticode=${status} real-runs=${identity === 'TRUSTED' ? 'ALLOWED' : 'GATED_PENDING_PIN_DECISION'}`);
   });
   for (const [label, opId, expect] of [['version', 'op.version', /codex-cli 0\.166\.0/], ['help', 'op.help', /Usage: codex/]]) {
     it(`${label}: pinned digest, fixed argv, restricted Job process, durable record, Git before/after`, async (t) => {

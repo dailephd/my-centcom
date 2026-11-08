@@ -12,7 +12,7 @@ import { DurableIntentCoordinator } from '../../apps/daemon/dist/runs/durableInt
 import { RunExecutor } from '../../apps/daemon/dist/runs/runExecutor.js';
 import { createVerifiedCapabilityRegistry } from '../../apps/daemon/dist/plugins/registry/verifiedCapabilityRegistry.js';
 import { createOperationCatalogFromRegistry } from '../../apps/daemon/dist/plugins/registry/registryOperationCatalog.js';
-import { createFiniteCliDriver, PROMPT_PLACEHOLDER } from '../../apps/daemon/dist/plugins/drivers/finiteCliDriver.js';
+import { createFiniteCliDriver, parseCodexExecJsonl, PROMPT_PLACEHOLDER } from '../../apps/daemon/dist/plugins/drivers/finiteCliDriver.js';
 import { createGitObserver } from '../../apps/daemon/dist/context/gitObservation.js';
 import { createBoundedProcessHost, ProcessHostError } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
 import { createWindowsJobSupervisor, HelperProtocolDecoder, encodeFrame, encodeLaunchRequest } from '../../apps/daemon/dist/runtime/windows/windowsJobSupervisor.js';
@@ -638,5 +638,47 @@ describe('SW-052 static boundary', () => {
     assert.equal((cs.match(/StdinWriter/g) ?? []).length >= 2, true);
     assert.doesNotMatch(cs, /SendText\([^;]*req\.Stdin(?!\.Length)/, 'no control frame is built from the input bytes (only their count)');
     assert.doesNotMatch(cs, /File\.(Write|Append)[^;]*Stdin/);
+  });
+});
+
+describe('SW-066 provider-neutral decoding of the CLI final message: exact text, no reconstruction', () => {
+  const inv = { runId: 'run.' + 'a'.repeat(32), projectId: 'project.sw066', pluginId: 'plugin.sw066', operationId: 'op.sw066' };
+  const decode = (frames, over = {}) => parseCodexExecJsonl(inv, { outcome: 'EXITED', exitCode: 0, stdoutUtf8: frames.map((f) => (typeof f === 'string' ? f : JSON.stringify(f))).join('\n') + '\n', ...over }, () => 1_700_000_000_000);
+  // Text with everything a naive decoder or normalizer would damage: fences, tabs, CRLF inside the text, blank lines, surrounding spaces, Unicode, a backslash and a quote.
+  const TEXT = '  ```ts\r\n\tconst s = "é 世界 🚀 \\\\ ";\r\n```\n\n\n~~~\n  tail  \n';
+  it('both observed item shapes yield the text byte for byte; the terminal LF and every inner control character survive', () => {
+    for (const item of [
+      { id: 'item_0', type: 'agent_message', text: TEXT },
+      { id: 'item_0', type: 'message', role: 'assistant', content: [{ type: 'text', text: TEXT.slice(0, 20) }, { type: 'output_text', text: TEXT.slice(20) }] },
+    ]) {
+      const r = decode([{ type: 'thread.started', thread_id: 't' }, { type: 'turn.started' }, { type: 'item.completed', item }, { type: 'turn.completed', usage: {} }]);
+      assert.deepEqual(Buffer.from(r.finalMessage, 'utf8'), Buffer.from(TEXT, 'utf8'));
+      const ev = r.events.find((e) => e.eventKind === 'agent_message');
+      assert.equal(ev.payload.text, TEXT); assert.equal(ev.payload.truncated, false);
+    }
+  });
+  it('frames separated by CRLF still decode (the frame separator is not part of the text)', () => {
+    const line = JSON.stringify({ type: 'item.completed', item: { id: 'i', type: 'agent_message', text: 'a\nb' } });
+    assert.equal(decode([], { stdoutUtf8: line + '\r\n' }).finalMessage, 'a\nb');
+  });
+  it('what is NOT an assistant message is never promoted to the final message: user messages, unknown parts, started items, other item kinds', () => {
+    const none = (items, type = 'item.completed') => assert.equal(decode(items.map((item) => ({ type, item }))).finalMessage, null, JSON.stringify(items).slice(0, 80));
+    none([{ id: 'i', type: 'message', role: 'user', content: [{ type: 'text', text: 'x' }] }]);
+    none([{ id: 'i', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'x' }, { type: 'image', url: 'u' }] }], 'item.completed'); // a part not understood: not guessed
+    none([{ id: 'i', type: 'message', role: 'assistant', content: [] }]);
+    none([{ id: 'i', type: 'reasoning', text: 'secret thoughts' }]);
+    none([{ id: 'i', type: 'agent_message', text: 'partial' }], 'item.started');
+    none([{ id: 'i', type: 'agent_message', text: 42 }]);
+  });
+  it('the LAST completed assistant message is the final one; an over-long one is flagged truncated (the return policy then refuses it) and never presented as complete', () => {
+    const r = decode([{ type: 'item.completed', item: { id: '1', type: 'agent_message', text: 'first' } }, { type: 'item.completed', item: { id: '2', type: 'agent_message', text: 'x'.repeat(9000) } }]);
+    assert.equal(r.finalMessage.length, 8192);
+    assert.equal(r.events.filter((e) => e.eventKind === 'agent_message').at(-1).payload.truncated, true);
+    const ok = decode([{ type: 'item.completed', item: { id: '2', type: 'agent_message', text: 'y'.repeat(8192) } }]);
+    assert.equal(ok.events.find((e) => e.eventKind === 'agent_message').payload.truncated, false, 'exactly the limit is complete');
+  });
+  it('non-JSON and unknown frames are kept only as bounded data; they never become the final message', () => {
+    const r = decode(['not json at all', { type: 'some.future.frame', item: { type: 'agent_message', text: 'ignored' } }, { type: 'error', message: 'boom' }]);
+    assert.equal(r.finalMessage, null); assert.equal(r.unparsedLines, 1);
   });
 });
