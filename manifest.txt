@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
+# Revision: 2026-11-08 (SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -341,3 +341,11 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
      invalid JSON, abrupt exit, timeout, cancellation, crash, truncation, malformed bytes, embedded secrets - and pass. A new output profile MUST add its PROVIDER_RULES entry
      (even if empty) so the pin test in that file passes.
   6. A model-backed or otherwise irreversible real-CLI run is never the way to find out whether logging works; the injection harness is.
+  7. Task verdict (SW-071): "process exited 0" is never "task succeeded". Acceptance reports four SEPARATE dimensions (process, model, tool, answer; contracts TaskVerdictSchema,
+     assessTaskVerdict and PROVIDER_TOOL_RULES in runtime/executionDiagnostics.ts, where provider tool wording lives). A refused tool call can never be reported as repository
+     inspection; repositoryInspection is PROVEN only for a completed tool call AND an answer matching ground truth computed independently of the model.
+  8. Acceptance evidence retention (SW-071): an acceptance run runs every independent check even when one fails, writes its verdict before the final assertion, and keeps its
+     redacted evidence and the scratch (ledger, immutable result, repository) of any run that reached the model. Cleanup is a deliberate, confirmed operation that refuses during
+     acceptance and cannot target evidence (tests/fixtures/sw071AcceptanceRecorder.mjs); only evidence older than EVIDENCE_LIMITS.retentionDays may be purged.
+  9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
+     SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.
