@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 8;
+export const LEDGER_SCHEMA_VERSION = 9;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -557,6 +557,79 @@ export type ReserveIntentResult =
 
 export type RedeemResult = 'OK' | 'INVALID' | 'EXPIRED' | 'LOCKED' | 'USED' | 'ORIGIN';
 
+/**
+ * Schema version 9 (SW-080): the coding workflow's durable state. Three tables, all owned here (C09):
+ *   coding_grants   - one row per scoped authority (INSPECT, PROPOSE, APPLY, TEST, GIT_READ, COMMIT). A grant is bound to a principal, a project, ONE run, ONE operation and its matching effect class;
+ *                     it expires, can be revoked, and (for APPLY and COMMIT) is single-use. No operation implies another.
+ *   coding_proposals- an immutable change proposal (canonical JSON + digest) bound to a run and a project snapshot. Only its status moves, along an explicit lifecycle.
+ *   coding_events   - append-only, hash-chained decision and lifecycle evidence. Rows can be neither updated nor deleted.
+ */
+export const MIGRATION_V9_SQL = `
+CREATE TABLE coding_grants (
+  grant_id TEXT PRIMARY KEY CHECK (grant_id GLOB 'cgrant.*'),
+  principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+  project_id TEXT NOT NULL REFERENCES projects(project_id),
+  run_id TEXT NOT NULL CHECK (length(run_id) BETWEEN 5 AND 200),
+  operation TEXT NOT NULL CHECK (operation IN ('INSPECT','PROPOSE','APPLY','TEST','GIT_READ','COMMIT')),
+  effect_class TEXT NOT NULL CHECK (effect_class IN ('read','propose','write_project','execute','git_commit')),
+  scope_json TEXT NOT NULL CHECK (length(scope_json) <= 2048),
+  single_use INTEGER NOT NULL CHECK (single_use IN (0,1)),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  revoked_at TEXT,
+  CHECK ((operation IN ('INSPECT','GIT_READ') AND effect_class = 'read') OR (operation = 'PROPOSE' AND effect_class = 'propose') OR (operation = 'APPLY' AND effect_class = 'write_project')
+    OR (operation = 'TEST' AND effect_class = 'execute') OR (operation = 'COMMIT' AND effect_class = 'git_commit')),
+  CHECK (operation NOT IN ('APPLY','COMMIT') OR single_use = 1)
+);
+CREATE INDEX coding_grants_lookup ON coding_grants (principal_id, project_id, run_id, operation);
+CREATE TABLE coding_proposals (
+  proposal_id TEXT PRIMARY KEY CHECK (proposal_id GLOB 'prop.*'),
+  run_id TEXT NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(project_id),
+  principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+  digest TEXT NOT NULL CHECK (length(digest) = 64),
+  base_head TEXT NOT NULL CHECK (length(base_head) BETWEEN 7 AND 64),
+  canonical_json TEXT NOT NULL CHECK (length(canonical_json) <= 524288),
+  effect_json TEXT NOT NULL CHECK (length(effect_json) <= 4096),
+  status TEXT NOT NULL CHECK (status IN ('SUBMITTED','APPROVED','REJECTED','APPLYING','APPLIED','APPLY_UNCERTAIN','ROLLED_BACK','ROLLBACK_INCOMPLETE')),
+  created_at TEXT NOT NULL,
+  status_at TEXT NOT NULL,
+  UNIQUE (run_id, digest)
+);
+CREATE TRIGGER coding_proposals_immutable BEFORE UPDATE OF proposal_id, run_id, project_id, principal_id, digest, base_head, canonical_json, effect_json, created_at ON coding_proposals
+  BEGIN SELECT RAISE(ABORT, 'PROPOSAL_IMMUTABLE'); END;
+CREATE TRIGGER coding_proposals_no_delete BEFORE DELETE ON coding_proposals BEGIN SELECT RAISE(ABORT, 'PROPOSAL_RETAINED'); END;
+CREATE TABLE coding_events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  subject_kind TEXT NOT NULL CHECK (subject_kind IN ('GRANT','PROPOSAL','APPLY','TEST','GIT','COMMIT')),
+  subject_id TEXT NOT NULL,
+  event TEXT NOT NULL CHECK (length(event) <= 64),
+  decision TEXT CHECK (decision IS NULL OR decision IN ('ALLOWED','DENIED')),
+  detail_json TEXT NOT NULL CHECK (length(detail_json) <= 2048),
+  prev_sha256 TEXT NOT NULL CHECK (length(prev_sha256) = 64),
+  record_sha256 TEXT NOT NULL CHECK (length(record_sha256) = 64)
+);
+CREATE TRIGGER coding_events_no_update BEFORE UPDATE ON coding_events BEGIN SELECT RAISE(ABORT, 'CODING_EVENT_APPEND_ONLY'); END;
+CREATE TRIGGER coding_events_no_delete BEFORE DELETE ON coding_events BEGIN SELECT RAISE(ABORT, 'CODING_EVENT_APPEND_ONLY'); END;
+`;
+
+export type CodingOperationName = 'INSPECT' | 'PROPOSE' | 'APPLY' | 'TEST' | 'GIT_READ' | 'COMMIT';
+export type CodingEffectClassName = 'read' | 'propose' | 'write_project' | 'execute' | 'git_commit';
+export type CodingProposalStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'APPLYING' | 'APPLIED' | 'APPLY_UNCERTAIN' | 'ROLLED_BACK' | 'ROLLBACK_INCOMPLETE';
+export interface CodingGrantRow {
+  grantId: string; principalId: string; projectId: string; runId: string; operation: CodingOperationName; effectClass: CodingEffectClassName; scopeJson: string; singleUse: boolean;
+  createdAt: string; expiresAt: string; consumedAt: string | null; revokedAt: string | null;
+}
+export interface CodingProposalRow {
+  proposalId: string; runId: string; projectId: string; principalId: string; digest: string; baseHead: string; canonicalJson: string; effectJson: string; status: CodingProposalStatus; createdAt: string; statusAt: string;
+}
+export interface CodingEventRow { seq: number; at: string; runId: string; subjectKind: string; subjectId: string; event: string; decision: 'ALLOWED' | 'DENIED' | null; detailJson: string; prevSha256: string; recordSha256: string }
+export const CODING_CHAIN_GENESIS = sha256HexLocal('coding-events:genesis');
+function sha256HexLocal(s: string): string { return createHash('sha256').update(s).digest('hex'); }
+
 export const sha256Hex = (data: string | Buffer): string =>
   createHash('sha256').update(data).digest('hex');
 
@@ -601,6 +674,7 @@ export class SqliteLedger {
           if (from < 6) this.db.exec(MIGRATION_V6_SQL);
           if (from < 7) this.db.exec(MIGRATION_V7_SQL);
           if (from < 8) this.db.exec(MIGRATION_V8_SQL);
+          if (from < 9) this.db.exec(MIGRATION_V9_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -1361,5 +1435,103 @@ export class SqliteLedger {
   countEvents(runId: string): number {
     const r = this.db.prepare('SELECT COUNT(*) AS n FROM run_events WHERE run_id = ?').get(runId) as { n: number };
     return r.n;
+  }
+  // ---- coding workflow (SW-080, schema 9) -----------------------------------------------------------------------------------------------------
+  insertCodingGrant(g: { grantId: string; principalId: string; projectId: string; runId: string; operation: CodingOperationName; effectClass: CodingEffectClassName; scopeJson: string; singleUse: boolean; createdAtIso: string; expiresAtIso: string }): void {
+    this.db.prepare('INSERT INTO coding_grants (grant_id, principal_id, project_id, run_id, operation, effect_class, scope_json, single_use, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(g.grantId, g.principalId, g.projectId, g.runId, g.operation, g.effectClass, g.scopeJson, g.singleUse ? 1 : 0, g.createdAtIso, g.expiresAtIso);
+  }
+
+  private codingGrantOf(r: Record<string, unknown>): CodingGrantRow {
+    return { grantId: String(r.grant_id), principalId: String(r.principal_id), projectId: String(r.project_id), runId: String(r.run_id), operation: r.operation as CodingOperationName, effectClass: r.effect_class as CodingEffectClassName,
+      scopeJson: String(r.scope_json), singleUse: r.single_use === 1, createdAt: String(r.created_at), expiresAt: String(r.expires_at), consumedAt: (r.consumed_at as string | null) ?? null, revokedAt: (r.revoked_at as string | null) ?? null };
+  }
+
+  getCodingGrant(grantId: string): CodingGrantRow | undefined {
+    const r = this.db.prepare('SELECT * FROM coding_grants WHERE grant_id = ?').get(grantId) as Record<string, unknown> | undefined;
+    return r ? this.codingGrantOf(r) : undefined;
+  }
+
+  findCodingGrants(principalId: string, projectId: string, runId: string, operation: CodingOperationName): CodingGrantRow[] {
+    return (this.db.prepare('SELECT * FROM coding_grants WHERE principal_id = ? AND project_id = ? AND run_id = ? AND operation = ? ORDER BY created_at').all(principalId, projectId, runId, operation) as Array<Record<string, unknown>>).map((r) => this.codingGrantOf(r));
+  }
+
+  /** Atomic single-use consumption: exactly one caller can ever win, and only while the grant is unrevoked and unexpired. */
+  consumeCodingGrant(grantId: string, nowIso: string): boolean {
+    return Number(this.db.prepare('UPDATE coding_grants SET consumed_at = ? WHERE grant_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?').run(nowIso, grantId, nowIso).changes) > 0;
+  }
+
+  revokeCodingGrant(grantId: string, nowIso: string): boolean {
+    return Number(this.db.prepare('UPDATE coding_grants SET revoked_at = ? WHERE grant_id = ? AND revoked_at IS NULL').run(nowIso, grantId).changes) > 0;
+  }
+
+  revokeCodingGrantsForRun(runId: string, nowIso: string): number {
+    return Number(this.db.prepare('UPDATE coding_grants SET revoked_at = ? WHERE run_id = ? AND revoked_at IS NULL').run(nowIso, runId).changes);
+  }
+
+  /** Returns 'DUPLICATE' (same run and digest already stored: a replay) instead of inserting a second row. */
+  insertCodingProposal(p: { proposalId: string; runId: string; projectId: string; principalId: string; digest: string; baseHead: string; canonicalJson: string; effectJson: string; createdAtIso: string }): 'OK' | 'DUPLICATE' {
+    try {
+      this.db.prepare("INSERT INTO coding_proposals (proposal_id, run_id, project_id, principal_id, digest, base_head, canonical_json, effect_json, status, created_at, status_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, ?)")
+        .run(p.proposalId, p.runId, p.projectId, p.principalId, p.digest, p.baseHead, p.canonicalJson, p.effectJson, p.createdAtIso, p.createdAtIso);
+      return 'OK';
+    } catch (e) {
+      if (/UNIQUE/i.test(String((e as Error).message))) return 'DUPLICATE';
+      throw e;
+    }
+  }
+
+  private codingProposalOf(r: Record<string, unknown>): CodingProposalRow {
+    return { proposalId: String(r.proposal_id), runId: String(r.run_id), projectId: String(r.project_id), principalId: String(r.principal_id), digest: String(r.digest), baseHead: String(r.base_head),
+      canonicalJson: String(r.canonical_json), effectJson: String(r.effect_json), status: r.status as CodingProposalStatus, createdAt: String(r.created_at), statusAt: String(r.status_at) };
+  }
+
+  getCodingProposal(proposalId: string): CodingProposalRow | undefined {
+    const r = this.db.prepare('SELECT * FROM coding_proposals WHERE proposal_id = ?').get(proposalId) as Record<string, unknown> | undefined;
+    return r ? this.codingProposalOf(r) : undefined;
+  }
+
+  findCodingProposalsByRun(runId: string): CodingProposalRow[] {
+    return (this.db.prepare('SELECT * FROM coding_proposals WHERE run_id = ? ORDER BY created_at').all(runId) as Array<Record<string, unknown>>).map((r) => this.codingProposalOf(r));
+  }
+
+  /** Compare-and-set: moves the status only from one of the expected current states. Returns false when the proposal is in any other state (a concurrent or replayed transition). */
+  transitionCodingProposal(proposalId: string, from: readonly CodingProposalStatus[], to: CodingProposalStatus, nowIso: string): boolean {
+    const marks = from.map(() => '?').join(',');
+    return Number(this.db.prepare(`UPDATE coding_proposals SET status = ?, status_at = ? WHERE proposal_id = ? AND status IN (${marks})`).run(to, nowIso, proposalId, ...from).changes) > 0;
+  }
+
+  /** Appends one hash-chained record (the chain head is read and extended inside one immediate transaction). Detail must be content-free and small. */
+  appendCodingEvent(e: { at: string; runId: string; subjectKind: 'GRANT' | 'PROPOSAL' | 'APPLY' | 'TEST' | 'GIT' | 'COMMIT'; subjectId: string; event: string; decision?: 'ALLOWED' | 'DENIED'; detail?: Record<string, string | number | boolean | null> }): number {
+    const detailJson = JSON.stringify(e.detail ?? {});
+    return this.immediate(() => {
+      const head = this.db.prepare('SELECT record_sha256 FROM coding_events ORDER BY seq DESC LIMIT 1').get() as { record_sha256: string } | undefined;
+      const prev = head?.record_sha256 ?? CODING_CHAIN_GENESIS;
+      const body = JSON.stringify([e.at, e.runId, e.subjectKind, e.subjectId, e.event, e.decision ?? null, detailJson, prev]);
+      const rec = createHash('sha256').update(body).digest('hex');
+      const r = this.db.prepare('INSERT INTO coding_events (at, run_id, subject_kind, subject_id, event, decision, detail_json, prev_sha256, record_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq')
+        .get(e.at, e.runId, e.subjectKind, e.subjectId, e.event, e.decision ?? null, detailJson, prev, rec) as { seq: number | bigint };
+      return Number(r.seq);
+    });
+  }
+
+  readCodingEvents(filter?: { runId?: string; subjectId?: string }): CodingEventRow[] {
+    const rows = (filter?.runId !== undefined
+      ? this.db.prepare('SELECT * FROM coding_events WHERE run_id = ? ORDER BY seq').all(filter.runId)
+      : filter?.subjectId !== undefined ? this.db.prepare('SELECT * FROM coding_events WHERE subject_id = ? ORDER BY seq').all(filter.subjectId)
+      : this.db.prepare('SELECT * FROM coding_events ORDER BY seq').all()) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({ seq: Number(r.seq), at: String(r.at), runId: String(r.run_id), subjectKind: String(r.subject_kind), subjectId: String(r.subject_id), event: String(r.event), decision: (r.decision as 'ALLOWED' | 'DENIED' | null) ?? null,
+      detailJson: String(r.detail_json), prevSha256: String(r.prev_sha256), recordSha256: String(r.record_sha256) }));
+  }
+
+  /** Recomputes the whole chain. ok=false names the first sequence number that does not verify. */
+  verifyCodingChain(): { ok: boolean; records: number; brokenAtSeq: number | null } {
+    let prev = CODING_CHAIN_GENESIS; let n = 0;
+    for (const r of this.readCodingEvents()) {
+      const body = JSON.stringify([r.at, r.runId, r.subjectKind, r.subjectId, r.event, r.decision, r.detailJson, prev]);
+      if (r.prevSha256 !== prev || r.recordSha256 !== createHash('sha256').update(body).digest('hex')) return { ok: false, records: n, brokenAtSeq: r.seq };
+      prev = r.recordSha256; n += 1;
+    }
+    return { ok: true, records: n, brokenAtSeq: null };
   }
 }
