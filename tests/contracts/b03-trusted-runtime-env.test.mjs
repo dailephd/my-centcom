@@ -2,7 +2,8 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, rmSync, realpathSync, readFileSync, symlinkSync, renameSync, rmdirSync, copyFileSync, openSync, readSync, writeSync, closeSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, relative } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { createBoundedProcessHost, ProcessHostError } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
@@ -57,7 +58,12 @@ before(() => {
 after(async () => {
   for (const h of hosts) { try { await h.close(); } catch { /* closed */ } }
   for (const j of ['junction-home', 'swapped']) { try { rmdirSync(join(homes, j)); } catch { /* absent */ } }
-  if (run && existsSync(join(run, '.sw048-owner'))) rmSync(run, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  if (run && existsSync(join(run, '.sw048-owner'))) {
+    assert.match(relative(SCRATCH, realpathSync.native(run)), /^ct-[a-f0-9]{10}$/, 'cleanup stays in this fixture root');
+    // Yield during retries so pending process/handle close callbacks can finish on Windows.
+    // Keep the existing retry budget and report a final failure rather than swallowing it.
+    await rm(run, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  }
 });
 
 describe('SW-048 defaults are unchanged', () => {
