@@ -17,3 +17,4 @@ export * from './secure.js';
 export * from './diagnostics.js';
 export * from './automation.js';
 export * from './executionDiagnostics.js';
+export * from './projectRead.js';
