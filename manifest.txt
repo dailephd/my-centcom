@@ -389,6 +389,7 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
      judged by the shared evaluator tests/fixtures/sw077AcceptanceVerdict.mjs; a refused model is never retried or substituted.
      SW-078: every approved model invocation has its OWN immutable authorization record and exclusive-create consumption marker (.switchyard-data/model-authorizations/, tests/fixtures/sw078Authorization.mjs);
      the legacy SW-070/SW-076 counters are history and are never reset. Measured with the real model (gpt-6.1-sol accepted by the provider): with supports_search_tool=true the lite wire format sends a tool_search call that
-     Codex 0.167.0 cannot route, so the reviewed catalogue override also disables search and the MCP tools are offered directly. Real-model use of the direct MCP tools is NOT_VERIFIED.
+     Codex 0.167.0 cannot route, so the reviewed catalogue override also disables search and the MCP tools are offered directly. SW-079: ONE real gpt-6.1-sol invocation (authorization SW-079-8e4743ea) called the directly offered namespaced MCP tool read_project_text; the hash-chained audit, answer and Git evidence verified (PASS_REAL_CODEX_DIRECT_MCP_ACCEPTANCE).
+     The opt-in harness is run with SW079_MODEL=1 SW079_AUTHORIZATION_ID=<id>; every further model run still needs its own new authorization.
   9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
      SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.

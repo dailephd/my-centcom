@@ -29,8 +29,8 @@ import { loadAuthorization, authorizationState, consumeAuthorization, finishAuth
 /**
  * SW-067 REAL CODEX ACCEPTANCE (opt-in; deliberately NOT under the `npm test` globs). Run it explicitly:
  *   node --test tests/real-cli/sw067-codex-acceptance.test.mjs                       NON-model phases: staged-tree identity, restricted-identity boundary probe, scratch Git evidence
- *   SW078_MODEL=1 SW078_AUTHORIZATION_ID=<id from tests/fixtures/sw078Authorization.mjs recordAuthorization> node --test tests/real-cli/sw067-codex-acceptance.test.mjs   adds the ONE authorized MCP-based model run.
- * SW-078: every approved invocation has its OWN immutable authorization record and exclusive-create consumption marker (.switchyard-data/model-authorizations/); the legacy SW-070/SW-076 counters are history and are never touched.
+ *   SW079_MODEL=1 SW079_AUTHORIZATION_ID=<id from tests/fixtures/sw078Authorization.mjs recordAuthorization> node --test tests/real-cli/sw067-codex-acceptance.test.mjs   adds the ONE authorized MCP-based model run.
+ * SW-078/079: every approved invocation has its OWN immutable authorization record and exclusive-create consumption marker (.switchyard-data/model-authorizations/); the legacy SW-070/SW-076 counters are history and are never touched.
  * SW-076: the SW-067..071 SHELL-inspection model path is REMOVED from this file (that capability stays BLOCKED); the model section now uses the MCP-only profile and its own capability gate.
  * The environment is the SW-062/065 integrated one: the REAL native host process, a DETACHED daemon, SQLite, DPAPI, the restricted Job supervisor and the REAL
  * bundled worker (the `chrome` object is emulated at its API boundary). The agent is the staged, digest-pinned Codex 0.167.0 in a disposable repository.
@@ -190,9 +190,9 @@ after(async () => {
 });
 
 
-const MODEL = process.env.SW078_MODEL === '1';
+const MODEL = process.env.SW079_MODEL === '1';
 const EVIDENCE_DIR = path.join(ROOT, '.switchyard-dev', 'cache', 'sw067');
-const AUTH_ID = process.env.SW078_AUTHORIZATION_ID ?? ''; // the per-authorization identity; consumption state lives in .switchyard-data/model-authorizations/<id>.consumed
+const AUTH_ID = process.env.SW079_AUTHORIZATION_ID ?? ''; // the per-authorization identity; consumption state lives in .switchyard-data/model-authorizations/<id>.consumed
 const BUILD = REVIEWED_AGENT_BUILDS['codex-0.167.0-win32-x64'];
 const AGENTS_ROOT = () => path.join(ROOT, '.switchyard-data', 'agents');
 const homeBase = () => path.join(ROOT, '.switchyard-data', 'child-tmp', 'agent-home', CODEX_PLUGIN);
@@ -311,9 +311,9 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
   });
 });
 
-describe('SW-078 the ONE authorized real-model MCP run (opt-in: SW078_MODEL=1)', () => {
+describe('SW-079 the ONE authorized real-model MCP run (opt-in: SW079_MODEL=1)', () => {
   it('Codex 0.167.0 + the reviewed compatibility-selected model (no fallback), isolated ChatGPT sign-in, disposable repo, MCP tools only, <=120 s, exactly one run: the file was read through the audited MCP tool, grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
-    if (!MODEL) return t.skip('opt-in: set SW078_MODEL=1 and SW078_AUTHORIZATION_ID=<authorization id> (consumes that authorization\'s single model run)');
+    if (!MODEL) return t.skip('opt-in: set SW079_MODEL=1 and SW079_AUTHORIZATION_ID=<authorization id> (consumes that authorization\'s single model run)');
     const authz = loadAuthorization(ROOT, AUTH_ID);
     assert.equal(authz.ok, true, 'no valid model authorization record: ' + authz.code);
     assert.deepEqual(authorizationState(ROOT, AUTH_ID), { consumed: false, finished: false }, 'this authorization was already used; a new invocation needs a new authorization');
@@ -348,7 +348,7 @@ describe('SW-078 the ONE authorized real-model MCP run (opt-in: SW078_MODEL=1)',
     assert.equal(cap.sha256, sha(PROMPT));
 
     // ---- from here on NOTHING may stop the evidence from being retained ----------------------------------------------------------------------------------------
-    const rec = createAcceptanceRecorder({ root: ROOT, label: `sw078-model-run-${id}` });
+    const rec = createAcceptanceRecorder({ root: ROOT, label: `sw079-model-run-${id}` });
     retainScratch = true;
     rec.trackScratch(dataRoot); rec.trackScratch(path.join(SCRATCH, `project-${id}`)); rec.trackScratch(path.join(SCRATCH, `benign-${id}`));
     rec.artifact('expected-answer-protected.json', { item: top[0], quantity: top[1], token: top[2], note: 'ground truth computed from the repository file; never in the prompt' });
@@ -409,7 +409,7 @@ describe('SW-078 the ONE authorized real-model MCP run (opt-in: SW078_MODEL=1)',
     });
     await rec.check('authorization_consumed_exactly_once_and_finished', () => { assert.deepEqual(authorizationState(ROOT, AUTH_ID), { consumed: true, finished: true }); assert.equal(consumeAuthorization({ root: ROOT, id: AUTH_ID, expected: { model: CODEX_MCP_ONLY_MODEL, codexVersion: BUILD.version, timeoutSeconds: 120 } }).code, 'ALREADY_CONSUMED'); });
     rec.finish();
-    console.log('SW078_ACCEPTANCE_VERDICT', JSON.stringify({ dir: path.relative(ROOT, rec.dir), failed: rec.failed(), taskVerdict: verdict, mcpAudit: audit && { verdict: audit.verdict, allowedReads: audit.allowedReads, refusals: audit.refusals } }));
+    console.log('SW079_ACCEPTANCE_VERDICT', JSON.stringify({ dir: path.relative(ROOT, rec.dir), failed: rec.failed(), taskVerdict: verdict, mcpAudit: audit && { verdict: audit.verdict, allowedReads: audit.allowedReads, refusals: audit.refusals } }));
     rec.assertAll(); // the only point at which a failure is raised: every check ran and the evidence is already durable
   });
 });
