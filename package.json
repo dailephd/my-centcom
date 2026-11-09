@@ -14,7 +14,7 @@
     "test": "node --test tests/contracts/*.test.mjs tests/vertical/*.test.mjs && npm test --workspace=packages/contracts",
     "test:contracts": "npm test --workspace=packages/contracts && node --test tests/contracts/*.test.mjs",
     "test:vertical": "node --test tests/vertical/*.test.mjs",
-    "test:isolation": "node --test tests/real-cli/sw085-isolation-gate.test.mjs",
+    "test:isolation": "node --test tests/real-cli/sw086-isolation-gate.test.mjs",
     "centcom": "node apps/daemon/dist/bootstrap/setup.js"
   },
   "devDependencies": {
