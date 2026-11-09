@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
 /**
@@ -142,4 +142,46 @@ export function stageAgentBuild(o: { sourceDir: string; stagingRoot: string; bui
     throw new StagingError('STAGE_IO_FAILED');
   }
   return { entrypoint: realpathSync.native(stagedEntrypointOf(o.stagingRoot, build)), dir: realpathSync.native(dest), reused: false };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// SW-074: staging of the local project-read MCP adapter closure (two compiled files). The restricted identity cannot read the project's build output, and a `.js` file
+// there would also need package.json lookups. The adapter is therefore copied as two self-contained `.mjs` files into a DIGEST-NAMED directory (content change = new
+// directory) and the restricted identity receives READ+EXECUTE only on that directory. The staged files are what Codex's MCP child runs; they are re-hashed before launches.
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+export interface StagedProjectReadAdapter { readonly dir: string; readonly serverScript: string; readonly files: ReadonlyArray<{ readonly path: string; readonly sha256: string }> }
+
+const SERVER_IMPORT = "from '../../context/projectReadService.js'";
+
+export function stageProjectReadAdapter(projectRoot: string): StagedProjectReadAdapter {
+  const dist = join(projectRoot, 'apps', 'daemon', 'dist');
+  const server = readFileSync(join(dist, 'transports', 'mcp', 'localProjectReadServer.js'), 'utf8');
+  const service = readFileSync(join(dist, 'context', 'projectReadService.js'), 'utf8');
+  if (server.split(SERVER_IMPORT).length !== 2) throw new Error('ADAPTER_IMPORT_UNEXPECTED');
+  const serverMjs = server.replace(SERVER_IMPORT, "from './projectReadService.mjs'");
+  if (/\bimport\b[^;]*from\s+['"](?!node:|\.\/projectReadService\.mjs)/.test(serverMjs) || /\bimport\b[^;]*from\s+['"](?!node:)/.test(service)) throw new Error('ADAPTER_IMPORT_UNEXPECTED');
+  const sha = (t: string): string => createHash('sha256').update(t, 'utf8').digest('hex');
+  const id = sha(`${sha(serverMjs)}\0${sha(service)}`).slice(0, 16);
+  const dir = join(projectRoot, '.switchyard-data', 'mcp-adapter', id);
+  mkdirSync(dir, { recursive: true });
+  if (lstatSync(dir).isSymbolicLink()) throw new Error('ADAPTER_STAGE_LINK');
+  const real = realpathSync.native(dir);
+  const want: Array<[string, string]> = [['localProjectReadServer.mjs', serverMjs], ['projectReadService.mjs', service]];
+  for (const [name, text] of want) {
+    const f = join(real, name);
+    if (existsSync(f)) {
+      // never repair a differing staged file: a digest-named directory whose content differs was tampered with
+      if (lstatSync(f).isSymbolicLink() || sha(readFileSync(f, 'utf8')) !== sha(text)) throw new Error('ADAPTER_STAGE_TAMPERED');
+    } else writeFileSync(f, text, { encoding: 'utf8', flag: 'wx' });
+  }
+  if (readdirSync(real).sort().join('|') !== want.map(([n]) => n).sort().join('|')) throw new Error('ADAPTER_STAGE_TAMPERED');
+  const sysRoot = process.env.SystemRoot ?? 'C:\Windows';
+  execFileSync(join(sysRoot, 'System32', 'icacls.exe'), [real, '/grant', '*S-1-5-12:(OI)(CI)(RX)'], { windowsHide: true, shell: false, stdio: 'ignore', timeout: 30_000 });
+  return { dir: real, serverScript: join(real, 'localProjectReadServer.mjs'), files: want.map(([n, t]) => ({ path: join(real, n), sha256: sha(t) })) };
+}
+
+/** Grants the restricted identity READ+EXECUTE only on a daemon-owned directory (used for the capability descriptors directory). */
+export function grantRestrictedReadOnly(dir: string): void {
+  const sysRoot = process.env.SystemRoot ?? 'C:\Windows';
+  execFileSync(join(sysRoot, 'System32', 'icacls.exe'), [dir, '/grant', '*S-1-5-12:(OI)(CI)(RX)'], { windowsHide: true, shell: false, stdio: 'ignore', timeout: 30_000 });
 }

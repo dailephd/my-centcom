@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-08 (SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
+# Revision: 2026-11-09 (SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -121,6 +121,15 @@ versioned payload types, event models, and plugin manifest interfaces.
   [SW-069, C06 owner directory apps/daemon/src/runtime/] trustedCaBundle.ts (reviewed Mozilla root bundle of a verified Node release, generation, verification, immutable staging), boundedProcessHost.ts
     (pinned-file trusted environment values: `files`), provisionedExecution.ts (caBundle on the Codex profile; DEV_SMOKE profile reference-script-agent-env), bootstrap/setup.ts (`stage-ca`);
     tests/contracts/sw069-ca-bundle.test.mjs, tests/fixtures/sw069ProbeCli.mjs, tests/real-cli/sw069-codex-tls.test.mjs (opt-in, non-model). Local state: .switchyard-data/agents/ca-<id>/ca-bundle.pem.
+  [SW-074, existing owner directories; new files only inside them; the Planner's SW-074 task is the path authorization for the one new file in the MCP transport directory] Secure read-only project MCP:
+    packages/contracts/src/projectRead.ts (schemas, limits, audit record; the single schema authority), C07 apps/daemon/src/context/{projectReadService.ts (provider-neutral bounded reader + per-request capability
+    check + hash-chained audit, node built-ins only), projectReadIssuer.ts (the only writer of run-scoped capabilities; C03 authorizeLaunch at issue and at every sweep)}, C10-directory
+    apps/daemon/src/transports/mcp/localProjectReadServer.ts (LOCAL stdio adapter over the C07 service; NOT the optional ChatGPT-facing gateway and not a place for one; opens no port),
+    C06 apps/daemon/src/plugins/drivers/codexMcpConfig.ts (the ONLY Codex-specific MCP wording) + finiteCliDriver.ts (runEnvironment: per-run trusted capability, fail closed) + runtime/{provisionedExecution.ts
+    (profile projectReadMcp, DEV profile codex-exec-mock-provider-mcp-stdin, issuer sweep, MCP evidence), trustedAgentStaging.ts (stageProjectReadAdapter: digest-named, read+execute-only staged copy)},
+    runtime/executionDiagnostics.ts (assessTaskVerdict mcp input); tests: tests/contracts/sw074-{project-read-mcp,capability-issuer,mcp-evidence-verdict}.test.mjs, tests/real-cli/sw074-codex-mcp.test.mjs (opt-in,
+    scripted non-model endpoint, outside the npm test globs), tests/fixtures/{sw074MockResponsesServer,sw074McpProbe}.mjs, sw071AcceptanceRecorder.mjs (mcpModelRunGate). Local state:
+    .switchyard-data/mcp-adapter/<digest>/ (staged adapter), .switchyard-data/mcp-grants/ (capability descriptors, read-only for the agent identity), .switchyard-data/child-tmp/mcp-audit/ (audit chains).
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
@@ -347,5 +356,10 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
   8. Acceptance evidence retention (SW-071): an acceptance run runs every independent check even when one fails, writes its verdict before the final assertion, and keeps its
      redacted evidence and the scratch (ledger, immutable result, repository) of any run that reached the model. Cleanup is a deliberate, confirmed operation that refuses during
      acceptance and cannot target evidence (tests/fixtures/sw071AcceptanceRecorder.mjs); only evidence older than EVIDENCE_LIMITS.retentionDays may be purged.
+ 10. Project-read MCP (SW-074): the agent reads the repository only through the three reviewed read-only tools of the run-scoped adapter (Codex shell stays refused). Authorization is enforced per request inside
+     the C07 service against a daemon-issued capability (digest pinned at start, re-read every call; revoked by removal; expiry inside), never by the agent's approval mode. Every tool decision is a
+     content-free, hash-chained audit record written BEFORE any content is returned and ingested into execution evidence (MCP_PROJECT_READ / MCP_TOOL_CALL notes). Repository inspection by a model is PROVEN only
+     when assessProjectReadAudit returns TOOL_PROVEN against ground truth the model never saw (assessTaskVerdict mcp input); a correct answer alone, a token present in the prompt, or a refused call never is.
+     A model-backed run through this path requires mcpModelRunGate (recorded scripted-runtime readiness). Real-model use of the tool is NOT_VERIFIED until observed.
   9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
      SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.

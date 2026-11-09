@@ -149,6 +149,11 @@ export interface VerdictInput {
   events: readonly ExecutionEvidenceEventRow[];
   /** Task-answer correctness judged INDEPENDENTLY by the caller against ground truth it computed itself. Omit when it was not (or could not be) checked. */
   answerCorrect?: boolean;
+  /**
+   * SW-074: the INDEPENDENT verification of the project-read MCP audit (assessProjectReadAudit; hash-chain recomputed, reads matched to ground truth the model never saw). When present, MCP tool
+   * outcomes are counted from it, never from model-visible text, and repository inspection is PROVEN only when its verdict is TOOL_PROVEN. A correct answer alone proves nothing.
+   */
+  mcp?: { allowedReads: number; refusals: number; verdict: string };
 }
 
 export function assessTaskVerdict(i: VerdictInput): TaskVerdict {
@@ -178,13 +183,14 @@ export function assessTaskVerdict(i: VerdictInput): TaskVerdict {
     }
     counts.requested = Math.max(started, counts.completed + counts.refused + counts.failed);
   }
-  const toolDim: TaskVerdict['tool'] = !rules ? 'NOT_OBSERVED'
+  if (i.mcp) { counts.completed += i.mcp.allowedReads; counts.refused += i.mcp.refusals; counts.requested = Math.max(counts.requested, counts.completed + counts.refused + counts.failed); }
+  const toolDim: TaskVerdict['tool'] = !rules && !i.mcp ? 'NOT_OBSERVED'
     : counts.requested === 0 ? (o.kind === 'FINISHED' ? 'NOT_REQUESTED' : 'NOT_OBSERVED')
     : counts.completed > 0 && counts.refused === 0 && counts.failed === 0 ? 'SUCCEEDED'
     : counts.completed > 0 ? 'PARTIAL'
     : counts.refused > 0 ? 'REFUSED' : counts.failed > 0 ? 'FAILED' : 'NOT_OBSERVED';
   const answer: TaskVerdict['answer'] = i.answerCorrect === undefined ? 'NOT_CHECKED' : i.answerCorrect ? 'CORRECT' : 'INCORRECT';
-  const inspection: TaskVerdict['repositoryInspection'] = counts.completed > 0 && answer === 'CORRECT' ? 'PROVEN' : counts.completed === 0 && counts.refused > 0 ? 'REFUSED' : 'NOT_PROVEN';
+  const inspection: TaskVerdict['repositoryInspection'] = counts.completed > 0 && answer === 'CORRECT' && (!i.mcp || i.mcp.verdict === 'TOOL_PROVEN') ? 'PROVEN' : counts.completed === 0 && counts.refused > 0 ? 'REFUSED' : 'NOT_PROVEN';
   return { process: processDim, model: modelDim, tool: toolDim, answer, repositoryInspection: inspection, toolCounts: counts, toolEvidenceSeq: seq };
 }
 

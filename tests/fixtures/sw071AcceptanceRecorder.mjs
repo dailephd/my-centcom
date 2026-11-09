@@ -140,6 +140,26 @@ export function modelRunGate({ readiness, argv, predict, canStartInnerSandbox, o
   return { allowed: reasons.length === 0, predicted, reasons };
 }
 
+/**
+ * SW-074 MCP-PATH MODEL-RUN GATE. The repository is inspected through the my-centcom project-read MCP tools (the Codex shell stays refused), so the SW-072 shell-policy gate is not the
+ * relevant question. A model-backed inspection run is allowed only when ALL hold: (1) the recorded readiness says the MCP path was exercised against the REAL Codex dispatch with a
+ * scripted (non-model) endpoint under the restricted identity AND the refusal/shell-blocked cases held; (2) the reviewed argv registers exactly the reviewed MCP server and nothing that
+ * widens authority (no danger flags, no sandbox/approval/rule override, no extra servers); (3) the acceptance verdict will be computed from the audit (mcp input), not from answer text.
+ * It never claims that a real model will call the tool: that is exactly what the one authorized run would establish.
+ */
+export function mcpModelRunGate({ readiness, argv }) {
+  const reasons = [];
+  if (readiness?.mcpProjectRead !== 'RUNTIME_VERIFIED_SCRIPTED') reasons.push('MCP runtime readiness is ' + (readiness?.mcpProjectRead ?? 'missing') + ', not RUNTIME_VERIFIED_SCRIPTED');
+  if (readiness?.shellBlockedUnderMcp !== true) reasons.push('the shell-stays-blocked check was not recorded');
+  if (readiness?.refusalsRecorded !== true) reasons.push('tool refusals were not shown to be recorded');
+  const joined = argv.join(' ');
+  if (/danger|--full-auto|workspace-write|approval_policy|exec_policy|rules|bypass|windows.sandbox/i.test(joined)) reasons.push('the argv widens authority');
+  const servers = new Set(argv.filter((a) => /^mcp_servers./.test(a)).map((a) => a.split('.')[1]));
+  if (servers.size !== 1 || !servers.has('centcom_project')) reasons.push('the argv must register exactly the reviewed MCP server');
+  if (!argv.some((a) => a.startsWith('mcp_servers.centcom_project.enabled_tools=["list_project_entries","read_project_text","get_project_file_metadata"]'))) reasons.push('the exact tool allowlist is missing');
+  return { allowed: reasons.length === 0, reasons };
+}
+
 /** Deletes evidence directories whose newest file is older than the retention period. Never touches a run that is in progress. */
 export function purgeExpiredEvidence({ root, days = EVIDENCE_LIMITS.retentionDays, nowMs = Date.now() }) {
   const base = evidenceBase(root);

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createFiniteCliDriver } from '../plugins/drivers/finiteCliDriver.js';
@@ -12,10 +13,15 @@ import type { DurableIntentCoordinator } from '../runs/durableIntentCoordinator.
 import type { SqliteLedger } from '../storage/sqliteLedger.js';
 import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 import { createGitObserver, type GitObserver } from '../context/gitObservation.js';
+import { createProjectReadIssuer, type ProjectReadIssuer } from '../context/projectReadIssuer.js';
+import { assessProjectReadAudit } from '../context/projectReadService.js';
+import { codexProjectReadMcpArgs, type CodexProjectReadMcp } from '../plugins/drivers/codexMcpConfig.js';
+import { PROJECT_READ_AUDIT_SUBDIR, PROJECT_READ_ENV_CAPABILITY } from '@my-centcom/contracts';
+import { redactText } from './evidenceRedaction.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
-import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
+import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
 /**
  * C06 PRODUCTION COMPOSITION OF OPERATOR-PROVISIONED EXECUTION (SW-060).
@@ -34,6 +40,13 @@ import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } fr
  * limits; nothing here claims OS-enforced isolation or filesystem write confinement.
  */
 
+/** Trusted composition values a profile may need at argument-build time. Never request, environment or command-line input. */
+export interface ProfileContext {
+  readonly mcp?: CodexProjectReadMcp;
+  /** DEV harness only (profiles offered solely with devSmokeProfiles): the loopback port of the scripted non-model endpoint, injected by the test composition. */
+  readonly devMockResponsesPort?: number;
+}
+
 export interface ReviewedProfile {
   readonly id: string;
   readonly description: string;
@@ -41,7 +54,7 @@ export interface ReviewedProfile {
   readonly executableName: string;
   /** Exactly this many pinned code inputs (interpreter scripts). */
   readonly codeInputs: 0 | 1;
-  readonly buildArgs: (codeInputs: readonly string[]) => readonly string[];
+  readonly buildArgs: (codeInputs: readonly string[], ctx?: ProfileContext) => readonly string[];
   readonly timeoutMs: number;
   /**
    * SW-061: the CLI keeps per-user state (configuration, sign-in). It must NEVER see the real user profile, so it is given a disposable, task-owned,
@@ -60,6 +73,11 @@ export interface ReviewedProfile {
    * Requires agentHome (the trusted environment).
    */
   readonly caBundle?: string;
+  /**
+   * SW-074: the profile registers the read-only project MCP server (provider-specific Codex configuration in codexMcpConfig.ts). A capability is issued per run from the
+   * AUTHORIZED invocation, handed to the child only through the host's trusted per-run environment, and revoked when the run settles. Requires agentHome and the staged adapter.
+   */
+  readonly projectReadMcp?: boolean;
 }
 
 /**
@@ -73,7 +91,8 @@ export const PRODUCTION_PROFILES: Readonly<Record<string, ReviewedProfile>> = Ob
     executableName: 'codex.exe',
     codeInputs: 0,
     // SW-067: the sign-in must live in the isolated CODEX_HOME as a file (the default 'auto' may use the user's Windows credential store, which the restricted identity cannot reach and which would not be isolated).
-    buildArgs: () => ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file'],
+    buildArgs: (_code, ctx) => ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file', ...(ctx?.mcp ? codexProjectReadMcpArgs(ctx.mcp) : [])],
+    projectReadMcp: true,
     timeoutMs: 120_000,
     agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
     stagedBuild: 'codex-0.167.0-win32-x64',
@@ -108,6 +127,27 @@ export const DEV_SMOKE_PROFILES: Readonly<Record<string, ReviewedProfile>> = Obj
     agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
     caBundle: 'mozilla-node-v24.20.0-win-x64',
   },
+  // SW-074 NON-MODEL harness profile: the production Codex arguments PLUS a loopback-only scripted "Responses" endpoint (tests/fixtures/sw074MockResponsesServer.mjs) in place of the
+  // real model provider. It lets the real Codex binary, the restricted identity, the MCP configuration and the capability lifecycle be exercised end to end WITHOUT any model call,
+  // credential or outside network. The port comes from the test process's own environment at build time and must be a bare loopback port; never offered by a normal start.
+  'codex-exec-mock-provider-mcp-stdin': {
+    id: 'codex-exec-mock-provider-mcp-stdin',
+    description: 'installed codex.exe exec against a scripted loopback endpoint (no model) with the project-read MCP server; prompt on stdin',
+    executableName: 'codex.exe',
+    codeInputs: 0,
+    buildArgs: (_code, ctx) => {
+      const port = ctx?.devMockResponsesPort;
+      if (typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('MOCK_PORT_MISSING');
+      return ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file',
+        '-c', 'model_provider="mock"', '-c', 'model_providers.mock.name="mock"', '-c', `model_providers.mock.base_url="http://127.0.0.1:${port}/v1"`, '-c', 'model_providers.mock.wire_api="responses"', '-c', 'model="mock-model"',
+        ...(ctx?.mcp ? codexProjectReadMcpArgs(ctx.mcp) : [])];
+    },
+    timeoutMs: 120_000,
+    agentHome: { CODEX_HOME: 'codex', LOCALAPPDATA: 'local', APPDATA: 'roaming' },
+    stagedBuild: 'codex-0.167.0-win32-x64',
+    caBundle: 'mozilla-node-v24.20.0-win-x64',
+    projectReadMcp: true,
+  },
   // Benign reference: same pinned-script shape, but the script stays alive and never reads stdin, so cancellation, timeout and crash behaviour can be tested.
   'reference-script-stall': {
     id: 'reference-script-stall',
@@ -125,7 +165,7 @@ export const profilesFor = (devSmokeProfiles: boolean): Readonly<Record<string, 
 
 export type ProvisionErrorCode =
   | 'PROFILE_UNKNOWN' | 'ARGUMENT_INVALID' | 'ALREADY_PROVISIONED' | 'EXECUTABLE_REFUSED' | 'HELPER_UNAVAILABLE' | 'GIT_UNAVAILABLE'
-  | 'TELEMETRY_UNAVAILABLE' | 'CA_BUNDLE_INVALID' | 'CHILD_TEMP_UNAVAILABLE' | 'REGISTRATION_REFUSED' | 'PERSIST_FAILED' | 'NOT_FOUND';
+  | 'TELEMETRY_UNAVAILABLE' | 'MCP_SERVER_UNAVAILABLE' | 'CA_BUNDLE_INVALID' | 'CHILD_TEMP_UNAVAILABLE' | 'REGISTRATION_REFUSED' | 'PERSIST_FAILED' | 'NOT_FOUND';
 
 export class ProvisionError extends Error {
   constructor(public readonly code: ProvisionErrorCode) {
@@ -154,13 +194,13 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const WIN = process.platform === 'win32';
 const sysRoot = (): string => process.env.SystemRoot ?? 'C:\\Windows';
 
-function manifestFor(profile: ReviewedProfile, pluginId: string, operationId: string, codeInputs: readonly string[]): string {
+function manifestFor(profile: ReviewedProfile, pluginId: string, operationId: string, codeInputs: readonly string[], ctx?: ProfileContext): string {
   return JSON.stringify({
     schemaVersion: 1, id: pluginId, kind: 'agent', name: pluginId, version: '0.0.0-provisioned', description: `operator provisioned (${profile.id})`, state: 'registered',
     operations: {
       [operationId]: {
         id: operationId, name: operationId, description: profile.description, effectClass: 'read', inputSchema: {},
-        executablePolicy: { executable: profile.executableName, args: [...profile.buildArgs(codeInputs)], allowShell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
+        executablePolicy: { executable: profile.executableName, args: [...profile.buildArgs(codeInputs, ctx)], allowShell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
         timeoutMs: profile.timeoutMs, outputBounds: { maxOutputBytes: 65536 }, projectCwdRequired: true, inputTransport: { kind: 'stdin_utf8', maxBytes: 32768 },
       },
     },
@@ -189,6 +229,10 @@ export async function createProvisionedExecution(owners: {
   devSmokeProfiles?: boolean;
   /** SW-068: the execution evidence recorder shared with the rest of the daemon. Created here when absent. */
   telemetry?: ExecutionTelemetry;
+  /** SW-074: the run-scoped project-read capability issuer; created from the ledger and authority when absent. */
+  projectRead?: ProjectReadIssuer;
+  /** SW-074 DEV harness only (honored solely together with devSmokeProfiles): the loopback port of the scripted non-model endpoint for the mock-provider profile. */
+  devMockResponsesPort?: number;
 }): Promise<ProvisionedExecution> {
   const { ledger, authority, now, projectRoot } = owners;
   const active = profilesFor(owners.devSmokeProfiles === true);
@@ -207,6 +251,53 @@ export async function createProvisionedExecution(owners: {
   // An operator disable takes effect IMMEDIATELY and synchronously, before the (asynchronous, re-hashing) catalog rebuild finishes.
   const disabledNow = new Set<string>();
   const keyOf = (pluginId: string, operationId: string): string => JSON.stringify([pluginId, operationId]);
+
+  // ---- SW-074 project-read MCP: the reviewed adapter closure, the capability issuer and the per-run evidence hook ------------------------------------------------------
+  let issuerInst: ProjectReadIssuer | undefined;
+  const issuer = (): ProjectReadIssuer => {
+    if (!issuerInst) {
+      const grantsDir = join(projectRoot, '.switchyard-data', 'mcp-grants');
+      if (owners.projectRead === undefined) {
+        mkdirSync(grantsDir, { recursive: true });
+        if (lstatSync(grantsDir).isSymbolicLink()) throw new ProvisionError('MCP_SERVER_UNAVAILABLE');
+        grantRestrictedReadOnly(realpathSync.native(grantsDir)); // read-only for the agent identity: it can never write, replace or extend a capability
+      }
+      issuerInst = owners.projectRead ?? createProjectReadIssuer({ ledger, authority, grantsDir, now });
+      const t = setInterval(() => { try { issuerInst?.sweep(); } catch { /* the next sweep retries; every request also re-verifies the descriptor */ } }, 1000);
+      if (typeof t.unref === 'function') t.unref();
+    }
+    return issuerInst;
+  };
+  interface McpLayout { cfg: CodexProjectReadMcp; closure: ReadonlyArray<{ path: string; sha256: string }> }
+  function mcpLayout(): McpLayout {
+    try {
+      const node = realpathSync.native(process.execPath);
+      const staged = stageProjectReadAdapter(projectRoot); // digest-named, read+execute only for the restricted identity, never repaired if it differs
+      if (!lstatSync(staged.serverScript).isFile() || !lstatSync(node).isFile()) throw new Error('not a file');
+      return { cfg: { nodeExecutable: node, serverScript: realpathSync.native(staged.serverScript) }, closure: staged.files };
+    } catch { throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); }
+  }
+  const mcpRuns = new Map<string, { capabilityId: string; auditDir: string }>();
+  /** Content-free MCP evidence: verified reads and refusals from the hash-chained audit, appended to the run's durable execution evidence. */
+  function recordMcpEvidence(runId: string): void {
+    const m = mcpRuns.get(runId);
+    mcpRuns.delete(runId);
+    if (!m) return;
+    const note = (data: string): void => { try { ledger.appendExecutionEvidence(runId, { ts: iso(), kind: 'NOTE', data: data.slice(0, 1000), truncated: data.length > 1000 }); } catch { /* degraded evidence is reported by the caller's finish */ } };
+    let text = '';
+    try { text = readFileSync(join(m.auditDir, `${m.capabilityId}.audit.jsonl`), 'utf8'); } catch { note(`MCP_PROJECT_READ capability=${m.capabilityId} audit=ABSENT (no tool call reached the adapter)`); return; }
+    const a = assessProjectReadAudit({ auditText: text, capabilityId: m.capabilityId });
+    note(`MCP_PROJECT_READ capability=${m.capabilityId} chain=${a.chainIntact ? 'INTACT' : 'BROKEN'} records=${a.records} allowedReads=${a.allowedReads} refusals=${a.refusals} refusalCodes=${a.refusalCodes.join(',') || '-'}`);
+    if (!a.chainIntact) return;
+    let n = 0;
+    for (const line of text.split('\n').filter(Boolean)) {
+      let r: Record<string, unknown>;
+      try { r = JSON.parse(line) as Record<string, unknown>; } catch { break; }
+      if (r.event !== 'TOOL_CALL') continue;
+      if (++n > 40) { note('MCP_TOOL_CALL further calls omitted (bounded)'); break; }
+      note(redactText(`MCP_TOOL_CALL seq=${String(r.seq)} tool=${String(r.tool)} decision=${String(r.decision)}${r.code ? ` code=${String(r.code)}` : ''} path=${String(r.pathDisplay ?? '-')} file=${typeof r.fileSha256 === 'string' ? r.fileSha256.slice(0, 16) : '-'} returned=${typeof r.returnedSha256 === 'string' ? r.returnedSha256.slice(0, 16) : '-'} bytes=${String(r.returnedBytes ?? '-')}`, { max: 400 }).text);
+    }
+  }
   const iso = (): string => new Date(now()).toISOString();
 
   async function ensureRuntime(): Promise<void> {
@@ -244,6 +335,7 @@ export async function createProvisionedExecution(owners: {
   }
 
   function attachExecutor(pluginId: string, profile: ReviewedProfile): void {
+    const mcp = profile.projectReadMcp === true ? mcpLayout() : undefined;
     let trustedEnvironment: { containmentRoot: string; entries: Record<string, string>; files?: Record<string, { path: string; sha256: string }> } | undefined;
     const agentsRoot = join(projectRoot, '.switchyard-data', 'agents');
     const caEntry = profile.caBundle !== undefined ? REVIEWED_CA_BUNDLES[profile.caBundle] : undefined;
@@ -257,30 +349,50 @@ export async function createProvisionedExecution(owners: {
     const baseDriver = createFiniteCliDriver({
       pluginId, registry, supervisor: supervisor as WindowsJobSupervisor, childTempDirectory: childTemp as string, outputProfile: 'codex-exec-jsonl-v1', enableStdinTransport: true, now,
       ...(trustedEnvironment ? { trustedEnvironment } : {}),
+      ...(mcp && trustedEnvironment ? {
+        runEnvironment: {
+          resolve: (inv) => {
+            const issued = issuer().issue({ runId: inv.runId, projectId: inv.projectId, pluginId: inv.pluginId, operationId: inv.operationId, authorizationGrantId: inv.authorizationGrantId });
+            if (!issued.ok) return undefined;
+            try {
+              const auditDir = join(childTemp as string, PROJECT_READ_AUDIT_SUBDIR); // inherits the restricted-writable, Low-integrity child scratch ACL
+              mkdirSync(auditDir, { recursive: true });
+              const realAudit = realpathSync.native(auditDir);
+              mcpRuns.set(inv.runId, { capabilityId: issued.capabilityId, auditDir: realAudit });
+              return { files: { [PROJECT_READ_ENV_CAPABILITY]: { path: issued.descriptorPath, sha256: issued.descriptorSha256 } } };
+            } catch { issuer().revoke(inv.runId); return undefined; }
+          },
+          release: (runId) => { try { issuer().revoke(runId); } finally { recordMcpEvidence(runId); } },
+        },
+      } : {}),
     });
     // SW-067: a staged-tree profile re-verifies every sibling file of the vendor tree immediately before the launch decision (prepare) and again right before the
     // process is created (invoke). The registry already re-hashes the entrypoint itself on both paths.
     let driver: typeof baseDriver = baseDriver;
-    if (profile.stagedBuild !== undefined || caEntry !== undefined) {
+    if (profile.stagedBuild !== undefined || caEntry !== undefined || mcp !== undefined) {
       const build = profile.stagedBuild !== undefined ? REVIEWED_AGENT_BUILDS[profile.stagedBuild] : undefined;
       const dir = build ? stagedDirOf(agentsRoot, build.id) : undefined;
       const caFile = caEntry ? stagedCaFileOf(agentsRoot, caEntry) : undefined;
       const treeOk = (): boolean => (build && dir ? verifyTree(dir, build, { hashEntrypoint: false }).ok : true);
+      const mcpPinned = mcp ? mcp.closure : [];
+      const mcpOk = (): boolean => { try { return mcpPinned.every((f) => createHash('sha256').update(readFileSync(f.path)).digest('hex') === f.sha256); } catch { return false; } };
       const caOk = (): boolean => (caEntry && caFile ? verifyCaBundleFile(caFile, caEntry).ok : true);
-      const envNames = trustedEnvironment ? ['SystemRoot', 'TEMP', 'TMP', ...Object.keys(trustedEnvironment.entries), ...Object.keys(trustedEnvironment.files ?? {})].sort() : undefined;
+      const envNames = trustedEnvironment ? ['SystemRoot', 'TEMP', 'TMP', ...Object.keys(trustedEnvironment.entries), ...Object.keys(trustedEnvironment.files ?? {}), ...(mcp ? [PROJECT_READ_ENV_CAPABILITY] : [])].sort() : undefined;
       const ca = caEntry && caFile ? verifyCaBundleFile(caFile, caEntry) : undefined;
-      const pinnedFiles = caEntry ? { CODEX_CA_CERTIFICATE: `sha256:${caEntry.pemSha256} certs=${caEntry.certCount} earliestNotAfter=${ca && ca.ok ? ca.earliestNotAfter : 'unknown'}` } : undefined;
+      const pinnedFiles = caEntry || mcp ? { ...(caEntry ? { CODEX_CA_CERTIFICATE: `sha256:${caEntry.pemSha256} certs=${caEntry.certCount} earliestNotAfter=${ca && ca.ok ? ca.earliestNotAfter : 'unknown'}` } : {}), ...(mcp ? { PROJECT_READ_MCP_ADAPTER: mcpPinned.map((f) => f.sha256.slice(0, 16)).join('+') } : {}) } : undefined;
       driver = Object.freeze({
         ...baseDriver,
         prepare: async (runId: string, operationId: string) => {
           if (!treeOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
           if (!caOk()) return { ok: false as const, code: 'CA_BUNDLE_CHANGED' as never };
+          if (!mcpOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
           const r = await baseDriver.prepare(runId, operationId);
           return r.ok ? { ok: true as const, plan: Object.freeze({ ...r.plan, ...(envNames ? { environmentNames: envNames } : {}), ...(pinnedFiles ? { pinnedFiles } : {}) }) } : r;
         },
         invoke: async (request: Parameters<typeof baseDriver.invoke>[0]) => {
           if (!treeOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
           if (!caOk()) throw Object.assign(new Error('CA_BUNDLE_CHANGED'), { code: 'CA_BUNDLE_CHANGED' });
+          if (!mcpOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
           return baseDriver.invoke(request);
         },
       }) as typeof baseDriver;
@@ -302,6 +414,7 @@ export async function createProvisionedExecution(owners: {
       const ca = REVIEWED_CA_BUNDLES[profile.caBundle];
       if (!ca || profile.agentHome === undefined || !verifyCaBundleFile(stagedCaFileOf(join(projectRoot, '.switchyard-data', 'agents'), ca), ca).ok) throw new ProvisionError('CA_BUNDLE_INVALID');
     }
+    if (profile.projectReadMcp === true) { if (profile.agentHome === undefined) throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); mcpLayout(); }
     if (profile.stagedBuild !== undefined) {
       // The executable must BE the staged entrypoint of the reviewed build, and the whole staged tree must still match the reviewed list.
       const build = REVIEWED_AGENT_BUILDS[profile.stagedBuild];
@@ -317,7 +430,7 @@ export async function createProvisionedExecution(owners: {
   async function pin(a: Req): Promise<{ sha: string; fingerprint: string; codeSha: string | null }> {
     const { profile, code } = validate(a);
     try {
-      const rec = await registry.register({ manifestJson: manifestFor(profile, a.pluginId, a.operationId, code), executablePath: a.executablePath, codeInputPaths: code });
+      const rec = await registry.register({ manifestJson: manifestFor(profile, a.pluginId, a.operationId, code, { ...(profile.projectReadMcp === true ? { mcp: mcpLayout().cfg } : {}), ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined ? { devMockResponsesPort: owners.devMockResponsesPort } : {}) }), executablePath: a.executablePath, codeInputPaths: code });
       return { sha: rec.executable.sha256, fingerprint: rec.manifestFingerprint, codeSha: rec.codeInputsSha256 };
     } catch { throw new ProvisionError('REGISTRATION_REFUSED'); }
   }

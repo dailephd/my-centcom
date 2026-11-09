@@ -126,14 +126,14 @@ describe('SW-060 attended console: provision / provisioned / disable', () => {
 describe('SW-060 reviewed profiles', () => {
   it('every profile is a fixed, prompt-less, stdin, read-only template; no shell, no bypass flag, no placeholder, no environment', () => {
     const names = Object.keys(REVIEWED_PROFILES).sort();
-    assert.deepEqual(names, ['codex-exec-readonly-stdin', 'reference-script-agent-env', 'reference-script-stall', 'reference-script-stdin'], 'adding a profile is a code change that must update this list');
+    assert.deepEqual(names, ['codex-exec-mock-provider-mcp-stdin', 'codex-exec-readonly-stdin', 'reference-script-agent-env', 'reference-script-stall', 'reference-script-stdin'], 'adding a profile is a code change that must update this list');
     // SW-061: a normal start offers ONLY the production profile; the benign reference profiles exist only when trusted startup asks for them
     assert.deepEqual(Object.keys(PRODUCTION_PROFILES), ['codex-exec-readonly-stdin']);
-    assert.deepEqual(Object.keys(DEV_SMOKE_PROFILES).sort(), ['reference-script-agent-env', 'reference-script-stall', 'reference-script-stdin']); // SW-069: agent-env = the benign twin of the Codex environment
+    assert.deepEqual(Object.keys(DEV_SMOKE_PROFILES).sort(), ['codex-exec-mock-provider-mcp-stdin', 'reference-script-agent-env', 'reference-script-stall', 'reference-script-stdin']); // SW-074: the scripted non-model endpoint twin of the Codex profile (loopback only); // SW-069: agent-env = the benign twin of the Codex environment
     assert.deepEqual(Object.keys(profilesFor(false)), ['codex-exec-readonly-stdin']); assert.deepEqual(Object.keys(profilesFor(true)).sort(), names);
     assert.equal(Object.isFrozen(PRODUCTION_PROFILES) && Object.isFrozen(DEV_SMOKE_PROFILES), true);
     for (const p of Object.values(REVIEWED_PROFILES)) {
-      const args = p.buildArgs(p.codeInputs === 1 ? ['C:\\s.mjs'] : []);
+      const args = p.buildArgs(p.codeInputs === 1 ? ['C:\\s.mjs'] : [], { devMockResponsesPort: 45678 });
       assert.ok(Array.isArray(args) && args.every((a) => typeof a === 'string' && a.length > 0), p.id);
       assert.equal(args.some((a) => /\{\{|\}\}|%[A-Za-z]|\$\{|dangerous|yolo|full-auto|bypass|skip-permissions|add-dir|allow-all|danger-full-access/i.test(a)), false, p.id + ' carries no placeholder or permission-bypass flag');
       assert.ok(/\.exe$/i.test(p.executableName) && p.timeoutMs > 0 && p.timeoutMs <= 120_000, p.id);

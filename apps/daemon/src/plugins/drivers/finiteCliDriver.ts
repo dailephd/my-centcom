@@ -177,6 +177,15 @@ export function createFiniteCliDriver(config: {
    * so a template without a placeholder stays TEMPLATE_UNSAFE (an agent operation can never silently drop its prompt).
    */
   fixedNoPromptOperations?: readonly string[];
+  /**
+   * TRUSTED (SW-074): per-run trusted environment additions (a run-scoped capability file pinned by digest, and an audit directory), computed from the AUTHORIZED invocation only.
+   * Returning undefined means "no capability could be issued": the run is NOT launched (fail closed). release() is called exactly once after the run settles or fails to launch.
+   * The values pass through the host's trustedEnvironment validation (containment, pinned-file digest) like every other trusted value; the driver adds no new environment path.
+   */
+  runEnvironment?: {
+    resolve(inv: AuthorizedInvocation): { entries?: Readonly<Record<string, string>>; files?: Readonly<Record<string, { path: string; sha256: string }>> } | undefined;
+    release(runId: string): void;
+  };
   now?: () => number;
 }): FiniteCliDriver {
   if (config === null || typeof config !== 'object') throw new DriverError('DRIVER_CONFIG_INVALID');
@@ -275,6 +284,22 @@ export function createFiniteCliDriver(config: {
         entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'EXECUTABLE_CHANGED' });
         return receipt(inv);
       }
+      let runTrusted = trustedEnvironment;
+      let runEnvRelease: (() => void) | undefined;
+      if (config.runEnvironment) {
+        const extra = (() => { try { return config.runEnvironment.resolve(inv); } catch { return undefined; } })();
+        if (!extra || !trustedEnvironment) {
+          entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'PROJECT_READ_UNAVAILABLE' });
+          return receipt(inv);
+        }
+        const release = config.runEnvironment.release;
+        runEnvRelease = () => { try { release(inv.runId); } catch { /* best-effort: the capability also expires */ } };
+        runTrusted = {
+          containmentRoot: trustedEnvironment.containmentRoot,
+          entries: { ...trustedEnvironment.entries, ...(extra.entries ?? {}) },
+          files: { ...(trustedEnvironment.files ?? {}), ...(extra.files ?? {}) },
+        };
+      }
       const prompt = inv.params.prompt;
       const stdinMode = entry.plan.inputTransport === 'STDIN';
       let args: string[];
@@ -295,7 +320,7 @@ export function createFiniteCliDriver(config: {
           args = buildArgs(ins.operation.argvTemplate, prompt, DEFAULT_PROCESS_HOST_LIMITS.maxArgvBytes);
         }
       } catch (e) {
-        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof DriverError ? e.code : 'PROMPT_UNREPRESENTABLE' });
+        runEnvRelease?.(); entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof DriverError ? e.code : 'PROMPT_UNREPRESENTABLE' });
         return receipt(inv);
       }
       let host: ReturnType<typeof createBoundedProcessHost>;
@@ -310,16 +335,16 @@ export function createFiniteCliDriver(config: {
             maxStdoutBytes: entry.plan.maxOutputBytes,
             maxStderrBytes: entry.plan.maxOutputBytes,
           },
-          ...(trustedEnvironment ? { trustedEnvironment } : {}),
+          ...(runTrusted ? { trustedEnvironment: runTrusted } : {}),
           ...(stdinMode ? { stdin: { maxBytes: entry.plan.stdinMaxBytes as number } } : {}),
           ...(entry.observer ? { observer: entry.observer } : {}),
         });
       } catch (e) {
-        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof ProcessHostError ? e.code : 'HOST_UNAVAILABLE' });
+        runEnvRelease?.(); entry.settled = settle({ kind: 'NOT_LAUNCHED', code: e instanceof ProcessHostError ? e.code : 'HOST_UNAVAILABLE' });
         return receipt(inv);
       }
       if (entry.cancelRequested) { // a cancel that arrived during the awaits above; nothing between here and run() yields
-        entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'CANCELLED_BEFORE_LAUNCH' });
+        runEnvRelease?.(); entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'CANCELLED_BEFORE_LAUNCH' });
         return receipt(inv);
       }
       const running = host.run({
@@ -334,7 +359,7 @@ export function createFiniteCliDriver(config: {
       entry.settled = running.then(
         (r) => Object.freeze(toOutcome(inv, r)),
         (e) => { const code = e instanceof ProcessHostError ? e.code : 'HOST_FAILED'; try { entry.observer?.lifecycle('FAILED_NOT_LAUNCHED', { code }); } catch { /* best-effort */ } return Object.freeze({ kind: 'NOT_LAUNCHED' as const, code }); }
-      ).finally(() => { void host.close(); });
+      ).finally(() => { void host.close(); runEnvRelease?.(); });
       return receipt(inv);
     })();
   }
