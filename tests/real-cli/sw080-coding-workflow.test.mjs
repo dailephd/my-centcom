@@ -92,7 +92,7 @@ async function pipeline(s, ops = fixOps, extra = {}) {
   assert.equal(s.grantPropose().ok, true);
   const p = s.propose(ops); assert.equal(p.result.ok, true, JSON.stringify(p.result)); const ing = ingest(s, p); assert.equal(ing.ok, true, JSON.stringify(ing)); assert.equal(ing.items[0].ok, true, JSON.stringify(ing));
   const pid = ing.items[0].proposalId; const view = s.wf.describeForApproval('prin.1', pid);
-  const ap = s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: view.digest, testProfileId: 'node-test-v1' }); assert.equal(ap.ok, true, JSON.stringify(ap));
+  const ap = s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: view.digest }); assert.equal(ap.ok, true, JSON.stringify(ap));
   return { pid, view, ...extra };
 }
 
@@ -109,8 +109,10 @@ describe('SW-080 integrated coding vertical (scripted proposer; real Git, workfl
     const ap = s.wf.apply({ principalId: 'prin.1', proposalId: pid }); assert.equal(ap.ok, true, JSON.stringify(ap)); assert.equal(ap.state, 'APPLIED');
     assert.equal(g(s.root, 'status', '--porcelain'), '', 'the ORIGINAL project is untouched by the apply'); assert.equal(fs.readFileSync(path.join(s.root, 'src/calc.js'), 'utf8'), BUGGY);
     assert.equal(s.wf.commit({ principalId: 'prin.1', proposalId: pid }).code, 'NO_GRANT', 'a commit needs its own explicit authorization');
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1' }).ok, true);
     const t = await s.wf.test({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1', expectedMinTests: 4 }); assert.equal(t.ok, true, JSON.stringify(t));
     assert.deepEqual({ passed: t.passed, reasons: t.reasons, tests: t.summary.tests, pass: t.summary.pass, fail: t.summary.fail }, { passed: true, reasons: [], tests: 4, pass: 4, fail: 0 });
+    assert.equal(s.wf.authorizeGitRead({ principalId: 'prin.1', proposalId: pid }).ok, true);
     const v = s.wf.verify({ principalId: 'prin.1', proposalId: pid }); assert.equal(v.ok, true); assert.equal(v.evidence.match, true); assert.equal(v.evidence.treeSha256, t.treeSha256, 'the tests ran on exactly the bytes Git now shows');
     assert.deepEqual(v.evidence.changes.map((c) => c.path), ['src/calc.js']);
     const ac = s.wf.authorizeCommit({ principalId: 'prin.1', proposalId: pid }); assert.equal(ac.ok, true);
@@ -134,6 +136,7 @@ describe('SW-080 integrated coding vertical (scripted proposer; real Git, workfl
   it('a WRONG fix is applied, tested, and the failing assertions block the commit (a clean exit would not have been enough)', { timeout: 240000 }, async () => {
     const s = scene(); const { pid } = await pipeline(s, (root) => [{ op: 'modify', path: 'src/calc.js', preimageSha256: sha(fs.readFileSync(path.join(root, 'src/calc.js'))), content: 'export const add = (a, b) => a * b;\n' }]);
     assert.equal(s.wf.apply({ principalId: 'prin.1', proposalId: pid }).ok, true);
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1' }).ok, true);
     const t = await s.wf.test({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1', expectedMinTests: 4 }); assert.equal(t.ok, true); assert.equal(t.passed, false); assert.ok(t.reasons.includes('ASSERTIONS_FAILED'), t.reasons.join());
     assert.equal(s.wf.authorizeCommit({ principalId: 'prin.1', proposalId: pid }).ok, true);
     assert.equal(s.wf.commit({ principalId: 'prin.1', proposalId: pid }).code, 'NO_PASSING_TEST'); assert.equal(g(path.join(s.d, 'workspaces', pid, 'ws'), 'rev-parse', 'HEAD'), s.head, 'nothing was committed');
@@ -145,9 +148,11 @@ describe('SW-080 integrated coding vertical (scripted proposer; real Git, workfl
       `try { fs.writeFileSync(new URL('../pwned.txt', import.meta.url), 'x'); leaked = true; } catch { /* denied */ }\ntry { fs.writeFileSync(new URL('./calc.js', import.meta.url), 'x'); leaked = true; } catch { /* denied */ }\nexport const add = (a, b) => (leaked ? Number.NaN : a + b);\n`;
     const { pid } = await pipeline(s, (root) => [{ op: 'modify', path: 'src/calc.js', preimageSha256: sha(fs.readFileSync(path.join(root, 'src/calc.js'))), content: hostile }]);
     assert.equal(s.wf.apply({ principalId: 'prin.1', proposalId: pid }).ok, true);
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1' }).ok, true);
     const t = await s.wf.test({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1', expectedMinTests: 4 }); assert.equal(t.ok, true, JSON.stringify(t));
     assert.equal(t.passed, true, 'every forbidden read/write was DENIED (leaked stayed false): ' + t.reasons.join());
     const ws = path.join(s.d, 'workspaces', pid, 'ws'); assert.equal(fs.existsSync(path.join(ws, 'pwned.txt')), false); assert.equal(fs.readFileSync(path.join(s.root, 'package.json'), 'utf8').includes('"demo"'), true);
+    assert.equal(s.wf.authorizeGitRead({ principalId: 'prin.1', proposalId: pid }).ok, true);
     assert.equal(s.wf.verify({ principalId: 'prin.1', proposalId: pid }).evidence.match, true, 'nothing outside the proposal changed');
   });
 
@@ -159,17 +164,19 @@ describe('SW-080 integrated coding vertical (scripted proposer; real Git, workfl
     }
     // approval is for the shown digest only
     const p = s.propose(fixOps); const ing = ingest(s, p); const pid = ing.items[0].proposalId;
-    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: sha('something else'), testProfileId: 'node-test-v1' }).code, 'DIGEST_MISMATCH');
+    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: sha('something else') }).code, 'DIGEST_MISMATCH');
     assert.equal(s.wf.apply({ principalId: 'prin.1', proposalId: pid }).code, 'NOT_APPROVED');
-    assert.equal(s.wf.approve({ principalId: 'prin.2', proposalId: pid, shownDigest: ing.items[0].digest, testProfileId: 'node-test-v1' }).code, 'PROPOSAL_UNKNOWN', 'another principal cannot approve');
+    assert.equal(s.wf.approve({ principalId: 'prin.2', proposalId: pid, shownDigest: ing.items[0].digest }).code, 'PROPOSAL_UNKNOWN', 'another principal cannot approve');
     // replayed proposal
     assert.equal(ingest(s, p).items[0].code, 'DUPLICATE_PROPOSAL');
-    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: ing.items[0].digest, testProfileId: 'shell-any;calc' }).code, 'GRANT_FAILED', 'a profile id that is not a plain id cannot even be granted');
-    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: ing.items[0].digest, testProfileId: 'node-test-v1' }).ok, true);
-    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: ing.items[0].digest, testProfileId: 'node-test-v1' }).code, 'NOT_PENDING', 'a replayed approval changes nothing');
+    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: ing.items[0].digest }).ok, true);
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'shell-any;calc' }).code, 'NOT_APPLIED', 'tests cannot be authorized before apply');
+    assert.equal(s.wf.approve({ principalId: 'prin.1', proposalId: pid, shownDigest: ing.items[0].digest }).code, 'NOT_PENDING', 'a replayed approval changes nothing');
     // duplicate dispatch: the second apply is refused and the workspace has exactly one journal
     const a1 = s.wf.apply({ principalId: 'prin.1', proposalId: pid }); assert.equal(a1.ok, true); const a2 = s.wf.apply({ principalId: 'prin.1', proposalId: pid }); assert.equal(a2.ok, false); assert.ok(['NOT_APPROVED'].includes(a2.code), a2.code);
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'shell-any;calc' }).code, 'SCOPE_INVALID', 'unexpected profile arguments cannot be authorized');
     // an unexpected test profile is a scope mismatch; an unknown profile has no meaning to the executor
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1' }).ok, true);
     assert.equal((await s.wf.test({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v2', expectedMinTests: 4 })).code, 'SCOPE_MISMATCH');
     assert.deepEqual(await s.tests.run({ runId: 'run.x', profileId: 'powershell', workspaceRoot: s.root, tempDir: s.d, expectedMinTests: 1 }), { refused: 'PROFILE_UNKNOWN' });
     // the commit is a separate authority: the approval did not grant it
@@ -220,7 +227,9 @@ describe('SW-080 integrated coding vertical (scripted proposer; real Git, workfl
   it('a workspace tampered after the apply is detected: the tests refuse to run on bytes nobody approved', { timeout: 240000 }, async () => {
     const s = scene(); const { pid } = await pipeline(s); assert.equal(s.wf.apply({ principalId: 'prin.1', proposalId: pid }).ok, true);
     const ws = path.join(s.d, 'workspaces', pid, 'ws'); fs.writeFileSync(path.join(ws, 'src', 'backdoor.js'), 'export const x = 1;\n');
+    assert.equal(s.wf.authorizeTest({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1' }).ok, true);
     assert.equal((await s.wf.test({ principalId: 'prin.1', proposalId: pid, profileId: 'node-test-v1', expectedMinTests: 4 })).code, 'WORKSPACE_DIVERGED');
+    assert.equal(s.wf.authorizeGitRead({ principalId: 'prin.1', proposalId: pid }).ok, true);
     assert.equal(s.wf.verify({ principalId: 'prin.1', proposalId: pid }).evidence.match, false);
   });
 });

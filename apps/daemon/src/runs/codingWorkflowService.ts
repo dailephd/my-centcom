@@ -121,20 +121,34 @@ export class CodingWorkflowService {
       operations: prop.operations.map((o) => ({ op: o.op, path: o.path, ...(o.to ? { to: o.to } : {}), ...(o.preimageSha256 ? { preimageSha256: o.preimageSha256 } : {}), ...(o.contentSha256 ? { contentSha256: o.contentSha256 } : {}), contentBytes: o.contentBytes, ...(o.content !== undefined ? { content: o.content } : {}) })) };
   }
 
-  /** ONE approval of ONE exact digest. It issues the single-use APPLY grant, the TEST grant for one reviewed profile and a GIT_READ grant. It never issues COMMIT. */
-  approve(i: { principalId: string; proposalId: string; shownDigest: string; testProfileId: string }): Step<{ grants: { apply: string; test: string; gitRead: string } }> {
+  /** ONE approval of ONE exact digest. Approval authorizes APPLY only; TEST, GIT_READ and COMMIT each require their own trusted action. */
+  approve(i: { principalId: string; proposalId: string; shownDigest: string }): Step<{ grants: { apply: string } }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'SUBMITTED') return this.deny('NOT_PENDING', p.status);
     if (i.shownDigest !== p.digest) { this.ev(p, 'PROPOSAL', 'APPROVAL_REFUSED', 'DENIED', { code: 'DIGEST_MISMATCH' }); return this.deny('DIGEST_MISMATCH'); }
     const base = { principalId: i.principalId, projectId: p.projectId, runId: p.runId };
     const apply = this.d.authority.grant({ ...base, operation: 'APPLY', scope: { proposalId: p.proposalId, digest: p.digest }, lifetimeMs: 10 * 60_000 });
-    const test = this.d.authority.grant({ ...base, operation: 'TEST', scope: { proposalId: p.proposalId, profileId: i.testProfileId }, lifetimeMs: 15 * 60_000 });
-    const read = this.d.authority.grant({ ...base, operation: 'GIT_READ', lifetimeMs: 15 * 60_000 });
-    const made = [apply, test, read];
+    const made = [apply];
     if (!made.every((g) => g.ok)) { for (const g of made) if (g.ok) this.d.authority.revoke(g.grantId); return this.deny('GRANT_FAILED'); }
     if (!this.d.ledger.transitionCodingProposal(p.proposalId, ['SUBMITTED'], 'APPROVED', this.iso())) { for (const g of made) if (g.ok) this.d.authority.revoke(g.grantId); return this.deny('NOT_PENDING', 'concurrent'); }
-    this.ev(p, 'PROPOSAL', 'APPROVED', 'ALLOWED', { digest12: p.digest.slice(0, 12), profile: i.testProfileId });
-    return { ok: true, grants: { apply: (apply as { grantId: string }).grantId, test: (test as { grantId: string }).grantId, gitRead: (read as { grantId: string }).grantId } };
+    this.ev(p, 'PROPOSAL', 'APPROVED', 'ALLOWED', { digest12: p.digest.slice(0, 12), effect: 'APPLY_ONLY' });
+    return { ok: true, grants: { apply: (apply as { grantId: string }).grantId } };
+  }
+
+  /** A separate deliberate action authorizes one fixed reviewed profile after apply. */
+  authorizeTest(i: { principalId: string; proposalId: string; profileId: string }): Step<{ grantId: string }> {
+    const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
+    const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'TEST', scope: { proposalId: p.proposalId, profileId: i.profileId }, lifetimeMs: 15 * 60_000 });
+    return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
+  }
+
+  /** Git evidence is separately authorized and read only. */
+  authorizeGitRead(i: { principalId: string; proposalId: string }): Step<{ grantId: string }> {
+    const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
+    const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'GIT_READ', lifetimeMs: 15 * 60_000 });
+    return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
   }
 
   reject(principalId: string, proposalId: string): Step {
