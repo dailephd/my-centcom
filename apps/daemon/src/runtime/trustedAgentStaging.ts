@@ -185,3 +185,47 @@ export function grantRestrictedReadOnly(dir: string): void {
   const sysRoot = process.env.SystemRoot ?? 'C:\Windows';
   execFileSync(join(sysRoot, 'System32', 'icacls.exe'), [dir, '/grant', '*S-1-5-12:(OI)(CI)(RX)'], { windowsHide: true, shell: false, stdio: 'ignore', timeout: 30_000 });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// SW-075: the MCP-ONLY model catalog. Codex 0.167.0 offers the freeform `apply_patch` tool to every catalogued model and no feature flag removes it; its verification step OPENS the
+// patch target and answers "applies / does not apply", i.e. it is a guess-oracle over every file the process can read, outside the MCP policy. The supported `model_catalog_json`
+// configuration replaces the catalogue; the reviewed catalogue is the pinned Codex's OWN entry for the pinned model with exactly ONE change (apply_patch_tool_type = null). It is derived
+// from `codex debug models` of the staged, digest-pinned binary (an empty isolated CODEX_HOME, no network use), verified against a pinned digest of the result (an unreviewed
+// Codex catalogue refuses), written once into a digest-named directory and given READ+EXECUTE only to the restricted identity.
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+export const MCP_ONLY_CATALOG = Object.freeze({ slug: 'gpt-5.5', sha256: '8d126462b03db5b6fa9cf933da0f65295a9de93480c7db0cd64ce0fedce56f24' });
+export interface StagedModelCatalog { readonly path: string; readonly sha256: string }
+const catalogCache = new Map<string, StagedModelCatalog>();
+
+/** Pure: the reviewed catalogue text for a `codex debug models` output. Throws CATALOG_UNREVIEWED if the entry is missing or the result is not the pinned digest. */
+export function deriveMcpOnlyCatalog(debugModelsJson: string): string {
+  let entry: Record<string, unknown> | undefined;
+  try { entry = ((JSON.parse(debugModelsJson) as { models?: Array<Record<string, unknown>> }).models ?? []).find((m) => m.slug === MCP_ONLY_CATALOG.slug); } catch { entry = undefined; }
+  if (!entry) throw new Error('CATALOG_UNREVIEWED');
+  const text = JSON.stringify({ models: [{ ...entry, apply_patch_tool_type: null }] });
+  if (createHash('sha256').update(text, 'utf8').digest('hex') !== MCP_ONLY_CATALOG.sha256) throw new Error('CATALOG_UNREVIEWED');
+  return text;
+}
+
+export function stageMcpOnlyModelCatalog(projectRoot: string, codexExecutable: string): StagedModelCatalog {
+  const key = `${projectRoot}\0${codexExecutable}`.toLowerCase();
+  const cached = catalogCache.get(key);
+  if (cached && existsSync(cached.path)) return cached;
+  const base = join(projectRoot, '.switchyard-data', 'mcp-adapter');
+  const home = join(base, '.catalog-home');
+  mkdirSync(home, { recursive: true });
+  const sysRoot = process.env.SystemRoot ?? 'C:\Windows';
+  const out = execFileSync(codexExecutable, ['debug', 'models'], { env: { SystemRoot: sysRoot, CODEX_HOME: home }, windowsHide: true, shell: false, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
+  const text = deriveMcpOnlyCatalog(out);
+  const dir = join(base, `catalog-${MCP_ONLY_CATALOG.sha256.slice(0, 16)}`);
+  mkdirSync(dir, { recursive: true });
+  if (lstatSync(dir).isSymbolicLink()) throw new Error('CATALOG_STAGE_LINK');
+  const real = realpathSync.native(dir);
+  const f = join(real, 'models.json');
+  if (existsSync(f)) { if (lstatSync(f).isSymbolicLink() || readFileSync(f, 'utf8') !== text) throw new Error('CATALOG_STAGE_TAMPERED'); } else writeFileSync(f, text, { encoding: 'utf8', flag: 'wx' });
+  if (readdirSync(real).join('|') !== 'models.json') throw new Error('CATALOG_STAGE_TAMPERED');
+  execFileSync(join(sysRoot, 'System32', 'icacls.exe'), [real, '/grant', '*S-1-5-12:(OI)(CI)(RX)'], { windowsHide: true, shell: false, stdio: 'ignore', timeout: 30_000 });
+  const staged = { path: f, sha256: MCP_ONLY_CATALOG.sha256 };
+  catalogCache.set(key, staged);
+  return staged;
+}

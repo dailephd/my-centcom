@@ -13,7 +13,7 @@ import type { DurableIntentCoordinator } from '../runs/durableIntentCoordinator.
 import type { SqliteLedger } from '../storage/sqliteLedger.js';
 import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 import { createGitObserver, type GitObserver } from '../context/gitObservation.js';
-import { createProjectReadIssuer, type ProjectReadIssuer } from '../context/projectReadIssuer.js';
+import { createProjectReadIssuer, PROJECT_READ_SWEEP_INTERVAL_MS, type ProjectReadIssuer } from '../context/projectReadIssuer.js';
 import { assessProjectReadAudit } from '../context/projectReadService.js';
 import { codexProjectReadMcpArgs, type CodexProjectReadMcp } from '../plugins/drivers/codexMcpConfig.js';
 import { PROJECT_READ_AUDIT_SUBDIR, PROJECT_READ_ENV_CAPABILITY } from '@my-centcom/contracts';
@@ -21,7 +21,7 @@ import { redactText } from './evidenceRedaction.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
-import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
+import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageMcpOnlyModelCatalog, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
 /**
  * C06 PRODUCTION COMPOSITION OF OPERATOR-PROVISIONED EXECUTION (SW-060).
@@ -139,7 +139,7 @@ export const DEV_SMOKE_PROFILES: Readonly<Record<string, ReviewedProfile>> = Obj
       const port = ctx?.devMockResponsesPort;
       if (typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('MOCK_PORT_MISSING');
       return ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file',
-        '-c', 'model_provider="mock"', '-c', 'model_providers.mock.name="mock"', '-c', `model_providers.mock.base_url="http://127.0.0.1:${port}/v1"`, '-c', 'model_providers.mock.wire_api="responses"', '-c', 'model="mock-model"',
+        '-c', 'model_provider="mock"', '-c', 'model_providers.mock.name="mock"', '-c', `model_providers.mock.base_url="http://127.0.0.1:${port}/v1"`, '-c', 'model_providers.mock.wire_api="responses"',
         ...(ctx?.mcp ? codexProjectReadMcpArgs(ctx.mcp) : [])];
     },
     timeoutMs: 120_000,
@@ -263,18 +263,21 @@ export async function createProvisionedExecution(owners: {
         grantRestrictedReadOnly(realpathSync.native(grantsDir)); // read-only for the agent identity: it can never write, replace or extend a capability
       }
       issuerInst = owners.projectRead ?? createProjectReadIssuer({ ledger, authority, grantsDir, now });
-      const t = setInterval(() => { try { issuerInst?.sweep(); } catch { /* the next sweep retries; every request also re-verifies the descriptor */ } }, 1000);
+      const t = setInterval(() => { try { issuerInst?.sweep(); } catch { /* the next sweep retries; every request also re-verifies the descriptor */ } }, PROJECT_READ_SWEEP_INTERVAL_MS);
       if (typeof t.unref === 'function') t.unref();
     }
     return issuerInst;
   };
   interface McpLayout { cfg: CodexProjectReadMcp; closure: ReadonlyArray<{ path: string; sha256: string }> }
-  function mcpLayout(): McpLayout {
+  function mcpLayout(stagedBuild: string | undefined): McpLayout {
     try {
+      const build = stagedBuild !== undefined ? REVIEWED_AGENT_BUILDS[stagedBuild] : undefined;
+      if (!build) throw new Error('no reviewed build');
       const node = realpathSync.native(process.execPath);
       const staged = stageProjectReadAdapter(projectRoot); // digest-named, read+execute only for the restricted identity, never repaired if it differs
       if (!lstatSync(staged.serverScript).isFile() || !lstatSync(node).isFile()) throw new Error('not a file');
-      return { cfg: { nodeExecutable: node, serverScript: realpathSync.native(staged.serverScript) }, closure: staged.files };
+      const catalog = stageMcpOnlyModelCatalog(projectRoot, realpathSync.native(stagedEntrypointOf(join(projectRoot, '.switchyard-data', 'agents'), build)));
+      return { cfg: { nodeExecutable: node, serverScript: realpathSync.native(staged.serverScript), modelCatalog: realpathSync.native(catalog.path) }, closure: [...staged.files, catalog] };
     } catch { throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); }
   }
   const mcpRuns = new Map<string, { capabilityId: string; auditDir: string }>();
@@ -335,7 +338,7 @@ export async function createProvisionedExecution(owners: {
   }
 
   function attachExecutor(pluginId: string, profile: ReviewedProfile): void {
-    const mcp = profile.projectReadMcp === true ? mcpLayout() : undefined;
+    const mcp = profile.projectReadMcp === true ? mcpLayout(profile.stagedBuild) : undefined;
     let trustedEnvironment: { containmentRoot: string; entries: Record<string, string>; files?: Record<string, { path: string; sha256: string }> } | undefined;
     const agentsRoot = join(projectRoot, '.switchyard-data', 'agents');
     const caEntry = profile.caBundle !== undefined ? REVIEWED_CA_BUNDLES[profile.caBundle] : undefined;
@@ -414,7 +417,7 @@ export async function createProvisionedExecution(owners: {
       const ca = REVIEWED_CA_BUNDLES[profile.caBundle];
       if (!ca || profile.agentHome === undefined || !verifyCaBundleFile(stagedCaFileOf(join(projectRoot, '.switchyard-data', 'agents'), ca), ca).ok) throw new ProvisionError('CA_BUNDLE_INVALID');
     }
-    if (profile.projectReadMcp === true) { if (profile.agentHome === undefined) throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); mcpLayout(); }
+    if (profile.projectReadMcp === true) { if (profile.agentHome === undefined) throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); mcpLayout(profile.stagedBuild); }
     if (profile.stagedBuild !== undefined) {
       // The executable must BE the staged entrypoint of the reviewed build, and the whole staged tree must still match the reviewed list.
       const build = REVIEWED_AGENT_BUILDS[profile.stagedBuild];
@@ -430,7 +433,7 @@ export async function createProvisionedExecution(owners: {
   async function pin(a: Req): Promise<{ sha: string; fingerprint: string; codeSha: string | null }> {
     const { profile, code } = validate(a);
     try {
-      const rec = await registry.register({ manifestJson: manifestFor(profile, a.pluginId, a.operationId, code, { ...(profile.projectReadMcp === true ? { mcp: mcpLayout().cfg } : {}), ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined ? { devMockResponsesPort: owners.devMockResponsesPort } : {}) }), executablePath: a.executablePath, codeInputPaths: code });
+      const rec = await registry.register({ manifestJson: manifestFor(profile, a.pluginId, a.operationId, code, { ...(profile.projectReadMcp === true ? { mcp: mcpLayout(profile.stagedBuild).cfg } : {}), ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined ? { devMockResponsesPort: owners.devMockResponsesPort } : {}) }), executablePath: a.executablePath, codeInputPaths: code });
       return { sha: rec.executable.sha256, fingerprint: rec.manifestFingerprint, codeSha: rec.codeInputsSha256 };
     } catch { throw new ProvisionError('REGISTRATION_REFUSED'); }
   }

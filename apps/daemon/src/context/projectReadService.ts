@@ -377,6 +377,9 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
             else {
               const x = run(tool, args, a.value);
               outcome = x.r; meta = x.meta;
+              // SW-075: authorization is re-checked AFTER the read and BEFORE anything is returned. A capability revoked or expired while the read was in flight yields NO content
+              // (the audit records a DENIED call, never an ALLOWED one). Revocation is therefore not only 'at the next request': it also cancels the response of a request that has not yet completed.
+              if (outcome.ok) { const still = authorize(); if (!still.ok) { outcome = still; meta = { pathSha256: meta.pathSha256, pathDisplay: meta.pathDisplay }; } }
               if (outcome.ok) {
                 const size = Buffer.byteLength(JSON.stringify(outcome.value), 'utf8');
                 if (responseBytes + size > Math.min(cap.limits.maxTotalResponseBytes, PR_LIMITS.maxTotalResponseBytes)) { outcome = deny('RESPONSE_BUDGET_EXHAUSTED'); meta = { pathSha256: meta.pathSha256, pathDisplay: meta.pathDisplay }; }

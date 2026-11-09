@@ -22,18 +22,48 @@ import { PROJECT_READ_CODEX_SERVER_ID, PROJECT_READ_ENV_CAPABILITY, PROJECT_READ
 /** The environment variable NAMES forwarded to the stdio server: the capability path (per-run, pinned file) and TEMP (the daemon-created scratch whose mcp-audit subdirectory takes the audit). */
 export const CODEX_MCP_FORWARDED_ENV = [PROJECT_READ_ENV_CAPABILITY, 'TEMP'] as const;
 
-export interface CodexProjectReadMcp { readonly nodeExecutable: string; readonly serverScript: string }
+/**
+ * SW-075 MODEL-VISIBLE TOOL SURFACE (Codex 0.167.0, measured against the real pinned binary with the scripted endpoint; see the SW-075 report).
+ *
+ * This is a MODEL-VISIBLE restriction only: it removes tools from the list the model is offered. It does NOT revoke any operating-system permission of the Codex process.
+ *
+ * The model slug is PINNED because the tool surface is a property of the model catalog entry, not only of the feature flags: classic-tool-mode slugs (gpt-5.5) honour the flags below and
+ * reduce to {request_user_input, apply_patch} (+ the three MCP tools and the MCP resource helpers), while code-mode slugs (gpt-5.6-*, gpt-6*) ship a JavaScript `exec` orchestration tool and
+ * collaboration/sub-agent tools that no feature flag removes. An unreviewed slug therefore must never run this profile.
+ */
+export const CODEX_MCP_ONLY_MODEL = 'gpt-5.5';
+/** Feature flags turned OFF for the MCP-only profile: every built-in capability that reaches local resources, executes code, spawns agents or reaches the network. */
+export const CODEX_MCP_ONLY_DISABLED_FEATURES = [
+  'shell_tool', 'unified_exec', 'view_image', 'goals', 'multi_agent', 'multi_agent_v2', 'image_generation', 'apps', 'plugins', 'browser_use', 'browser_use_external',
+  'computer_use', 'in_app_browser', 'tool_suggest', 'skill_search', 'code_mode', 'memories', 'sleep_tool', 'hooks',
+] as const;
+
+export function codexMcpOnlyToolSurfaceArgs(): string[] {
+  return [
+    '-c', `model=${toml(CODEX_MCP_ONLY_MODEL)}`,
+    '-c', 'web_search="disabled"',
+    // Built-in project READS that reach the model outside the MCP policy (measured, SW-075): AGENTS.md / AGENTS.override.md project documents and SKILL.md skill descriptions. Both are switched off.
+    '-c', 'project_doc_max_bytes=0',
+    '-c', 'skills={include_instructions=false}',
+    // ONE inline table (2 argv entries): the bounded process host caps argv at 64 entries, and the argv cap is not weakened for this.
+    '-c', `features={${CODEX_MCP_ONLY_DISABLED_FEATURES.map((f) => `${f}=false`).join(',')}}`,
+  ];
+}
+
+export interface CodexProjectReadMcp { readonly nodeExecutable: string; readonly serverScript: string; /** the staged, digest-pinned MCP-only model catalogue (no apply_patch); see trustedAgentStaging.stageMcpOnlyModelCatalog */ readonly modelCatalog: string }
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const toml = (v: string): string => JSON.stringify(v); // a JSON string is a valid TOML basic string for these (printable, escaped) values
 
 export function codexProjectReadMcpArgs(c: CodexProjectReadMcp): string[] {
-  for (const p of [c.nodeExecutable, c.serverScript]) {
+  for (const p of [c.nodeExecutable, c.serverScript, c.modelCatalog]) {
     if (typeof p !== 'string' || !isAbsolute(p) || CONTROL.test(p) || p.split(/[\\/]+/).includes('..')) throw new Error('CODEX_MCP_CONFIG_INVALID');
   }
   const id = `mcp_servers.${PROJECT_READ_CODEX_SERVER_ID}`;
   const kv = (k: string, v: string): string[] => ['-c', `${k}=${v}`];
   return [
+    ...codexMcpOnlyToolSurfaceArgs(),
+    ...kv('model_catalog_json', toml(c.modelCatalog)),
     ...kv(`${id}.command`, toml(c.nodeExecutable)),
     ...kv(`${id}.args`, `[${toml("--preserve-symlinks")},${toml("--preserve-symlinks-main")},${toml(c.serverScript)}]`),
     ...kv(`${id}.env_vars`, `[${CODEX_MCP_FORWARDED_ENV.map(toml).join(',')}]`),

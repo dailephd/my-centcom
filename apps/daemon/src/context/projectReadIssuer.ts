@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
-import { chmodSync, lstatSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_READ_LIMITS, PROJECT_READ_TOOLS, ProjectReadCapabilitySchema, type ProjectReadCapability } from '@my-centcom/contracts';
 import type { PairedAuthority } from '../projects/pairedAuthority.js';
@@ -32,13 +32,22 @@ export interface ProjectReadIssuer {
   /** Re-checks every active capability against C03 and the clock; removes the ones that no longer hold. Returns the revoked capability ids. */
   sweep(): string[];
   activeCount(): number;
+  /** Number of descriptors from a previous daemon incarnation removed when this issuer started. */
+  readonly orphansPurged: number;
 }
+
+/** The production sweep period (the composition root's timer uses this constant). Worst-case latency from a ledger revocation to descriptor removal is this period plus one sweep. */
+export const PROJECT_READ_SWEEP_INTERVAL_MS = 1000;
 
 export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: PairedAuthority; grantsDir: string; now?: () => number }): ProjectReadIssuer {
   const now = o.now ?? Date.now;
   mkdirSync(o.grantsDir, { recursive: true });
   const dir = realpathSync.native(o.grantsDir);
   const active = new Map<string, Active>(); // capabilityId -> state
+  // SW-075 DAEMON RESTART: the in-memory `active` map does not survive the daemon. Every descriptor left in the grants directory by a previous daemon incarnation belongs to a run that cannot
+  // be resumed (its process tree died with, or was reconciled by, the daemon), so it is removed at start instead of staying valid until its own expiry (<= 15 minutes).
+  let orphansPurged = 0;
+  try { for (const f of readdirSync(dir)) if (/^cap.[A-Za-z0-9_-]+.json(.tmp)?$/.test(f)) { try { unlinkSync(join(dir, f)); orphansPurged += 1; } catch { /* in use or already gone */ } } } catch { /* an unreadable directory has nothing to purge */ }
 
   const remove = (a: Active): void => { try { unlinkSync(a.path); } catch { /* already gone */ } };
 
@@ -98,5 +107,6 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
       return revoked;
     },
     activeCount: () => active.size,
+    orphansPurged,
   };
 }
