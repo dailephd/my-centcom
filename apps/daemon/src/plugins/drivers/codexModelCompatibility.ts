@@ -7,14 +7,14 @@
  *   OFFICIAL ........ OpenAI documentation says the authentication method supports it.
  *   ENTITLED ........ this account may actually run inference with it. Provable ONLY by a successful inference request; a provider refusal proves the opposite.
  *   COMPATIBLE ...... its tool surface can be reduced to the reviewed MCP-only surface (verified offline against the pinned binary with a scripted endpoint).
- * `entitlement` below is therefore one of REFUSED_BY_PROVIDER (observed), or UNVERIFIED (everything else). It is never set to a positive value by this module.
+ * `entitlement` below is therefore REFUSED_BY_PROVIDER or ACCEPTED_BY_PROVIDER ONLY when a real inference request was observed to be refused / accepted (SW-076, SW-078); everything else is UNVERIFIED.
  *
  * No automatic fallback: selection returns exactly the one SELECTED record. A model that the provider refused is marked UNSUPPORTED and can never be selected again;
  * choosing another model is a reviewed code change (a new SELECTED record plus a reviewed catalogue derivation), never a runtime decision.
  */
 
 export type CodexModelStatus = 'UNSUPPORTED' | 'SELECTED' | 'CANDIDATE_NOT_REVIEWED';
-export type CodexModelEntitlement = 'REFUSED_BY_PROVIDER' | 'UNVERIFIED';
+export type CodexModelEntitlement = 'REFUSED_BY_PROVIDER' | 'ACCEPTED_BY_PROVIDER' | 'UNVERIFIED';
 
 export interface CodexModelEvidence { readonly source: string; readonly observation: string }
 export interface CodexModelRecord {
@@ -48,15 +48,16 @@ export const CODEX_MODEL_COMPATIBILITY: readonly CodexModelRecord[] = Object.fre
     constraints: ['never selectable for ChatGPT authentication'],
   },
   {
-    slug: 'gpt-6.1-sol', status: 'SELECTED', entitlement: 'UNVERIFIED', vendorToolMode: 'code_mode_only', recognizedByBinary: true, advertisedByBackendListForThisSignIn: true,
+    slug: 'gpt-6.1-sol', status: 'SELECTED', entitlement: 'ACCEPTED_BY_PROVIDER', vendorToolMode: 'code_mode_only', recognizedByBinary: true, advertisedByBackendListForThisSignIn: true,
     evidence: [
       ADVERTISED('gpt-6.1-sol'),
       { source: 'codex app-server model/list', observation: 'isDefault=true for this sign-in (the backend recommends it)' },
       { source: 'OpenAI Codex models documentation', observation: 'GPT-6.1 Sol is the documented replacement for GPT-5.5 on Plus/Pro/Business/Enterprise/Edu plans "where available"' },
       { source: 'openai/codex issue 49396', observation: 'some users get HTTP 400 "not supported with a ChatGPT account" for gpt-6.1-sol with an older CLI or without rollout access: entitlement is NOT proven by a listing' },
-      { source: 'offline, pinned Codex 0.167.0 + scripted endpoint', observation: 'vendor entry exposes JavaScript exec + 6 collaboration tools (no flag removes them); the reviewed catalogue override reduces it to request_user_input + MCP tools' },
+      { source: 'offline, pinned Codex 0.167.0 + scripted endpoint', observation: 'vendor entry exposes JavaScript exec + 6 collaboration tools (no flag removes them); the reviewed catalogue override reduces it to request_user_input + the MCP tools offered directly' },
+      { source: 'SW-078 real invocation (consumed)', observation: 'PROVIDER ACCEPTED gpt-6.1-sol for this ChatGPT sign-in (entitlement observed: one successful inference, 16661 input / 121 output tokens). With search enabled the model called tool_search in the lite wire format and Codex 0.167.0 refused it (unsupported call: tool_searchtool_search_tool); the override therefore also disables supports_search_tool' },
     ],
-    constraints: ['requires the reviewed MCP-only catalogue override (tool_mode, multi_agent_version, apply_patch_tool_type, experimental_supported_tools)', 'pinned to Codex 0.167.0: a Codex upgrade needs a new surface review', 'entitlement is proven only by one successful inference'],
+    constraints: ['requires the reviewed MCP-only catalogue override (tool_mode, multi_agent_version, apply_patch_tool_type, experimental_supported_tools, supports_search_tool)', 'pinned to Codex 0.167.0: a Codex upgrade needs a new surface review', 'entitlement was proven for this sign-in by one accepted inference (SW-078); it can still change with plan or rollout'],
   },
   ...['gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'].map((slug): CodexModelRecord => ({
     slug, status: 'CANDIDATE_NOT_REVIEWED', entitlement: 'UNVERIFIED', vendorToolMode: 'code_mode_only', recognizedByBinary: true, advertisedByBackendListForThisSignIn: true,

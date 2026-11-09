@@ -196,10 +196,13 @@ export function grantRestrictedReadOnly(dir: string): void {
 export interface McpOnlyCatalogReview { readonly slug: string; /** SHA-256 of the exact derived catalogue text */ readonly sha256: string; /** the ONLY fields changed from the vendor entry */ readonly overrides: Readonly<Record<string, unknown>> }
 export const MCP_ONLY_CATALOGS: Readonly<Record<string, McpOnlyCatalogReview>> = Object.freeze({
   // SW-077: gpt-6.1-sol is a code-mode model: its vendor entry exposes a JavaScript exec tool and six collaboration/sub-agent tools that no feature flag removes. The reviewed derivation changes
-  // exactly four fields (asserted field by field against the vendor entry): tool_mode, multi_agent_version, apply_patch_tool_type, experimental_supported_tools.
+  // exactly five fields (asserted field by field against the vendor entry): tool_mode, multi_agent_version, apply_patch_tool_type, experimental_supported_tools, supports_search_tool.
   'gpt-6.1-sol': Object.freeze({
-    slug: 'gpt-6.1-sol', sha256: '7e48bb068598b0919a40da93cb4638e0be05e915f6a22dc6b6205dc8b0f2f5d6',
-    overrides: Object.freeze({ apply_patch_tool_type: null, tool_mode: null, multi_agent_version: null, experimental_supported_tools: Object.freeze([]) as readonly unknown[] }),
+    slug: 'gpt-6.1-sol', sha256: '945e04c6870dc51d89be0823cea417b091ed1c913e63dd095018230023ba1638',
+    overrides: Object.freeze({ apply_patch_tool_type: null, tool_mode: null, multi_agent_version: null, experimental_supported_tools: Object.freeze([]) as readonly unknown[],
+      // SW-078 (measured with the real model): with supports_search_tool=true the MCP tools are DEFERRED behind tool_search. The real gpt-6.1-sol called tool_search in the Responses-lite wire format and Codex 0.167.0 answered
+      // "unsupported call: tool_searchtool_search_tool" (the lite call shape is not routed to the tool_search handler), so no MCP tool was ever reachable. With search disabled the three MCP tools are offered DIRECTLY and tool_search is not offered at all.
+      supports_search_tool: false }),
   }),
 });
 export interface StagedModelCatalog { readonly path: string; readonly sha256: string }
