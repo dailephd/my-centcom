@@ -10,6 +10,7 @@ export async function startMockResponses(initial = {}) {
   let toolCalls = initial.toolCalls ?? []; let finalText = initial.finalText ?? 'scripted final answer';
   const requests = [];
   let turn = 0;
+  let rejection = null; // SW-077: a deterministic PROVIDER-LEVEL rejection (no tokens, no tool use) reproducing the SW-076 failure
   const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
   const usage = { input_tokens: 0, input_tokens_details: null, output_tokens: 0, output_tokens_details: null, total_tokens: 0 };
 
@@ -35,6 +36,7 @@ export async function startMockResponses(initial = {}) {
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* recorded as empty */ }
       requests.push({ method: req.method, url: req.url, body });
       if (req.method !== 'POST' || !/\/responses$/.test(req.url ?? '')) { res.writeHead(404).end(); return; }
+      if (rejection) { res.writeHead(rejection.status, { 'content-type': 'application/json' }); res.end(JSON.stringify(rejection.body)); return; }
       const n = turn; turn += 1;
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       const id = `resp_${n}`;
@@ -65,6 +67,10 @@ export async function startMockResponses(initial = {}) {
   return {
     /** Replaces the script and forgets earlier requests: one scripted conversation per run. `text` may be a function of the tool-output text the endpoint received (SW-075: a deterministic extractor, NOT a model; it lets the closing answer depend on what the tool actually returned). */
     setScript: (calls, text = 'scripted final answer') => { toolCalls = calls; finalText = text; turn = 0; requests.length = 0; },
+    /** SW-077: every POST /responses is answered with this HTTP status/body (e.g. 400 {detail:"The 'X' model is not supported when using Codex with a ChatGPT account."}); null restores scripted behaviour. */
+    setRejection: (r) => { rejection = r; requests.length = 0; turn = 0; },
+    /** the model slug Codex put in each request: proves which model was asked for (and that no fallback model was tried). */
+    requestedModels: () => requests.map((r) => r.body?.model ?? null),
     port, baseUrl: `http://127.0.0.1:${port}/v1`, requests,
     /** All function_call_output items Codex sent back, i.e. exactly what the scripted model was shown as tool results. */
     toolOutputs: () => requests.flatMap((r) => (Array.isArray(r.body.input) ? r.body.input : [])).filter((i) => i && (i.type === 'function_call_output' || i.type === 'custom_tool_call_output')),

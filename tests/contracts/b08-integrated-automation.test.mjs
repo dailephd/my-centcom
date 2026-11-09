@@ -206,10 +206,15 @@ describe('SW-062 (l) native messaging protocol: the real host process', () => {
     const dead = spawn(process.execPath, ['-e', '0'], { windowsHide: true, stdio: 'ignore' }); await new Promise((r) => dead.on('exit', r));
     fs.writeFileSync(path.join(dataRoot, 'run', 'start.lock'), String(dead.pid));
     try {
-      const t0 = Date.now();
+      // SW-077: the property is "a dead owner releases the lock at once", NOT "a cold daemon starts within N seconds". The old assertion bounded the WHOLE connect (host start + integrity hashing +
+      // daemon cold start) by 20 s and failed under full-suite load although the takeover itself was immediate. The takeover is observed directly: the lock file's owner changes from the dead pid to a
+      // live one. The pre-fix behaviour waited for the lock timeout (30 s, startTimeoutMs), so a takeover observed well inside half of that, measured from the host spawn, is the discriminating fact.
+      const t0 = Date.now(); let takeoverMs = -1;
+      const watch = (async () => { while (takeoverMs < 0 && Date.now() - t0 < 60000) { try { const o = Number(fs.readFileSync(path.join(dataRoot, 'run', 'start.lock'), 'utf8').trim()); if (Number.isInteger(o) && o > 0 && o !== dead.pid) takeoverMs = Date.now() - t0; } catch { /* released or not yet rewritten */ } await sleep(25); } })();
       const r = await callNativeHost(paths.nativeHostEntry, paths.hostConfig, ORIGIN, { v: 1, type: 'CONNECT' });
+      await watch;
       assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.daemonStarted, true);
-      assert.ok(Date.now() - t0 < 20000, 'no wait for the lock timeout');
+      assert.ok(takeoverMs >= 0 && takeoverMs < 15000, 'the dead owner lock was not taken over promptly (observed takeover ' + takeoverMs + ' ms; the lock timeout is 30000 ms)');
       assert.equal(fs.existsSync(path.join(dataRoot, 'run', 'start.lock')), false, 'released');
     } finally { await killDaemon(); }
   });

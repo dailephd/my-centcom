@@ -18,6 +18,7 @@ import { createProjectReadIssuer } from '../../apps/daemon/dist/context/projectR
 import { assessProjectReadAudit, validateRelativePath } from '../../apps/daemon/dist/context/projectReadService.js';
 import { assessTaskVerdict } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
 import { MCP_TOOL_DEFINITIONS } from '../../apps/daemon/dist/transports/mcp/localProjectReadServer.js';
+import { CODEX_MCP_ONLY_MODEL } from '../../apps/daemon/dist/plugins/drivers/codexModelCompatibility.js';
 import { createAcceptanceRecorder, capabilityRunGate, buildCapabilityReadiness, assessDisposableAcceptanceScope } from '../fixtures/sw071AcceptanceRecorder.mjs';
 import { startMockResponses } from '../fixtures/sw074MockResponsesServer.mjs';
 
@@ -115,7 +116,7 @@ async function scripted(calls, { prompt = PROMPT, final = 'scripted final answer
 const read = (p, extra = {}) => ({ tool: 'read_project_text', arguments: { path: p, ...extra } });
 const label = (t) => (t.namespace ? t.namespace + '/' : '') + (t.name ?? '') + '<' + t.type + '>';
 
-const EXPECTED_TOP_LEVEL = ['<tool_search>', 'list_mcp_resource_templates<function>', 'list_mcp_resources<function>', 'read_mcp_resource<function>', 'request_user_input<function>'];
+const EXPECTED_TOP_LEVEL = ['<tool_search>', 'functions/list_mcp_resource_templates<function>', 'functions/list_mcp_resources<function>', 'functions/read_mcp_resource<function>', 'functions/request_user_input<function>']; // SW-077: the compatibility-selected code-mode model after the reviewed catalogue override
 const MCP_TOOLS = ['get_project_file_metadata', 'list_project_entries', 'read_project_text'];
 const ABSENT = ['exec_command', 'write_stdin', 'view_image', 'web_search', 'exec', 'wait', 'spawn_agent', 'get_goal', 'create_goal', 'update_goal', 'image_generation', 'sleep', 'apply_patch'];
 /** the deferred MCP definitions Codex returned to the model after the tool_search call */
@@ -335,7 +336,7 @@ describe('SW-075 capability-specific readiness (derived ONLY from what the cases
 
     // the argv the production profile would actually use, with the real staged adapter and catalogue
     const staged = stageProjectReadAdapter(ROOT);
-    const catalog = stageMcpOnlyModelCatalog(ROOT, CODEX);
+    const catalog = stageMcpOnlyModelCatalog(ROOT, CODEX, CODEX_MCP_ONLY_MODEL);
     const argv = PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([], { mcp: { nodeExecutable: fs.realpathSync.native(process.execPath), serverScript: staged.serverScript, modelCatalog: catalog.path } });
     const base = path.join(ROOT, '.switchyard-dev', 'cache', 'sw075');
     const clean = createScratchProject(path.join(base, 'acceptance-repo-' + crypto.randomBytes(3).toString('hex')));
@@ -350,7 +351,7 @@ describe('SW-075 capability-specific readiness (derived ONLY from what the cases
     const g = (capability, extra = {}) => capabilityRunGate({ capability, readiness, argv, scope, ...extra });
     const mcp = g('MCP_READ_ONLY_INSPECTION'); assert.deepEqual(mcp, { allowed: true, capability: 'MCP_READ_ONLY_INSPECTION', reasons: [] });
     const shell = g('SHELL_INSPECTION', { legacyShellGate: { allowed: true } }); assert.equal(shell.allowed, false);
-    const noAuth = g('MODEL_MCP_EXECUTION'); assert.equal(noAuth.allowed, false); assert.deepEqual(noAuth.reasons, ['no fresh user authorization for this model-backed invocation']);
+    const noAuth = g('MODEL_MCP_EXECUTION'); assert.equal(noAuth.allowed, false); assert.ok(noAuth.reasons.includes('no fresh user authorization for this model-backed invocation')); assert.ok(noAuth.reasons.some((r) => /predates SW-077/.test(r)), 'a SW-075-era record no longer qualifies for a model-backed run (SW-077 requires the view confinement evidence)');
     results.readiness = { mcpGate: mcp, shellGate: shell, modelGateWithoutAuthorization: noAuth, scope: { clean: scope, e2eRepoViolations: e2eScope.violations.length }, argvEntries: argv.length };
     fs.writeFileSync(REPORT.replace('real-cli-results.json', 'gate-evaluation.json'), JSON.stringify({ ...results.readiness, argv: argv.filter((a) => a !== '-c') }, null, 2));
   });

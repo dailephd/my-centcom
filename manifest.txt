@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-09 (SW-075 MCP-only tool surface and revocation, Section 13 item 11; SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
+# Revision: 2026-11-09 (SW-077 model compatibility and run-scoped project view, Section 13 item 12; SW-075 MCP-only tool surface and revocation, Section 13 item 11; SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -135,6 +135,10 @@ versioned payload types, event models, and plugin manifest interfaces.
     (orphan purge, PROJECT_READ_SWEEP_INTERVAL_MS)}; tests: tests/contracts/sw075-revocation-and-gates.test.mjs, tests/real-cli/sw075-codex-mcp-only.test.mjs (opt-in, scripted non-model endpoint), tests/fixtures/
     {sw071AcceptanceRecorder.mjs (capabilityRunGate, buildCapabilityReadiness, assessDisposableAcceptanceScope), sw074MockResponsesServer.mjs (custom/raw/tool_search calls, toolInventory), sw074McpProbe.mjs (direct reach map)},
     tests/vertical/b03-restricted-identity.probe.mjs (reviewed staged Codex identity). Local state: .switchyard-data/mcp-adapter/catalog-<digest>/models.json (staged catalogue), .switchyard-data/mcp-adapter/.catalog-home/.
+  [SW-077, existing owner directories; no new directory] Model compatibility and run-scoped project view: C06 plugins/drivers/codexModelCompatibility.ts (the model registry), codexMcpConfig.ts, finiteCliDriver.ts
+    (runEnvironment.workingDirectory), runtime/{provisionedExecution.ts, trustedAgentStaging.ts (MCP_ONLY_CATALOGS)}, bootstrap/setup.ts (createScratchProject opts), C07 context/{projectViewService.ts, projectReadIssuer.ts (viewsRoot)};
+    tests: tests/contracts/sw077-{project-view,model-compatibility}.test.mjs, tests/real-cli/sw077-codex-view-and-surface.test.mjs, tests/fixtures/{sw077AcceptanceVerdict,sw071AcceptanceRecorder,sw074MockResponsesServer}.mjs.
+    Local state: .switchyard-data/project-views/<view>/ (+ .manifests/), .switchyard-data/mcp-adapter/catalog-<digest>/.
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
@@ -375,5 +379,13 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
      SHELL_INSPECTION stays BLOCKED, MCP_READ_ONLY_INSPECTION is VERIFIED only from observed evidence, MODEL_MCP_EXECUTION stays NOT_VERIFIED and needs a fresh user authorization per single invocation.
      Revocation (SW-075): authorization is re-checked after the read and before anything is returned (an in-flight revocation yields no content); descriptors of a previous daemon incarnation are purged at issuer start;
      ledger revocation reaches a running adapter within PROJECT_READ_SWEEP_INTERVAL_MS (1 s) plus one sweep.
+ 12. Model compatibility and run-scoped project view (SW-077): the Codex model of the MCP-only profile comes ONLY from the reviewed registry codexModelCompatibility.ts (exactly one SELECTED record; gpt-5.5 is UNSUPPORTED for
+     ChatGPT authentication; a catalogue or backend listing is never recorded as an entitlement; no automatic fallback). A code-mode model is selectable only with a digest-pinned, field-diffed catalogue override
+     (trustedAgentStaging.ts MCP_ONLY_CATALOGS). Model-visible tool filtering is NOT the security boundary: for the MCP profile the agent working directory and reader root are a RUN-SCOPED PROJECT VIEW
+     (C07 context/projectViewService.ts; created by the capability issuer, removed on release/revocation/expiry/daemon start): a private policy-filtered copy (no credentials, Git internals, links, hard-link aliases,
+     nested repositories), manifest with per-file SHA-256 OUTSIDE the view, empty `.git` root marker for the process host, integrity re-verified at release and recorded as a PROJECT_VIEW evidence note. The original
+     project ACL is never touched by the daemon; the agent identity must hold no grant on it (acceptance scope refuses a repository that does). LIMIT (measured): the agent identity can read and write its own isolated
+     Codex home (its sign-in); no model-visible tool reaches it, but ANY exec-capable tool would, so a configuration that offers one is not acceptable (fail closed). Provider rejections are classified PROVIDER_REJECTION and
+     judged by the shared evaluator tests/fixtures/sw077AcceptanceVerdict.mjs; a refused model is never retried or substituted.
   9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
      SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.

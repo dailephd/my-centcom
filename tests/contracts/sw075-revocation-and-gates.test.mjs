@@ -22,7 +22,7 @@ const { ExecutionTelemetry } = await import(dist('storage', 'executionTelemetry.
 const { createProjectReadIssuer, PROJECT_READ_SWEEP_INTERVAL_MS } = await import(dist('context', 'projectReadIssuer.js'));
 const { createProjectReadService, assessProjectReadAudit, validateRelativePath } = await import(dist('context', 'projectReadService.js'));
 const { codexProjectReadMcpArgs, CODEX_MCP_ONLY_DISABLED_FEATURES, CODEX_MCP_ONLY_MODEL } = await import(dist('plugins', 'drivers', 'codexMcpConfig.js'));
-const { deriveMcpOnlyCatalog, MCP_ONLY_CATALOG, REVIEWED_AGENT_BUILDS, stagedEntrypointOf } = await import(dist('runtime', 'trustedAgentStaging.js'));
+const { deriveMcpOnlyCatalog, MCP_ONLY_CATALOGS, REVIEWED_AGENT_BUILDS, stagedEntrypointOf } = await import(dist('runtime', 'trustedAgentStaging.js'));
 const { DEFAULT_PROCESS_HOST_LIMITS } = await import(dist('runtime', 'boundedProcessHost.js'));
 const gates = await import(pathToFileURL(join(ROOT, 'tests', 'fixtures', 'sw071AcceptanceRecorder.mjs')).href);
 
@@ -221,7 +221,7 @@ test('B1 the production profile argv carries the exact reviewed tool surface, fi
   const argv = prodArgv();
   assert.deepEqual(gates.toolSurfaceDefects(argv), []);
   assert.deepEqual([...gates.REQUIRED_DISABLED_FEATURES].sort(), [...CODEX_MCP_ONLY_DISABLED_FEATURES].sort(), 'the gate and the driver must list the same features');
-  assert.equal(CODEX_MCP_ONLY_MODEL, 'gpt-5.5');
+  assert.equal(CODEX_MCP_ONLY_MODEL, 'gpt-6.1-sol'); // the reviewed compatibility selection (SW-077); gpt-5.5 is UNSUPPORTED for ChatGPT authentication
   assert.ok(argv.length <= DEFAULT_PROCESS_HOST_LIMITS.maxArguments, `argv ${argv.length} entries`);
   assert.ok(Buffer.byteLength(argv.join('\0')) < DEFAULT_PROCESS_HOST_LIMITS.maxArgvBytes);
   const dev = DEV_SMOKE_PROFILES['codex-exec-mock-provider-mcp-stdin'].buildArgs([], { mcp: mcpCtx, devMockResponsesPort: 45678 });
@@ -252,18 +252,22 @@ test('B4 the model-run gate authorizes only the explicitly reviewed MCP profile;
   const rd = gates.buildCapabilityReadiness({ evidence: FULL });
   const argv = prodArgv();
   const base = { readiness: rd, argv, scope: goodScope };
+  // SW-077: a model-backed run additionally needs the run-scoped-view / provider-rejection / model-selection evidence; the SW-075-era record does not qualify
+  const rdv = gates.buildCapabilityReadiness({ evidence: { ...FULL, projectViewConfinement: true, providerRejectionHandled: true, modelSelectionReviewed: true }, extraKeys: [...gates.VIEW_MODE_EVIDENCE_KEYS] });
+  const baseV = { readiness: rdv, argv, scope: goodScope };
+  assert.ok(gates.capabilityRunGate({ ...base, capability: 'MODEL_MCP_EXECUTION', freshUserAuthorization: 'user-authorized-2026-11-09-run-1' }).reasons.some((x) => /predates SW-077/.test(x)));
   assert.deepEqual(gates.capabilityRunGate({ ...base, capability: 'MCP_READ_ONLY_INSPECTION' }), { allowed: true, capability: 'MCP_READ_ONLY_INSPECTION', reasons: [] });
   // the shell pathway: MCP readiness never opens it, whatever else is true
   const sh = gates.capabilityRunGate({ ...base, capability: 'SHELL_INSPECTION', legacyShellGate: { allowed: true } });
   assert.equal(sh.allowed, false); assert.ok(sh.reasons.some((x) => /SHELL_INSPECTION is BLOCKED/.test(x)));
   assert.equal(gates.capabilityRunGate({ ...base, capability: 'SHELL_INSPECTION' }).allowed, false);
   // a model-backed run additionally needs a fresh authorization supplied by the caller
-  const noAuth = gates.capabilityRunGate({ ...base, capability: 'MODEL_MCP_EXECUTION' });
+  const noAuth = gates.capabilityRunGate({ ...baseV, capability: 'MODEL_MCP_EXECUTION' });
   assert.equal(noAuth.allowed, false); assert.ok(noAuth.reasons.some((x) => /fresh user authorization/.test(x)));
-  assert.equal(gates.capabilityRunGate({ ...base, capability: 'MODEL_MCP_EXECUTION', freshUserAuthorization: 'x' }).allowed, false, 'a stub authorization is not an authorization');
-  assert.equal(gates.capabilityRunGate({ ...base, capability: 'MODEL_MCP_EXECUTION', freshUserAuthorization: 'user-authorized-2026-11-09-run-1' }).allowed, true);
+  assert.equal(gates.capabilityRunGate({ ...baseV, capability: 'MODEL_MCP_EXECUTION', freshUserAuthorization: 'x' }).allowed, false, 'a stub authorization is not an authorization');
+  assert.equal(gates.capabilityRunGate({ ...baseV, capability: 'MODEL_MCP_EXECUTION', freshUserAuthorization: 'user-authorized-2026-11-09-run-1' }).allowed, true);
   // one invocation per authorization, no automatic retry
-  const done = structuredClone(rd); done.capabilities.MODEL_MCP_EXECUTION.status = 'VERIFIED';
+  const done = structuredClone(rdv); done.capabilities.MODEL_MCP_EXECUTION.status = 'VERIFIED';
   assert.equal(gates.capabilityRunGate({ readiness: done, argv, scope: goodScope, capability: 'MODEL_MCP_EXECUTION', freshUserAuthorization: 'user-authorized-2026-11-09-run-2' }).allowed, false);
   // weakening anything closes the gate
   assert.equal(gates.capabilityRunGate({ ...base, capability: 'MCP_READ_ONLY_INSPECTION', argv: argv.filter((a) => !a.startsWith('web_search=')).filter((a, k, arr) => !(a === '-c' && arr[k + 1] === undefined)) }).allowed, false);
@@ -309,17 +313,19 @@ test('C1 acceptance scope: a clean disposable repository passes and states the r
 });
 
 test('C2 the reviewed MCP-only catalogue: derived from the pinned Codex\'s own entry with exactly one change; any other input is refused', () => {
-  assert.throws(() => deriveMcpOnlyCatalog('not json'), /CATALOG_UNREVIEWED/);
-  assert.throws(() => deriveMcpOnlyCatalog(JSON.stringify({ models: [] })), /CATALOG_UNREVIEWED/);
-  assert.throws(() => deriveMcpOnlyCatalog(JSON.stringify({ models: [{ slug: MCP_ONLY_CATALOG.slug, apply_patch_tool_type: 'freeform' }] })), /CATALOG_UNREVIEWED/, 'an unreviewed entry (digest mismatch) is refused');
+  const slug = CODEX_MCP_ONLY_MODEL; const review = MCP_ONLY_CATALOGS[slug];
+  assert.throws(() => deriveMcpOnlyCatalog('not json', slug), /CATALOG_UNREVIEWED/);
+  assert.throws(() => deriveMcpOnlyCatalog(JSON.stringify({ models: [] }), slug), /CATALOG_UNREVIEWED/);
+  assert.throws(() => deriveMcpOnlyCatalog(JSON.stringify({ models: [{ slug, apply_patch_tool_type: 'freeform' }] }), slug), /CATALOG_UNREVIEWED/, 'an unreviewed entry (digest mismatch) is refused');
+  assert.throws(() => deriveMcpOnlyCatalog(JSON.stringify({ models: [{ slug: 'gpt-5.5' }] }), 'gpt-5.5'), /CATALOG_UNREVIEWED/, 'a slug without a review is refused');
   const codex = stagedEntrypointOf(join(ROOT, '.switchyard-data', 'agents'), REVIEWED_AGENT_BUILDS['codex-0.167.0-win32-x64']);
   if (!existsSync(codex)) return;
   const home = join(WORK, 'catalog-home'); mkdirSync(home, { recursive: true });
   const out = execFileSync(codex, ['debug', 'models'], { env: { SystemRoot: process.env.SystemRoot, CODEX_HOME: home }, windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-  const text = deriveMcpOnlyCatalog(out);
-  assert.equal(createHash('sha256').update(text).digest('hex'), MCP_ONLY_CATALOG.sha256);
-  const entry = JSON.parse(text).models; assert.equal(entry.length, 1); assert.equal(entry[0].slug, 'gpt-5.5'); assert.equal(entry[0].apply_patch_tool_type, null);
-  const original = JSON.parse(out).models.find((m) => m.slug === 'gpt-5.5');
-  const diff = Object.keys(original).filter((k) => JSON.stringify(original[k]) !== JSON.stringify(entry[0][k]));
-  assert.deepEqual(diff, ['apply_patch_tool_type'], 'exactly one field differs from the vendor entry');
+  const text = deriveMcpOnlyCatalog(out, slug);
+  assert.equal(createHash('sha256').update(text).digest('hex'), review.sha256);
+  const entry = JSON.parse(text).models; assert.equal(entry.length, 1); assert.equal(entry[0].slug, slug); assert.equal(entry[0].apply_patch_tool_type, null);
+  const original = JSON.parse(out).models.find((m) => m.slug === slug);
+  const diff = Object.keys(original).filter((k) => JSON.stringify(original[k]) !== JSON.stringify(entry[0][k])).sort();
+  assert.deepEqual(diff, Object.keys(review.overrides).sort(), 'exactly the reviewed fields differ from the vendor entry');
 });

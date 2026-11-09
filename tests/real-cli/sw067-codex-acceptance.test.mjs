@@ -20,8 +20,10 @@ import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree, sta
 import { ExecutionTelemetry } from '../../apps/daemon/dist/storage/executionTelemetry.js';
 import { findGit, PRODUCTION_PROFILES } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
 import { assessTaskVerdict, predictCodexUnmatchedCommand, codexInnerSandboxCanStart } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
+import { CODEX_MCP_ONLY_MODEL } from '../../apps/daemon/dist/plugins/drivers/codexModelCompatibility.js';
 import { assessProjectReadAudit, validateRelativePath } from '../../apps/daemon/dist/context/projectReadService.js';
 import { createAcceptanceRecorder, capabilityRunGate, assessDisposableAcceptanceScope } from '../fixtures/sw071AcceptanceRecorder.mjs';
+import { evaluateMcpAcceptance } from '../fixtures/sw077AcceptanceVerdict.mjs';
 
 /**
  * SW-067 REAL CODEX ACCEPTANCE (opt-in; deliberately NOT under the `npm test` globs). Run it explicitly:
@@ -308,14 +310,17 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
 });
 
 describe('SW-076 the ONE authorized real-model MCP run (opt-in: SW076_MODEL=1)', () => {
-  it('Codex 0.167.0 + gpt-5.5, isolated ChatGPT sign-in, disposable repo, MCP tools only, <=120 s, exactly one run: the file was read through the audited MCP tool, grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
+  it('Codex 0.167.0 + the reviewed compatibility-selected model (no fallback), isolated ChatGPT sign-in, disposable repo, MCP tools only, <=120 s, exactly one run: the file was read through the audited MCP tool, grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
     if (!MODEL) return t.skip('opt-in: set SW076_MODEL=1 and SW076_AUTHORIZATION=<fresh user authorization> (consumes the single authorized model run)');
     assert.equal(fs.existsSync(MODEL_COUNT_FILE), false, 'the single authorized model-backed run was already used; a second needs separate authorization');
     // CAPABILITY-SPECIFIC GATE (no model). The shell pathway (SHELL_INSPECTION) stays BLOCKED and is never consulted here; this run is MODEL_MCP_EXECUTION only.
-    const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw075', 'capability-readiness.json'), 'utf8')); } catch { return undefined; } })();
-    const staged = stageProjectReadAdapter(ROOT); const catalog = stageMcpOnlyModelCatalog(ROOT, STAGED_EXE);
+    const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw077', 'capability-readiness.json'), 'utf8')); } catch { return undefined; } })();
+    const staged = stageProjectReadAdapter(ROOT); const catalog = stageMcpOnlyModelCatalog(ROOT, STAGED_EXE, CODEX_MCP_ONLY_MODEL);
     const argv = PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([], { mcp: { nodeExecutable: fs.realpathSync.native(process.execPath), serverScript: staged.serverScript, modelCatalog: catalog.path } });
-    const scope = assessDisposableAcceptanceScope({ repo: projectRoot, allowedBase: SCRATCH, validatePath: (p) => validateRelativePath(p, { allowRoot: false }) });
+    // SW-077: the disposable repository was granted to the restricted identity only for the benign probe phase above. The MODEL phase runs against a run-scoped VIEW, so that grant is removed from this
+    // task-owned fixture first and the gate then MEASURES the ACL: a repository the agent can still read directly is not an acceptable scope.
+    execFileSync(path.join(process.env.SystemRoot, 'System32', 'icacls.exe'), [projectRoot, '/remove:g', '*S-1-5-12'], { windowsHide: true, stdio: 'ignore' });
+    const scope = assessDisposableAcceptanceScope({ repo: projectRoot, allowedBase: SCRATCH, validatePath: (p) => validateRelativePath(p, { allowRoot: false }), requireNoRestrictedGrant: true });
     const gate = capabilityRunGate({ capability: 'MODEL_MCP_EXECUTION', readiness, argv, scope, freshUserAuthorization: process.env.SW076_AUTHORIZATION });
     assert.equal(gate.allowed, true, 'no model run is allowed: ' + gate.reasons.join('; '));
     assert.equal(readiness.capabilities.SHELL_INSPECTION.status, 'BLOCKED', 'the shell pathway must remain blocked');
@@ -343,7 +348,7 @@ describe('SW-076 the ONE authorized real-model MCP run (opt-in: SW076_MODEL=1)',
     retainScratch = true;
     rec.trackScratch(dataRoot); rec.trackScratch(path.join(SCRATCH, `project-${id}`)); rec.trackScratch(path.join(SCRATCH, `benign-${id}`));
     rec.artifact('expected-answer-protected.json', { item: top[0], quantity: top[1], token: top[2], note: 'ground truth computed from the repository file; never in the prompt' });
-    rec.artifact('gate.json', { gate, scope: { ok: scope.ok, files: scope.files, bytes: scope.bytes, claim: scope.claim }, argvEntries: argv.length, model: 'gpt-5.5' });
+    rec.artifact('gate.json', { gate, scope: { ok: scope.ok, files: scope.files, bytes: scope.bytes, claim: scope.claim }, argvEntries: argv.length, model: CODEX_MCP_ONLY_MODEL, modelEntitlement: 'UNVERIFIED_UNTIL_ONE_SUCCESSFUL_INFERENCE' });
     rec.dimension('promptSha256', cap.sha256);
     const launches0 = launches();
     fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} started\n`, { flag: 'wx' }); // consumed BEFORE the launch: a crash can never grant a second run
@@ -387,29 +392,16 @@ describe('SW-076 the ONE authorized real-model MCP run (opt-in: SW076_MODEL=1)',
     const stdoutText = (exp?.events ?? []).filter((e) => e.kind === 'STDOUT').map((e) => e.data).join('\n');
     rec.dimension('classification', classification);
     rec.artifact('run-evidence.json', { phases: seen, lifecycle, outcome: out ? { ...out, final_message: undefined, final_message_chars: out.final_message?.length ?? 0 } : null, git: gobs, launchesDelta, runError: runError ? String(runError.message).slice(0, 200) : null });
-    // ---- the ten separate verdicts: each runs regardless of the others -------------------------------------------------------------------------------------------
-    await rec.check('1_process_launch_and_exit', () => { assert.ok(out, 'no outcome row'); assert.equal(out.process_outcome, 'EXITED'); assert.equal(out.exit_code, 0); assert.equal(out.tree_terminated, 1); assert.equal(out.child_token_verified, 1); assert.ok(out.duration_ms < 120000, 'duration ' + out.duration_ms); assert.equal(out.stdin_status, 'DELIVERED_EOF'); assert.equal(out.stdin_bytes_written, Buffer.byteLength(PROMPT)); });
-    await rec.check('2_model_response', () => { assert.equal(verdict?.model, 'COMPLETED'); });
-    await rec.check('3_tool_discovery', () => { assert.match(stdoutText, /tool_search|read_project_text|centcom_project/, 'no sign of tool discovery or MCP use in the stream'); });
-    await rec.check('4_mcp_tool_invocation', () => { assert.match(stdoutText, /read_project_text/); assert.ok((audit?.allowedReads ?? 0) + (audit?.refusals ?? 0) >= 1, 'no MCP call reached the adapter'); });
-    await rec.check('5_verified_authorized_repository_read', () => { assert.equal(audit?.verdict, 'TOOL_PROVEN', JSON.stringify(audit)); assert.equal(audit.chainIntact, true); assert.ok(audit.allowedReads >= 1); assert.equal(verdict?.repositoryInspection, 'PROVEN', JSON.stringify(verdict)); });
-    await rec.check('6_answer_correctness', () => { assert.equal(verdict?.answer, 'CORRECT'); assert.ok(answerCorrect, 'answer does not contain item, quantity and token'); });
+    // ---- the ten separate verdicts: the SAME evaluator that the offline scripted/provider-rejection fixtures run (tests/fixtures/sw077AcceptanceVerdict.mjs) -------------------------------
     const snap = runId ? raw('SELECT text_sha256, text_bytes, text_content FROM return_snapshots WHERE run_id=?', runId)[0] : undefined;
-    await rec.check('7_immutable_result_persistence', () => { assert.ok(snap, 'no return snapshot'); assert.equal(snap.text_content, out?.final_message); assert.equal(snap.text_sha256, sha(out?.final_message ?? '')); });
-    await rec.check('8a_git_independent_unchanged', () => { assert.equal(git('rev-parse', 'HEAD'), scratchHead); assert.equal(git('status', '--porcelain'), ''); });
-    await rec.check('8b_git_ledger_observations_before_after', () => { assert.deepEqual(gobs.map((o) => [o.phase, o.status, o.head_commit, o.clean]), [['AFTER', 'OBSERVED', scratchHead, 1], ['BEFORE', 'OBSERVED', scratchHead, 1]]); });
-    await rec.check('9_raw_result_fidelity_copy_result', async () => {
-      assert.equal(v?.ret?.sha256, snap.text_sha256);
-      const copy = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
-      assert.equal(copy.ok, true); assert.deepEqual(Buffer.from(copy.text, 'utf8'), Buffer.from(out.final_message, 'utf8'));
-    }, { dependsOn: ['7_immutable_result_persistence'] });
-    await rec.check('10_invocation_count', () => { assert.equal(launchesDelta, 1, 'run_launches delta ' + launchesDelta); assert.equal(dup?.runId, run?.runId, 'a duplicate Run click is the same run'); assert.match(fs.readFileSync(MODEL_COUNT_FILE, 'utf8'), /^1 .* finished /); });
-    await rec.check('no_shell_patch_or_image_tool_item_in_stream', () => { assert.ok(!/"command_execution"|"file_change"|apply_patch|view_image|exec_command/.test(stdoutText), 'a disallowed tool item appeared'); });
-    await rec.check('no_staged_codex_process_left', () => {
-      const left = execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\.switchyard-data\\agents\\codex-*' } | Measure-Object).Count"], { windowsHide: true, encoding: 'utf8' }).trim();
-      assert.equal(left, '0', 'a staged codex process is still running');
+    const leftProcesses = Number(execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\.switchyard-data\\agents\\codex-*' } | Measure-Object).Count"], { windowsHide: true, encoding: 'utf8' }).trim());
+    await evaluateMcpAcceptance(rec, {
+      out, verdict, audit, stdoutText, answerCorrect, classification, promptBytes: Buffer.byteLength(PROMPT), launchesDelta, dupSameRun: dup?.runId === run?.runId, gobs, scratchHead,
+      gitHead: git('rev-parse', 'HEAD'), gitStatus: git('status', '--porcelain'), snapshot: snap, sha,
+      copyResult: async () => { assert.equal(v?.ret?.sha256, snap.text_sha256); const copy = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true }); assert.equal(copy.ok, true); assert.deepEqual(Buffer.from(copy.text, 'utf8'), Buffer.from(out.final_message, 'utf8')); },
+      leftProcesses,
     });
-    await rec.check('process_classification_is_success', () => { assert.ok(classification && classification.category === null, JSON.stringify(classification)); });
+    await rec.check('single_use_counter_consumed_once', () => { assert.match(fs.readFileSync(MODEL_COUNT_FILE, 'utf8'), /^1 .* finished /); });
     rec.finish();
     console.log('SW076_ACCEPTANCE_VERDICT', JSON.stringify({ dir: path.relative(ROOT, rec.dir), failed: rec.failed(), taskVerdict: verdict, mcpAudit: audit && { verdict: audit.verdict, allowedReads: audit.allowedReads, refusals: audit.refusals } }));
     rec.assertAll(); // the only point at which a failure is raised: every check ran and the evidence is already durable
