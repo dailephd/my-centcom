@@ -497,7 +497,13 @@ describe('SW-046 resource bounds and honest outcomes', () => {
       tally[r.outcome] += 1;
       assert.ok(['EXITED', 'CANCELLED'].includes(r.outcome), r.outcome);
       // A cancel that lands before the target resumed aborts the launch (nothing ever ran: null). Otherwise the tree is confirmed.
-      assert.equal(r.processTreeTerminated, r.supervision.processLaunched ? true : null);
+      if (r.supervision) assert.equal(r.processTreeTerminated, r.supervision.processLaunched ? true : null);
+      else {
+        // Hashing is asynchronous: cancellation can finish before the supervisor was ever called.
+        // This is the host's documented non-launch result, never a claim that a process tree was reaped.
+        assert.equal(r.outcome, 'CANCELLED'); assert.equal(r.exitCode, null); assert.equal(r.processTreeTerminated, null);
+        assert.equal(r.stdoutUtf8, ''); assert.equal(r.stderrUtf8, '');
+      }
     }
     assert.equal(tally.EXITED + tally.CANCELLED, 4);
   });
