@@ -28,10 +28,13 @@ test('selection is unambiguous and deterministic; there is no fallback path', ()
 });
 
 test('a listing is never recorded as an entitlement: no record claims positive entitlement; the selected model is UNVERIFIED with its evidence and constraints', () => {
-  for (const r of M.CODEX_MODEL_COMPATIBILITY) { assert.ok(['REFUSED_BY_PROVIDER', 'UNVERIFIED'].includes(r.entitlement), r.slug); assert.ok(r.evidence.length >= 1, r.slug); }
+  for (const r of M.CODEX_MODEL_COMPATIBILITY) { assert.ok(['REFUSED_BY_PROVIDER', 'ACCEPTED_BY_PROVIDER', 'UNVERIFIED'].includes(r.entitlement), r.slug); assert.ok(r.evidence.length >= 1, r.slug); }
+  // a positive entitlement is recorded ONLY with the observed inference as evidence (SW-078); a listing alone never produces one
+  for (const r of M.CODEX_MODEL_COMPATIBILITY.filter((x) => x.entitlement === 'ACCEPTED_BY_PROVIDER')) assert.ok(r.evidence.some((e) => /real invocation/.test(e.source)), r.slug);
+  assert.deepEqual(M.CODEX_MODEL_COMPATIBILITY.filter((x) => x.entitlement === 'ACCEPTED_BY_PROVIDER').map((x) => x.slug), ['gpt-6.1-sol']);
   const s = M.selectCodexModelForMcp();
-  assert.equal(s.entitlement, 'UNVERIFIED'); assert.equal(s.advertisedByBackendListForThisSignIn, true); assert.equal(s.vendorToolMode, 'code_mode_only');
-  assert.ok(s.constraints.some((c) => /entitlement is proven only by one successful inference/.test(c)));
+  assert.equal(s.entitlement, 'ACCEPTED_BY_PROVIDER'); assert.equal(s.advertisedByBackendListForThisSignIn, true); assert.equal(s.vendorToolMode, 'code_mode_only');
+  assert.ok(s.constraints.some((c) => /proven for this sign-in by one accepted inference/.test(c)));
   assert.ok(s.evidence.some((e) => /49396/.test(e.source)), 'the reported rollout/CLI-version refusals are recorded, not hidden');
 });
 

@@ -116,7 +116,6 @@ async function probeRun() {
   assert.equal(state, 'COMPLETED', JSON.stringify({ c: tel.exportEvidence({ runId }, state)?.classification, ev: (tel.exportEvidence({ runId }, state)?.events ?? []).map((e) => e.data).slice(-12) }));
   return JSON.parse(msg);
 }
-const SEARCH = { toolSearch: 'read project text' }; // SW-075: with a catalogue model the MCP tools are deferred behind Codex's tool_search
 const read = (p, extra = {}) => ({ tool: 'read_project_text', arguments: { path: p, ...extra } });
 
 describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity, scripted non-model endpoint)', () => {
@@ -151,7 +150,7 @@ describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity,
 
   it('RUNTIME (restricted identity): Codex discovers the three tools, dispatches the scripted call under approval policy Never, and the token returns from the ADAPTER; the audit proves it', { timeout: 150000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
-    const r = await scripted([SEARCH, read('inventory.txt')]);
+    const r = await scripted([read('inventory.txt')]);
     results.read = { state: r.state, notes: r.notes, toolNames: r.toolNames.filter((n) => n.startsWith('mcp__centcom')), requests: r.requests };
     assert.equal(r.state, 'COMPLETED', JSON.stringify({ cls: r.evidence?.classification, notes: r.notes, ev: (r.evidence?.events ?? []).slice(-12).map((e) => e.data) }));
     assert.deepEqual(r.toolNames.filter((n) => n.startsWith('mcp__centcom')).sort(), ['mcp__centcom_project/get_project_file_metadata', 'mcp__centcom_project/list_project_entries', 'mcp__centcom_project/read_project_text'], 'exactly the reviewed tools reach the model');
@@ -168,17 +167,17 @@ describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity,
 
   it('REFUSALS (restricted identity): Git internals, traversal, absolute and credential paths are denied by the adapter and recorded; the token never appears', { timeout: 150000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
-    const r = await scripted([SEARCH, read('.git/config')]);
+    const r = await scripted([read('.git/config')]);
     assert.equal(r.state, 'COMPLETED', JSON.stringify(r.evidence?.classification));
     assert.match(r.outputs, /PATH_DENIED_POLICY/); assert.ok(!r.outputs.includes(TOKEN));
     assert.match(r.notes[0], /allowedReads=0 refusals=1 refusalCodes=PATH_DENIED_POLICY/);
     const a = assessProjectReadAudit({ auditText: r.auditText, capabilityId: r.capId, groundTruth: { relativePath: 'inventory.txt', fileBytes: fs.readFileSync(path.join(repo, 'inventory.txt')), token: TOKEN }, promptText: PROMPT });
     assert.equal(a.verdict, 'NOT_PROVEN_NO_TOOL_READ'); // a refused call is never repository inspection
     results.refusal = { state: r.state, notes: r.notes, verdict: a.verdict }; results.refusalsRecorded = true;
-    const r2 = await scripted([SEARCH, read('../outside.txt')]);
-    assert.match(r2.outputs, /PATH_TRAVERSAL/); const r3 = await scripted([SEARCH, read('C:/Windows/win.ini')]);
+    const r2 = await scripted([read('../outside.txt')]);
+    assert.match(r2.outputs, /PATH_TRAVERSAL/); const r3 = await scripted([read('C:/Windows/win.ini')]);
     assert.match(r3.outputs, /PATH_ABSOLUTE/); assert.ok(!/for 16-bit app support/i.test(r3.outputs));
-    const r4 = await scripted([SEARCH, read('.env')]);
+    const r4 = await scripted([read('.env')]);
     assert.match(r4.outputs, /PATH_DENIED_POLICY/);
   });
 

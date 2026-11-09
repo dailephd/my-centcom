@@ -387,5 +387,8 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
      project ACL is never touched by the daemon; the agent identity must hold no grant on it (acceptance scope refuses a repository that does). LIMIT (measured): the agent identity can read and write its own isolated
      Codex home (its sign-in); no model-visible tool reaches it, but ANY exec-capable tool would, so a configuration that offers one is not acceptable (fail closed). Provider rejections are classified PROVIDER_REJECTION and
      judged by the shared evaluator tests/fixtures/sw077AcceptanceVerdict.mjs; a refused model is never retried or substituted.
+     SW-078: every approved model invocation has its OWN immutable authorization record and exclusive-create consumption marker (.switchyard-data/model-authorizations/, tests/fixtures/sw078Authorization.mjs);
+     the legacy SW-070/SW-076 counters are history and are never reset. Measured with the real model (gpt-6.1-sol accepted by the provider): with supports_search_tool=true the lite wire format sends a tool_search call that
+     Codex 0.167.0 cannot route, so the reviewed catalogue override also disables search and the MCP tools are offered directly. Real-model use of the direct MCP tools is NOT_VERIFIED.
   9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
      SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.

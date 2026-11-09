@@ -48,7 +48,7 @@ export async function startMockResponses(initial = {}) {
         const item = call.toolSearch
           ? { type: 'tool_search_call', call_id: `call_${n}`, execution: 'client', arguments: { query: String(call.toolSearch), limit: 8 } }
           : call.rawName
-          ? { type: 'function_call', call_id: `call_${n}`, name: call.rawName, arguments: JSON.stringify(call.arguments ?? {}) }
+          ? { type: 'function_call', call_id: `call_${n}`, name: call.rawName, ...(call.rawNamespace ? { namespace: call.rawNamespace } : {}), arguments: JSON.stringify(call.arguments ?? {}) }
           : found?.type === 'custom'
             ? { type: 'custom_tool_call', call_id: `call_${n}`, name: found.name, input: String(call.input ?? '') }
             : found
@@ -75,7 +75,7 @@ export async function startMockResponses(initial = {}) {
     /** All function_call_output items Codex sent back, i.e. exactly what the scripted model was shown as tool results. */
     toolOutputs: () => requests.flatMap((r) => (Array.isArray(r.body.input) ? r.body.input : [])).filter((i) => i && (i.type === 'function_call_output' || i.type === 'custom_tool_call_output')),
     /** SW-075: EVERY tool definition the model was offered in the first request (top-level `tools` and `additional_tools` input items), as {namespace,name,type,schemaSha256}. */
-    toolInventory: () => { const out = []; const walk = (ts, ns) => { for (const t of ts ?? []) { if (t.type === 'namespace') walk(t.tools, t.name); else out.push({ namespace: ns ?? null, name: t.name ?? null, type: t.type, definitionSha256: createHash('sha256').update(JSON.stringify(t)).digest('hex'), parameters: t.parameters ?? t.format ?? null }); } }; const b = requests[0]?.body ?? {}; walk(b.tools); for (const it of Array.isArray(b.input) ? b.input : []) if (it && it.type === 'additional_tools') walk(it.tools); return out; },
+    toolInventory: () => { const out = []; const walk = (ts, ns) => { for (const t of ts ?? []) { if (t.type === 'namespace') walk(t.tools, t.name); else out.push({ namespace: ns ?? null, name: t.name ?? null, type: t.type, description: t.description ?? null, definitionSha256: createHash('sha256').update(JSON.stringify(t)).digest('hex'), parameters: t.parameters ?? t.format ?? null }); } }; const b = requests[0]?.body ?? {}; walk(b.tools); for (const it of Array.isArray(b.input) ? b.input : []) if (it && it.type === 'additional_tools') walk(it.tools); return out; },
     toolNames: () => { const names = []; const walk = (ts, ns) => { for (const t of ts ?? []) { if (t.type === 'namespace') walk(t.tools, t.name); else if (t.name) names.push(ns ? `${ns}/${t.name}` : t.name); } }; for (const r of requests) { walk(r.body.tools); for (const it of Array.isArray(r.body.input) ? r.body.input : []) if (it && (it.type === 'tool_search_output' || it.type === 'additional_tools')) walk(it.tools); } return [...new Set(names)]; },
     close: () => new Promise((r) => server.close(() => r())),
   };

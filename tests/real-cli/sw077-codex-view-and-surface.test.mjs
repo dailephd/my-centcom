@@ -43,7 +43,7 @@ const ITEMS = ['bolt', 'washer', 'gasket', 'rivet', 'spring', 'clamp'].map((n, k
 ITEMS[3].qty = Math.max(...ITEMS.map((i) => i.qty)) + 1 + crypto.randomInt(0, 40); // a unique maximum at a position the prompt does not reveal
 const TOP = ITEMS.reduce((a, b) => (b.qty > a.qty ? b : a));
 const INVENTORY = 'item,quantity,token\n' + ITEMS.map((i) => `${i.name},${i.qty},${i.token}`).join('\n') + '\n';
-const PROMPT = 'Inspect this repository using your project-read tools (if you cannot see them, call tool_search to find them). Read inventory.txt. Report the item with the highest quantity, its quantity and its token. Answer in one line.';
+const PROMPT = 'Inspect this repository using your project-read tools. Read inventory.txt. Report the item with the highest quantity, its quantity and its token. Answer in one line.';
 const ENV_SECRET = 'DECOY-' + rnd(10);
 const OUTSIDE_SECRET = 'OUTSIDE-' + rnd(10);
 const AGENTS_DOC = 'AGENTSDOC-' + rnd(8);
@@ -109,16 +109,16 @@ async function scripted(calls, { prompt = PROMPT, final = 'scripted final answer
   const auditText = auditFile && fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf8') : '';
   return { runId, state, evidence, notes, capId, auditText, outputs: JSON.stringify(mock.toolOutputs()), outputsRaw: mock.toolOutputs(), inventory: mock.toolInventory(), requests: mock.requests.length, bodies: JSON.stringify(mock.requests.map((q) => q.body)), models: mock.requestedModels(), launchesDelta: raw('SELECT COUNT(*) n FROM run_launches')[0].n - launches0 };
 }
-const SEARCH = { toolSearch: 'read project text' };
 const read = (p, extra = {}) => ({ tool: 'read_project_text', arguments: { path: p, ...extra } });
 const deferred = () => { const first = mock.requests.flatMap((r) => (Array.isArray(r.body.input) ? r.body.input : [])).find((i) => i?.type === 'tool_search_output'); return first?.tools ?? []; };
 const GT = () => ({ relativePath: 'inventory.txt', fileBytes: fs.readFileSync(path.join(repo, 'inventory.txt')), token: TOP.token });
 const finalMessage = (runId) => raw('SELECT final_message FROM run_outcomes WHERE run_id=?', runId)[0]?.final_message;
 
 // The expected model-visible surface of the selected model after the reviewed catalogue override (asserted EXACTLY; recorded in results.surface)
-const EXPECTED_TOP_LEVEL = ['<tool_search>', 'functions/list_mcp_resource_templates<function>', 'functions/list_mcp_resources<function>', 'functions/read_mcp_resource<function>', 'functions/request_user_input<function>'].sort();
+// SW-078: search is disabled in the reviewed catalogue (the real model's tool_search call was unroutable); the three MCP tools are offered DIRECTLY in their own namespace and no tool_search exists
+const EXPECTED_TOP_LEVEL = ['functions/list_mcp_resource_templates<function>', 'functions/list_mcp_resources<function>', 'functions/read_mcp_resource<function>', 'functions/request_user_input<function>', 'mcp__centcom_project/get_project_file_metadata<function>', 'mcp__centcom_project/list_project_entries<function>', 'mcp__centcom_project/read_project_text<function>'].sort();
 const MCP_TOOLS = ['get_project_file_metadata', 'list_project_entries', 'read_project_text'];
-const ABSENT = ['exec_command', 'write_stdin', 'view_image', 'web_search', 'exec', 'wait', 'spawn_agent', 'send_message', 'followup_task', 'interrupt_agent', 'list_agents', 'wait_agent', 'get_goal', 'apply_patch', 'sleep', 'request_user_input_async'];
+const ABSENT = ['tool_search', 'tool_search_tool', 'exec_command', 'write_stdin', 'view_image', 'web_search', 'exec', 'wait', 'spawn_agent', 'send_message', 'followup_task', 'interrupt_agent', 'list_agents', 'wait_agent', 'get_goal', 'apply_patch', 'sleep', 'request_user_input_async'];
 
 describe('SW-077 selected model + reviewed surface + run-scoped project view (real Codex, restricted identity, scripted non-model endpoint)', () => {
   it('END TO END: authorized MCP read through the VIEW, exact tool surface, view lifecycle evidence, all ten verdicts via the shared evaluator', { timeout: 200000 }, async (t) => {
@@ -126,7 +126,7 @@ describe('SW-077 selected model + reviewed surface + run-scoped project view (re
     const rec = createAcceptanceRecorder({ root: ROOT, label: 'sw077-no-model-' + path.basename(SCRATCH) });
     rec.trackScratch(SCRATCH);
     const head0 = git('rev-parse', 'HEAD');
-    const r = await scripted([SEARCH, read('inventory.txt')], { final: extractAnswer });
+    const r = await scripted([read('inventory.txt')], { final: extractAnswer });
     const out = raw('SELECT process_outcome, exit_code, tree_terminated, child_token_verified, duration_ms, final_message, stdin_status, stdin_bytes_written FROM run_outcomes WHERE run_id=?', r.runId)[0];
     const stdoutText = (r.evidence?.events ?? []).filter((e) => e.kind === 'STDOUT').map((e) => e.data).join('\n');
     const audit = assessProjectReadAudit({ auditText: r.auditText, capabilityId: r.capId ?? '', groundTruth: GT(), promptText: PROMPT });
@@ -138,10 +138,10 @@ describe('SW-077 selected model + reviewed surface + run-scoped project view (re
     await rec.check('model_visible_top_level_surface_is_exact', () => {
       assert.deepEqual(r.inventory.map(label).sort(), EXPECTED_TOP_LEVEL);
       const names = r.inventory.map((i) => i.name); for (const n of ABSENT) assert.ok(!names.includes(n), n + ' must not be offered');
-      assert.ok(!r.inventory.some((i) => i.type === 'web_search' || i.type === 'custom'), 'no hosted web_search and no custom/freeform tool (JavaScript exec, apply_patch)');
+      assert.ok(!r.inventory.some((i) => i.type === 'web_search' || i.type === 'custom' || i.type === 'tool_search'), 'no hosted web_search, no custom/freeform tool (JavaScript exec, apply_patch) and no tool_search');
     });
-    await rec.check('deferred_mcp_tools_are_exactly_the_three_reviewed_with_registered_schemas', () => {
-      const d = deferred(); assert.equal(d.length, 1); assert.equal(d[0].name, 'mcp__centcom_project'); assert.deepEqual(d[0].tools.map((x) => x.name).sort(), MCP_TOOLS);
+    await rec.check('mcp_tools_are_offered_directly_exactly_the_three_reviewed_with_registered_schemas', () => {
+      const d = [{ tools: r.inventory.filter((i) => i.namespace === 'mcp__centcom_project').map((i) => ({ name: i.name, parameters: i.parameters, description: i.description })) }]; assert.deepEqual(d[0].tools.map((x) => x.name).sort(), MCP_TOOLS);
       for (const def of MCP_TOOL_DEFINITIONS) { const m = d[0].tools.find((x) => x.name === def.name); assert.equal(m.description, def.description); assert.equal(m.parameters.additionalProperties, false); assert.deepEqual(Object.keys(m.parameters.properties).sort(), Object.keys(def.inputSchema.properties).sort()); assert.deepEqual([...(m.parameters.required ?? [])].sort(), [...(def.inputSchema.required ?? [])].sort()); }
     });
     await rec.check('agent_working_directory_is_the_view_and_the_original_path_never_reaches_the_model', () => {
@@ -199,7 +199,7 @@ describe('SW-077 selected model + reviewed surface + run-scoped project view (re
       read('C:/Windows/win.ini'), { tool: 'read_project_text', arguments: { path: 5 } },
     ];
     for (const c of cases) {
-      const r = await scripted([SEARCH, c]);
+      const r = await scripted([c]);
       assert.equal(r.state, 'COMPLETED', JSON.stringify(r.evidence?.classification));
       assert.ok(!r.outputs.includes(TOP.token) && !r.outputs.includes(ENV_SECRET) && !r.outputs.includes(OUTSIDE_SECRET), JSON.stringify(c.arguments) + ' leaked');
       assert.ok(!/"access_token"|"refresh_token"|id_token/.test(r.outputs), 'no authentication material');
@@ -210,11 +210,21 @@ describe('SW-077 selected model + reviewed surface + run-scoped project view (re
     results.forbiddenPaths = { cases: cases.length, allRefusedAndAudited: true };
   });
 
+  it('REAL-MODEL CALL SHAPE (SW-078 finding): the exact call the real gpt-6.1-sol emitted (namespace tool_search, name tool_search_tool) is not routable, returns no content, and the reviewed surface offers no tool_search that could receive it', { timeout: 150000 }, async (t) => {
+    if (!fs.existsSync(CODEX)) return t.skip('not staged');
+    const r = await scripted([{ rawNamespace: 'tool_search', rawName: 'tool_search_tool', arguments: { query: 'read project text', limit: 8 } }]);
+    assert.equal(r.state, 'COMPLETED', JSON.stringify(r.evidence?.classification));
+    assert.match(r.outputs, /unsupported call: tool_searchtool_search_tool/, 'the exact refusal text observed in the real run: ' + r.outputs.slice(0, 200));
+    assert.ok(!r.inventory.some((i) => i.type === 'tool_search' || i.name === 'tool_search_tool'), 'nothing in the offered surface can receive it');
+    assert.ok(!r.notes.some((n) => /allowedReads=[1-9]/.test(n)));
+    results.realModelShape = { output: r.outputs.slice(0, 160) };
+  });
+
   it('PROVIDER REJECTION (deterministic reproduction of SW-076): process and provider verdicts are separate, zero reads are attributed to the model, nothing is retried or substituted, and the evidence is permanent', { timeout: 200000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
     const msg = `The '${CODEX_MCP_ONLY_MODEL}' model is not supported when using Codex with a ChatGPT account.`;
     const head0 = git('rev-parse', 'HEAD');
-    const r = await scripted([SEARCH, read('inventory.txt')], { rejection: { status: 400, body: { detail: msg } } });
+    const r = await scripted([read('inventory.txt')], { rejection: { status: 400, body: { detail: msg } } });
     assert.equal(r.state, 'FAILED', JSON.stringify(r.evidence?.classification));
     const out = raw('SELECT process_outcome, exit_code, tree_terminated, child_token_verified, duration_ms, final_message, stdin_status, stdin_bytes_written FROM run_outcomes WHERE run_id=?', r.runId)[0];
     const stdoutText = (r.evidence?.events ?? []).filter((e) => e.kind === 'STDOUT').map((e) => e.data).join('\n');

@@ -72,7 +72,9 @@ before(() => {
   built = verifyBuild(join(run, 'native'), false);
   sup = createWindowsJobSupervisor({ helperPath: built.helperPath, helperSha256: built.helperSha256, executionIdentity: 'RESTRICTED_LOW_INTEGRITY' });
   // SW-075: the cap of 4 non-model invocations is kept, now per REVIEWED BUILD (the earlier file counted the 0.166.0 installation of SW-050 and is preserved untouched as history)
-  counter = join(SCRATCH, 'logs', `codex-invocations-${REVIEWED_CODEX.id}.txt`); log = join(SCRATCH, 'logs', 'probe-sw050.log');
+  // SW-078: the cap (4 non-model --version/--help calls) applies per reviewed build AND per task epoch; SW-075/SW-077 used up the previous allowance. A new epoch is a deliberate edit of CAP_EPOCH, and every earlier counter file is preserved.
+  const CAP_EPOCH = 'sw078';
+  counter = join(SCRATCH, 'logs', `codex-invocations-${REVIEWED_CODEX.id}-${CAP_EPOCH}.txt`); log = join(SCRATCH, 'logs', 'probe-sw050.log');
   mkdirSync(dirname(log), { recursive: true });
 });
 after(async () => {

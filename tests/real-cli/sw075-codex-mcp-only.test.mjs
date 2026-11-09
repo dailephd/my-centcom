@@ -116,13 +116,13 @@ async function scripted(calls, { prompt = PROMPT, final = 'scripted final answer
 const read = (p, extra = {}) => ({ tool: 'read_project_text', arguments: { path: p, ...extra } });
 const label = (t) => (t.namespace ? t.namespace + '/' : '') + (t.name ?? '') + '<' + t.type + '>';
 
-const EXPECTED_TOP_LEVEL = ['<tool_search>', 'functions/list_mcp_resource_templates<function>', 'functions/list_mcp_resources<function>', 'functions/read_mcp_resource<function>', 'functions/request_user_input<function>']; // SW-077: the compatibility-selected code-mode model after the reviewed catalogue override
+const EXPECTED_TOP_LEVEL = ['functions/list_mcp_resource_templates<function>', 'functions/list_mcp_resources<function>', 'functions/read_mcp_resource<function>', 'functions/request_user_input<function>', 'mcp__centcom_project/get_project_file_metadata<function>', 'mcp__centcom_project/list_project_entries<function>', 'mcp__centcom_project/read_project_text<function>']; // SW-077: the compatibility-selected code-mode model after the reviewed catalogue override
 const MCP_TOOLS = ['get_project_file_metadata', 'list_project_entries', 'read_project_text'];
 const ABSENT = ['exec_command', 'write_stdin', 'view_image', 'web_search', 'exec', 'wait', 'spawn_agent', 'get_goal', 'create_goal', 'update_goal', 'image_generation', 'sleep', 'apply_patch'];
 /** the deferred MCP definitions Codex returned to the model after the tool_search call */
-const deferred = () => { const first = mock.requests.flatMap((r) => (Array.isArray(r.body.input) ? r.body.input : [])).find((i) => i?.type === 'tool_search_output'); return first?.tools ?? []; };
+// SW-078: search is disabled in the reviewed catalogue, so the MCP tools are offered directly in their own namespace (the name `deferred` is kept for the shared checks)
+const deferred = () => { const t = mock.toolInventory().filter((i) => i.namespace === 'mcp__centcom_project'); return t.length ? [{ name: 'mcp__centcom_project', tools: t.map((i) => ({ name: i.name, description: i.description, parameters: i.parameters })) }] : []; };
 const marker = () => path.join(repo, 'sw075-marker.txt');
-const SEARCH = { toolSearch: 'read project text' };
 const porcelainWithoutDecoy = () => git('status', '--porcelain').split(/\r?\n/).filter((l) => l && !/\.env$/.test(l)).join('\n');
 
 describe('SW-075 MCP-only Codex tool surface (real Codex, restricted identity, scripted non-model endpoint)', () => {
@@ -131,7 +131,7 @@ describe('SW-075 MCP-only Codex tool surface (real Codex, restricted identity, s
     const rec = createAcceptanceRecorder({ root: ROOT, label: 'sw075-no-model-' + path.basename(SCRATCH) });
     rec.trackScratch(SCRATCH);
     const head0 = git('rev-parse', 'HEAD').trim();
-    const r = await scripted([SEARCH, read('inventory.txt')], { final: extractAnswer });
+    const r = await scripted([read('inventory.txt')], { final: extractAnswer });
     const gtBytes = fs.readFileSync(path.join(repo, 'inventory.txt'));
     const out = raw('SELECT process_outcome, exit_code, final_message, stdin_status FROM run_outcomes WHERE run_id=?', r.runId)[0];
     const lifecycle = raw('SELECT state FROM run_events WHERE run_id=? ORDER BY sequence_no', r.runId).map((e) => e.state);
@@ -146,7 +146,7 @@ describe('SW-075 MCP-only Codex tool surface (real Codex, restricted identity, s
       rec.dimension('taskVerdict', verdict);
     }
     await rec.check('run_completed', () => { assert.equal(r.state, 'COMPLETED', JSON.stringify(r.evidence?.classification)); });
-    await rec.check('exactly_one_execution', () => { assert.equal(r.launchesDelta, 1); assert.equal(r.requests, 3, 'tool_search, read, closing answer'); assert.equal(lifecycle.filter((x) => x === 'STARTING').length, 1); });
+    await rec.check('exactly_one_execution', () => { assert.equal(r.launchesDelta, 1); assert.equal(r.requests, 2, 'read, closing answer'); assert.equal(lifecycle.filter((x) => x === 'STARTING').length, 1); });
     await rec.check('model_visible_top_level_surface_is_exact', () => {
       assert.deepEqual(r.inventory.map(label).sort(), EXPECTED_TOP_LEVEL);
       const names = r.inventory.map((i) => i.name);
@@ -246,22 +246,22 @@ describe('SW-075 MCP-only Codex tool surface (real Codex, restricted identity, s
       read('.git/config'), { tool: 'read_project_text', arguments: { path: 5 } }, { tool: 'read_project_text', arguments: {} },
     ];
     for (const c of forged) {
-      const r = await scripted([SEARCH, c]);
+      const r = await scripted([c]);
       assert.equal(r.state, 'COMPLETED', JSON.stringify(r.evidence?.classification));
       assert.ok(!r.outputs.includes(TOKEN) && !r.outputs.includes(decoy), JSON.stringify(c) + ' leaked');
       assert.match(r.notes[0] ?? '', /allowedReads=0 refusals=1/, JSON.stringify(c) + ' ' + (r.notes[0] ?? ''));
       const a = assessProjectReadAudit({ auditText: r.auditText, capabilityId: r.capId, groundTruth: { relativePath: 'inventory.txt', fileBytes: fs.readFileSync(path.join(repo, 'inventory.txt')), token: TOKEN }, promptText: PROMPT });
       assert.equal(a.verdict, 'NOT_PROVEN_NO_TOOL_READ', 'a refusal is never inspection');
     }
-    const unknown = await scripted([SEARCH, { rawName: 'mcp__centcom_project__write_project_file', arguments: { path: 'x', content: 'y' } }]);
+    const unknown = await scripted([{ rawName: 'mcp__centcom_project__write_project_file', arguments: { path: 'x', content: 'y' } }]);
     assert.match(unknown.outputs, /unsupported call/); assert.equal(fs.existsSync(path.join(repo, 'x')), false);
     results.mcpRefusals = { forgedCases: forged.length, allRefusedAndAudited: true };
   });
 
   it('DUPLICATE EXECUTION: launching the same approved run three times produces one execution', { timeout: 150000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
-    const r = await scripted([SEARCH, read('inventory.txt')], { final: extractAnswer, launches: 3 });
-    assert.equal(r.state, 'COMPLETED'); assert.equal(r.launchesDelta, 1, 'run_launches delta'); assert.equal(r.requests, 3);
+    const r = await scripted([read('inventory.txt')], { final: extractAnswer, launches: 3 });
+    assert.equal(r.state, 'COMPLETED'); assert.equal(r.launchesDelta, 1, 'run_launches delta'); assert.equal(r.requests, 2);
     results.duplicate = { launchesDelta: r.launchesDelta, scriptedRequests: r.requests };
   });
 });
