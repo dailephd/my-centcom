@@ -104,7 +104,7 @@ export function createAcceptanceRecorder({ root, label, now = () => new Date() }
 export function cleanupScratch({ root, label, confirm, env = process.env }) {
   if (!LABEL.test(label)) return { ok: false, reason: 'INVALID_LABEL' };
   if (confirm !== CLEANUP_CONFIRMATION) return { ok: false, reason: 'CONFIRMATION_REQUIRED' };
-  if (env.SW067_MODEL === '1') return { ok: false, reason: 'ACCEPTANCE_RUNNING' };
+  if (env.SW067_MODEL === '1' || env.SW076_MODEL === '1') return { ok: false, reason: 'ACCEPTANCE_RUNNING' };
   const dir = path.join(evidenceBase(root), label);
   if (!fs.existsSync(dir)) return { ok: false, reason: 'NO_SUCH_RUN' };
   if (fs.existsSync(path.join(dir, 'IN_PROGRESS'))) return { ok: false, reason: 'RUN_IN_PROGRESS' };

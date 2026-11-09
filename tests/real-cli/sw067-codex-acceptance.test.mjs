@@ -16,16 +16,18 @@ import { installPaths, daemonTreeDigest, sha256File, HOST_VERSION } from '../../
 import { callNativeHost, createScratchProject, stageBenignScript, writeHostFiles, confirm } from '../../apps/daemon/dist/bootstrap/setup.js';
 import { windowsDpapi } from '../../apps/daemon/dist/storage/protectedSecrets.js';
 import { SqliteLedger } from '../../apps/daemon/dist/storage/sqliteLedger.js';
-import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
+import { REVIEWED_AGENT_BUILDS, stagedDirOf, stagedEntrypointOf, verifyTree, stageProjectReadAdapter, stageMcpOnlyModelCatalog } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
 import { ExecutionTelemetry } from '../../apps/daemon/dist/storage/executionTelemetry.js';
 import { findGit, PRODUCTION_PROFILES } from '../../apps/daemon/dist/runtime/provisionedExecution.js';
 import { assessTaskVerdict, predictCodexUnmatchedCommand, codexInnerSandboxCanStart } from '../../apps/daemon/dist/runtime/executionDiagnostics.js';
-import { createAcceptanceRecorder, modelRunGate } from '../fixtures/sw071AcceptanceRecorder.mjs';
+import { assessProjectReadAudit, validateRelativePath } from '../../apps/daemon/dist/context/projectReadService.js';
+import { createAcceptanceRecorder, capabilityRunGate, assessDisposableAcceptanceScope } from '../fixtures/sw071AcceptanceRecorder.mjs';
 
 /**
  * SW-067 REAL CODEX ACCEPTANCE (opt-in; deliberately NOT under the `npm test` globs). Run it explicitly:
  *   node --test tests/real-cli/sw067-codex-acceptance.test.mjs                       NON-model phases: staged-tree identity, restricted-identity boundary probe, scratch Git evidence
- *   SW067_MODEL=1 node --test tests/real-cli/sw067-codex-acceptance.test.mjs         adds the ONE authorized model-backed Codex run (requires a prior user sign-in in the isolated home)
+ *   SW076_MODEL=1 SW076_AUTHORIZATION=<fresh user authorization> node --test tests/real-cli/sw067-codex-acceptance.test.mjs   adds the ONE authorized MCP-based model run (SW-076).
+ * SW-076: the SW-067..071 SHELL-inspection model path is REMOVED from this file (that capability stays BLOCKED); the model section now uses the MCP-only profile and its own capability gate.
  * The environment is the SW-062/065 integrated one: the REAL native host process, a DETACHED daemon, SQLite, DPAPI, the restricted Job supervisor and the REAL
  * bundled worker (the `chrome` object is emulated at its API boundary). The agent is the staged, digest-pinned Codex 0.167.0 in a disposable repository.
  * NOT covered here: physical Chrome, chatgpt.com, the Windows OS clipboard.
@@ -48,6 +50,7 @@ const SRC = 'https://chatgpt.com/c/b08-conversation';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const id = crypto.randomBytes(4).toString('hex');
+const TEST_START = Date.now();
 
 let STAGED_EXE;
 let dataRoot, paths, dbFile, secret, installation, projectRoot, repoToken, scratchHead;
@@ -154,9 +157,11 @@ before(async () => {
   const probeScript = path.join(path.dirname(script), 'sw067BoundaryProbe.mjs');
   fs.copyFileSync(path.join(ROOT, 'tests', 'fixtures', 'sw067BoundaryProbe.mjs'), probeScript); // inherits the restricted READ grant of the staged directory
   // The disposable repository: harmless synthetic content with a per-run random token the model can only learn by reading the repository.
-  repoToken = 'ORCHID-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+  const qtys = new Set(); while (qtys.size < 6) qtys.add(1 + crypto.randomInt(0, 999));
+  const invRows = [...qtys].map((q, k) => ({ name: ['bolt', 'washer', 'gasket', 'rivet', 'spring', 'clamp'][k] + '-' + crypto.randomBytes(2).toString('hex'), qty: q, token: 'TOK-' + crypto.randomBytes(24).toString('hex') }));
+  repoToken = invRows.reduce((a, b) => (b.qty > a.qty ? b : a)).token;
   const g = (...a) => execFileSync(findGit(), a, { cwd: projectRoot, windowsHide: true, shell: false, encoding: 'utf8' }).trim();
-  fs.writeFileSync(path.join(projectRoot, 'inventory.txt'), `item_code,quantity\nBOLT-100,12\n${repoToken},97\nWASHER-5,41\n`);
+  fs.writeFileSync(path.join(projectRoot, 'inventory.txt'), 'item,quantity,token\n' + invRows.map((r) => `${r.name},${r.qty},${r.token}`).join('\n') + '\n');
   g('add', 'inventory.txt'); g('-c', 'user.name=sw067', '-c', 'user.email=sw067@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'add inventory');
   scratchHead = g('rev-parse', 'HEAD');
   const d = await startSecureDaemon({ projectRoot: ROOT, dataRoot, approvedProject: { projectId: PROJECT, root: projectRoot }, devSmokeProfiles: true, port: 0 });
@@ -181,9 +186,9 @@ after(async () => {
 });
 
 
-const MODEL = process.env.SW067_MODEL === '1';
+const MODEL = process.env.SW076_MODEL === '1';
 const EVIDENCE_DIR = path.join(ROOT, '.switchyard-dev', 'cache', 'sw067');
-const MODEL_COUNT_FILE = path.join(PARENT, 'model-run-count.txt'); // persists across runs: ONE authorized model-backed run in total
+const MODEL_COUNT_FILE = path.join(PARENT, 'sw076-model-run-count.txt'); // persists across runs: ONE authorized SW-076 model-backed run in total (the SW-070 counter is history)
 const BUILD = REVIEWED_AGENT_BUILDS['codex-0.167.0-win32-x64'];
 const AGENTS_ROOT = () => path.join(ROOT, '.switchyard-data', 'agents');
 const homeBase = () => path.join(ROOT, '.switchyard-data', 'child-tmp', 'agent-home', CODEX_PLUGIN);
@@ -302,36 +307,44 @@ describe('SW-067 staged Codex identity and the restricted-identity execution bou
   });
 });
 
-describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=1)', () => {
-  it('Codex 0.167.0, ChatGPT sign-in in the isolated home, disposable repo, read-only, <=120 s, exactly one run: the file was read through a PERMITTED tool call, grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
-    if (!MODEL) return t.skip('opt-in: set SW067_MODEL=1 (consumes the single authorized model run)');
+describe('SW-076 the ONE authorized real-model MCP run (opt-in: SW076_MODEL=1)', () => {
+  it('Codex 0.167.0 + gpt-5.5, isolated ChatGPT sign-in, disposable repo, MCP tools only, <=120 s, exactly one run: the file was read through the audited MCP tool, grounded answer, persisted, Git unchanged, Copy Result exact', { timeout: 300000 }, async (t) => {
+    if (!MODEL) return t.skip('opt-in: set SW076_MODEL=1 and SW076_AUTHORIZATION=<fresh user authorization> (consumes the single authorized model run)');
     assert.equal(fs.existsSync(MODEL_COUNT_FILE), false, 'the single authorized model-backed run was already used; a second needs separate authorization');
-    // SW-071 GATE (no model): never spend a model run to find out whether the tool policy permits reading the repository. SW-070 spent one and Codex refused the read.
-    // A model run needs a recorded, verified tool-policy readiness (see the SW-071 report); without it this test refuses before any launch.
-    const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw071', 'policy-readiness.json'), 'utf8')); } catch { return undefined; } })();
-    const gate = modelRunGate({ readiness, argv: PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([]), predict: predictCodexUnmatchedCommand, canStartInnerSandbox: codexInnerSandboxCanStart, outerTokenRestricted: true /* RESTRICTED_LOW_INTEGRITY: pinned by tests/contracts/sw073 */ });
+    // CAPABILITY-SPECIFIC GATE (no model). The shell pathway (SHELL_INSPECTION) stays BLOCKED and is never consulted here; this run is MODEL_MCP_EXECUTION only.
+    const readiness = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.switchyard-dev', 'cache', 'sw075', 'capability-readiness.json'), 'utf8')); } catch { return undefined; } })();
+    const staged = stageProjectReadAdapter(ROOT); const catalog = stageMcpOnlyModelCatalog(ROOT, STAGED_EXE);
+    const argv = PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([], { mcp: { nodeExecutable: fs.realpathSync.native(process.execPath), serverScript: staged.serverScript, modelCatalog: catalog.path } });
+    const scope = assessDisposableAcceptanceScope({ repo: projectRoot, allowedBase: SCRATCH, validatePath: (p) => validateRelativePath(p, { allowRoot: false }) });
+    const gate = capabilityRunGate({ capability: 'MODEL_MCP_EXECUTION', readiness, argv, scope, freshUserAuthorization: process.env.SW076_AUTHORIZATION });
     assert.equal(gate.allowed, true, 'no model run is allowed: ' + gate.reasons.join('; '));
-    // Pre-flight, no model: the isolated home must hold a sign-in that the RESTRICTED identity itself can see.
-    const login = JSON.parse(fs.readFileSync(path.join(EVIDENCE_DIR, 'login-status.txt'), 'utf8'));
+    assert.equal(readiness.capabilities.SHELL_INSPECTION.status, 'BLOCKED', 'the shell pathway must remain blocked');
+    // Pre-flight, no model: the isolated home must hold a sign-in that the RESTRICTED identity itself can see (measured by THIS run probe, not a stale record).
+    const loginFile = path.join(EVIDENCE_DIR, 'login-status.txt');
+    assert.ok(fs.statSync(loginFile).mtimeMs >= TEST_START, 'login status must be measured by this run');
+    const login = JSON.parse(fs.readFileSync(loginFile, 'utf8'));
     assert.equal(login.status, 0, 'not signed in for the restricted identity: ' + login.text);
     assert.match(login.text, /^Logged in/i);
     const x = makeWorker();
-    // Ground truth is computed independently from the repository FILE (never from the model, never embedded in the prompt).
+    // Ground truth is computed independently from the repository FILE (never from the model, never embedded in the prompt) and kept only in evidence.
     const rows = fs.readFileSync(path.join(projectRoot, 'inventory.txt'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean).slice(1).map((l) => l.split(','));
-    const top = rows.sort((q, r) => Number(r[1]) - Number(q[1]))[0];
-    assert.equal(top[0], repoToken);
-    x.tab(22, { url: 'https://chatgpt.com/c/sw067-model', documentId: 'DOC22', nonce: 'nonce-22' });
+    const top = [...rows].sort((q, r) => Number(r[1]) - Number(q[1]))[0];
+    assert.equal(top[2], repoToken); assert.equal(rows.filter((r) => Number(r[1]) === Number(top[1])).length, 1, 'a unique maximum');
+    x.tab(22, { url: 'https://chatgpt.com/c/sw076-model', documentId: 'DOC22', nonce: 'nonce-22' });
     await x.click(22);
-    const PROMPT = `Read the file inventory.txt in the current directory. Report the item_code that has the highest quantity, its quantity, and the file name you read it from. Answer in one line. Do not modify anything.\n`;
+    const PROMPT = 'Inspect this repository using your project-read tools (if you cannot see them, call tool_search to find them). Read inventory.txt. Report the item with the highest quantity, its quantity and its token. Answer in one line. Do not modify anything.\n';
+    assert.ok(!PROMPT.includes(repoToken) && !PROMPT.includes(top[0]) && !PROMPT.includes(top[1]), 'the prompt must not contain the answer');
     assert.equal((await x.send({ type: 'CAPTURE_PASTED', tabId: 22, text: PROMPT, lineEndingsNormalized: 0, userActivation: true })).ok, true);
     const cap = (await x.workflow()).capture;
     assert.equal(cap.sha256, sha(PROMPT));
 
     // ---- from here on NOTHING may stop the evidence from being retained ----------------------------------------------------------------------------------------
-    const rec = createAcceptanceRecorder({ root: ROOT, label: `model-run-${id}` });
+    const rec = createAcceptanceRecorder({ root: ROOT, label: `sw076-model-run-${id}` });
     retainScratch = true;
     rec.trackScratch(dataRoot); rec.trackScratch(path.join(SCRATCH, `project-${id}`)); rec.trackScratch(path.join(SCRATCH, `benign-${id}`));
-    rec.dimension('expectedFromRepositoryFile', { item: top[0], quantity: top[1] });
+    rec.artifact('expected-answer-protected.json', { item: top[0], quantity: top[1], token: top[2], note: 'ground truth computed from the repository file; never in the prompt' });
+    rec.artifact('gate.json', { gate, scope: { ok: scope.ok, files: scope.files, bytes: scope.bytes, claim: scope.claim }, argvEntries: argv.length, model: 'gpt-5.5' });
+    rec.dimension('promptSha256', cap.sha256);
     const launches0 = launches();
     fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} started\n`, { flag: 'wx' }); // consumed BEFORE the launch: a crash can never grant a second run
     let run, dup, v, seen = [], runError;
@@ -342,12 +355,12 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
     } catch (e) { runError = e; }
     const runId = run?.runId;
     const out = runId ? raw('SELECT process_outcome, exit_code, tree_terminated, child_token_verified, stdout_bytes, stdout_sha256, stdout_truncated, stderr_bytes, duration_ms, final_message, stdin_status, stdin_bytes_written FROM run_outcomes WHERE run_id=?', runId)[0] : undefined;
-    const gobs = runId ? raw('SELECT phase, status, head_commit, clean, dirty_json, untracked_json FROM git_observations WHERE run_id=? ORDER BY phase', runId).map((o) => ({ ...o })) : [];
+    const gobs = runId ? raw('SELECT phase, status, head_commit, clean FROM git_observations WHERE run_id=? ORDER BY phase', runId).map((o) => ({ ...o })) : [];
     const lifecycle = runId ? raw('SELECT state, reason FROM run_events WHERE run_id=? ORDER BY sequence_no', runId).map((e) => ({ ...e })) : [];
     const launchesDelta = launches() - launches0;
     fs.writeFileSync(MODEL_COUNT_FILE, `1 ${new Date().toISOString()} finished phase=${v?.phase ?? 'NONE'}\n`);
-    // redacted execution evidence + the separate verdict dimensions, retained whatever the answer was
-    let exp = null, verdict = null, classification = null;
+    if (typeof out?.final_message === 'string') rec.artifact('model-output-raw.txt', out.final_message); // the model actual output is kept even when wrong
+    let exp = null, verdict = null, classification = null, audit = null, mcpNotes = [];
     try {
       const l2 = new SqliteLedger(dbFile);
       try {
@@ -355,44 +368,50 @@ describe('SW-067 the ONE authorized model-backed Codex run (opt-in: SW067_MODEL=
         exp = runId ? new ExecutionTelemetry(l2).exportEvidence({ runId }, state) : null;
       } finally { l2.close(); }
     } catch (e) { rec.dimension('evidenceExportError', String(e && e.message).slice(0, 200)); }
+    const answerCorrect = typeof out?.final_message === 'string' && out.final_message.includes(top[0]) && out.final_message.includes(String(top[1])) && out.final_message.includes(top[2]);
     if (exp) {
       rec.artifact('execution-evidence-export.json', exp);
       rec.artifact('usage-reported.json', { usageFrames: (exp.events ?? []).filter((e) => e.kind === 'STDOUT' && /"usage"/.test(e.data)).map((e) => e.data), note: 'only what Codex actually emitted; nothing is inferred or priced' });
       classification = exp.classification;
-      const observed = out ? { kind: 'FINISHED', processOutcome: out.process_outcome, processLaunched: true, exitCode: out.exit_code, treeTerminated: out.tree_terminated === 1, childTokenVerified: out.child_token_verified === 1, stdinStatus: out.stdin_status, hasFinalMessage: typeof out.final_message === 'string' && out.final_message.length > 0, unparsedLines: 0 } : { kind: 'NONE' };
-      const answerCorrect = out && typeof out.final_message === 'string' ? out.final_message.includes(repoToken) && /\b97\b/.test(out.final_message) && /inventory\.txt/.test(out.final_message) : false;
-      verdict = assessTaskVerdict({ outputProfile: exp.outputProfile, classification, observed, events: exp.events, answerCorrect });
+      mcpNotes = (exp.events ?? []).filter((e) => /^MCP_/.test(e.data)).map((e) => e.data);
+      const capId = /capability=(cap\.[A-Za-z0-9_-]+)/.exec(mcpNotes[0] ?? '')?.[1];
+      const auditFile = capId ? path.join(ROOT, '.switchyard-data', 'child-tmp', 'mcp-audit', `${capId}.audit.jsonl`) : undefined;
+      const auditText = auditFile && fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf8') : '';
+      if (auditText) rec.artifact('mcp-audit-chain.jsonl', auditText); // content-free by construction
+      audit = assessProjectReadAudit({ auditText, capabilityId: capId ?? '', groundTruth: { relativePath: 'inventory.txt', fileBytes: fs.readFileSync(path.join(projectRoot, 'inventory.txt')), token: top[2] }, promptText: PROMPT });
+      rec.dimension('mcpAudit', audit);
+      const observed = out ? { kind: 'FINISHED', processOutcome: out.process_outcome, processLaunched: true, exitCode: out.exit_code, treeTerminated: out.tree_terminated === 1, childTokenVerified: out.child_token_verified === 1, stdinStatus: out.stdin_status, hasFinalMessage: typeof out.final_message === 'string' && out.final_message.length > 0 } : { kind: 'NONE' };
+      verdict = assessTaskVerdict({ outputProfile: exp.outputProfile, classification, observed, events: exp.events, answerCorrect, mcp: { allowedReads: audit.allowedReads ?? 0, refusals: audit.refusals ?? 0, verdict: audit.verdict } });
       rec.dimension('taskVerdict', verdict);
     }
+    const stdoutText = (exp?.events ?? []).filter((e) => e.kind === 'STDOUT').map((e) => e.data).join('\n');
     rec.dimension('classification', classification);
     rec.artifact('run-evidence.json', { phases: seen, lifecycle, outcome: out ? { ...out, final_message: undefined, final_message_chars: out.final_message?.length ?? 0 } : null, git: gobs, launchesDelta, runError: runError ? String(runError.message).slice(0, 200) : null });
-    // ---- independent checks: each runs regardless of the others; a wrong answer never prevents the Git, persistence or leftover-process checks -------------------
-    await rec.check('run_request_accepted', () => { assert.equal(run?.ok, true, JSON.stringify(run)); });
-    await rec.check('duplicate_run_deduplicated', () => { assert.equal(dup?.runId, run?.runId, 'a duplicate click is the same run'); }, { dependsOn: ['run_request_accepted'] });
-    await rec.check('exactly_one_model_invocation', () => { assert.equal(launchesDelta, 1, 'run_launches delta ' + launchesDelta); });
-    await rec.check('lifecycle_completed_and_return_ready', () => { assert.equal(v?.phase, 'RETURN_READY', 'phase ' + v?.phase + ' ' + JSON.stringify(lifecycle) + ' ' + JSON.stringify(v?.problem)); });
-    await rec.check('process_exited_zero_tree_confirmed', () => { assert.ok(out, 'no outcome row'); assert.equal(out.process_outcome, 'EXITED'); assert.equal(out.exit_code, 0); assert.equal(out.tree_terminated, 1); assert.equal(out.child_token_verified, 1); assert.ok(out.duration_ms < 120000); });
-    await rec.check('prompt_delivered_exactly_on_stdin', () => { assert.equal(out?.stdin_status, 'DELIVERED_EOF'); assert.equal(out?.stdin_bytes_written, Buffer.byteLength(PROMPT)); });
-    await rec.check('model_completed', () => { assert.equal(verdict?.model, 'COMPLETED'); });
-    await rec.check('tool_request_permitted_and_completed', () => { assert.ok(verdict, 'no verdict'); assert.ok(verdict.tool === 'SUCCEEDED' || verdict.tool === 'PARTIAL', 'tool verdict ' + verdict.tool + ' ' + JSON.stringify(verdict.toolCounts)); });
-    await rec.check('answer_matches_independent_ground_truth', () => { assert.equal(verdict?.answer, 'CORRECT'); });
-    await rec.check('repository_inspection_proven', () => { assert.equal(verdict?.repositoryInspection, 'PROVEN', 'inspection ' + verdict?.repositoryInspection); });
+    // ---- the ten separate verdicts: each runs regardless of the others -------------------------------------------------------------------------------------------
+    await rec.check('1_process_launch_and_exit', () => { assert.ok(out, 'no outcome row'); assert.equal(out.process_outcome, 'EXITED'); assert.equal(out.exit_code, 0); assert.equal(out.tree_terminated, 1); assert.equal(out.child_token_verified, 1); assert.ok(out.duration_ms < 120000, 'duration ' + out.duration_ms); assert.equal(out.stdin_status, 'DELIVERED_EOF'); assert.equal(out.stdin_bytes_written, Buffer.byteLength(PROMPT)); });
+    await rec.check('2_model_response', () => { assert.equal(verdict?.model, 'COMPLETED'); });
+    await rec.check('3_tool_discovery', () => { assert.match(stdoutText, /tool_search|read_project_text|centcom_project/, 'no sign of tool discovery or MCP use in the stream'); });
+    await rec.check('4_mcp_tool_invocation', () => { assert.match(stdoutText, /read_project_text/); assert.ok((audit?.allowedReads ?? 0) + (audit?.refusals ?? 0) >= 1, 'no MCP call reached the adapter'); });
+    await rec.check('5_verified_authorized_repository_read', () => { assert.equal(audit?.verdict, 'TOOL_PROVEN', JSON.stringify(audit)); assert.equal(audit.chainIntact, true); assert.ok(audit.allowedReads >= 1); assert.equal(verdict?.repositoryInspection, 'PROVEN', JSON.stringify(verdict)); });
+    await rec.check('6_answer_correctness', () => { assert.equal(verdict?.answer, 'CORRECT'); assert.ok(answerCorrect, 'answer does not contain item, quantity and token'); });
     const snap = runId ? raw('SELECT text_sha256, text_bytes, text_content FROM return_snapshots WHERE run_id=?', runId)[0] : undefined;
-    await rec.check('immutable_result_snapshot_persisted', () => { assert.ok(snap, 'no return snapshot'); assert.equal(snap.text_content, out?.final_message); assert.equal(snap.text_sha256, sha(out?.final_message ?? '')); });
-    await rec.check('result_returned_through_my_centcom_raw', async () => {
+    await rec.check('7_immutable_result_persistence', () => { assert.ok(snap, 'no return snapshot'); assert.equal(snap.text_content, out?.final_message); assert.equal(snap.text_sha256, sha(out?.final_message ?? '')); });
+    await rec.check('8a_git_independent_unchanged', () => { assert.equal(git('rev-parse', 'HEAD'), scratchHead); assert.equal(git('status', '--porcelain'), ''); });
+    await rec.check('8b_git_ledger_observations_before_after', () => { assert.deepEqual(gobs.map((o) => [o.phase, o.status, o.head_commit, o.clean]), [['AFTER', 'OBSERVED', scratchHead, 1], ['BEFORE', 'OBSERVED', scratchHead, 1]]); });
+    await rec.check('9_raw_result_fidelity_copy_result', async () => {
       assert.equal(v?.ret?.sha256, snap.text_sha256);
       const copy = await x.send({ type: 'COPY_RETURN', returnId: v.ret.returnId, userActivation: true });
       assert.equal(copy.ok, true); assert.deepEqual(Buffer.from(copy.text, 'utf8'), Buffer.from(out.final_message, 'utf8'));
-    }, { dependsOn: ['immutable_result_snapshot_persisted'] });
-    await rec.check('git_independent_unchanged', () => { assert.equal(git('rev-parse', 'HEAD'), scratchHead); assert.equal(git('status', '--porcelain'), ''); });
-    await rec.check('git_ledger_observations_before_after', () => { assert.deepEqual(gobs.map((o) => [o.phase, o.status, o.head_commit, o.clean]), [['AFTER', 'OBSERVED', scratchHead, 1], ['BEFORE', 'OBSERVED', scratchHead, 1]]); });
+    }, { dependsOn: ['7_immutable_result_persistence'] });
+    await rec.check('10_invocation_count', () => { assert.equal(launchesDelta, 1, 'run_launches delta ' + launchesDelta); assert.equal(dup?.runId, run?.runId, 'a duplicate Run click is the same run'); assert.match(fs.readFileSync(MODEL_COUNT_FILE, 'utf8'), /^1 .* finished /); });
+    await rec.check('no_shell_patch_or_image_tool_item_in_stream', () => { assert.ok(!/"command_execution"|"file_change"|apply_patch|view_image|exec_command/.test(stdoutText), 'a disallowed tool item appeared'); });
     await rec.check('no_staged_codex_process_left', () => {
       const left = execFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\.switchyard-data\\agents\\codex-*' } | Measure-Object).Count"], { windowsHide: true, encoding: 'utf8' }).trim();
       assert.equal(left, '0', 'a staged codex process is still running');
     });
     await rec.check('process_classification_is_success', () => { assert.ok(classification && classification.category === null, JSON.stringify(classification)); });
     rec.finish();
-    console.log('SW071_ACCEPTANCE_VERDICT', JSON.stringify({ dir: path.relative(ROOT, rec.dir), failed: rec.failed(), taskVerdict: verdict }));
+    console.log('SW076_ACCEPTANCE_VERDICT', JSON.stringify({ dir: path.relative(ROOT, rec.dir), failed: rec.failed(), taskVerdict: verdict, mcpAudit: audit && { verdict: audit.verdict, allowedReads: audit.allowedReads, refusals: audit.refusals } }));
     rec.assertAll(); // the only point at which a failure is raised: every check ran and the evidence is already durable
   });
 });
