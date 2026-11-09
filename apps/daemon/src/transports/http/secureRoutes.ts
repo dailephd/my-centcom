@@ -28,6 +28,7 @@ import type { SqliteLedger } from '../../storage/sqliteLedger.js';
 import { decideReturnSnapshot } from '../../artifacts/returnSnapshots.js';
 import { DiagnosticLog } from '../../storage/diagnosticLog.js';
 import type { WorkflowService } from '../../runs/workflowService.js';
+import type { CodingWorkflowService } from '../../runs/codingWorkflowService.js';
 import { WORKFLOW_BROWSER_PATHS, registerWorkflowRoutes } from './workflowRoutes.js';
 
 /** Secure-mode body limit (bytes). */
@@ -57,6 +58,7 @@ export interface SecureDependencies {
   promptCapBytes?: (pluginId: string, operationId: string) => number;
   /** SW-062: the durable capture/run/return workflow. Absent = the workflow routes are not registered (B02-B05 behaviour). */
   workflow?: WorkflowService;
+  codingWorkflow?: () => Promise<CodingWorkflowService>;
 }
 
 const BEARER = /^Bearer ([A-Za-z0-9_-]{1,512})$/;
@@ -341,7 +343,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
   });
 
   registerWorkflowRoutes(app, {
-    authority, coordinator, ...(deps.workflow ? { workflow: deps.workflow } : {}), ...(launcher ? { launcher } : {}),
+    authority, coordinator, ledger: deps.ledger, ...(deps.codingWorkflow ? { codingWorkflow: deps.codingWorkflow } : {}), ...(deps.workflow ? { workflow: deps.workflow } : {}), ...(launcher ? { launcher } : {}),
     h: { authenticate, fail, validationFail, note },
   });
 

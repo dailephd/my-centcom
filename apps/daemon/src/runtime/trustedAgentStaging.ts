@@ -145,8 +145,8 @@ export function stageAgentBuild(o: { sourceDir: string; stagingRoot: string; bui
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
-// SW-074: staging of the local project-read MCP adapter closure (two compiled files). The restricted identity cannot read the project's build output, and a `.js` file
-// there would also need package.json lookups. The adapter is therefore copied as two self-contained `.mjs` files into a DIGEST-NAMED directory (content change = new
+// SW-074: staging of the local project-read MCP adapter closure (four compiled files, including the SW-080 proposal validator and recorder). The restricted identity cannot read the project's build output, and a `.js` file
+// there would also need package.json lookups. The adapter is therefore copied as four self-contained `.mjs` files into a DIGEST-NAMED directory (content change = new
 // directory) and the restricted identity receives READ+EXECUTE only on that directory. The staged files are what Codex's MCP child runs; they are re-hashed before launches.
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 export interface StagedProjectReadAdapter { readonly dir: string; readonly serverScript: string; readonly files: ReadonlyArray<{ readonly path: string; readonly sha256: string }> }
@@ -158,15 +158,21 @@ export function stageProjectReadAdapter(projectRoot: string): StagedProjectReadA
   const server = readFileSync(join(dist, 'transports', 'mcp', 'localProjectReadServer.js'), 'utf8');
   const service = readFileSync(join(dist, 'context', 'projectReadService.js'), 'utf8');
   if (server.split(SERVER_IMPORT).length !== 2) throw new Error('ADAPTER_IMPORT_UNEXPECTED');
-  const serverMjs = server.replace(SERVER_IMPORT, "from './projectReadService.mjs'");
-  if (/\bimport\b[^;]*from\s+['"](?!node:|\.\/projectReadService\.mjs)/.test(serverMjs) || /\bimport\b[^;]*from\s+['"](?!node:)/.test(service)) throw new Error('ADAPTER_IMPORT_UNEXPECTED');
+  const serverMjs = server.replace(SERVER_IMPORT, "from './projectReadService.mjs'")
+    .replace("from '../../context/changeProposal.js'", "from './changeProposal.mjs'")
+    .replace("from '../../context/proposalRecorder.js'", "from './proposalRecorder.mjs'");
+  const proposal = readFileSync(join(dist, 'context', 'changeProposal.js'), 'utf8').replace("from './projectReadService.js'", "from './projectReadService.mjs'");
+  const recorder = readFileSync(join(dist, 'context', 'proposalRecorder.js'), 'utf8');
+  if (/\bimport\b[^;]*from\s+['"](?!node:|\.\/(?:projectReadService|changeProposal|proposalRecorder)\.mjs)/.test(serverMjs) || /\bimport\b[^;]*from\s+['"](?!node:)/.test(service) || /\bimport\b[^;]*from\s+['"](?!node:|\.\/projectReadService\.mjs)/.test(proposal) || /\bimport\b[^;]*from\s+['"](?!node:)/.test(recorder)) throw new Error('ADAPTER_IMPORT_UNEXPECTED');
   const sha = (t: string): string => createHash('sha256').update(t, 'utf8').digest('hex');
-  const id = sha(`${sha(serverMjs)}\0${sha(service)}`).slice(0, 16);
+  const id = sha([serverMjs, service, proposal, recorder].map(sha).join('\0')).slice(0, 16);
   const dir = join(projectRoot, '.switchyard-data', 'mcp-adapter', id);
+  const existed = existsSync(dir);
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error('ADAPTER_STAGE_LINK');
   const real = realpathSync.native(dir);
-  const want: Array<[string, string]> = [['localProjectReadServer.mjs', serverMjs], ['projectReadService.mjs', service]];
+  const want: Array<[string, string]> = [['localProjectReadServer.mjs', serverMjs], ['projectReadService.mjs', service], ['changeProposal.mjs', proposal], ['proposalRecorder.mjs', recorder]];
+  if (existed && readdirSync(real).sort().join('|') !== want.map(([n]) => n).sort().join('|')) throw new Error('ADAPTER_STAGE_TAMPERED');
   for (const [name, text] of want) {
     const f = join(real, name);
     if (existsSync(f)) {

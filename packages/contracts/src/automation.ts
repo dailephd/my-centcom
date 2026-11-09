@@ -48,6 +48,11 @@ export const NativeResponseV1Schema = z.union([
 ]);
 export type NativeResponseV1 = z.infer<typeof NativeResponseV1Schema>;
 
+/** Coding effects name a stored proposal and its exact reviewed identity; executable and command arguments are never accepted. */
+export const CodingReadRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1) });
+export const CodingActionRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/), digest: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['apply', 'reject', 'test', 'git', 'commit', 'finalize']) });
+export type CodingActionRequestV1 = z.infer<typeof CodingActionRequestV1Schema>;
+
 // ---- K-boot ------------------------------------------------------------------------------------------------------------------------------
 
 export const BootstrapSessionRequestV1Schema = z.strictObject({

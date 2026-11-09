@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 export async function startMockResponses(initial = {}) {
   let toolCalls = initial.toolCalls ?? []; let finalText = initial.finalText ?? 'scripted final answer';
   const requests = [];
+  const responses = [];
   let turn = 0;
   let rejection = null; // SW-077: a deterministic PROVIDER-LEVEL rejection (no tokens, no tool use) reproducing the SW-076 failure
   const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
@@ -43,22 +44,24 @@ export async function startMockResponses(initial = {}) {
       const events = [{ type: 'response.created', response: { id } }];
       const call = toolCalls[n];
       if (call) {
+        const callArguments = typeof call.arguments === 'function' ? call.arguments(body) : call.arguments ?? {};
         const found = call.rawName || call.toolSearch ? undefined : findTool(body, call.tool);
         // SW-075: `rawName` forces a call to a tool name that is NOT offered (an unexpected/unadvertised tool); `custom` emits a freeform custom_tool_call (e.g. apply_patch)
         const item = call.toolSearch
           ? { type: 'tool_search_call', call_id: `call_${n}`, execution: 'client', arguments: { query: String(call.toolSearch), limit: 8 } }
           : call.rawName
-          ? { type: 'function_call', call_id: `call_${n}`, name: call.rawName, ...(call.rawNamespace ? { namespace: call.rawNamespace } : {}), arguments: JSON.stringify(call.arguments ?? {}) }
+          ? { type: 'function_call', call_id: `call_${n}`, name: call.rawName, ...(call.rawNamespace ? { namespace: call.rawNamespace } : {}), arguments: JSON.stringify(callArguments) }
           : found?.type === 'custom'
             ? { type: 'custom_tool_call', call_id: `call_${n}`, name: found.name, input: String(call.input ?? '') }
             : found
-          ? { type: 'function_call', call_id: `call_${n}`, name: found.name, ...(found.namespace ? { namespace: found.namespace } : {}), arguments: JSON.stringify(call.arguments ?? {}) }
-            : { type: 'function_call', call_id: `call_${n}`, name: `mcp__${call.server ?? 'centcom_project'}__${call.tool}`, arguments: JSON.stringify(call.arguments ?? {}) };
+          ? { type: 'function_call', call_id: `call_${n}`, name: found.name, ...(found.namespace ? { namespace: found.namespace } : {}), arguments: JSON.stringify(callArguments) }
+            : { type: 'function_call', call_id: `call_${n}`, name: `mcp__${call.server ?? 'centcom_project'}__${call.tool}`, arguments: JSON.stringify(callArguments) };
         events.push({ type: 'response.output_item.done', item });
       } else {
         events.push({ type: 'response.output_item.done', item: { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: typeof finalText === 'function' ? finalText(requests.flatMap((r) => (Array.isArray(r.body.input) ? r.body.input : [])).filter((i) => i && (i.type === 'function_call_output' || i.type === 'custom_tool_call_output')).map((i) => (typeof i.output === 'string' ? i.output : JSON.stringify(i.output))).join(String.fromCharCode(10))) : finalText }] } });
       }
       events.push({ type: 'response.completed', response: { id, usage } });
+      responses.push({ status: 200, events });
       res.end(sse(events));
     });
   });
@@ -66,12 +69,12 @@ export async function startMockResponses(initial = {}) {
   const port = server.address().port;
   return {
     /** Replaces the script and forgets earlier requests: one scripted conversation per run. `text` may be a function of the tool-output text the endpoint received (SW-075: a deterministic extractor, NOT a model; it lets the closing answer depend on what the tool actually returned). */
-    setScript: (calls, text = 'scripted final answer') => { toolCalls = calls; finalText = text; turn = 0; requests.length = 0; },
+    setScript: (calls, text = 'scripted final answer') => { toolCalls = calls; finalText = text; turn = 0; requests.length = 0; responses.length = 0; },
     /** SW-077: every POST /responses is answered with this HTTP status/body (e.g. 400 {detail:"The 'X' model is not supported when using Codex with a ChatGPT account."}); null restores scripted behaviour. */
     setRejection: (r) => { rejection = r; requests.length = 0; turn = 0; },
     /** the model slug Codex put in each request: proves which model was asked for (and that no fallback model was tried). */
     requestedModels: () => requests.map((r) => r.body?.model ?? null),
-    port, baseUrl: `http://127.0.0.1:${port}/v1`, requests,
+    port, baseUrl: `http://127.0.0.1:${port}/v1`, requests, responses,
     /** All function_call_output items Codex sent back, i.e. exactly what the scripted model was shown as tool results. */
     toolOutputs: () => requests.flatMap((r) => (Array.isArray(r.body.input) ? r.body.input : [])).filter((i) => i && (i.type === 'function_call_output' || i.type === 'custom_tool_call_output')),
     /** SW-075: EVERY tool definition the model was offered in the first request (top-level `tools` and `additional_tools` input items), as {namespace,name,type,schemaSha256}. */

@@ -1,14 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, isAbsolute, sep } from 'node:path';
 import { sha256Hex, type CodingEventRow, type CodingProposalRow, type CodingResultRow, type SqliteLedger } from '../storage/sqliteLedger.js';
 import type { CodingAuthority, CodingDenied } from '../projects/codingAuthority.js';
 import { revalidateStored, hydrateStored, type CpProposal } from '../context/changeProposal.js';
 import type { GitEvidence, GitEvidenceService } from '../context/gitEvidence.js';
-import { assessProjectReadAudit } from '../context/projectReadService.js';
+import { assessProjectReadAudit, walkProjectPath, readProjectFileWhole, PR_LIMITS } from '../context/projectReadService.js';
 import { applyProposal, recoverJournal, type ApplyFaults } from './changeApplier.js';
 import { prepareRestrictedAccess, type TestExecutor } from '../runtime/testExecution.js';
 import type { ExecutionTelemetry } from '../storage/executionTelemetry.js';
+import { assertValidLifecycleTransition } from '@my-centcom/contracts';
 
 /**
  * C05 CODING WORKFLOW (SW-080). The single trusted orchestration of:
@@ -36,6 +37,9 @@ export interface CodingWorkflowDeps {
   journalsRoot: string;
   /** Per-test-run TEMP directories (the only location the test identity can write). */
   testTempRoot: string;
+  /** Explicit offline-only exception for synthetic repositories under a reviewed scratch root. Production has no test authority until per-run filesystem isolation is verified. */
+  offlineDisposableProjectsRoot?: string;
+  offlineDisposableRunAllowed?: (runId: string) => boolean;
   /** Grants the restricted identity its access. Default: read-only workspace + one writable TEMP (icacls). Tests may inject a stub for platforms without it. */
   prepareAccess?: (i: { workspaceRoot: string; tempDir: string }) => void;
   now?: () => number;
@@ -48,6 +52,8 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 const ENVELOPE = /^cap\.[A-Za-z0-9_-]{16,64}\.[a-f0-9]{16}\.proposal\.json$/;
 
 export interface ApprovalView {
+  readonly testExecutionAvailable: boolean;
+  readonly diff: string; readonly target: string; readonly preimagesValid: boolean;
   readonly proposalId: string; readonly runId: string; readonly digest: string; readonly baseHead: string; readonly status: string; readonly summary: string;
   readonly effect: unknown; readonly operations: readonly { op: string; path: string; to?: string; preimageSha256?: string; contentSha256?: string; contentBytes: number; content?: string }[];
 }
@@ -72,6 +78,11 @@ export class CodingWorkflowService {
     return this.d.ledger.readCodingEvents({ subjectId: proposalId }).filter((e) => e.subjectKind === kind && e.event === event).pop();
   }
   private deny(code: CodingDenied | string, detail?: string): { ok: false; code: string; detail?: string } { return { ok: false, code, ...(detail ? { detail } : {}) }; }
+  private testBoundaryAllows(p: CodingProposalRow): boolean {
+    const scope = this.d.offlineDisposableProjectsRoot, project = this.liveRoot(p.projectId);
+    if (!scope || !project || this.d.offlineDisposableRunAllowed?.(p.runId) !== true) return false;
+    try { const r = relative(realpathSync.native(scope), realpathSync.native(project)); return r !== '' && r !== '..' && !r.startsWith('..' + sep) && !isAbsolute(r); } catch { return false; }
+  }
 
   // ---- 1. ingest -------------------------------------------------------------------------------------------------------------------------------
   /**
@@ -117,7 +128,21 @@ export class CodingWorkflowService {
   describeForApproval(principalId: string, proposalId: string): ApprovalView | undefined {
     const p = this.own(principalId, proposalId); if (!p) return undefined;
     const prop = this.proposalOf(p);
-    return { proposalId: p.proposalId, runId: p.runId, digest: p.digest, baseHead: p.baseHead, status: p.status, summary: prop.summary, effect: JSON.parse(p.effectJson),
+    const root = this.liveRoot(p.projectId);
+    let valid = root !== undefined && revalidateStored(p.canonicalJson, { root }).ok;
+    const diff = valid ? prop.operations.map((o) => {
+      let before = '';
+      if (o.op !== 'create') {
+        const segs = o.path.split('/'); const node = walkProjectPath(root!, segs, 'file');
+        const file = node.ok ? readProjectFileWhole(node.value, root!, segs, PR_LIMITS.maxFileBytes) : undefined;
+        if (!file?.ok || sha(file.value.bytes.toString('utf8')) !== o.preimageSha256) { valid = false; return 'Preimage changed during review.'; }
+        before = file.value.bytes.toString('utf8');
+      }
+      const after = o.op === 'delete' ? '' : o.op === 'rename' ? before : o.content ?? '';
+      const lines = (s: string): string[] => s === '' ? [] : s.replace(/\n$/, '').split('\n');
+      return [`--- ${o.op === 'create' ? '/dev/null' : 'a/' + o.path}`, `+++ ${o.op === 'delete' ? '/dev/null' : 'b/' + (o.to ?? o.path)}`, `@@ -1,${lines(before).length} +1,${lines(after).length} @@`, ...lines(before).map((s) => '-' + s), ...lines(after).map((s) => '+' + s)].join('\n');
+    }).join('\n') : 'Preimages changed; this proposal cannot be applied.';
+    return { testExecutionAvailable: this.testBoundaryAllows(p), diff, target: this.paths(p.proposalId).ws, preimagesValid: valid, proposalId: p.proposalId, runId: p.runId, digest: p.digest, baseHead: p.baseHead, status: p.status, summary: prop.summary, effect: JSON.parse(p.effectJson),
       operations: prop.operations.map((o) => ({ op: o.op, path: o.path, ...(o.to ? { to: o.to } : {}), ...(o.preimageSha256 ? { preimageSha256: o.preimageSha256 } : {}), ...(o.contentSha256 ? { contentSha256: o.contentSha256 } : {}), contentBytes: o.contentBytes, ...(o.content !== undefined ? { content: o.content } : {}) })) };
   }
 
@@ -126,6 +151,8 @@ export class CodingWorkflowService {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'SUBMITTED') return this.deny('NOT_PENDING', p.status);
     if (i.shownDigest !== p.digest) { this.ev(p, 'PROPOSAL', 'APPROVAL_REFUSED', 'DENIED', { code: 'DIGEST_MISMATCH' }); return this.deny('DIGEST_MISMATCH'); }
+    const liveAuthority = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
+    if (!liveAuthority.ok) return this.deny(liveAuthority.code);
     const base = { principalId: i.principalId, projectId: p.projectId, runId: p.runId };
     const apply = this.d.authority.grant({ ...base, operation: 'APPLY', scope: { proposalId: p.proposalId, digest: p.digest }, lifetimeMs: 10 * 60_000 });
     const made = [apply];
@@ -139,6 +166,10 @@ export class CodingWorkflowService {
   authorizeTest(i: { principalId: string; proposalId: string; profileId: string }): Step<{ grantId: string }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
+    if (!this.testBoundaryAllows(p)) { this.ev(p, 'TEST', 'TEST_BOUNDARY_UNVERIFIED', 'DENIED', {}); return this.deny('TEST_BOUNDARY_UNVERIFIED'); }
+    const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
+    if (!current.ok) return this.deny(current.code);
+    if (this.copyResult(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
     const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'TEST', scope: { proposalId: p.proposalId, profileId: i.profileId }, lifetimeMs: 15 * 60_000 });
     return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
   }
@@ -147,6 +178,8 @@ export class CodingWorkflowService {
   authorizeGitRead(i: { principalId: string; proposalId: string }): Step<{ grantId: string }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
+    const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
+    if (!current.ok) return this.deny(current.code);
     const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'GIT_READ', lifetimeMs: 15 * 60_000 });
     return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
   }
@@ -178,7 +211,7 @@ export class CodingWorkflowService {
     let r;
     try { r = applyProposal({ workspaceRoot: realpathSync.native(ws), journalDir: journal, proposalId: p.proposalId, proposalDigest: p.digest, proposal: this.proposalOf(p), ...(i.faults ? { faults: i.faults } : {}) }); }
     catch (e) { this.d.ledger.transitionCodingProposal(p.proposalId, ['APPLYING'], 'APPLY_UNCERTAIN', this.iso()); this.ev(p, 'APPLY', 'APPLY_UNCERTAIN', 'DENIED', { error: String((e as Error).message).slice(0, 100) }); throw e; }
-    if (r.ok) { this.d.ledger.transitionCodingProposal(p.proposalId, ['APPLYING'], 'APPLIED', this.iso()); this.ev(p, 'APPLY', 'APPLIED', 'ALLOWED', { files: r.changed.length }); return { ok: true, state: 'APPLIED', changed: r.changed }; }
+    if (r.ok) { this.d.ledger.transitionCodingProposal(p.proposalId, ['APPLYING'], 'APPLIED', this.iso()); this.ev(p, 'APPLY', 'APPLIED', 'ALLOWED', { files: r.changed.length, changes: JSON.stringify(r.changed) }); return { ok: true, state: 'APPLIED', changed: r.changed }; }
     const next = r.state === 'ROLLED_BACK' ? 'ROLLED_BACK' : r.state === 'ROLLBACK_INCOMPLETE' ? 'ROLLBACK_INCOMPLETE' : 'REJECTED';
     this.d.ledger.transitionCodingProposal(p.proposalId, ['APPLYING'], next, this.iso());
     this.ev(p, 'APPLY', next, 'DENIED', { code: r.code, unrestored: r.unrestored.length });
@@ -189,6 +222,7 @@ export class CodingWorkflowService {
   async test(i: { principalId: string; proposalId: string; profileId: string; expectedMinTests: number }): Promise<Step<{ passed: boolean; reasons: readonly string[]; summary: unknown; treeSha256: string; testRunId: string }>> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
+    if (!this.testBoundaryAllows(p)) { this.ev(p, 'TEST', 'TEST_BOUNDARY_UNVERIFIED', 'DENIED', {}); return this.deny('TEST_BOUNDARY_UNVERIFIED'); }
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'TEST', scope: { proposalId: p.proposalId, profileId: i.profileId } });
     if (!auth.ok) { this.ev(p, 'TEST', 'TEST_REFUSED', 'DENIED', { code: auth.code }); return this.deny(auth.code); }
     const { ws } = this.paths(p.proposalId); const root = realpathSync.native(ws);
@@ -206,7 +240,16 @@ export class CodingWorkflowService {
         config: { profile: i.profileId, identity: 'RESTRICTED_LOW_INTEGRITY', workspace: 'run-scoped clone, read-only', temp: 'task-owned' }, prompt: '' });
     }
     const res = await this.d.tests.run({ runId: testRunId, profileId: i.profileId, workspaceRoot: root, tempDir, expectedMinTests: i.expectedMinTests, ...(handle ? { observer: handle.observer } : {}) });
+    const finishTestLifecycle = (passed: boolean): void => {
+      if (!handle) return;
+      this.d.ledger.applyDecision(i.principalId, testRunId, undefined, this.iso(), (run) => {
+        const state = passed ? 'COMPLETED' : 'FAILED';
+        assertValidLifecycleTransition(run.lifecycleState, state);
+        return { kind: 'APPLY', states: [{ state, reason: 'CODING_TEST_FINISHED' }] };
+      });
+    };
     if ('refused' in res) {
+      finishTestLifecycle(false);
       handle?.finish({ lifecycleState: 'FAILED', observed: { kind: 'NOT_LAUNCHED', code: res.refused } });
       this.ev(p, 'TEST', 'TEST_REFUSED', 'DENIED', { code: res.refused }); return this.deny('TEST_NOT_RUN', res.refused);
     }
@@ -214,6 +257,7 @@ export class CodingWorkflowService {
     const post = this.d.git.observe(root, p.baseHead, this.proposalOf(p));
     const unchanged = post.ok && post.evidence.treeSha256 === pre.evidence.treeSha256 && post.evidence.match;
     const passed = res.passed && unchanged;
+    finishTestLifecycle(passed);
     const reasons = unchanged ? res.reasons : [...res.reasons, 'WORKSPACE_CHANGED_DURING_TEST'];
     this.ev(p, 'TEST', 'TEST_FINISHED', passed ? 'ALLOWED' : 'DENIED', { passed, profile: i.profileId, testRunId, outcome: res.outcome, exit: res.exitCode, tests: res.summary?.tests ?? -1, pass: res.summary?.pass ?? -1, fail: res.summary?.fail ?? -1, tree: pre.evidence.treeSha256, reasons: reasons.join(',').slice(0, 200) });
     return { ok: true, passed, reasons, summary: res.summary, treeSha256: pre.evidence.treeSha256, testRunId };
@@ -227,7 +271,7 @@ export class CodingWorkflowService {
     if (!auth.ok) return this.deny(auth.code);
     const o = this.d.git.observe(realpathSync.native(this.paths(p.proposalId).ws), p.baseHead, this.proposalOf(p));
     if (!o.ok) return this.deny(o.code);
-    this.ev(p, 'GIT', 'GIT_VERIFIED', o.evidence.match ? 'ALLOWED' : 'DENIED', { match: o.evidence.match, headUnchanged: o.evidence.headUnchanged, unexpected: o.evidence.unexpected.length, missing: o.evidence.missing.length, mismatched: o.evidence.mismatched.length, tree: o.evidence.treeSha256, diff: o.evidence.diffSha256 });
+    this.ev(p, 'GIT', 'GIT_VERIFIED', o.evidence.match ? 'ALLOWED' : 'DENIED', { match: o.evidence.match, head: o.evidence.headNow, headUnchanged: o.evidence.headUnchanged, unexpected: o.evidence.unexpected.length, missing: o.evidence.missing.length, mismatched: o.evidence.mismatched.length, tree: o.evidence.treeSha256, diff: o.evidence.diffSha256, changes: JSON.stringify(o.evidence.changes) });
     return { ok: true, evidence: o.evidence };
   }
 
@@ -236,6 +280,9 @@ export class CodingWorkflowService {
   authorizeCommit(i: { principalId: string; proposalId: string }): Step<{ grantId: string }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
+    const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
+    if (!current.ok) return this.deny(current.code);
+    if (this.copyResult(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
     const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'COMMIT', scope: { proposalId: p.proposalId, digest: p.digest }, lifetimeMs: 10 * 60_000 });
     return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
   }
@@ -266,15 +313,23 @@ export class CodingWorkflowService {
   /** Builds the raw summary ONLY from trusted records and stores it once. No sentence in it comes from the model. */
   finalize(i: { principalId: string; proposalId: string }): Step<{ result: CodingResultRow }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    const stored = this.copyResult(i.principalId, i.proposalId); if (stored) return { ok: true, result: stored };
+    if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
+    if (this.d.ledger.readCodingActions(p.proposalId).some((a) => a.action !== 'finalize' && a.result === null)) return this.deny('ACTION_UNCERTAIN');
     const run = this.d.ledger.getRunDetailForPrincipal(i.principalId, p.runId);
     const evs = this.d.ledger.readCodingEvents({ subjectId: p.proposalId });
     const last = (kind: string, event: string): Record<string, unknown> | undefined => { const e = evs.filter((x) => x.subjectKind === kind && x.event === event).pop(); return e ? { seq: e.seq, ...(JSON.parse(e.detailJson) as object) } : undefined; };
     const t = last('TEST', 'TEST_FINISHED'); const gv = last('GIT', 'GIT_VERIFIED'); const cm = last('COMMIT', 'COMMITTED'); const ap = last('APPLY', 'APPLIED');
+    if (!t || !gv) return this.deny('VERIFICATION_INCOMPLETE');
+    const verdict = t.passed === true && gv.match === true && t.tree === gv.tree ? 'PASS_VERIFIED_CHANGE' : 'FAIL_VERIFICATION';
+    const capture = this.d.ledger.getCaptureByRun(i.principalId, p.runId);
     const prop = this.proposalOf(p);
     const lines = [
-      'my-centcom verified coding result', `status: ${p.status}`, `run: ${p.runId}`, `instruction fingerprint: ${run?.fingerprint ?? 'unknown'}`, `proposal: ${p.proposalId}`, `proposal digest: ${p.digest}`, `base head: ${p.baseHead}`,
+      'my-centcom verified coding result', `verdict: ${verdict}`, `status: ${p.status}`, `run: ${p.runId}`, `coding operation: ${run?.pluginId ?? 'unknown'}/${run?.operationId ?? 'unknown'}`, `instruction capture: ${capture?.captureId ?? 'direct test input'}`, `instruction fingerprint: ${run?.fingerprint ?? 'unknown'}`, `proposal: ${p.proposalId}`, `proposal digest: ${p.digest}`, `base head: ${p.baseHead}`,
       `summary (from the approved proposal): ${prop.summary}`, 'changes:', ...prop.operations.map((o) => `  ${o.op} ${o.path}${o.to ? ' -> ' + o.to : ''}${o.contentSha256 ? ' sha256=' + o.contentSha256 : ''}`),
       `applied: ${ap ? 'yes (event ' + ap.seq + ')' : 'no'}`,
+      `actual modified files (trusted applier): ${ap?.changes ?? 'not recorded'}`,
+      `independent Git changes: ${gv.changes ?? 'not recorded'}; observed HEAD=${gv.head ?? 'unknown'}`,
       `tests: ${t ? `profile=${t.profile} passed=${t.passed} tests=${t.tests} pass=${t.pass} fail=${t.fail} outcome=${t.outcome} exit=${t.exit} reasons=${t.reasons || '-'} tree=${t.tree} (event ${t.seq}, run ${t.testRunId})` : 'not run'}`,
       `git evidence: ${gv ? `match=${gv.match} headUnchanged=${gv.headUnchanged} unexpected=${gv.unexpected} missing=${gv.missing} mismatched=${gv.mismatched} tree=${gv.tree} diff=${gv.diff} (event ${gv.seq})` : 'not verified'}`,
       `commit: ${cm ? `${cm.commit} (parent ${cm.parent}, event ${cm.seq})` : 'NOT COMMITTED'}`,
@@ -288,6 +343,22 @@ export class CodingWorkflowService {
 
   /** The exact stored bytes, and only to the owner. */
   copyResult(principalId: string, proposalId: string): CodingResultRow | undefined { return this.d.ledger.getCodingResultForPrincipal(principalId, proposalId); }
+
+  /** Transport preflight: rejected requests cannot reserve a later legitimate effect. Lifecycle guards remain independently enforced by each operation. */
+  actionReady(principalId: string, proposalId: string, action: string): boolean {
+    const p = this.own(principalId, proposalId); if (!p) return false;
+    if (action !== 'finalize' && action !== 'git' && this.copyResult(principalId, proposalId)) return false;
+    if (action === 'apply') return p.status === 'SUBMITTED';
+    if (action === 'reject') return p.status === 'SUBMITTED' || p.status === 'APPROVED';
+    if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return false;
+    if (action === 'test') return p.status === 'APPLIED';
+    if (action === 'commit') {
+      const t = this.lastEvent(proposalId, 'TEST', 'TEST_FINISHED');
+      return p.status === 'APPLIED' && !!t && (JSON.parse(t.detailJson) as { passed?: boolean }).passed === true;
+    }
+    if (action === 'finalize') return !!this.lastEvent(proposalId, 'TEST', 'TEST_FINISHED') && !!this.lastEvent(proposalId, 'GIT', 'GIT_VERIFIED');
+    return action === 'git';
+  }
 
   // ---- crash recovery --------------------------------------------------------------------------------------------------------------------------
   /** After a daemon restart: every proposal left APPLYING is rolled back from its journal (never re-applied) and moved to a terminal state that says what is true. */

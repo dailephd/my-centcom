@@ -7,7 +7,13 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 9;
+export const LEDGER_SCHEMA_VERSION = 10;
+export const MIGRATION_V10_SQL = `
+CREATE TABLE coding_actions (proposal_id TEXT NOT NULL REFERENCES coding_proposals(proposal_id), action TEXT NOT NULL, digest TEXT NOT NULL, started_at TEXT NOT NULL, result_json TEXT, PRIMARY KEY(proposal_id, action));
+CREATE TRIGGER coding_actions_identity_immutable BEFORE UPDATE OF proposal_id, action, digest, started_at ON coding_actions BEGIN SELECT RAISE(ABORT, 'CODING_ACTION_IMMUTABLE'); END;
+CREATE TRIGGER coding_actions_result_immutable BEFORE UPDATE OF result_json ON coding_actions WHEN OLD.result_json IS NOT NULL BEGIN SELECT RAISE(ABORT, 'CODING_ACTION_IMMUTABLE'); END;
+CREATE TRIGGER coding_actions_no_delete BEFORE DELETE ON coding_actions BEGIN SELECT RAISE(ABORT, 'CODING_ACTION_RETAINED'); END;
+`;
 export const MAX_PAIRING_FAILED_ATTEMPTS = 5;
 
 export type LifecycleStateName =
@@ -688,6 +694,7 @@ export class SqliteLedger {
           if (from < 7) this.db.exec(MIGRATION_V7_SQL);
           if (from < 8) this.db.exec(MIGRATION_V8_SQL);
           if (from < 9) this.db.exec(MIGRATION_V9_SQL);
+          if (from < 10) this.db.exec(MIGRATION_V10_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -1504,8 +1511,28 @@ export class SqliteLedger {
     return r ? this.codingProposalOf(r) : undefined;
   }
 
+  /** A committed reservation precedes every transport mutation. An unfinished reservation is uncertain and is never dispatched again. */
+  reserveCodingAction(proposalId: string, action: string, digest: string, at: string): 'NEW' | 'EXISTING' | 'CONFLICT' {
+    return this.immediate(() => {
+      const old = this.db.prepare('SELECT digest FROM coding_actions WHERE proposal_id = ? AND action = ?').get(proposalId, action) as { digest: string } | undefined;
+      if (old) return old.digest === digest ? 'EXISTING' : 'CONFLICT';
+      this.db.prepare('INSERT INTO coding_actions(proposal_id, action, digest, started_at) VALUES (?, ?, ?, ?)').run(proposalId, action, digest, at);
+      return 'NEW';
+    });
+  }
+  finishCodingAction(proposalId: string, action: string, result: unknown): void {
+    this.db.prepare('UPDATE coding_actions SET result_json = ? WHERE proposal_id = ? AND action = ? AND result_json IS NULL').run(JSON.stringify(result), proposalId, action);
+  }
+  readCodingActions(proposalId: string): { action: string; startedAt: string; result: unknown | null }[] {
+    const rows = this.db.prepare('SELECT action, started_at, result_json FROM coding_actions WHERE proposal_id = ? ORDER BY started_at').all(proposalId) as { action: string; started_at: string; result_json: string | null }[];
+    return rows.map((r) => ({ action: r.action, startedAt: r.started_at, result: r.result_json === null ? null : JSON.parse(r.result_json) as unknown }));
+  }
+
   findCodingProposalsByRun(runId: string): CodingProposalRow[] {
     return (this.db.prepare('SELECT * FROM coding_proposals WHERE run_id = ? ORDER BY created_at').all(runId) as Array<Record<string, unknown>>).map((r) => this.codingProposalOf(r));
+  }
+  findRecoverableCodingProposals(): string[] {
+    return (this.db.prepare("SELECT proposal_id FROM coding_proposals WHERE status IN ('APPLYING', 'APPLY_UNCERTAIN')").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
   }
 
   /** Compare-and-set: moves the status only from one of the expected current states. Returns false when the proposal is in any other state (a concurrent or replayed transition). */

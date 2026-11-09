@@ -20,6 +20,10 @@ import { PROJECT_READ_AUDIT_SUBDIR, PROJECT_READ_ENV_CAPABILITY } from '@my-cent
 import { redactText } from './evidenceRedaction.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
+import { CodingWorkflowService } from '../runs/codingWorkflowService.js';
+import { CodingAuthority } from '../projects/codingAuthority.js';
+import { createGitEvidence } from '../context/gitEvidence.js';
+import { createTestExecutor } from './testExecution.js';
 import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
 import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageMcpOnlyModelCatalog, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
@@ -48,6 +52,7 @@ export interface ProfileContext {
 }
 
 export interface ReviewedProfile {
+  readonly scriptedModelOnly?: boolean;
   readonly id: string;
   readonly description: string;
   /** Required executable file name (case-insensitive). */
@@ -131,6 +136,7 @@ export const DEV_SMOKE_PROFILES: Readonly<Record<string, ReviewedProfile>> = Obj
   // real model provider. It lets the real Codex binary, the restricted identity, the MCP configuration and the capability lifecycle be exercised end to end WITHOUT any model call,
   // credential or outside network. The port comes from the test process's own environment at build time and must be a bare loopback port; never offered by a normal start.
   'codex-exec-mock-provider-mcp-stdin': {
+    scriptedModelOnly: true,
     id: 'codex-exec-mock-provider-mcp-stdin',
     description: 'installed codex.exe exec against a scripted loopback endpoint (no model) with the project-read MCP server; prompt on stdin',
     executableName: 'codex.exe',
@@ -181,6 +187,7 @@ export interface ProvisionActions {
 }
 
 export interface ProvisionedExecution extends ProvisionActions {
+  codingWorkflow(): Promise<CodingWorkflowService>;
   /** Resolves operations that are provisioned, verified and enabled RIGHT NOW. Plugged into C03 next to the static catalog. */
   readonly resolve: OperationCatalog['resolve'];
   readonly launcher: QueuedRunLauncher;
@@ -231,10 +238,14 @@ export async function createProvisionedExecution(owners: {
   telemetry?: ExecutionTelemetry;
   /** SW-074: the run-scoped project-read capability issuer; created from the ledger and authority when absent. */
   projectRead?: ProjectReadIssuer;
+  /** Daemon-instance runtime namespace; trusted bootstrap derives it from its private data root. */
+  runtimeRoot?: string;
+  codingJournalRoot?: string;
   /** SW-074 DEV harness only (honored solely together with devSmokeProfiles): the loopback port of the scripted non-model endpoint for the mock-provider profile. */
   devMockResponsesPort?: number;
 }): Promise<ProvisionedExecution> {
   const { ledger, authority, now, projectRoot } = owners;
+  const runtimeRoot = owners.runtimeRoot ?? join(projectRoot, '.switchyard-data');
   const active = profilesFor(owners.devSmokeProfiles === true);
   const telemetry = owners.telemetry ?? new ExecutionTelemetry(ledger, now);
   void owners.coordinator;
@@ -256,13 +267,13 @@ export async function createProvisionedExecution(owners: {
   let issuerInst: ProjectReadIssuer | undefined;
   const issuer = (): ProjectReadIssuer => {
     if (!issuerInst) {
-      const grantsDir = join(projectRoot, '.switchyard-data', 'mcp-grants');
+      const grantsDir = join(runtimeRoot, 'mcp-grants');
       if (owners.projectRead === undefined) {
         mkdirSync(grantsDir, { recursive: true });
         if (lstatSync(grantsDir).isSymbolicLink()) throw new ProvisionError('MCP_SERVER_UNAVAILABLE');
         grantRestrictedReadOnly(realpathSync.native(grantsDir)); // read-only for the agent identity: it can never write, replace or extend a capability
       }
-      const viewsRoot = join(projectRoot, '.switchyard-data', 'project-views');
+      const viewsRoot = join(runtimeRoot, 'project-views');
       if (owners.projectRead === undefined) { mkdirSync(viewsRoot, { recursive: true }); if (lstatSync(viewsRoot).isSymbolicLink()) throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); grantRestrictedReadOnly(realpathSync.native(viewsRoot)); } // read+execute only, inherited by each new view
       issuerInst = owners.projectRead ?? createProjectReadIssuer({ ledger, authority, grantsDir, now, viewsRoot: realpathSync.native(viewsRoot) });
       const t = setInterval(() => { try { issuerInst?.sweep(); } catch { /* the next sweep retries; every request also re-verifies the descriptor */ } }, PROJECT_READ_SWEEP_INTERVAL_MS);
@@ -279,7 +290,7 @@ export async function createProvisionedExecution(owners: {
       const staged = stageProjectReadAdapter(projectRoot); // digest-named, read+execute only for the restricted identity, never repaired if it differs
       if (!lstatSync(staged.serverScript).isFile() || !lstatSync(node).isFile()) throw new Error('not a file');
       const catalog = stageMcpOnlyModelCatalog(projectRoot, realpathSync.native(stagedEntrypointOf(join(projectRoot, '.switchyard-data', 'agents'), build)), CODEX_MCP_ONLY_MODEL);
-      return { cfg: { nodeExecutable: node, serverScript: realpathSync.native(staged.serverScript), modelCatalog: realpathSync.native(catalog.path) }, closure: [...staged.files, catalog] };
+      return { cfg: { nodeExecutable: node, serverScript: realpathSync.native(staged.serverScript), modelCatalog: realpathSync.native(catalog.path), proposeTool: true }, closure: [...staged.files, catalog] };
     } catch { throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); }
   }
   const mcpRuns = new Map<string, { capabilityId: string; auditDir: string; view?: { viewId: string; root: string; files: number; bytes: number; manifestSha256: string; omitted: Record<string, number> } }>();
@@ -297,6 +308,12 @@ export async function createProvisionedExecution(owners: {
     const a = assessProjectReadAudit({ auditText: text, capabilityId: m.capabilityId });
     note(`MCP_PROJECT_READ capability=${m.capabilityId} chain=${a.chainIntact ? 'INTACT' : 'BROKEN'} records=${a.records} allowedReads=${a.allowedReads} refusals=${a.refusals} refusalCodes=${a.refusalCodes.join(',') || '-'}`);
     if (!a.chainIntact) return;
+    const principalId = ledger.getRunOwnerPrincipalId(runId);
+    const run = principalId ? ledger.getRunDetailForPrincipal(principalId, runId) : undefined;
+    if (principalId && run && coding && new CodingAuthority({ ledger, now }).authorize({ principalId, projectId: run.projectId, runId, operation: 'PROPOSE' }).ok) {
+      const imported = coding.ingestProposals({ principalId, projectId: run.projectId, runId, capabilityId: m.capabilityId, auditText: text, proposalsDir: join(childTemp!, 'mcp-proposals') });
+      note(`CODING_PROPOSALS imported=${imported.ok ? imported.items.filter((i) => i.ok).length : 0} decision=${imported.ok ? 'CHECKED' : imported.code}`);
+    }
     let n = 0;
     for (const line of text.split('\n').filter(Boolean)) {
       let r: Record<string, unknown>;
@@ -307,6 +324,25 @@ export async function createProvisionedExecution(owners: {
     }
   }
   const iso = (): string => new Date(now()).toISOString();
+  let coding: CodingWorkflowService | undefined;
+  async function codingWorkflow(): Promise<CodingWorkflowService> {
+    await ensureRuntime();
+    if (!coding) {
+      coding = new CodingWorkflowService({ ledger, authority: new CodingAuthority({ ledger, now }),
+      git: createGitEvidence({ gitExecutablePath: findGit() }), tests: createTestExecutor({ nodeExecutablePath: realpathSync.native(process.execPath), supervisor: supervisor! }), telemetry,
+      workspacesRoot: join(runtimeRoot, 'coding-workspaces'), journalsRoot: owners.codingJournalRoot ?? join(runtimeRoot, 'coding-journals'),
+      testTempRoot: join(childTemp!, 'coding-tests'), ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined ? {
+        offlineDisposableProjectsRoot: join(projectRoot, '.switchyard-dev', 'cache'),
+        offlineDisposableRunAllowed: (runId: string) => {
+          const principal = ledger.getRunOwnerPrincipalId(runId); const run = principal ? ledger.getRunDetailForPrincipal(principal, runId) : undefined;
+          const selected = run ? ledger.listProvisionedOperations().find((p) => p.pluginId === run.pluginId && p.operationId === run.operationId && p.enabled) : undefined;
+          return selected !== undefined && active[selected.profileId]?.scriptedModelOnly === true;
+        },
+      } : {}), now });
+      coding.recover(ledger.findRecoverableCodingProposals());
+    }
+    return coding;
+  }
 
   async function ensureRuntime(): Promise<void> {
     if (supervisor && git && childTemp) return;
@@ -327,7 +363,7 @@ export async function createProvisionedExecution(owners: {
     try {
       // A daemon-owned scratch directory for the CHILD's TEMP: restricted-writable and Low integrity, and nothing else. It is created under the shared runtime
       // data directory (never the private ledger directory) and is the only location whose ACL this process changes.
-      const dir = join(projectRoot, '.switchyard-data', 'child-tmp');
+      const dir = join(runtimeRoot, 'child-tmp');
       mkdirSync(dir, { recursive: true });
       if (lstatSync(dir).isSymbolicLink()) throw new Error('link');
       const real = realpathSync.native(dir);
@@ -360,7 +396,9 @@ export async function createProvisionedExecution(owners: {
       ...(mcp && trustedEnvironment ? {
         runEnvironment: {
           resolve: (inv) => {
-            const issued = issuer().issue({ runId: inv.runId, projectId: inv.projectId, pluginId: inv.pluginId, operationId: inv.operationId, authorizationGrantId: inv.authorizationGrantId });
+            const principalId = ledger.getRunOwnerPrincipalId(inv.runId);
+            const proposeTool = principalId !== undefined && new CodingAuthority({ ledger, now }).authorize({ principalId, projectId: inv.projectId, runId: inv.runId, operation: 'PROPOSE' }).ok;
+            const issued = issuer().issue({ runId: inv.runId, projectId: inv.projectId, pluginId: inv.pluginId, operationId: inv.operationId, authorizationGrantId: inv.authorizationGrantId }, { proposeTool });
             if (!issued.ok) return undefined;
             try {
               const auditDir = join(childTemp as string, PROJECT_READ_AUDIT_SUBDIR); // inherits the restricted-writable, Low-integrity child scratch ACL
@@ -475,6 +513,7 @@ export async function createProvisionedExecution(owners: {
   if (selections.length > 0) await rebuildCatalog();
 
   return {
+    codingWorkflow,
     resolve: (op) => (op && disabledNow.has(keyOf(op.pluginId, op.operationId)) ? undefined : catalog.resolve(op)),
     invalidatedAtStartup: invalidated,
     enabledAtStartup,

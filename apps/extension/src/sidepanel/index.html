@@ -32,6 +32,17 @@
       <select id="wf-op"></select>
     </label>
     <button id="wf-primary" type="button" disabled>Run</button>
+    <label><input id="wf-coding-mode" type="checkbox" style="width:auto"> Propose a code change in a disposable clone</label>
+    <section id="coding-review" hidden aria-label="Coding proposal review">
+      <div id="coding-status" role="status" aria-live="polite"></div>
+      <pre id="coding-detail" class="out"></pre>
+      <pre id="coding-diff" class="out" style="max-height:24em;overflow:auto" aria-label="Verified proposed diff"></pre>
+      <button id="coding-primary" type="button"></button>
+      <button id="coding-reject" type="button">Reject proposal</button>
+      <details><summary>Optional Git commit</summary><p>Authorizes a commit in the disposable clone only, after passing tests and Git verification.</p><button id="coding-commit" type="button">Authorize Commit</button></details>
+      <pre id="coding-result" class="out"></pre>
+      <button id="coding-copy" type="button" hidden>Copy Result</button>
+    </section>
     <button id="wf-copy" type="button" hidden>Copy Result</button>
     <button id="wf-select" type="button" hidden>Select result text</button>
     <div id="wf-copy-status" class="out small" role="status" aria-live="polite"></div>

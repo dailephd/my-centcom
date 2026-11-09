@@ -1,4 +1,4 @@
-﻿import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -53,14 +53,14 @@ const intent = (over = {}) => ({
 });
 
 describe('B02-A SQLite ledger (C09)', () => {
-  it('initializes the current schema version (7 since SW-062) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
+  it('initializes the current schema version (10 since SW-082) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
     const p = dbPath('schema.db');
     const l = L(p);
     l.close();
     const l2 = L(p);
     l2.close();
     const raw = R(p);
-    assert.equal(LEDGER_SCHEMA_VERSION, 9, 'SW-068 execution evidence; SW-051/SW-052/SW-058/SW-060/SW-062 additive migrations; a further bump must update this oracle deliberately');
+    assert.equal(LEDGER_SCHEMA_VERSION, 10, 'SW-082 durable coding dispatch receipts; a further bump must update this oracle deliberately');
     assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
     assert.equal(raw.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
     const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);

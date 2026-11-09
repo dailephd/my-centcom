@@ -308,6 +308,7 @@ function captureDescription(c: NonNullable<WfView['capture']>): string[] {
 
 function renderWorkflow(v: WfView): void {
   wf = v;
+  if (!v.run) { codingView = undefined; $('coding-review').hidden = true; $('wf-primary').hidden = false; }
   const lines: string[] = [];
   let text = '';
   if (v.phase === 'CAPTURED' && v.capture) { text = v.capture.text; lines.push(...captureDescription(v.capture)); }
@@ -361,11 +362,87 @@ function renderWorkflow(v: WfView): void {
 const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let wfInFlight = false;
 
+interface CodingProposalView {
+  testExecutionAvailable: boolean;
+  proposalId: string; runId: string; digest: string; status: string; summary: string; diff: string; target: string; preimagesValid: boolean;
+  actions: { action: string; result: { ok?: boolean; passed?: boolean; code?: string; state?: string; commit?: string; summary?: { tests: number; pass: number; fail: number }; evidence?: { match: boolean; changes?: { path: string }[] } } | null }[];
+  result: { text: string; sha256: string; bytes: number } | null;
+}
+let codingView: CodingProposalView | undefined;
+let codingAction = '';
+let codingBusy = false;
+let codingActionFailure: { runId: string; text: string } | undefined;
+async function refreshCoding(runId: string): Promise<void> {
+  const reply = await send({ type: 'CODING_STATUS', runId });
+  const data = (reply as unknown as { data?: { proposals?: CodingProposalView[]; coding?: boolean; lifecycleState?: string } }).data;
+  const p = data?.proposals?.[0];
+  if (!reply.ok || !p) {
+    codingView = undefined; $('coding-review').hidden = !data?.coding;
+    if (data?.coding) {
+      $('wf-primary').hidden = true; $('wf-copy').hidden = true;
+      show('coding-status', `Coding agent: ${data.lifecycleState}. No valid proposal is available.`);
+      show('coding-detail', 'No implementation, test or commit has been authorized. Agent output is not a verified coding result.');
+      show('coding-diff', ''); show('coding-result', '');
+      for (const id of ['coding-primary', 'coding-reject', 'coding-copy']) $(id).hidden = true;
+      $<HTMLButtonElement>('coding-commit').disabled = true;
+    }
+    return;
+  }
+  codingView = p; $('coding-review').hidden = false; $('wf-primary').hidden = true; $('wf-copy').hidden = true;
+  show('coding-status', `Coding workflow: ${p.status}`);
+  show('coding-diff', p.diff);
+  const done = (action: string) => p.actions.find((a) => a.action === action)?.result;
+  codingAction = p.status === 'SUBMITTED' ? 'apply' : p.status === 'APPLIED' && !done('test') ? 'test' : done('test') && !done('git') ? 'git' : done('git') && !p.result ? 'finalize' : '';
+  const effect = ({ apply: 'Apply only the exact patch below. Tests and commits require separate approval.', test: 'Execute the reviewed node-test-v1 profile against the disposable clone using the restricted process host.', git: 'Read Git status, diff and content digests to compare actual changes with the approved proposal.', finalize: 'Seal an immutable result from the recorded apply, test and Git evidence.' } as Record<string, string>)[codingAction] ?? 'Review the recorded outcome.';
+  const outcomes = p.actions.map((a) => {
+    const r = a.result; if (!r) return `${a.action}: pending or uncertain; it will not be retried automatically.`;
+    if (r.ok === false) return `${a.action}: refused (${r.code ?? 'unknown reason'}).`;
+    if (a.action === 'test') return `Tests ${r.passed ? 'passed' : 'failed'}: ${r.summary?.pass ?? 0}/${r.summary?.tests ?? 0} assertions passed; ${r.summary?.fail ?? 0} failed.`;
+    if (a.action === 'git') return `Git ${r.evidence?.match ? 'matches' : 'does not match'} the approved proposal. Changed files: ${r.evidence?.changes?.map((c) => c.path).join(', ') ?? 'see evidence'}.`;
+    return `${a.action}: ${r.commit ?? r.state ?? 'recorded'}.`;
+  });
+  show('coding-detail', `${p.summary}\nTarget disposable clone: ${p.target}\nProposal SHA-256: ${p.digest}\nNext effect: ${effect}\n${outcomes.join('\n')}`);
+  const primary = $<HTMLButtonElement>('coding-primary');
+  primary.hidden = !codingAction; primary.disabled = codingBusy || (codingAction === 'apply' && !p.preimagesValid) || (codingAction === 'test' && !p.testExecutionAvailable) || p.actions.some((a) => a.result === null);
+  primary.textContent = ({ apply: 'Approve Changes', test: 'Authorize Tests (node-test-v1)', git: 'Authorize Git Evidence', finalize: 'Review Result' } as Record<string, string>)[codingAction] ?? '';
+  if (codingAction === 'test' && !p.testExecutionAvailable) show('coding-status', 'Tests blocked: isolation from agent storage is not verified. No test process will be launched.');
+  $('coding-reject').hidden = p.status !== 'SUBMITTED';
+  $<HTMLButtonElement>('coding-commit').disabled = codingBusy || done('test')?.passed !== true || done('git')?.evidence?.match !== true || !!p.result || p.status === 'COMMITTED';
+  $('coding-copy').hidden = !p.result; show('coding-result', p.result?.text ?? '');
+  if (codingActionFailure?.runId === p.runId) show('coding-status', codingActionFailure.text);
+}
+async function actCoding(action: string): Promise<void> {
+  const p = codingView; if (!p || codingBusy) return;
+  const activation = navigator.userActivation.isActive; codingBusy = true;
+  codingActionFailure = undefined;
+  try {
+    const r = await send({ type: 'CODING_ACTION', runId: p.runId, proposalId: p.proposalId, digest: p.digest, action, userActivation: activation });
+    if (!r.ok) codingActionFailure = { runId: p.runId, text: failureText(r) };
+    await refreshCoding(p.runId);
+  } finally { codingBusy = false; if (codingView) await refreshCoding(codingView.runId); }
+}
+$('coding-primary').addEventListener('click', () => { if (codingAction) void actCoding(codingAction); });
+$('coding-reject').addEventListener('click', () => { void actCoding('reject'); });
+$('coding-commit').addEventListener('click', () => { void actCoding('commit'); });
+$('coding-copy').addEventListener('click', () => {
+  const p = codingView; if (!p?.result) return;
+  const verified = send({ type: 'CODING_STATUS', runId: p.runId }).then(async (r) => {
+    const data = (r as unknown as { data?: { proposals?: CodingProposalView[] } }).data;
+    const result = data?.proposals?.find((v) => v.proposalId === p.proposalId)?.result;
+    if (!r.ok || !result || await sha256Hex(result.text) !== result.sha256 || new TextEncoder().encode(result.text).length !== result.bytes) throw new Error('Immutable result unavailable or altered');
+    return new Blob([result.text], { type: 'text/plain' });
+  });
+  void writePlainClipboard(verified).then(() => show('coding-status', 'Copied verified raw result.'), () => show('coding-status', 'Copy failed; the immutable result remains available.'));
+});
+async function writePlainClipboard(blob: Promise<Blob>): Promise<void> {
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+}
+
 async function workflowLoop(): Promise<void> {
   for (;;) {
     const r = await send({ type: 'GET_WORKFLOW', sinceVersion: wfVersion, waitMs: wfVersion < 0 ? 0 : 20000 });
     const v = (r as unknown as { view?: WfView }).view;
-    if (r.ok && v) { wfVersion = v.version; if (!wfInFlight) renderWorkflow(v); }
+    if (r.ok && v) { wfVersion = v.version; if (!wfInFlight) { renderWorkflow(v); if (v.run) await refreshCoding(v.run.runId); } }
     else { show('wf-status', 'The extension service worker is not answering.'); show('wf-detail', failureText(r)); wfVersion = -1; await sleepMs(3000); }
   }
 }
@@ -402,7 +479,7 @@ $('wf-primary').addEventListener('click', () => {
   if (v.phase === 'CAPTURED' && v.capture) {
     const o = v.operations.find((x) => opKey(x) === $<HTMLSelectElement>('wf-op').value);
     if (!o) { show('wf-detail', formatFailure(describeFailure({ operation: OPERATION_LABELS.RUN, code: 'OPERATION_NOT_SELECTED', component: 'PANEL' }))); return; }
-    void wfAct({ type: 'RUN', captureId: v.capture.captureId, projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, userActivation: activation });
+    void wfAct({ type: input('wf-coding-mode').checked ? 'RUN_CODING' : 'RUN', captureId: v.capture.captureId, projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, userActivation: activation });
   } else if ((v.phase === 'RETURN_READY' || v.phase === 'INSERT_FAILED') && v.ret) {
     void wfAct({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: activation });
   } else if (v.phase === 'REPAIR') {
@@ -474,7 +551,7 @@ $('wf-copy').addEventListener('click', () => {
     if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') throw new Error('UNAVAILABLE');
     const blob = verified.then((x) => new Blob([x.text], { type: 'text/plain' }));
     blob.catch(() => undefined); // the outcome is reported below; a write the browser refused early must not leave an unhandled rejection
-    write = navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+    write = writePlainClipboard(blob);
   } catch {
     write = Promise.reject(new DOMException('no clipboard write', 'NotSupportedError'));
   }

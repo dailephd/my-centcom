@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { isAbsolute, join, normalize, sep } from 'node:path';
 import { WorkflowService } from '../runs/workflowService.js';
 import { lazySealer, type Dpapi, windowsDpapi } from '../storage/protectedSecrets.js';
@@ -110,6 +110,8 @@ export interface SecureDaemonOptions {
   promptCapBytes?: (pluginId: string, operationId: string) => number;
   /** SW-061 TRUSTED startup flag: also offer the benign DEV_SMOKE_PROFILES to the operator console. Default false. */
   devSmokeProfiles?: boolean;
+  /** Trusted offline acceptance endpoint; honored only with devSmokeProfiles. Never accepted from HTTP or model arguments. */
+  devMockResponsesPort?: number;
   /** 0 (ephemeral) .. 65535; loopback only. */
   port?: number;
   now?: () => number;
@@ -354,7 +356,9 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     if (recovered > 0) diag.warn('RUN', 'startup.recover', 'RUNS_MARKED_UNKNOWN', { outcome: 'OK', meta: { count: recovered } });
     // SW-060: with no injected test seam, execution comes ONLY from operator-provisioned, re-verified ledger rows (none = launches nothing).
     const telemetry = new ExecutionTelemetry(ledger, now); // SW-068: one evidence recorder for provisioning, execution and the workflow view
-    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root, devSmokeProfiles: options.devSmokeProfiles === true, telemetry });
+    if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root,
+      runtimeRoot: join(root, '.switchyard-data', 'execution', createHash('sha256').update(dataDir.toLowerCase()).digest('hex').slice(0, 24)), codingJournalRoot: join(dataDir, 'coding-journals'),
+      devSmokeProfiles: options.devSmokeProfiles === true, ...(options.devSmokeProfiles && options.devMockResponsesPort ? { devMockResponsesPort: options.devMockResponsesPort } : {}), telemetry });
     const rawLauncher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
     // SW-062: execution is observed at its single port. Process internals stay with the C06 owner; this records what was asked and what answered.
     const launcher: QueuedRunLauncher | undefined = rawLauncher === undefined ? undefined : {
@@ -368,7 +372,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
     // SW-062: the durable workflow. The capture data key is created/unsealed with DPAPI only when the first capture is stored or read.
     const workflow = new WorkflowService(ledger, authority, coordinator, lazySealer(dataDir, options.dpapi ?? windowsDpapi), now, telemetry);
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;

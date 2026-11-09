@@ -101,6 +101,9 @@ export type PanelMessage =
   // SW-062 one-click workflow (the daemon holds the state; these carry ids, a tab id and a user-action flag only, never text)
   | { type: 'GET_WORKFLOW'; sinceVersion: number; waitMs: number }
   | { type: 'RUN'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
+  | { type: 'RUN_CODING'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
+  | { type: 'CODING_STATUS'; runId: string }
+  | { type: 'CODING_ACTION'; runId: string; proposalId: string; digest: string; action: 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize'; userActivation: boolean }
   | { type: 'REBIND_RETURN'; returnId: string; tabId: number; userActivation: boolean }
   | { type: 'SET_DEFAULT'; projectId: string; pluginId: string; operationId: string }
   | { type: 'DISMISS'; captureId: string }
@@ -124,6 +127,7 @@ export type Reply =
   | { ok: true; type: 'DISCONNECTED' }
   | { ok: true; type: 'DIAGNOSTICS'; text: string; count: number }
   | { ok: true; type: 'WORKFLOW'; view: WorkflowView }
+  | { ok: true; type: 'CODING'; data: unknown }
   | { ok: true; type: 'RUN_STARTED'; runId: string; lifecycleState: string; consent: string; duplicate: boolean }
   | { ok: true; type: 'REBOUND'; returnId: string }
   | { ok: true; type: 'DEFAULT_SAVED' }
@@ -148,6 +152,9 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   GET_DIAGNOSTICS: ['type'],
   GET_WORKFLOW: ['sinceVersion', 'type', 'waitMs'],
   RUN: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
+  RUN_CODING: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
+  CODING_STATUS: ['runId', 'type'],
+  CODING_ACTION: ['action', 'digest', 'proposalId', 'runId', 'type', 'userActivation'],
   REBIND_RETURN: ['returnId', 'tabId', 'type', 'userActivation'],
   SET_DEFAULT: ['operationId', 'pluginId', 'projectId', 'type'],
   DISMISS: ['captureId', 'type'],
@@ -302,6 +309,19 @@ function parseMessage(raw: unknown): ParseOutcome {
       add('waitMs', typeof waitMs !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(waitMs) || waitMs < 0 || waitMs > 25_000 ? 'OUT_OF_RANGE' : undefined);
       return issues.length > 0 ? bad() : { m: { type, sinceVersion: sinceVersion as number, waitMs: waitMs as number } };
     }
+    case 'CODING_STATUS': {
+      add('runId', strIssue(raw.runId, /^run\.[a-f0-9]{32}$/));
+      return issues.length ? bad() : { m: { type, runId: raw.runId as string } };
+    }
+    case 'CODING_ACTION': {
+      add('runId', strIssue(raw.runId, /^run\.[a-f0-9]{32}$/));
+      add('proposalId', strIssue(raw.proposalId, /^prop\.[A-Za-z0-9_-]{16,64}$/));
+      add('digest', strIssue(raw.digest, /^[a-f0-9]{64}$/));
+      add('action', strIssue(raw.action, /^(apply|reject|test|git|commit|finalize)$/));
+      add('userActivation', boolIssue(raw.userActivation));
+      return issues.length ? bad() : { m: { type, runId: raw.runId as string, proposalId: raw.proposalId as string, digest: raw.digest as string, action: raw.action as 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize', userActivation: raw.userActivation as boolean } };
+    }
+    case 'RUN_CODING':
     case 'RUN': {
       const { captureId, projectId, pluginId, operationId, userActivation } = raw;
       add('captureId', typeof captureId !== 'string' ? 'WRONG_TYPE' : !/^cap\.[a-f0-9]{32}$/.test(captureId) ? 'BAD_FORMAT' : undefined);
@@ -1150,7 +1170,17 @@ async function getWorkflow(m: Extract<PanelMessage, { type: 'GET_WORKFLOW' }>, c
   return { ok: true, type: 'WORKFLOW', view: { ...view, version: wfVersion } };
 }
 
-async function runSelected(m: Extract<PanelMessage, { type: 'RUN' }>, corr: string): Promise<Reply> {
+async function codingCall(m: Extract<PanelMessage, { type: 'CODING_STATUS' | 'CODING_ACTION' }>, corr: string): Promise<Reply> {
+  if (m.type === 'CODING_ACTION' && !m.userActivation) return fail('NO_USER_ACTION');
+  const r = await wcall(corr, `/v1/coding/${encodeURIComponent(m.runId)}/${m.type === 'CODING_STATUS' ? 'status' : 'action'}`,
+    m.type === 'CODING_STATUS' ? { schemaVersion: 1 } : { schemaVersion: 1, proposalId: m.proposalId, digest: m.digest, action: m.action });
+  if ('ok' in r) return r;
+  if (r.status !== 200) return errorFrom(r);
+  if (!isPlainObject(r.json) || r.json.schemaVersion !== 1) return fail('UNEXPECTED_RESPONSE');
+  return { ok: true, type: 'CODING', data: r.json };
+}
+
+async function runSelected(m: Extract<PanelMessage, { type: 'RUN' | 'RUN_CODING' }>, corr: string): Promise<Reply> {
   if (m.userActivation !== true) return fail('NO_USER_ACTION');
   const cur = await readCurrent(corr);
   if ('ok' in cur) return cur;
@@ -1168,7 +1198,7 @@ async function runSelected(m: Extract<PanelMessage, { type: 'RUN' }>, corr: stri
     if (now.documentId !== c.binding.documentId || now.result.nonce !== c.binding.nonce) return fail('DOCUMENT_CHANGED');
   }
   // Idempotent at the daemon (keys derived from the capture id): a repeated click or a lost reply can never start a second run.
-  const r = await wcall(corr, `/v1/captures/${encodeURIComponent(m.captureId)}/run`, { schemaVersion: SCHEMA_VERSION_V1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId });
+  const r = await wcall(corr, `/v1/captures/${encodeURIComponent(m.captureId)}/${m.type === 'RUN_CODING' ? 'coding' : 'run'}`, { schemaVersion: SCHEMA_VERSION_V1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId });
   if ('ok' in r) return r;
   if (r.status !== 200 && r.status !== 202) return errorFrom(r);
   const p = CaptureRunResponseV1Schema.safeParse(r.json);
@@ -1355,6 +1385,7 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
   if (m.type === 'GET_WORKFLOW') return getWorkflow(m, corr); // read-only resume/reconcile; may overlap with other calls
+  if (m.type === 'CODING_STATUS') return codingCall(m, corr);
   if (m.type === 'COPY_RETURN') return copyReturn(m, corr); // read-only (idempotent snapshot read); never blocked by an unrelated action in flight
   // Pairing and decisions are serialised: one in flight at a time, never auto-retried.
   if (busy) return fail('BUSY');
@@ -1376,7 +1407,8 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
     if (m.type === 'DISPATCH') return await dispatchCapture(m, corr);
     if (m.type === 'PREPARE_RETURN') return await prepareReturn(m, corr);
     if (m.type === 'INSERT_RETURN') return await insertReturn(m, corr);
-    if (m.type === 'RUN') return await runSelected(m, corr);
+    if (m.type === 'RUN' || m.type === 'RUN_CODING') return await runSelected(m, corr);
+    if (m.type === 'CODING_ACTION') return await codingCall(m, corr);
     if (m.type === 'REBIND_RETURN') return await rebindReturn(m, corr);
     if (m.type === 'SET_DEFAULT') return await setDefault(m, corr);
     if (m.type === 'DISMISS') return await dismiss(m, corr);

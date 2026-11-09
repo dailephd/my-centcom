@@ -68,7 +68,7 @@ function scene() {
     promptText: 'Fix the add function so that the tests pass', states: [{ state: 'CREATED', reason: 'T' }, { state: 'COMPLETED', reason: 'T' }], nowIso: new Date(t0).toISOString() }).kind, 'CREATED');
   const authority = new CodingAuthority({ ledger }); const git = createGitEvidence({ gitExecutablePath: GIT });
   const tests = createTestExecutor({ nodeExecutablePath: process.execPath, supervisor: sup }); handles.push(tests);
-  const wf = new CodingWorkflowService({ ledger, authority, git, tests, telemetry: new ExecutionTelemetry(ledger), workspacesRoot: path.join(d, 'workspaces'), journalsRoot: path.join(d, 'journals'), testTempRoot: path.join(d, 'temp') });
+  const wf = new CodingWorkflowService({ ledger, authority, git, tests, telemetry: new ExecutionTelemetry(ledger), workspacesRoot: path.join(d, 'workspaces'), journalsRoot: path.join(d, 'journals'), testTempRoot: path.join(d, 'temp'), offlineDisposableProjectsRoot: BASE, offlineDisposableRunAllowed: () => true });
   const propose = (ops, summary = 'Fix add') => proposeVia({ d, root, runId, ops, summary });
   return { d, root, head, ledger, authority, git, tests, wf, runId, id, propose, grantPropose: () => authority.grant({ principalId: 'prin.1', projectId: 'project.v', runId, operation: 'PROPOSE', lifetimeMs: 600000 }) };
 }

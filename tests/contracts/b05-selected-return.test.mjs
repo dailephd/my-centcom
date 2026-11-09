@@ -122,7 +122,7 @@ function seededLedger() {
 
 describe('SW-058 C09 return_snapshots (real SQLite)', () => {
   it('schema v5 added the return table and its two immutability triggers (still present at v6); a v4 database migrates additively and a newer one fails closed', () => {
-    assert.equal(LEDGER_SCHEMA_VERSION, 9); // SW-080 additive migration 8 -> 9
+    assert.equal(LEDGER_SCHEMA_VERSION, 10); // SW-080 additive migration 8 -> 9
     const s = seededLedger();
     try {
       assert.equal(s.raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
@@ -133,9 +133,9 @@ describe('SW-058 C09 return_snapshots (real SQLite)', () => {
       try {
         const f = path.join(dir, 'v4.db');
         new SqliteLedger(f).close();
-        const r = new DatabaseSync(f); r.exec('DROP TABLE coding_results; DROP TABLE coding_events; DROP TABLE coding_proposals; DROP TABLE coding_grants; DROP TABLE execution_evidence_events; DROP TABLE execution_evidence; DROP TABLE execution_telemetry_probe; DROP TABLE return_targets; DROP TABLE return_receipts; DROP TABLE workflow_preferences; DROP TABLE capture_snapshots; DROP TABLE installations; DROP TRIGGER grants_run_click_read_only_insert; DROP TRIGGER grants_consent_immutable; ALTER TABLE grants DROP COLUMN consent_mode; DROP TABLE return_snapshots; DROP TABLE provisioned_operations; PRAGMA user_version=4'); // SW-062: a genuine v4 shape also lacks the v7 artefacts r.close();
+        const r = new DatabaseSync(f); r.exec('DROP TABLE coding_actions; DROP TABLE coding_results; DROP TABLE coding_events; DROP TABLE coding_proposals; DROP TABLE coding_grants; DROP TABLE execution_evidence_events; DROP TABLE execution_evidence; DROP TABLE execution_telemetry_probe; DROP TABLE return_targets; DROP TABLE return_receipts; DROP TABLE workflow_preferences; DROP TABLE capture_snapshots; DROP TABLE installations; DROP TRIGGER grants_run_click_read_only_insert; DROP TRIGGER grants_consent_immutable; ALTER TABLE grants DROP COLUMN consent_mode; DROP TABLE return_snapshots; DROP TABLE provisioned_operations; PRAGMA user_version=4'); // SW-062: a genuine v4 shape also lacks the v7 artefacts r.close();
         const again = new SqliteLedger(f); again.close();
-        const c = new DatabaseSync(f); assert.equal(c.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION); assert.ok(c.prepare("SELECT 1 x FROM sqlite_master WHERE name='return_snapshots'").get()); c.exec('PRAGMA user_version=10'); c.close();
+        const c = new DatabaseSync(f); assert.equal(c.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION); assert.ok(c.prepare("SELECT 1 x FROM sqlite_master WHERE name='return_snapshots'").get()); c.exec('PRAGMA user_version=11'); c.close();
         assert.throws(() => new SqliteLedger(f), /LEDGER_SCHEMA_TOO_NEW/);
       } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* SW-062: node:sqlite may keep the file open until its statements are collected; the scratch dir is task-local */ } }
     } finally { s.close(); }

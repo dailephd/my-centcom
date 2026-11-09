@@ -3,6 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync,
 import { join } from 'node:path';
 import { PROJECT_READ_LIMITS, PROJECT_READ_TOOLS, PROJECT_PROPOSE_TOOLS, ProjectReadCapabilitySchema, type ProjectReadCapability } from '@my-centcom/contracts';
 import type { PairedAuthority } from '../projects/pairedAuthority.js';
+import { CodingAuthority } from '../projects/codingAuthority.js';
 import type { SqliteLedger } from '../storage/sqliteLedger.js';
 import { materializeProjectView, purgeProjectViews, removeProjectView, verifyProjectView, type ProjectViewResult } from './projectViewService.js';
 
@@ -23,7 +24,7 @@ export type IssueResult =
   | { readonly ok: true; readonly capabilityId: string; readonly descriptorPath: string; readonly descriptorSha256: string; readonly expiresAt: string; readonly canonicalRoot: string; readonly view?: Extract<ProjectViewResult, { ok: true }> }
   | { readonly ok: false; readonly code: IssueDenied };
 
-interface Active { viewId?: string; runId: string; principalId: string; projectId: string; pluginId: string; operationId: string; path: string; expiresAtMs: number }
+interface Active { coding?: boolean; viewId?: string; runId: string; principalId: string; projectId: string; pluginId: string; operationId: string; path: string; expiresAtMs: number }
 
 const ACTIVE_STATES = new Set(['STARTING', 'RUNNING', 'WAITING_AGENT_APPROVAL', 'QUEUED']);
 
@@ -81,6 +82,10 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
       if (run.projectId !== inv.projectId || run.pluginId !== inv.pluginId || run.operationId !== inv.operationId) return { ok: false, code: 'RUN_MISMATCH' };
       const auth = o.authority.authorizeLaunch(principalId, run.projectId, run.pluginId, run.operationId);
       if (!auth) return { ok: false, code: 'NOT_AUTHORIZED' };
+      if (opts?.proposeTool) {
+        const coding = new CodingAuthority({ ledger: o.ledger, now });
+        if (!(['INSPECT', 'PROPOSE'] as const).every((operation) => coding.authorize({ principalId, projectId: run.projectId, runId: run.runId, operation }).ok)) return { ok: false, code: 'NOT_AUTHORIZED' };
+      }
       const root = canonicalRootOf(run.projectId);
       if (!root) return { ok: false, code: 'PROJECT_ROOT_INVALID' };
       const lifetime = Math.max(1000, Math.min(opts?.lifetimeMs ?? 10 * 60 * 1000, PROJECT_READ_LIMITS.maxLifetimeMs));
@@ -106,7 +111,7 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
         renameSync(tmp, path);
         try { chmodSync(path, 0o444); } catch { /* ACLs, not mode bits, protect the file on Windows */ }
       } catch { if (view && viewsRoot) removeProjectView(viewsRoot, view.viewId); return { ok: false, code: 'WRITE_FAILED' }; }
-      active.set(capabilityId, { ...(view ? { viewId: view.viewId } : {}), runId: run.runId, principalId, projectId: run.projectId, pluginId: run.pluginId, operationId: run.operationId, path, expiresAtMs: issuedMs + lifetime });
+      active.set(capabilityId, { coding: opts?.proposeTool === true, ...(view ? { viewId: view.viewId } : {}), runId: run.runId, principalId, projectId: run.projectId, pluginId: run.pluginId, operationId: run.operationId, path, expiresAtMs: issuedMs + lifetime });
       return { ok: true, capabilityId, descriptorPath: path, descriptorSha256: createHash('sha256').update(text).digest('hex'), expiresAt: cap.expiresAt, canonicalRoot: view ? view.root : root, ...(view ? { view } : {}) };
     },
     revoke(runId) {
@@ -118,6 +123,7 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
       const revoked: string[] = [];
       for (const [id, a] of [...active]) {
         let keep = now() < a.expiresAtMs && o.authority.authorizeLaunch(a.principalId, a.projectId, a.pluginId, a.operationId) !== undefined && canonicalRootOf(a.projectId) !== undefined;
+        if (keep && a.coding) { const coding = new CodingAuthority({ ledger: o.ledger, now }); keep = (['INSPECT', 'PROPOSE'] as const).every((operation) => coding.authorize({ principalId: a.principalId, projectId: a.projectId, runId: a.runId, operation }).ok); }
         if (keep) { const run = o.ledger.getRunDetailForPrincipal(a.principalId, a.runId); keep = run !== undefined && ACTIVE_STATES.has(run.lifecycleState); }
         if (!keep) { remove(a); active.delete(id); revoked.push(id); }
       }

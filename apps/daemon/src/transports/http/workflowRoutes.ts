@@ -4,11 +4,15 @@ import {
   BootstrapSessionRequestV1Schema, BootstrapSessionResponseV1Schema, CaptureRunRequestV1Schema, CaptureRunResponseV1Schema, CaptureStoreRequestV1Schema,
   CaptureStoreResponseV1Schema, ReturnRebindRequestV1Schema, ReturnReceiptRequestV1Schema, RunStatusResponseV1Schema, RunWaitRequestV1Schema, SCHEMA_VERSION_V1,
   WorkflowCurrentResponseV1Schema, WorkflowDismissRequestV1Schema, WorkflowPreferenceRequestV1Schema, WorkflowReadRequestV1Schema,
+  CodingReadRequestV1Schema, CodingActionRequestV1Schema,
 } from '@my-centcom/contracts';
 import { z } from 'zod';
 import type { AuthenticatedPrincipal, PairedAuthority } from '../../projects/pairedAuthority.js';
 import type { DurableIntentCoordinator } from '../../runs/durableIntentCoordinator.js';
 import { WorkflowRefusal, type WorkflowService } from '../../runs/workflowService.js';
+import type { CodingWorkflowService } from '../../runs/codingWorkflowService.js';
+import type { SqliteLedger } from '../../storage/sqliteLedger.js';
+import { CodingAuthority } from '../../projects/codingAuthority.js';
 import type { QueuedRunLauncher } from './secureRoutes.js';
 
 /**
@@ -32,6 +36,8 @@ export interface WorkflowRouteHelpers {
 }
 
 export const WORKFLOW_BROWSER_PATHS = [
+  '/v1/coding/:runId/status', '/v1/coding/:runId/proposal', '/v1/coding/:runId/action',
+  '/v1/captures/:captureId/coding',
   '/v1/captures', '/v1/captures/:captureId/run', '/v1/workflow/current', '/v1/workflow/preference', '/v1/workflow/dismiss', '/v1/runs/:runId/wait',
   '/v1/returns/:returnId/receipt', '/v1/returns/:returnId/rebind',
 ] as const;
@@ -50,9 +56,59 @@ const isNonBrowserRequest = (req: FastifyRequest): boolean =>
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function registerWorkflowRoutes(app: FastifyInstance, deps: {
+  ledger: SqliteLedger; codingWorkflow?: () => Promise<CodingWorkflowService>;
   authority: PairedAuthority; coordinator: DurableIntentCoordinator; workflow?: WorkflowService; launcher?: QueuedRunLauncher; h: WorkflowRouteHelpers;
 }): void {
   const { authority, coordinator, workflow, launcher, h } = deps;
+  if (deps.codingWorkflow) {
+    const request = CodingReadRequestV1Schema;
+    for (const action of ['status', 'proposal'] as const) app.post(`/v1/coding/:runId/${action}`, async (req, reply) => {
+      const p = h.authenticate(req, reply); if (!p) return reply;
+      const body = request.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
+      const { runId } = req.params as { runId: string };
+      const run = coordinator.getStatus(p.principalId, runId); if (!run) return h.fail(reply, 404, 'NOT_FOUND');
+      const service = await deps.codingWorkflow!();
+      const detail = deps.ledger.getRunDetailForPrincipal(p.principalId, runId)!;
+      const coding = deps.ledger.findCodingGrants(p.principalId, detail.projectId, runId, 'PROPOSE').length > 0;
+      const proposals = deps.ledger.findCodingProposalsByRun(runId).map((row) => ({ ...service.describeForApproval(p.principalId, row.proposalId), actions: deps.ledger.readCodingActions(row.proposalId), result: service.copyResult(p.principalId, row.proposalId) ?? null }));
+      return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, runId, lifecycleState: run.lifecycleState, coding, proposals });
+    });
+    const effectRequest = CodingActionRequestV1Schema;
+    app.post('/v1/coding/:runId/action', async (req, reply) => {
+      const p = h.authenticate(req, reply); if (!p) return reply;
+      const body = effectRequest.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
+      const { runId } = req.params as { runId: string }; const i = body.data;
+      if (!coordinator.getStatus(p.principalId, runId)) return h.fail(reply, 404, 'NOT_FOUND');
+      const service = await deps.codingWorkflow!(); const view = service.describeForApproval(p.principalId, i.proposalId);
+      if (!view || view.runId !== runId) return h.fail(reply, 404, 'NOT_FOUND');
+      const run = deps.ledger.getRunDetailForPrincipal(p.principalId, runId)!;
+      if (!authority.authorize(p.principalId, run.projectId, run.pluginId, run.operationId)) return h.fail(reply, 403, 'GRANT_DENIED');
+      if (view.digest !== i.digest) return h.fail(reply, 409, 'STATE_CONFLICT');
+      const oldAction = deps.ledger.readCodingActions(i.proposalId).find((a) => a.action === i.action);
+      if (!oldAction && !service.actionReady(p.principalId, i.proposalId, i.action)) return h.fail(reply, 409, 'STATE_CONFLICT');
+      const reservation = deps.ledger.reserveCodingAction(i.proposalId, i.action, i.digest, new Date().toISOString());
+      if (reservation !== 'NEW') {
+        const previous = deps.ledger.readCodingActions(i.proposalId).find((a) => a.action === i.action);
+        if (reservation === 'CONFLICT' || previous?.result == null) return h.fail(reply, 409, 'STATE_CONFLICT');
+        return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, duplicate: true, result: previous.result });
+      }
+      const identity = { principalId: p.principalId, proposalId: i.proposalId };
+      let result: unknown;
+      try {
+        if (i.action === 'apply') { const a = service.approve({ ...identity, shownDigest: i.digest }); result = a.ok ? service.apply(identity) : a; }
+        else if (i.action === 'reject') result = service.reject(p.principalId, i.proposalId);
+        else if (i.action === 'test') { const a = service.authorizeTest({ ...identity, profileId: 'node-test-v1' }); result = a.ok ? await service.test({ ...identity, profileId: 'node-test-v1', expectedMinTests: 1 }) : a; }
+        else if (i.action === 'git') { const a = service.authorizeGitRead(identity); result = a.ok ? service.verify(identity) : a; }
+        else if (i.action === 'commit') { const a = service.authorizeCommit(identity); result = a.ok ? service.commit(identity) : a; }
+        else result = service.finalize(identity);
+        deps.ledger.finishCodingAction(i.proposalId, i.action, result);
+      } catch {
+        h.note(req, 'ERROR', 'RUN', 'coding.' + i.action, 'CODING_ACTION_UNCERTAIN', 'FAILED', { runId });
+        return h.fail(reply, 409, 'STATE_CONFLICT');
+      }
+      return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, duplicate: false, result });
+    });
+  }
   const noStore = (reply: FastifyReply) => reply.header('cache-control', 'no-store');
   const refusal = (reply: FastifyReply, req: FastifyRequest, e: unknown, op: string) => {
     if (e instanceof WorkflowRefusal) {
@@ -109,6 +165,25 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
   });
 
   if (!workflow) return;
+
+  app.post('/v1/captures/:captureId/coding', async (req, reply) => {
+    const p = h.authenticate(req, reply); if (!p) return reply;
+    if (!deps.codingWorkflow) return h.fail(reply, 404, 'NOT_FOUND');
+    const body = CaptureRunRequestV1Schema.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
+    const { captureId } = req.params as { captureId: string };
+    if (!/^cap\.[a-f0-9]{32}$/.test(captureId)) return h.fail(reply, 404, 'CAPTURE_NOT_FOUND');
+    await deps.codingWorkflow();
+    try {
+      const out = workflow.runCapture(p.principalId, captureId, body.data);
+      if (out.launch && !out.duplicate) {
+        const codingAuthority = new CodingAuthority({ ledger: deps.ledger });
+        const grants = (['INSPECT', 'PROPOSE'] as const).map((operation) => codingAuthority.grant({ principalId: p.principalId, projectId: body.data.projectId, runId: out.runId, operation, lifetimeMs: 15 * 60_000 }));
+        if (grants.some((g) => !g.ok)) { codingAuthority.revokeRun(out.runId); return h.fail(reply, 403, 'GRANT_DENIED'); }
+        launchOnce(req, p.principalId, out.runId);
+      }
+      return noStore(reply).code(out.duplicate ? 200 : 202).send(CaptureRunResponseV1Schema.parse({ schemaVersion: 1, runId: out.runId, lifecycleState: out.lifecycleState, duplicate: out.duplicate, consent: out.consent, effectClass: out.effectClass }));
+    } catch (e) { return refusal(reply, req, e, 'coding.start'); }
+  });
 
   // ---------------------------------------------------------------------------------------------------- browser-facing workflow
   app.post('/v1/captures', async (req, reply) => {
