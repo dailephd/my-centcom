@@ -217,6 +217,15 @@ export function canonicalize(p: CpProposal): string {
   return JSON.stringify({ schema: p.schema, summary: p.summary, operations: p.operations.map(op) });
 }
 
+/** Rebuilds the derived fields (content digests and sizes) that the canonical form deliberately omits, from the stored bytes themselves. The input must already be canonical. */
+export function hydrateStored(canonicalJson: string): CpProposal {
+  const o = JSON.parse(canonicalJson) as { schema: typeof CP_SCHEMA; summary: string; operations: Array<Record<string, unknown>> };
+  return { schema: o.schema, summary: o.summary, operations: o.operations.map((x) => {
+    const content = typeof x.content === 'string' ? x.content : undefined;
+    return { ...x, ...(content !== undefined ? { contentSha256: sha(content) } : {}), contentBytes: content !== undefined ? Buffer.byteLength(content, 'utf8') : 0 } as unknown as CpNormalizedOp;
+  }) };
+}
+
 /** Re-reads a stored canonical proposal as untrusted input (it is validated again, and must reproduce exactly the same canonical bytes). */
 export function revalidateStored(canonicalJson: string, ctx: CpContext): CpResult {
   let o: unknown;

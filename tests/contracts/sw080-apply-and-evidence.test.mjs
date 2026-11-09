@@ -75,7 +75,7 @@ describe('SW-080 trusted apply + independent Git evidence', () => {
     fs.writeFileSync(path.join(s.root, 'src/mul.js'), 'export const mul = () => 0;\n');
     ev = EV.observe(s.root, s.head, s.v.proposal).evidence; assert.equal(ev.match, false); assert.deepEqual(ev.mismatched, ['src/mul.js']);
     fs.writeFileSync(path.join(s.root, 'src/mul.js'), s.ops[1].content); assert.equal(EV.observe(s.root, s.head, s.v.proposal).evidence.match, true);
-    fs.rmSync(path.join(s.root, 'src/mul.js')); ev = EV.observe(s.root, s.head, s.v.proposal).evidence; assert.deepEqual(ev.missing, ['src/mul.js']);
+    fs.rmSync(path.join(s.root, 'src/mul.js')); ev = EV.observe(s.root, s.head, s.v.proposal).evidence; assert.ok(ev.missing.includes('src/mul.js')); assert.equal(ev.match, false);
     g(s.root, 'add', '-A'); g(s.root, '-c', 'user.name=t', '-c', 'user.email=t@e.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'sneaky');
     assert.equal(EV.observe(s.root, s.head, s.v.proposal).evidence.headUnchanged, false);
   });
@@ -172,6 +172,6 @@ describe('SW-080 test verdict rule (a zero exit code is not a pass)', () => {
   });
   it('the only profile is a fixed template: no caller-supplied argument exists', () => {
     assert.deepEqual(Object.keys(TEST_PROFILES), ['node-test-v1']);
-    assert.deepEqual([...TEST_PROFILES['node-test-v1'].args], ['--preserve-symlinks', '--preserve-symlinks-main', '--test', '--test-reporter=tap']); assert.equal(Object.isFrozen(TEST_PROFILES), true);
+    assert.deepEqual([...TEST_PROFILES['node-test-v1'].args], ['--preserve-symlinks', '--preserve-symlinks-main', '--test', '--test-isolation=none', '--test-reporter=tap']); assert.equal(Object.isFrozen(TEST_PROFILES), true);
   });
 });

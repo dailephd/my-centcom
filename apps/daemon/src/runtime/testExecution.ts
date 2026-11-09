@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createBoundedProcessHost, type ProcessObserver } from './boundedProcessHost.js';
 import type { WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 
@@ -19,7 +20,7 @@ import type { WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
 export interface TestProfile { readonly id: string; readonly description: string; readonly executableName: string; readonly args: readonly string[]; readonly timeoutMs: number }
 /** The ONLY profiles. `node --test` discovers `*.test.js` and `test/` files itself; the preserve-symlinks flags are the reviewed ones the restricted identity needs (it cannot lstat parents of the project). */
 export const TEST_PROFILES: Readonly<Record<string, TestProfile>> = Object.freeze({
-  'node-test-v1': Object.freeze({ id: 'node-test-v1', description: 'Node.js built-in test runner over the workspace, TAP summary', executableName: 'node.exe', args: Object.freeze(['--preserve-symlinks', '--preserve-symlinks-main', '--test', '--test-reporter=tap']), timeoutMs: 60_000 }),
+  'node-test-v1': Object.freeze({ id: 'node-test-v1', description: 'Node.js built-in test runner over the workspace, TAP summary', executableName: 'node.exe', args: Object.freeze(['--preserve-symlinks', '--preserve-symlinks-main', '--test', '--test-isolation=none', '--test-reporter=tap']), timeoutMs: 60_000 }),
 });
 
 export interface TestSummary { tests: number; pass: number; fail: number; cancelled: number; skipped: number; todo: number }
@@ -63,9 +64,11 @@ export function judgeTestRun(i: { outcome: string; exitCode: number | null; summ
 }
 
 const sha = (b: string): string => createHash('sha256').update(b).digest('hex');
-async function fileSha(p: string): Promise<string> { const h = createHash('sha256'); await new Promise<void>((res, rej) => { createReadStream(p).on('data', (d) => h.update(d)).on('end', () => res()).on('error', rej); }); return h.digest('hex'); }
+const fileShaSync = (p: string): string => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 export interface TestExecutor {
+  /** SHA-256 of the pinned interpreter (verified again by the process host before every launch). */
+  executableSha256(): Promise<string>;
   run(i: { runId: string; profileId: string; workspaceRoot: string; tempDir: string; expectedMinTests: number; observer?: ProcessObserver }): Promise<TestRunResult | { readonly refused: string }>;
   close(): Promise<void>;
 }
@@ -74,9 +77,10 @@ export function createTestExecutor(cfg: { nodeExecutablePath: string; supervisor
   if (!isAbsolute(cfg.nodeExecutablePath)) throw new Error('TEST_EXECUTOR_CONFIG_INVALID');
   const exe = realpathSync.native(cfg.nodeExecutablePath);
   if (!lstatSync(exe).isFile()) throw new Error('TEST_EXECUTOR_CONFIG_INVALID');
-  const pinned = fileSha(exe); // the trusted digest of the pinned interpreter, taken once at composition
+  const pinned = Promise.resolve(fileShaSync(exe)); // the trusted digest of the pinned interpreter, taken SYNCHRONOUSLY once at composition (an async read could observe a later tamper)
   const hosts: Array<{ close(): Promise<void> }> = [];
   return Object.freeze({
+    executableSha256: () => pinned,
     async run(i: Parameters<TestExecutor["run"]>[0]) {
       const profile = TEST_PROFILES[i.profileId]; // an unknown id has no meaning; nothing is derived from it
       if (!profile) return { refused: 'PROFILE_UNKNOWN' };
@@ -102,4 +106,15 @@ export function createTestExecutor(cfg: { nodeExecutablePath: string; supervisor
     async close() { for (const h of hosts.splice(0)) { try { await h.close(); } catch { /* closed */ } } },
   });
 }
-void join;
+
+/**
+ * Trusted preparation of the restricted execution identity's access (Windows): READ + EXECUTE on the workspace (it can read the code under test and can change nothing there) and
+ * MODIFY (with a Low integrity label) on the single task-owned TEMP directory. This grant is the confinement; the working directory is not. Throws if the grant cannot be applied.
+ */
+export function prepareRestrictedAccess(i: { workspaceRoot: string; tempDir: string }): void {
+  const icacls = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe');
+  const run = (...a: string[]): void => { execFileSync(icacls, a, { windowsHide: true, shell: false, stdio: 'ignore' }); };
+  run(i.workspaceRoot, '/grant', '*S-1-5-12:(OI)(CI)(RX)', '/T', '/C', '/Q');
+  run(i.tempDir, '/grant', '*S-1-5-12:(OI)(CI)(M)', '/Q');
+  run(i.tempDir, '/setintegritylevel', '(OI)(CI)L', '/Q');
+}

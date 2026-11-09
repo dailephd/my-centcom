@@ -592,7 +592,7 @@ CREATE TABLE coding_proposals (
   base_head TEXT NOT NULL CHECK (length(base_head) BETWEEN 7 AND 64),
   canonical_json TEXT NOT NULL CHECK (length(canonical_json) <= 524288),
   effect_json TEXT NOT NULL CHECK (length(effect_json) <= 4096),
-  status TEXT NOT NULL CHECK (status IN ('SUBMITTED','APPROVED','REJECTED','APPLYING','APPLIED','APPLY_UNCERTAIN','ROLLED_BACK','ROLLBACK_INCOMPLETE')),
+  status TEXT NOT NULL CHECK (status IN ('SUBMITTED','APPROVED','REJECTED','APPLYING','APPLIED','APPLY_UNCERTAIN','ROLLED_BACK','ROLLBACK_INCOMPLETE','COMMITTED')),
   created_at TEXT NOT NULL,
   status_at TEXT NOT NULL,
   UNIQUE (run_id, digest)
@@ -612,13 +612,25 @@ CREATE TABLE coding_events (
   prev_sha256 TEXT NOT NULL CHECK (length(prev_sha256) = 64),
   record_sha256 TEXT NOT NULL CHECK (length(record_sha256) = 64)
 );
+CREATE TABLE coding_results (
+  result_id TEXT PRIMARY KEY CHECK (result_id GLOB 'cres.*'),
+  run_id TEXT NOT NULL,
+  principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+  proposal_id TEXT NOT NULL UNIQUE REFERENCES coding_proposals(proposal_id),
+  text_sha256 TEXT NOT NULL CHECK (length(text_sha256) = 64),
+  text_bytes INTEGER NOT NULL CHECK (text_bytes BETWEEN 1 AND 65536),
+  text_content TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER coding_results_immutable BEFORE UPDATE ON coding_results BEGIN SELECT RAISE(ABORT, 'CODING_RESULT_IMMUTABLE'); END;
+CREATE TRIGGER coding_results_no_delete BEFORE DELETE ON coding_results BEGIN SELECT RAISE(ABORT, 'CODING_RESULT_IMMUTABLE'); END;
 CREATE TRIGGER coding_events_no_update BEFORE UPDATE ON coding_events BEGIN SELECT RAISE(ABORT, 'CODING_EVENT_APPEND_ONLY'); END;
 CREATE TRIGGER coding_events_no_delete BEFORE DELETE ON coding_events BEGIN SELECT RAISE(ABORT, 'CODING_EVENT_APPEND_ONLY'); END;
 `;
 
 export type CodingOperationName = 'INSPECT' | 'PROPOSE' | 'APPLY' | 'TEST' | 'GIT_READ' | 'COMMIT';
 export type CodingEffectClassName = 'read' | 'propose' | 'write_project' | 'execute' | 'git_commit';
-export type CodingProposalStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'APPLYING' | 'APPLIED' | 'APPLY_UNCERTAIN' | 'ROLLED_BACK' | 'ROLLBACK_INCOMPLETE';
+export type CodingProposalStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'APPLYING' | 'APPLIED' | 'APPLY_UNCERTAIN' | 'ROLLED_BACK' | 'ROLLBACK_INCOMPLETE' | 'COMMITTED';
 export interface CodingGrantRow {
   grantId: string; principalId: string; projectId: string; runId: string; operation: CodingOperationName; effectClass: CodingEffectClassName; scopeJson: string; singleUse: boolean;
   createdAt: string; expiresAt: string; consumedAt: string | null; revokedAt: string | null;
@@ -626,6 +638,7 @@ export interface CodingGrantRow {
 export interface CodingProposalRow {
   proposalId: string; runId: string; projectId: string; principalId: string; digest: string; baseHead: string; canonicalJson: string; effectJson: string; status: CodingProposalStatus; createdAt: string; statusAt: string;
 }
+export interface CodingResultRow { resultId: string; runId: string; principalId: string; proposalId: string; sha256: string; bytes: number; text: string; createdAt: string }
 export interface CodingEventRow { seq: number; at: string; runId: string; subjectKind: string; subjectId: string; event: string; decision: 'ALLOWED' | 'DENIED' | null; detailJson: string; prevSha256: string; recordSha256: string }
 export const CODING_CHAIN_GENESIS = sha256HexLocal('coding-events:genesis');
 function sha256HexLocal(s: string): string { return createHash('sha256').update(s).digest('hex'); }
@@ -1513,6 +1526,22 @@ export class SqliteLedger {
         .get(e.at, e.runId, e.subjectKind, e.subjectId, e.event, e.decision ?? null, detailJson, prev, rec) as { seq: number | bigint };
       return Number(r.seq);
     });
+  }
+
+  /** The raw verified summary of a finished coding workflow, stored once and never changed (Copy Result serves exactly these bytes). */
+  insertCodingResult(r: { resultId: string; runId: string; principalId: string; proposalId: string; text: string; createdAtIso: string }): CodingResultRow | 'DUPLICATE' {
+    const sha = sha256Hex(r.text); const bytes = Buffer.byteLength(r.text, 'utf8');
+    try {
+      this.db.prepare('INSERT INTO coding_results (result_id, run_id, principal_id, proposal_id, text_sha256, text_bytes, text_content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(r.resultId, r.runId, r.principalId, r.proposalId, sha, bytes, r.text, r.createdAtIso);
+    } catch (e) { if (/UNIQUE/i.test(String((e as Error).message))) return 'DUPLICATE'; throw e; }
+    return { resultId: r.resultId, runId: r.runId, principalId: r.principalId, proposalId: r.proposalId, sha256: sha, bytes, text: r.text, createdAt: r.createdAtIso };
+  }
+
+  getCodingResultForPrincipal(principalId: string, proposalId: string): CodingResultRow | undefined {
+    const r = this.db.prepare('SELECT * FROM coding_results WHERE proposal_id = ? AND principal_id = ?').get(proposalId, principalId) as Record<string, unknown> | undefined;
+    if (!r) return undefined;
+    const row: CodingResultRow = { resultId: String(r.result_id), runId: String(r.run_id), principalId: String(r.principal_id), proposalId: String(r.proposal_id), sha256: String(r.text_sha256), bytes: Number(r.text_bytes), text: String(r.text_content), createdAt: String(r.created_at) };
+    return sha256Hex(row.text) === row.sha256 && Buffer.byteLength(row.text, 'utf8') === row.bytes ? row : undefined; // a row that fails its own digest is not served
   }
 
   readCodingEvents(filter?: { runId?: string; subjectId?: string }): CodingEventRow[] {
