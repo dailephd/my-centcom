@@ -106,21 +106,23 @@ test('revocation: a revoked grant, a disabled principal and an expired lifetime 
 });
 
 test('the Codex adapter builds only the reviewed configuration: one stdio server, exact tool allowlist, approve only for those tools, two env names, no shell', () => {
-  const a = codexProjectReadMcpArgs({ nodeExecutable: process.execPath, serverScript: join(ROOT, 'apps', 'daemon', 'dist', 'transports', 'mcp', 'localProjectReadServer.js') });
+  const a = codexProjectReadMcpArgs({ nodeExecutable: process.execPath, serverScript: join(ROOT, 'apps', 'daemon', 'dist', 'transports', 'mcp', 'localProjectReadServer.js'), modelCatalog: join(ROOT, 'apps', 'daemon', 'dist', 'transports', 'mcp', 'localProjectReadServer.js') });
   const kv = a.filter((_, i) => i % 2 === 1);
   assert.ok(a.filter((_, i) => i % 2 === 0).every((x) => x === '-c'));
-  assert.ok(kv.every((x) => x.startsWith('mcp_servers.centcom_project.')), 'nothing outside the single server table is set');
+  // SW-075: besides the single server table, ONLY the reviewed MCP-only tool surface (pinned model, hosted search off, one feature table, the staged catalogue) is set
+  assert.ok(kv.every((x) => x.startsWith('mcp_servers.centcom_project.') || /^(model=|web_search=|features=|model_catalog_json=|project_doc_max_bytes=|skills=)/.test(x)), 'nothing outside the single server table and the reviewed tool surface is set');
   assert.ok(kv.some((x) => x.startsWith('mcp_servers.centcom_project.enabled_tools=["list_project_entries","read_project_text","get_project_file_metadata"]')));
   assert.equal(kv.filter((x) => x.includes('.approval_mode=')).length, 3); assert.ok(kv.filter((x) => x.includes('.approval_mode=')).every((x) => x.endsWith('="approve"')));
   assert.ok(kv.some((x) => x === `mcp_servers.centcom_project.env_vars=["${contracts.PROJECT_READ_ENV_CAPABILITY}","TEMP"]`));
   assert.ok(kv.some((x) => x === 'mcp_servers.centcom_project.required=true'));
-  assert.ok(!kv.some((x) => /url|bearer|http|shell|sandbox|approval_policy|dangerously|danger-full/i.test(x)));
+  assert.ok(!kv.filter((x) => x.startsWith('mcp_servers.')).some((x) => /url|bearer|http|shell|sandbox|approval_policy|dangerously|danger-full/i.test(x)));
+  assert.ok(!kv.some((x) => /sandbox|approval_policy|dangerously|danger-full|exec_policy|rules/i.test(x)), 'no sandbox/approval/rule setting anywhere');
   for (const bad of [{ nodeExecutable: 'node', serverScript: 'x.js' }, { nodeExecutable: process.execPath, serverScript: 'C:\\a\\..\\b.js' }, { nodeExecutable: process.execPath, serverScript: 'C:\\a\\b\u0000.js' }])
     assert.throws(() => codexProjectReadMcpArgs(bad), /CODEX_MCP_CONFIG_INVALID/);
 });
 
 test('the production Codex profile registers the MCP server and keeps every earlier argument; the mock-provider harness profile is DEV-only and shell access is not enabled', () => {
-  const mcp = { nodeExecutable: process.execPath, serverScript: join(ROOT, 'apps', 'daemon', 'dist', 'transports', 'mcp', 'localProjectReadServer.js') };
+  const mcp = { nodeExecutable: process.execPath, serverScript: join(ROOT, 'apps', 'daemon', 'dist', 'transports', 'mcp', 'localProjectReadServer.js'), modelCatalog: join(ROOT, 'apps', 'daemon', 'dist', 'transports', 'mcp', 'localProjectReadServer.js') };
   const prod = PRODUCTION_PROFILES['codex-exec-readonly-stdin'];
   const without = prod.buildArgs([]); const withMcp = prod.buildArgs([], { mcp });
   assert.deepEqual(withMcp.slice(0, without.length), without, 'the pre-existing restrictive argv is a strict prefix');

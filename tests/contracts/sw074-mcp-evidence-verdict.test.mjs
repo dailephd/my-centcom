@@ -40,7 +40,7 @@ test('verdict: refused MCP calls are REFUSED, never inspection; a mix is PARTIAL
 
 const goodReadiness = { mcpProjectRead: 'RUNTIME_VERIFIED_SCRIPTED', shellBlockedUnderMcp: true, refusalsRecorded: true };
 const prodArgv = () => ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-c', 'cli_auth_credentials_store=file',
-  ...codexProjectReadMcpArgs({ nodeExecutable: process.execPath, serverScript: join(ROOT, '.switchyard-data', 'mcp-adapter', 'x', 'localProjectReadServer.mjs') })];
+  ...codexProjectReadMcpArgs({ nodeExecutable: process.execPath, serverScript: join(ROOT, '.switchyard-data', 'mcp-adapter', 'x', 'localProjectReadServer.mjs'), modelCatalog: join(ROOT, '.switchyard-data', 'mcp-adapter', 'c', 'models.json') })];
 
 test('MCP-path model-run gate: opens only with recorded scripted-runtime readiness and the exact reviewed registration', () => {
   assert.deepEqual(mcpModelRunGate({ readiness: goodReadiness, argv: prodArgv() }), { allowed: true, reasons: [] });

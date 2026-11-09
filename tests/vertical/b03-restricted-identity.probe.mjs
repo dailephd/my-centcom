@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { createBoundedProcessHost } from '../../apps/daemon/dist/runtime/boundedProcessHost.js';
 import { createWindowsJobSupervisor } from '../../apps/daemon/dist/runtime/windows/windowsJobSupervisor.js';
+import { REVIEWED_AGENT_BUILDS, stagedEntrypointOf, verifyTree, stagedDirOf } from '../../apps/daemon/dist/runtime/trustedAgentStaging.js';
 import { buildSupervisor, verifyBuild } from '../../apps/daemon/src/runtime/windows/buildSupervisor.mjs';
 
 /**
@@ -27,8 +28,16 @@ const SYSTEM_ROOT = process.env.SystemRoot;
 const DRIVE = process.env.SystemDrive ?? SYSTEM_ROOT.slice(0, 2);
 const ICACLS = join(SYSTEM_ROOT, 'System32', 'icacls.exe');
 const PS = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-const CODEX_SRC = join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
-const TRUSTED_CODEX_SHA256 = '9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42'; // codex-cli 0.166.0 as recorded by SW-022/023/025/047/049
+// SW-075: the TRUSTED Codex identity is the reviewed, staged 0.167.0 build (SW-067 staging; the whole tree is verified against REVIEWED_AGENT_BUILDS), NOT whatever the user happens to have
+// installed. The SW-050 assertion compared the user's INSTALLED copy with the 0.166.0 digest recorded by SW-022/023/025/047/049; that record is preserved below as history and is still
+// checked against the installed copy, but only as an observation: the installed copy is never what this probe runs. The executable that runs is verified by digest against the
+// reviewed record, exactly as strictly as before (a different digest still fails the test).
+const CODEX_INSTALLED = join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
+const SW050_HISTORICAL_CODEX_0_166_0_SHA256 = '9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42'; // codex-cli 0.166.0 as recorded by SW-022/023/025/047/049
+const REVIEWED_CODEX = REVIEWED_AGENT_BUILDS['codex-0.167.0-win32-x64'];
+const CODEX_SRC = stagedEntrypointOf(join(ROOT, '.switchyard-data', 'agents'), REVIEWED_CODEX);
+const TRUSTED_CODEX_SHA256 = REVIEWED_CODEX.files.find((f) => f.rel === REVIEWED_CODEX.entrypoint).sha256;
+const TRUSTED_CODEX_VERSION = REVIEWED_CODEX.version;
 const CODEX_CAP = 4;
 const NODE_FLAGS = ['--preserve-symlinks', '--preserve-symlinks-main'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -62,7 +71,8 @@ before(() => {
   buildSupervisor({ outDir: join(run, 'native') });
   built = verifyBuild(join(run, 'native'), false);
   sup = createWindowsJobSupervisor({ helperPath: built.helperPath, helperSha256: built.helperSha256, executionIdentity: 'RESTRICTED_LOW_INTEGRITY' });
-  counter = join(SCRATCH, 'logs', 'codex-invocations.txt'); log = join(SCRATCH, 'logs', 'probe-sw050.log');
+  // SW-075: the cap of 4 non-model invocations is kept, now per REVIEWED BUILD (the earlier file counted the 0.166.0 installation of SW-050 and is preserved untouched as history)
+  counter = join(SCRATCH, 'logs', `codex-invocations-${REVIEWED_CODEX.id}.txt`); log = join(SCRATCH, 'logs', 'probe-sw050.log');
   mkdirSync(dirname(log), { recursive: true });
 });
 after(async () => {
@@ -106,12 +116,16 @@ describe('SW-050 vertical: repeated restricted lifecycles through the host', () 
 
 describe('SW-050 vertical: NON-MODEL installed CLI smoke under the restricted identity (max 4 invocations)', () => {
   it('codex --version and --help start under the restricted Low-integrity token inside the Job, with disposable state', async (t) => {
-    if (!existsSync(CODEX_SRC)) return t.skip('installed codex.exe not found');
-    assert.equal(createHash('sha256').update(readFileSync(CODEX_SRC)).digest('hex'), TRUSTED_CODEX_SHA256, 'installed Codex must match the recorded digest');
+    if (!existsSync(CODEX_SRC)) return t.skip('reviewed Codex 0.167.0 is not staged (npm run centcom -- stage-codex)');
+    // the whole staged tree and its entrypoint must match the reviewed record (strict: any difference fails), and the entrypoint digest is the one the host will pin
+    assert.deepEqual(verifyTree(stagedDirOf(join(ROOT, '.switchyard-data', 'agents'), REVIEWED_CODEX.id), REVIEWED_CODEX), { ok: true });
+    assert.equal(createHash('sha256').update(readFileSync(CODEX_SRC)).digest('hex'), TRUSTED_CODEX_SHA256, 'staged Codex must match the reviewed digest');
+    // history, observation only: what the user's own installation is (never executed by this probe)
+    if (existsSync(CODEX_INSTALLED)) { const d = createHash('sha256').update(readFileSync(CODEX_INSTALLED)).digest('hex'); appendFileSync(log, `INSTALLED_CODEX ${d === TRUSTED_CODEX_SHA256 ? 'matches-reviewed-0.167.0' : d === SW050_HISTORICAL_CODEX_0_166_0_SHA256 ? 'matches-historical-sw050-0.166.0' : 'other-build'}\n`); }
     codexCopy = join(run, 'bin', 'codex.exe'); copyFileSync(CODEX_SRC, codexCopy); // the install lives under the user profile, which the restricted token cannot read
     const host = mkHost({ approvedExecutablePath: codexCopy, approvedExecutableSha256: TRUSTED_CODEX_SHA256,
       trustedEnvironment: { containmentRoot: homes, entries: { SystemDrive: DRIVE, LOCALAPPDATA: join(homes, 'local'), APPDATA: join(homes, 'roaming'), CODEX_HOME: join(homes, 'codex-home') } } });
-    for (const [label, args, expect] of [['version', ['--version'], /codex-cli 0\.166\.0/], ['help', ['--help'], /Usage: codex/]]) {
+    for (const [label, args, expect] of [['version', ['--version'], new RegExp('codex-cli ' + TRUSTED_CODEX_VERSION.split('.').join('[.]'))], ['help', ['--help'], /Usage: codex/]]) {
       assert.ok(used() < CODEX_CAP, 'codex invocation cap');
       appendFileSync(counter, `${used() + 1} sw050-${label} ${new Date().toISOString()}\n`);
       const r = await host.run({ runId: uid(), executablePath: codexCopy, args, cwd: wt, environment: { SystemRoot: SYSTEM_ROOT, TEMP: ctmp, TMP: ctmp } });

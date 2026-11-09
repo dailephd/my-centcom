@@ -160,6 +160,111 @@ export function mcpModelRunGate({ readiness, argv }) {
   return { allowed: reasons.length === 0, reasons };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// SW-075 CAPABILITY-SPECIFIC READINESS. The SW-071/072 gate describes SHELL-based repository inspection. MCP read-only inspection and a model-backed MCP run are different
+// capabilities with independent outcomes; one never upgrades another:
+//   SHELL_INSPECTION ........... BLOCKED/UNRESOLVED (Codex's exec policy forbids the unmatched read command; nothing here changes that)
+//   MCP_READ_ONLY_INSPECTION ... VERIFIED only when the recorded runtime evidence AND the reviewed argv (exact tool surface) AND the acceptance scope all hold
+//   MODEL_MCP_EXECUTION ........ NOT_VERIFIED until a real model has actually used the tool; a run additionally needs a FRESH user authorization passed in by the caller (never a file)
+// -----------------------------------------------------------------------------------------------------------------------------------------------------
+export const CAPABILITIES = Object.freeze(['SHELL_INSPECTION', 'MCP_READ_ONLY_INSPECTION', 'MODEL_MCP_EXECUTION']);
+export const REQUIRED_DISABLED_FEATURES = Object.freeze(['shell_tool', 'unified_exec', 'view_image', 'goals', 'multi_agent', 'multi_agent_v2', 'image_generation', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'computer_use', 'in_app_browser', 'tool_suggest', 'skill_search', 'code_mode', 'memories', 'sleep_tool', 'hooks']);
+const EVIDENCE_KEYS = Object.freeze(['toolSurfaceExact', 'shellUnavailable', 'viewImageUnavailable', 'applyPatchUnavailable', 'refusalsAudited', 'duplicateExecutionPrevented', 'builtinProjectReadsClosed']);
+
+/** Does this argv carry the reviewed MCP-only tool surface? Returns the list of missing/forbidden items (empty = exact). */
+export function toolSurfaceDefects(argv) {
+  const defects = [];
+  const cfg = argv.filter((a, i) => argv[i - 1] === '-c');
+  const get = (k) => cfg.find((c) => c.startsWith(k + '='));
+  if (get('model') !== 'model="gpt-5.5"') defects.push('model is not pinned to the reviewed slug');
+  if (get('web_search') !== 'web_search="disabled"') defects.push('hosted web_search is not disabled');
+  if (get('project_doc_max_bytes') !== 'project_doc_max_bytes=0') defects.push('project documents (AGENTS.md) are not disabled');
+  if (get('skills') !== 'skills={include_instructions=false}') defects.push('skill instructions are not disabled');
+  if (!get('model_catalog_json')) defects.push('the apply_patch-free reviewed catalogue is not set');
+  const feat = get('features');
+  const off = feat ? new Set([...feat.matchAll(/([a-z_0-9]+)=false/g)].map((m) => m[1])) : new Set();
+  for (const f of REQUIRED_DISABLED_FEATURES) if (!off.has(f)) defects.push('feature ' + f + ' is not disabled');
+  if (feat && /=true/.test(feat)) defects.push('a feature is enabled by the features table');
+  return defects;
+}
+
+/**
+ * Decides whether a capability may be exercised. Pure. `readiness` is the recorded per-capability record; `freshUserAuthorization` (MODEL_MCP_EXECUTION only) is supplied by the caller
+ * of the one authorized run and is never read from a file.
+ */
+export function capabilityRunGate({ capability, readiness, argv, legacyShellGate, scope, freshUserAuthorization }) {
+  const reasons = [];
+  if (!CAPABILITIES.includes(capability)) return { allowed: false, capability, reasons: ['unknown capability'] };
+  const rec = readiness?.capabilities?.[capability];
+  if (capability === 'SHELL_INSPECTION') {
+    // the old pathway stays exactly as restrictive as before: it needs its own recorded VERIFIED and the SW-072/073 gate; MCP readiness can never open it
+    if (rec?.status !== 'VERIFIED') reasons.push('SHELL_INSPECTION is ' + (rec?.status ?? 'missing') + ', not VERIFIED');
+    if (!legacyShellGate || legacyShellGate.allowed !== true) reasons.push('the SW-072/073 shell model-run gate does not allow it');
+    return { allowed: reasons.length === 0, capability, reasons };
+  }
+  const mcp = readiness?.capabilities?.MCP_READ_ONLY_INSPECTION;
+  if (mcp?.status !== 'VERIFIED') reasons.push('MCP_READ_ONLY_INSPECTION is ' + (mcp?.status ?? 'missing') + ', not VERIFIED');
+  for (const k of EVIDENCE_KEYS) if (mcp?.evidence?.[k] !== true) reasons.push('evidence missing: ' + k);
+  reasons.push(...mcpModelRunGate({ readiness: { mcpProjectRead: mcp?.evidence?.mcpRuntime, shellBlockedUnderMcp: mcp?.evidence?.shellUnavailable === true, refusalsRecorded: mcp?.evidence?.refusalsAudited === true }, argv }).reasons);
+  for (const d of toolSurfaceDefects(argv)) reasons.push('tool surface: ' + d);
+  if (scope?.ok !== true) reasons.push('acceptance scope is not a verified disposable repository' + (scope?.violations?.length ? ': ' + scope.violations.join('; ') : ''));
+  if (capability === 'MODEL_MCP_EXECUTION') {
+    if (typeof freshUserAuthorization !== 'string' || freshUserAuthorization.trim().length < 8) reasons.push('no fresh user authorization for this model-backed invocation');
+    if (rec?.status === 'VERIFIED') reasons.push('a model-backed run was already recorded as VERIFIED: one invocation per authorization, no automatic retry');
+  }
+  return { allowed: reasons.length === 0, capability, reasons };
+}
+
+/**
+ * Builds the per-capability readiness record from observed evidence. MCP_READ_ONLY_INSPECTION is VERIFIED only if every evidence flag is true; the other two never become VERIFIED
+ * here: SHELL_INSPECTION stays as recorded by SW-071..073, MODEL_MCP_EXECUTION requires an observed real-model run.
+ */
+export function buildCapabilityReadiness({ evidence, shellStatus = 'BLOCKED', recordedBy = 'SW-075', now = () => new Date() }) {
+  const ok = [...EVIDENCE_KEYS, 'endToEndProven'].every((k) => evidence?.[k] === true) && evidence?.mcpRuntime === 'RUNTIME_VERIFIED_SCRIPTED';
+  return {
+    schemaVersion: 1, recordedBy, recordedAt: now().toISOString(),
+    capabilities: {
+      SHELL_INSPECTION: { status: shellStatus, reason: 'Codex 0.167.0 forbids the unmatched read command under the restricted identity (SW-072/073); not changed by MCP work' },
+      MCP_READ_ONLY_INSPECTION: { status: ok ? 'VERIFIED' : 'NOT_VERIFIED', scope: 'DISPOSABLE_REPOSITORY_ONLY', directOsReadOfWholeProject: 'REMAINS (the restricted identity can read the approved project directly; no model-visible tool uses it)', evidence: evidence ?? {} },
+      MODEL_MCP_EXECUTION: { status: 'NOT_VERIFIED', reason: 'no real model has used the tool; requires a fresh user authorization and exactly one invocation' },
+    },
+  };
+}
+
+/**
+ * ACCEPTANCE SCOPE. The restricted identity can read the whole approved project directly (measured, SW-075), so the MCP policy is NOT an exclusive-access boundary for it. The only
+ * repository a model-backed acceptance may use is therefore a disposable, secret-free one. This checks that mechanically: location, size, no links/nested repositories, nothing the
+ * project-read policy withholds (other than the repository's own .git), a Git configuration without remotes or credential helpers, and no secret-shaped content.
+ * `validatePath(relative)` is the project-read policy (C07 validateRelativePath).
+ */
+export function assessDisposableAcceptanceScope({ repo, allowedBase, validatePath, maxFiles = 64, maxTotalBytes = 1_048_576 }) {
+  const violations = [];
+  const abs = path.resolve(repo); const base = path.resolve(allowedBase);
+  const rel0 = path.relative(base, abs);
+  if (rel0 === '' || rel0.startsWith('..') || path.isAbsolute(rel0)) violations.push('repository is not inside the disposable base directory');
+  let files = 0; let bytes = 0;
+  const SECRET = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|password\s*[:=]\s*\S+|secret\s*[:=]\s*\S+)/i;
+  const walk = (dir, relParts) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name); const parts = [...relParts, e.name];
+      if (e.isSymbolicLink()) { violations.push('link: ' + parts.join('/')); continue; }
+      if (parts[0] === '.git') {
+        const cfgPath = path.join(full, 'config');
+        if (parts.length === 1 && fs.existsSync(cfgPath)) { const c = fs.readFileSync(cfgPath, 'utf8'); if (/\[remote /i.test(c) || /credential/i.test(c) || /https?:\/\/[^\s/]*@/.test(c)) violations.push('git config has a remote or credential setting'); }
+        continue; // the repository's own metadata is the one tolerated policy-withheld tree (the MCP policy refuses it; a freshly created repository holds no secrets)
+      }
+      if (e.isDirectory()) { if (fs.existsSync(path.join(full, '.git'))) violations.push('nested repository: ' + parts.join('/')); walk(full, parts); continue; }
+      files += 1; const size = fs.statSync(full).size; bytes += size;
+      if (!validatePath(parts.join('/')).ok) violations.push('policy-withheld file present: ' + parts.join('/'));
+      else if (size <= 65536 && SECRET.test(fs.readFileSync(full, 'latin1'))) violations.push('secret-shaped content: ' + parts.join('/'));
+    }
+  };
+  if (violations.length === 0) { try { walk(abs, []); } catch (e) { violations.push('unreadable: ' + String(e && e.code)); } }
+  if (files > maxFiles) violations.push('too many files');
+  if (bytes > maxTotalBytes) violations.push('too large');
+  return { ok: violations.length === 0, violations, files, bytes, claim: 'MCP_POLICY_IS_API_ENFORCED_ONLY; THE_RESTRICTED_IDENTITY_CAN_READ_THIS_REPOSITORY_DIRECTLY' };
+}
+
 /** Deletes evidence directories whose newest file is older than the retention period. Never touches a run that is in progress. */
 export function purgeExpiredEvidence({ root, days = EVIDENCE_LIMITS.retentionDays, nowMs = Date.now() }) {
   const base = evidenceBase(root);

@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-09 (SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
+# Revision: 2026-11-09 (SW-075 MCP-only tool surface and revocation, Section 13 item 11; SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -130,6 +130,11 @@ versioned payload types, event models, and plugin manifest interfaces.
     runtime/executionDiagnostics.ts (assessTaskVerdict mcp input); tests: tests/contracts/sw074-{project-read-mcp,capability-issuer,mcp-evidence-verdict}.test.mjs, tests/real-cli/sw074-codex-mcp.test.mjs (opt-in,
     scripted non-model endpoint, outside the npm test globs), tests/fixtures/{sw074MockResponsesServer,sw074McpProbe}.mjs, sw071AcceptanceRecorder.mjs (mcpModelRunGate). Local state:
     .switchyard-data/mcp-adapter/<digest>/ (staged adapter), .switchyard-data/mcp-grants/ (capability descriptors, read-only for the agent identity), .switchyard-data/child-tmp/mcp-audit/ (audit chains).
+  [SW-075, existing owner directories; no new directory] MCP-only tool surface, revocation correctness and capability-specific readiness: C06 codexMcpConfig.ts (codexMcpOnlyToolSurfaceArgs), runtime/trustedAgentStaging.ts
+    (stageMcpOnlyModelCatalog, deriveMcpOnlyCatalog, MCP_ONLY_CATALOG), runtime/provisionedExecution.ts (catalogue in the pinned closure), C07 context/{projectReadService.ts (post-read re-authorization), projectReadIssuer.ts
+    (orphan purge, PROJECT_READ_SWEEP_INTERVAL_MS)}; tests: tests/contracts/sw075-revocation-and-gates.test.mjs, tests/real-cli/sw075-codex-mcp-only.test.mjs (opt-in, scripted non-model endpoint), tests/fixtures/
+    {sw071AcceptanceRecorder.mjs (capabilityRunGate, buildCapabilityReadiness, assessDisposableAcceptanceScope), sw074MockResponsesServer.mjs (custom/raw/tool_search calls, toolInventory), sw074McpProbe.mjs (direct reach map)},
+    tests/vertical/b03-restricted-identity.probe.mjs (reviewed staged Codex identity). Local state: .switchyard-data/mcp-adapter/catalog-<digest>/models.json (staged catalogue), .switchyard-data/mcp-adapter/.catalog-home/.
   Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
   .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
   HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
@@ -361,5 +366,14 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
      content-free, hash-chained audit record written BEFORE any content is returned and ingested into execution evidence (MCP_PROJECT_READ / MCP_TOOL_CALL notes). Repository inspection by a model is PROVEN only
      when assessProjectReadAudit returns TOOL_PROVEN against ground truth the model never saw (assessTaskVerdict mcp input); a correct answer alone, a token present in the prompt, or a refused call never is.
      A model-backed run through this path requires mcpModelRunGate (recorded scripted-runtime readiness). Real-model use of the tool is NOT_VERIFIED until observed.
+ 11. MCP-only tool surface (SW-075): the model-visible Codex tool set of the MCP profile is pinned by codexMcpConfig.ts codexMcpOnlyToolSurfaceArgs (reviewed model slug gpt-5.5, hosted web_search off, one `features` table switching
+     off shell/unified exec/view_image/goals/multi-agent/image generation/apps/plugins/browser/computer use/tool suggest/skill search/code mode/memories/sleep/hooks, project documents off, skill instructions off) plus the
+     staged digest-pinned MCP-only model catalogue (trustedAgentStaging.ts stageMcpOnlyModelCatalog: the pinned Codex's own entry with apply_patch removed, because apply_patch verification opens its target and is a guess-oracle
+     over every readable file). These are MODEL-VISIBLE restrictions only; they do not revoke any operating-system permission. The restricted identity still reads the whole approved project directly (measured:
+     tests/real-cli/sw075-codex-mcp-only.test.mjs RESTRICTED REACH), so the MCP policy is API-enforced, not exclusive. A model-backed acceptance therefore uses only a disposable, secret-free repository
+     (sw071AcceptanceRecorder.mjs assessDisposableAcceptanceScope) and no result may be cited as MCP-exclusive access for a real project. Readiness is per capability (capabilityRunGate / buildCapabilityReadiness):
+     SHELL_INSPECTION stays BLOCKED, MCP_READ_ONLY_INSPECTION is VERIFIED only from observed evidence, MODEL_MCP_EXECUTION stays NOT_VERIFIED and needs a fresh user authorization per single invocation.
+     Revocation (SW-075): authorization is re-checked after the read and before anything is returned (an in-flight revocation yields no content); descriptors of a previous daemon incarnation are purged at issuer start;
+     ledger revocation reaches a running adapter within PROJECT_READ_SWEEP_INTERVAL_MS (1 s) plus one sweep.
   9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
      SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.

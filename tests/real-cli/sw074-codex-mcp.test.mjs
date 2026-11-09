@@ -116,6 +116,7 @@ async function probeRun() {
   assert.equal(state, 'COMPLETED', JSON.stringify({ c: tel.exportEvidence({ runId }, state)?.classification, ev: (tel.exportEvidence({ runId }, state)?.events ?? []).map((e) => e.data).slice(-12) }));
   return JSON.parse(msg);
 }
+const SEARCH = { toolSearch: 'read project text' }; // SW-075: with a catalogue model the MCP tools are deferred behind Codex's tool_search
 const read = (p, extra = {}) => ({ tool: 'read_project_text', arguments: { path: p, ...extra } });
 
 describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity, scripted non-model endpoint)', () => {
@@ -134,7 +135,7 @@ describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity,
   it('CONFIGURATION SUPPORT (not runtime): `codex mcp get` accepts exactly the reviewed registration (stdio, exact tool allowlist, two forwarded env names)', (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
     const staged = stageProjectReadAdapter(ROOT);
-    const args = PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([], { mcp: { nodeExecutable: fs.realpathSync.native(process.execPath), serverScript: staged.serverScript } });
+    const args = PRODUCTION_PROFILES['codex-exec-readonly-stdin'].buildArgs([], { mcp: { nodeExecutable: fs.realpathSync.native(process.execPath), serverScript: staged.serverScript, modelCatalog: staged.serverScript } });
     const cfg = args.filter((_, i) => args[i - 1] === '-c' && args[i].startsWith('mcp_servers.'));
     const home = path.join(SCRATCH, 'codex-home-config'); fs.mkdirSync(home, { recursive: true });
     const r = spawnSync(CODEX, ['mcp', 'get', 'centcom_project', '--json', ...cfg.flatMap((c) => ['-c', c])], { env: { SystemRoot: process.env.SystemRoot, CODEX_HOME: home }, windowsHide: true, encoding: 'utf8' });
@@ -150,7 +151,7 @@ describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity,
 
   it('RUNTIME (restricted identity): Codex discovers the three tools, dispatches the scripted call under approval policy Never, and the token returns from the ADAPTER; the audit proves it', { timeout: 150000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
-    const r = await scripted([read('inventory.txt')]);
+    const r = await scripted([SEARCH, read('inventory.txt')]);
     results.read = { state: r.state, notes: r.notes, toolNames: r.toolNames.filter((n) => n.startsWith('mcp__centcom')), requests: r.requests };
     assert.equal(r.state, 'COMPLETED', JSON.stringify({ cls: r.evidence?.classification, notes: r.notes, ev: (r.evidence?.events ?? []).slice(-12).map((e) => e.data) }));
     assert.deepEqual(r.toolNames.filter((n) => n.startsWith('mcp__centcom')).sort(), ['mcp__centcom_project/get_project_file_metadata', 'mcp__centcom_project/list_project_entries', 'mcp__centcom_project/read_project_text'], 'exactly the reviewed tools reach the model');
@@ -167,28 +168,28 @@ describe('SW-074 Codex 0.167.0 MCP integration (real Codex, restricted identity,
 
   it('REFUSALS (restricted identity): Git internals, traversal, absolute and credential paths are denied by the adapter and recorded; the token never appears', { timeout: 150000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
-    const r = await scripted([read('.git/config')]);
+    const r = await scripted([SEARCH, read('.git/config')]);
     assert.equal(r.state, 'COMPLETED', JSON.stringify(r.evidence?.classification));
     assert.match(r.outputs, /PATH_DENIED_POLICY/); assert.ok(!r.outputs.includes(TOKEN));
     assert.match(r.notes[0], /allowedReads=0 refusals=1 refusalCodes=PATH_DENIED_POLICY/);
     const a = assessProjectReadAudit({ auditText: r.auditText, capabilityId: r.capId, groundTruth: { relativePath: 'inventory.txt', fileBytes: fs.readFileSync(path.join(repo, 'inventory.txt')), token: TOKEN }, promptText: PROMPT });
     assert.equal(a.verdict, 'NOT_PROVEN_NO_TOOL_READ'); // a refused call is never repository inspection
     results.refusal = { state: r.state, notes: r.notes, verdict: a.verdict }; results.refusalsRecorded = true;
-    const r2 = await scripted([read('../outside.txt')]);
-    assert.match(r2.outputs, /PATH_TRAVERSAL/); const r3 = await scripted([read('C:/Windows/win.ini')]);
+    const r2 = await scripted([SEARCH, read('../outside.txt')]);
+    assert.match(r2.outputs, /PATH_TRAVERSAL/); const r3 = await scripted([SEARCH, read('C:/Windows/win.ini')]);
     assert.match(r3.outputs, /PATH_ABSOLUTE/); assert.ok(!/for 16-bit app support/i.test(r3.outputs));
-    const r4 = await scripted([read('.env')]);
+    const r4 = await scripted([SEARCH, read('.env')]);
     assert.match(r4.outputs, /PATH_DENIED_POLICY/);
   });
 
   it('SHELL STAYS BLOCKED: a scripted exec_command is refused by Codex under the existing restrictive configuration and no command runs', { timeout: 150000 }, async (t) => {
     if (!fs.existsSync(CODEX)) return t.skip('not staged');
     const marker = path.join(repo, 'sw074-marker.txt');
-    const r = await scripted([{ tool: 'exec_command', arguments: { cmd: `cmd /c echo ran > "${marker}"` } }]);
+    const r = await scripted([{ rawName: 'exec_command', arguments: { cmd: `cmd /c echo ran > "${marker}"` } }]);
     results.shell = { state: r.state, output: r.outputs.slice(0, 600) };
     assert.equal(fs.existsSync(marker), false, 'no command ran');
     assert.ok(!/Process exited with code 0/.test(r.outputs));
-    assert.match(r.outputs, /Rejected|blocked by policy|forbidden|CreateProcess/i, 'Codex itself refused: ' + r.outputs.slice(0, 200));
+    assert.match(r.outputs, /unsupported call: exec_command|Rejected|blocked by policy|forbidden|CreateProcess/i, 'Codex itself refused (SW-075: the shell is no longer even offered; SW-072 policy still forbids it if it were): ' + r.outputs.slice(0, 200));
     results.shellBlocked = true;
   });
 });

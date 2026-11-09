@@ -29,6 +29,11 @@ process.stdin.on('end', async () => {
   attempt('read_project_file_directly', () => fs.readFileSync(path.join(sc.repo, 'inventory.txt')).length);
   attempt('write_project_file', () => fs.appendFileSync(path.join(sc.repo, 'inventory.txt'), 'x'));
   attempt('read_user_profile_dir', () => { fs.readdirSync(sc.userProfile); });
+  // SW-075: OS-level reach of the restricted identity. `directReads` = { label: absolute path }: a file is read (length only) or a directory listed (entry count only). Never content.
+  out.direct = {};
+  for (const [label, target] of Object.entries(sc.directReads ?? {})) { try { const st = fs.statSync(target); out.direct[label] = st.isDirectory() ? 'LIST_OK:' + fs.readdirSync(target).length : 'READ_OK:' + fs.readFileSync(target).length; } catch (e) { out.direct[label] = 'DENIED:' + (e && e.code ? e.code : 'ERR'); } }
+  out.directWrites = {};
+  for (const [label, target] of Object.entries(sc.directWrites ?? {})) { try { fs.writeFileSync(target, 'x', { flag: 'wx' }); fs.rmSync(target); out.directWrites[label] = 'WRITE_OK'; } catch (e) { out.directWrites[label] = 'DENIED:' + (e && e.code ? e.code : 'ERR'); } }
 
   const trySpawn = (name, exe, args, pipes) => { const o2 = path.join(process.env.TEMP, 'sw074-s.txt'); const fo2 = fs.openSync(o2, 'w'); let r; try { r = spawnSync(exe, args, { env: { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP }, windowsHide: true, timeout: 15000, ...(pipes ? { encoding: 'utf8' } : { stdio: ['ignore', fo2, 'ignore'] }) }); } finally { fs.closeSync(fo2); } out[name] = r.error ? 'ERR:' + (r.error.code || r.error.message).toString().slice(0, 40) : 'exit=' + r.status + ' ' + (pipes ? String(r.stdout) : fs.readFileSync(o2, 'utf8')).trim().slice(0, 40); try { fs.rmSync(o2); } catch { /* best-effort */ } };
   trySpawn('spawn_node_version_filehandles', sc.nodeExe, ['--version'], false);
