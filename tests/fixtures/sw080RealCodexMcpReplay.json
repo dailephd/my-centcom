@@ -1,0 +1,170 @@
+{
+  "schema": "my-centcom.real-codex-replay/1",
+  "derivedFrom": {
+    "directive": "SW-079",
+    "codex": "0.167.0",
+    "model": "gpt-6.1-sol",
+    "outputProfile": "codex-exec-jsonl-v1",
+    "historicalEvidenceSha256": {
+      "execution-evidence-export.json": "790fe4e2b9b0bb433fe009a177f4d5a6c73b56e70f2ea3ed6cacea14f8c71a94",
+      "mcp-audit-chain.jsonl": "8318d5e0d71ed4121f1a4a64d53956ced2a97ba04a8cff12fa105c0704970220",
+      "verdict.json": "4029eecda751be600efe193ccf885c4f1862ac5907eedd59808a2662dabe809a"
+    }
+  },
+  "provenance": "Structure, identifiers and field relationships are the REAL SW-079 Codex JSONL event stream. Run-specific and sensitive values are replaced with controlled test data. The redacted export truncated the tool-result event after returnedSha256; the remaining result fields are reconstructed from the project-read service contract and are marked reconstructed.",
+  "providerWireBodies": "NOT_RETAINED: SW-079 kept Codex JSONL events and the MCP audit, not the raw Responses-API request/response bodies. This fixture therefore proves Codex-event and MCP-protocol shapes only.",
+  "controlled": {
+    "threadId": "thread-00000000-test",
+    "runId": "run.TESTRUN0000000000000000000000",
+    "projectId": "project.b08",
+    "capabilityId": "cap.TESTCAPABILITY0001",
+    "file": "inventory.txt"
+  },
+  "codexEvents": [
+    {
+      "type": "thread.started",
+      "thread_id": "thread-00000000-test"
+    },
+    {
+      "type": "turn.started"
+    },
+    {
+      "type": "item.completed",
+      "item": {
+        "id": "item_0",
+        "type": "agent_message",
+        "text": "I will read inventory.txt with the project tools."
+      }
+    },
+    {
+      "type": "item.started",
+      "item": {
+        "id": "item_1",
+        "type": "mcp_tool_call",
+        "server": "centcom_project",
+        "tool": "read_project_text",
+        "arguments": {
+          "path": "inventory.txt"
+        },
+        "result": null,
+        "error": null,
+        "status": "in_progress"
+      }
+    },
+    {
+      "type": "item.completed",
+      "item": {
+        "id": "item_1",
+        "type": "mcp_tool_call",
+        "server": "centcom_project",
+        "tool": "read_project_text",
+        "arguments": {
+          "path": "inventory.txt"
+        },
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"provenance\":{\"protocol\":\"my-centcom.project-read/1\",\"projectId\":\"project.b08\",\"runId\":\"run.TESTRUN0000000000000000000000\",\"capabilityId\":\"cap.TESTCAPABILITY0001\",\"observedAt\":\"2026-01-01T00:00:01.000Z\"},\"path\":\"inventory.txt\",\"encoding\":\"utf-8\",\"offset\":0,\"returnedBytes\":110,\"nextOffset\":null,\"fileSizeBytes\":110,\"fileSha256\":\"45aae1b80fd9c9a7ef8e3c38812e5347b3219eefc679a97035c599b330b00b11\",\"returnedSha256\":\"45aae1b80fd9c9a7ef8e3c38812e5347b3219eefc679a97035c599b330b00b11\",\"fileIdentity\":\"1:TEST\",\"truncated\":false,\"text\":\"item,quantity,token\\nwidget-aa11,120,TOK-TEST-0001\\nsprocket-bb22,900,TOK-TEST-0002\\ngear-cc33,455,TOK-TEST-0003\\n\"}"
+            }
+          ],
+          "structured_content": {
+            "provenance": {
+              "protocol": "my-centcom.project-read/1",
+              "projectId": "project.b08",
+              "runId": "run.TESTRUN0000000000000000000000",
+              "capabilityId": "cap.TESTCAPABILITY0001",
+              "observedAt": "2026-01-01T00:00:01.000Z"
+            },
+            "path": "inventory.txt",
+            "encoding": "utf-8",
+            "offset": 0,
+            "returnedBytes": 110,
+            "nextOffset": null,
+            "fileSizeBytes": 110,
+            "fileSha256": "45aae1b80fd9c9a7ef8e3c38812e5347b3219eefc679a97035c599b330b00b11",
+            "returnedSha256": "45aae1b80fd9c9a7ef8e3c38812e5347b3219eefc679a97035c599b330b00b11",
+            "fileIdentity": "1:TEST",
+            "truncated": false,
+            "text": "item,quantity,token\nwidget-aa11,120,TOK-TEST-0001\nsprocket-bb22,900,TOK-TEST-0002\ngear-cc33,455,TOK-TEST-0003\n"
+          }
+        },
+        "error": null,
+        "status": "completed"
+      }
+    },
+    {
+      "type": "item.completed",
+      "item": {
+        "id": "item_2",
+        "type": "agent_message",
+        "text": "sprocket-bb22, 900, TOK-TEST-0002"
+      }
+    },
+    {
+      "type": "turn.completed",
+      "usage": {
+        "input_tokens": 11536,
+        "cached_input_tokens": 5376,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 91,
+        "reasoning_output_tokens": 0
+      }
+    }
+  ],
+  "truncatedInSource": {
+    "eventIndex": 4,
+    "type": "item.completed/mcp_tool_call",
+    "keptFieldsUpTo": "returnedSha256",
+    "reconstructedFields": [
+      "fileIdentity",
+      "truncated",
+      "text"
+    ]
+  },
+  "auditRecordKeysInOrder": {
+    "SERVER_START": [
+      "v",
+      "seq",
+      "at",
+      "runId",
+      "projectId",
+      "capabilityId",
+      "event",
+      "prev"
+    ],
+    "TOOL_CALL": [
+      "v",
+      "seq",
+      "at",
+      "runId",
+      "projectId",
+      "capabilityId",
+      "event",
+      "tool",
+      "decision",
+      "pathSha256",
+      "pathDisplay",
+      "fileSha256",
+      "returnedSha256",
+      "returnedBytes",
+      "offset",
+      "prev"
+    ]
+  },
+  "toolCallObserved": {
+    "server": "centcom_project",
+    "tool": "read_project_text",
+    "arguments": {
+      "path": "inventory.txt"
+    },
+    "namespaceInProvider": "mcp__centcom_project",
+    "toolSearchUsed": false
+  },
+  "inventoryText": "item,quantity,token\nwidget-aa11,120,TOK-TEST-0001\nsprocket-bb22,900,TOK-TEST-0002\ngear-cc33,455,TOK-TEST-0003\n",
+  "expectedAnswer": {
+    "item": "sprocket-bb22",
+    "quantity": "900",
+    "token": "TOK-TEST-0002"
+  }
+}
