@@ -23,6 +23,10 @@ export const PR_LIMITS = Object.freeze({
 });
 export const PR_TOOLS = ['list_project_entries', 'read_project_text', 'get_project_file_metadata'] as const;
 export type PrTool = (typeof PR_TOOLS)[number];
+/** SW-080: the proposal tool is separate from the read tools and only exists in a capability that lists it. */
+export const PR_PROPOSE_TOOL = 'propose_change' as const;
+export const PR_CAPABILITY_TOOLS: readonly string[] = Object.freeze([...PR_TOOLS, PR_PROPOSE_TOOL]);
+export const PR_MAX_PROPOSALS_PER_CAPABILITY = 3;
 
 export type PrDenial = { readonly ok: false; readonly code: string; readonly message: string };
 export type PrResult<T> = { readonly ok: true; readonly value: T } | PrDenial;
@@ -37,6 +41,7 @@ const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   FILE_TOO_LARGE: 'the file exceeds the size limit', BINARY_CONTENT: 'the file is not text', INVALID_ENCODING: 'the file is not valid UTF-8', OFFSET_INVALID: 'the offset or length is not on a character boundary',
   FILE_CHANGED_DURING_READ: 'the file changed while it was being read', REQUEST_BUDGET_EXHAUSTED: 'the request budget for this run is exhausted', RESPONSE_BUDGET_EXHAUSTED: 'the response budget for this run is exhausted',
   AUDIT_UNAVAILABLE: 'the audit record cannot be written, so nothing is served', TOOL_UNKNOWN: 'unknown tool', READ_FAILED: 'the read could not be completed',
+  PROPOSAL_BUDGET_EXHAUSTED: 'the proposal budget for this run is exhausted', PROPOSAL_DUPLICATE: 'this exact proposal was already submitted', PROPOSAL_WRITE_FAILED: 'the proposal could not be recorded',
 });
 const deny = (code: string): PrDenial => ({ ok: false, code, message: MESSAGES[code] ?? 'denied' });
 
@@ -84,7 +89,7 @@ export function validateRelativePath(p: unknown, opts: { allowRoot: boolean }): 
 // ---------- capability ------------------------------------------------------------------------------------------------------------------------------
 export interface PrCapability {
   readonly protocol: string; readonly capabilityId: string; readonly projectId: string; readonly runId: string; readonly grantId: string; readonly canonicalRoot: string;
-  readonly issuedAt: string; readonly expiresAt: string; readonly tools: readonly PrTool[]; readonly auditRequired: boolean;
+  readonly issuedAt: string; readonly expiresAt: string; readonly tools: readonly (PrTool | typeof PR_PROPOSE_TOOL)[]; readonly auditRequired: boolean;
   readonly limits: { readonly maxFileBytes: number; readonly maxReadBytes: number; readonly maxListEntries: number; readonly maxRequests: number; readonly maxTotalResponseBytes: number };
 }
 const KEYS = ['protocol', 'capabilityId', 'projectId', 'runId', 'grantId', 'canonicalRoot', 'issuedAt', 'expiresAt', 'tools', 'auditRequired', 'limits'];
@@ -102,7 +107,7 @@ export function parseCapability(bytes: Uint8Array): PrCapability | undefined {
   if (r.protocol !== PR_PROTOCOL || !str('capabilityId', 80, /^cap\.[A-Za-z0-9_-]{16,64}$/) || !str('projectId', 200) || !str('runId', 200) || !str('grantId', 200) || !str('canonicalRoot', 1024)) return undefined;
   const issued = isoMs(r.issuedAt); const expires = isoMs(r.expiresAt);
   if (!(issued > 0) || !(expires > issued) || expires - issued > PR_LIMITS.maxLifetimeMs) return undefined;
-  if (!Array.isArray(r.tools) || r.tools.length < 1 || r.tools.length > PR_TOOLS.length || !r.tools.every((t) => (PR_TOOLS as readonly unknown[]).includes(t)) || new Set(r.tools).size !== r.tools.length) return undefined;
+  if (!Array.isArray(r.tools) || r.tools.length < 1 || r.tools.length > PR_CAPABILITY_TOOLS.length || !r.tools.every((t) => PR_CAPABILITY_TOOLS.includes(t as string)) || new Set(r.tools).size !== r.tools.length) return undefined;
   if (typeof r.auditRequired !== 'boolean') return undefined;
   const l = r.limits as Record<string, unknown> | null;
   if (l === null || typeof l !== 'object' || Array.isArray(l) || Object.keys(l).length !== LKEYS.length || !LKEYS.every((k) => Object.keys(l).includes(k))) return undefined;
@@ -139,16 +144,79 @@ export interface PrServiceConfig {
   now?: () => number;
   /** Expected binding supplied by the trusted launcher (never by the agent): when set, the descriptor must match. */
   expect?: { runId?: string; projectId?: string };
+  /** SW-080: where propose_change records a validated proposal (an exclusive-create file the daemon later ingests and re-validates) and the validator that checks it against the capability root. Without it the tool does not exist. */
+  propose?: { record: (fileName: string, text: string) => 'OK' | 'EXISTS' | 'FAILED'; validate: (input: unknown, root: string) => { ok: true; canonicalJson: string; digest: string; effect: unknown } | { ok: false; code: string; message: string } };
 }
 
 export interface PrService {
   readonly capabilityId: string;
+  /** The tools this capability actually carries (the adapter lists exactly these). */
+  readonly tools: readonly string[];
   call(tool: string, args: unknown): PrResult<Record<string, unknown>>;
   stop(): void;
 }
 
 type Node = { kind: 'file' | 'directory'; path: string; ino: string };
 const idOf = (st: { dev: bigint; ino: bigint }): string => `${st.dev.toString(16)}:${st.ino.toString(16)}`;
+
+/** Walks root + segments with lstat per component. No link, no alias, no nested repository, then compares with the physical path. */
+export function walkProjectPath(root: string, segs: readonly string[], want: 'file' | 'directory'): PrResult<Node> {
+  let cur = root;
+  let st;
+  try {
+    for (let i = 0; i < segs.length; i += 1) {
+      cur = join(cur, segs[i]);
+      st = lstatSync(cur, { bigint: true });
+      if (st.isSymbolicLink()) return deny('PATH_LINK');
+      const last = i === segs.length - 1;
+      if (!last && !st.isDirectory()) return deny('PATH_INVALID');
+      // a directory that is itself a Git worktree root below the approved project is an unrelated/nested repository
+      if (st.isDirectory()) { try { lstatSync(join(cur, '.git')); return deny('PATH_DENIED_POLICY'); } catch { /* no nested repository */ } }
+    }
+    if (segs.length === 0) st = lstatSync(cur, { bigint: true });
+  } catch (e) {
+    return deny((e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR' ? 'PATH_NOT_FOUND' : 'READ_FAILED');
+  }
+  if (!st) return deny('READ_FAILED');
+  let phys: string;
+  try { phys = trimSep(realpathSync.native(cur)); } catch { return deny('PATH_NOT_FOUND'); }
+  const prefix = root + sep;
+  if (!(same(phys, root) || (WIN ? phys.toLowerCase().startsWith(prefix.toLowerCase()) : phys.startsWith(prefix)))) return deny('PATH_ESCAPES_ROOT');
+  if (!same(phys, cur)) return deny('PATH_LINK'); // junction, 8.3 short name, reparse point or any alias that resolves elsewhere
+  if (want === 'file') {
+    if (!st.isFile()) return deny('NOT_A_FILE');
+    if (st.nlink > 1n) return deny('PATH_HARDLINK');
+  } else if (!st.isDirectory()) return deny('NOT_A_DIRECTORY');
+  return { ok: true, value: { kind: want, path: cur, ino: idOf(st) } };
+}
+
+export function readProjectFileWhole(node: Node, root: string, segs: readonly string[], maxBytes: number): PrResult<{ bytes: Buffer; ino: string; mtimeMs: number }> {
+  let fd: number | undefined;
+  try {
+    fd = openSync(node.path, 'r');
+    const st = fstatSync(fd, { bigint: true });
+    if (!st.isFile() || idOf(st) !== node.ino) return deny('FILE_CHANGED_DURING_READ');
+    if (st.nlink > 1n) return deny('PATH_HARDLINK');
+    if (st.size > BigInt(maxBytes)) return deny('FILE_TOO_LARGE');
+    const size = Number(st.size);
+    const buf = Buffer.allocUnsafe(size + 1);
+    let n = 0;
+    for (;;) { const k = readSync(fd, buf, n, buf.length - n, n); if (k === 0) break; n += k; if (n > size) break; }
+    if (n !== size) return deny('FILE_CHANGED_DURING_READ'); // grew or shrank while being read
+    const st2 = fstatSync(fd, { bigint: true });
+    if (st2.size !== st.size || st2.mtimeNs !== st.mtimeNs || idOf(st2) !== node.ino) return deny('FILE_CHANGED_DURING_READ');
+    closeSync(fd); fd = undefined;
+    // post-read: the same path must still resolve to the same physical object inside the root (detects a directory swapped for a junction mid-read)
+    const again = walkProjectPath(root, segs, 'file');
+    if (!again.ok) return again.code === 'PATH_NOT_FOUND' ? deny('FILE_CHANGED_DURING_READ') : again;
+    if (again.value.ino !== node.ino) return deny('FILE_CHANGED_DURING_READ');
+    return { ok: true, value: { bytes: buf.subarray(0, size), ino: node.ino, mtimeMs: Number(st.mtimeNs / 1_000_000n) } };
+  } catch (e) {
+    const c = (e as NodeJS.ErrnoException).code;
+    return deny(c === 'ENOENT' ? 'PATH_NOT_FOUND' : 'READ_FAILED');
+  } finally { if (fd !== undefined) { try { closeSync(fd); } catch { /* closed */ } } }
+}
+
 
 export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrService> {
   const now = cfg.now ?? Date.now;
@@ -161,7 +229,7 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
   if (cfg.expect?.runId !== undefined && cfg.expect.runId !== cap.runId) return deny('CAPABILITY_MISMATCH');
   if (cfg.expect?.projectId !== undefined && cfg.expect.projectId !== cap.projectId) return deny('CAPABILITY_MISMATCH');
   const pinned = sha256(first);
-  let requests = 0; let responseBytes = 0; let seq = 0;
+  let requests = 0; let responseBytes = 0; let seq = 0; let proposals = 0;
   let prev = sha256(`genesis:${cap.capabilityId}`);
   // A restarted server continues the SAME hash chain: the last complete record is read back, and a final fragment left by a killed process is cut off (it was never a record).
   if (cfg.auditPath && existsSync(cfg.auditPath)) {
@@ -197,64 +265,6 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
     return { ok: true, value: trimSep(cap.canonicalRoot) };
   }
 
-  /** Walks root + segments with lstat per component. No link, no alias, no nested repository, then compares with the physical path. */
-  function walk(root: string, segs: readonly string[], want: 'file' | 'directory'): PrResult<Node> {
-    let cur = root;
-    let st;
-    try {
-      for (let i = 0; i < segs.length; i += 1) {
-        cur = join(cur, segs[i]);
-        st = lstatSync(cur, { bigint: true });
-        if (st.isSymbolicLink()) return deny('PATH_LINK');
-        const last = i === segs.length - 1;
-        if (!last && !st.isDirectory()) return deny('PATH_INVALID');
-        // a directory that is itself a Git worktree root below the approved project is an unrelated/nested repository
-        if (st.isDirectory()) { try { lstatSync(join(cur, '.git')); return deny('PATH_DENIED_POLICY'); } catch { /* no nested repository */ } }
-      }
-      if (segs.length === 0) st = lstatSync(cur, { bigint: true });
-    } catch (e) {
-      return deny((e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR' ? 'PATH_NOT_FOUND' : 'READ_FAILED');
-    }
-    if (!st) return deny('READ_FAILED');
-    let phys: string;
-    try { phys = trimSep(realpathSync.native(cur)); } catch { return deny('PATH_NOT_FOUND'); }
-    const prefix = root + sep;
-    if (!(same(phys, root) || (WIN ? phys.toLowerCase().startsWith(prefix.toLowerCase()) : phys.startsWith(prefix)))) return deny('PATH_ESCAPES_ROOT');
-    if (!same(phys, cur)) return deny('PATH_LINK'); // junction, 8.3 short name, reparse point or any alias that resolves elsewhere
-    if (want === 'file') {
-      if (!st.isFile()) return deny('NOT_A_FILE');
-      if (st.nlink > 1n) return deny('PATH_HARDLINK');
-    } else if (!st.isDirectory()) return deny('NOT_A_DIRECTORY');
-    return { ok: true, value: { kind: want, path: cur, ino: idOf(st) } };
-  }
-
-  function readWhole(node: Node, root: string, segs: readonly string[], maxBytes: number): PrResult<{ bytes: Buffer; ino: string; mtimeMs: number }> {
-    let fd: number | undefined;
-    try {
-      fd = openSync(node.path, 'r');
-      const st = fstatSync(fd, { bigint: true });
-      if (!st.isFile() || idOf(st) !== node.ino) return deny('FILE_CHANGED_DURING_READ');
-      if (st.nlink > 1n) return deny('PATH_HARDLINK');
-      if (st.size > BigInt(maxBytes)) return deny('FILE_TOO_LARGE');
-      const size = Number(st.size);
-      const buf = Buffer.allocUnsafe(size + 1);
-      let n = 0;
-      for (;;) { const k = readSync(fd, buf, n, buf.length - n, n); if (k === 0) break; n += k; if (n > size) break; }
-      if (n !== size) return deny('FILE_CHANGED_DURING_READ'); // grew or shrank while being read
-      const st2 = fstatSync(fd, { bigint: true });
-      if (st2.size !== st.size || st2.mtimeNs !== st.mtimeNs || idOf(st2) !== node.ino) return deny('FILE_CHANGED_DURING_READ');
-      closeSync(fd); fd = undefined;
-      // post-read: the same path must still resolve to the same physical object inside the root (detects a directory swapped for a junction mid-read)
-      const again = walk(root, segs, 'file');
-      if (!again.ok) return again.code === 'PATH_NOT_FOUND' ? deny('FILE_CHANGED_DURING_READ') : again;
-      if (again.value.ino !== node.ino) return deny('FILE_CHANGED_DURING_READ');
-      return { ok: true, value: { bytes: buf.subarray(0, size), ino: node.ino, mtimeMs: Number(st.mtimeNs / 1_000_000n) } };
-    } catch (e) {
-      const c = (e as NodeJS.ErrnoException).code;
-      return deny(c === 'ENOENT' ? 'PATH_NOT_FOUND' : 'READ_FAILED');
-    } finally { if (fd !== undefined) { try { closeSync(fd); } catch { /* closed */ } } }
-  }
-
   const FATAL = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   function textCheck(b: Buffer): 'OK' | 'BINARY_CONTENT' | 'INVALID_ENCODING' {
     for (let i = 0; i < b.length; i += 1) { const c = b[i]; if (c === 0 || (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0c && c !== 0x0d)) return 'BINARY_CONTENT'; }
@@ -283,7 +293,7 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
       meta.pathSha256 = sha256(rel); meta.pathDisplay = displayPath(rel);
       const segs = validateRelativePath(rel, { allowRoot: true });
       if (!segs.ok) return { r: segs, meta };
-      const dir = walk(root, segs.value, 'directory');
+      const dir = walkProjectPath(root, segs.value, 'directory');
       if (!dir.ok) return { r: dir, meta };
       const limit = (args.limit as number | undefined) ?? Math.min(PR_LIMITS.defaultListEntries, L.maxListEntries);
       const found: Array<{ name: string; kind: 'file' | 'directory'; sizeBytes: number | null }> = [];
@@ -318,9 +328,9 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
       meta.pathSha256 = sha256(args.path); meta.pathDisplay = displayPath(args.path);
       const segs = validateRelativePath(args.path, { allowRoot: false });
       if (!segs.ok) return { r: segs, meta };
-      const node = walk(root, segs.value, 'file');
+      const node = walkProjectPath(root, segs.value, 'file');
       if (!node.ok) return { r: node, meta };
-      const whole = readWhole(node.value, root, segs.value, Math.min(L.maxFileBytes, PR_LIMITS.maxFileBytes));
+      const whole = readProjectFileWhole(node.value, root, segs.value, Math.min(L.maxFileBytes, PR_LIMITS.maxFileBytes));
       if (!whole.ok) return { r: whole, meta };
       const bytes = whole.value.bytes;
       const tc = textCheck(bytes);
@@ -343,9 +353,9 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
       meta.pathSha256 = sha256(args.path); meta.pathDisplay = displayPath(args.path);
       const segs = validateRelativePath(args.path, { allowRoot: false });
       if (!segs.ok) return { r: segs, meta };
-      const node = walk(root, segs.value, 'file');
+      const node = walkProjectPath(root, segs.value, 'file');
       if (!node.ok) return { r: node, meta };
-      const whole = readWhole(node.value, root, segs.value, Math.min(L.maxFileBytes, PR_LIMITS.maxFileBytes));
+      const whole = readProjectFileWhole(node.value, root, segs.value, Math.min(L.maxFileBytes, PR_LIMITS.maxFileBytes));
       if (!whole.ok) return { r: whole, meta };
       const fileSha = sha256(whole.value.bytes);
       meta.fileSha256 = fileSha;
@@ -353,6 +363,20 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
         provenance: prov(), path: segs.value.join('/'), sizeBytes: whole.value.bytes.length, sha256: fileSha, fileIdentity: whole.value.ino,
         modifiedAt: new Date(whole.value.mtimeMs).toISOString(), looksLikeText: textCheck(whole.value.bytes) === 'OK',
       } }, meta };
+    }
+    if (tool === PR_PROPOSE_TOOL) {
+      const pc = cfg.propose;
+      if (!pc) return { r: deny('TOOL_UNKNOWN'), meta };
+      meta.pathDisplay = 'proposal';
+      if (proposals >= PR_MAX_PROPOSALS_PER_CAPABILITY) return { r: deny('PROPOSAL_BUDGET_EXHAUSTED'), meta };
+      const v = pc.validate(args, root);
+      if (!v.ok) return { r: { ok: false, code: v.code, message: v.message }, meta };
+      meta.returnedSha256 = v.digest; meta.returnedBytes = Buffer.byteLength(v.canonicalJson, 'utf8');
+      const envelope = JSON.stringify({ schema: 'my-centcom.proposal-envelope/1', capabilityId: cap.capabilityId, runId: cap.runId, projectId: cap.projectId, digest: v.digest, canonicalJson: v.canonicalJson, submittedAt: new Date(now()).toISOString() });
+      const rec = pc.record(cap.capabilityId + '.' + v.digest.slice(0, 16) + '.proposal.json', envelope);
+      if (rec !== 'OK') return { r: deny(rec === 'EXISTS' ? 'PROPOSAL_DUPLICATE' : 'PROPOSAL_WRITE_FAILED'), meta };
+      proposals += 1;
+      return { r: { ok: true, value: { provenance: prov(), accepted: true, digest: v.digest, effect: v.effect, notice: 'Recorded. The project has NOT been modified. A person must review and approve this exact proposal before anything is applied.' } }, meta };
     }
     return { r: deny('TOOL_UNKNOWN'), meta };
   }
@@ -363,17 +387,18 @@ export function createProjectReadService(cfg: PrServiceConfig): PrResult<PrServi
     ok: true,
     value: Object.freeze({
       capabilityId: cap.capabilityId,
+      tools: Object.freeze([...cap.tools]),
       call(tool: string, args: unknown): PrResult<Record<string, unknown>> {
         let outcome: PrResult<Record<string, unknown>>;
         let meta: Partial<PrAuditRecordInput> = {};
         try {
           requests += 1;
-          if (typeof tool !== 'string' || !(PR_TOOLS as readonly string[]).includes(tool)) outcome = deny('TOOL_UNKNOWN');
+          if (typeof tool !== 'string' || !PR_CAPABILITY_TOOLS.includes(tool)) outcome = deny('TOOL_UNKNOWN');
           else if (requests > Math.min(cap.limits.maxRequests, PR_LIMITS.maxRequests)) outcome = deny('REQUEST_BUDGET_EXHAUSTED');
           else {
             const a = authorize();
             if (!a.ok) outcome = a;
-            else if (!cap.tools.includes(tool as PrTool)) outcome = deny('TOOL_UNKNOWN');
+            else if (!(cap.tools as readonly string[]).includes(tool)) outcome = deny('TOOL_UNKNOWN');
             else {
               const x = run(tool, args, a.value);
               outcome = x.r; meta = x.meta;

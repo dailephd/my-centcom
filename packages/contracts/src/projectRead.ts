@@ -21,6 +21,11 @@ export const PROJECT_READ_AUDIT_SUBDIR = 'mcp-audit' as const;
 
 export const PROJECT_READ_TOOLS = ['list_project_entries', 'read_project_text', 'get_project_file_metadata'] as const;
 export type ProjectReadTool = (typeof PROJECT_READ_TOOLS)[number];
+/** SW-080: the proposal tool is NOT a read tool and is never part of PROJECT_READ_TOOLS. A capability carries it only when a PROPOSE grant authorized it for that run. */
+export const PROJECT_PROPOSE_TOOLS = ['propose_change'] as const;
+export const PROJECT_CAPABILITY_TOOLS = [...PROJECT_READ_TOOLS, ...PROJECT_PROPOSE_TOOLS] as const;
+/** Directory (under the run's TEMP) where the adapter records submitted proposals; the daemon ingests and re-validates them. */
+export const PROJECT_PROPOSAL_SUBDIR = 'mcp-proposals' as const;
 
 export const PROJECT_READ_LIMITS = Object.freeze({
   /** Longest relative path accepted (characters) and deepest nesting. */
@@ -49,6 +54,7 @@ export const PROJECT_READ_DENIAL_CODES = [
   'PATH_DENIED_POLICY', 'PATH_NOT_FOUND', 'PATH_ESCAPES_ROOT', 'PATH_LINK', 'PATH_HARDLINK', 'NOT_A_FILE', 'NOT_A_DIRECTORY',
   'FILE_TOO_LARGE', 'BINARY_CONTENT', 'INVALID_ENCODING', 'OFFSET_INVALID', 'FILE_CHANGED_DURING_READ',
   'REQUEST_BUDGET_EXHAUSTED', 'RESPONSE_BUDGET_EXHAUSTED', 'AUDIT_UNAVAILABLE', 'TOOL_UNKNOWN', 'READ_FAILED',
+  'PROPOSAL_BUDGET_EXHAUSTED', 'PROPOSAL_DUPLICATE', 'PROPOSAL_WRITE_FAILED',
 ] as const;
 export type ProjectReadDenialCode = (typeof PROJECT_READ_DENIAL_CODES)[number];
 
@@ -63,7 +69,7 @@ export const ProjectReadCapabilitySchema = z.strictObject({
   canonicalRoot: z.string().min(3).max(1024),
   issuedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
-  tools: z.array(z.enum(PROJECT_READ_TOOLS)).min(1).max(PROJECT_READ_TOOLS.length),
+  tools: z.array(z.enum(PROJECT_CAPABILITY_TOOLS)).min(1).max(PROJECT_CAPABILITY_TOOLS.length),
   /** When true the adapter refuses to start (and refuses every call) unless its hash-chained audit record can be written: evidence before disclosure. */
   auditRequired: z.boolean(),
   limits: z.strictObject({

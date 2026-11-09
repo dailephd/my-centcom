@@ -457,6 +457,15 @@ test('the server module has no write, exec, network or shell capability (source 
   assert.deepEqual([...new Set([...svc.matchAll(/\b(appendFileSync|truncateSync)\b/g)].map((m) => m[1]))].sort(), ['appendFileSync', 'truncateSync']);
 });
 
+test('SW-080: the proposal recorder is the only write in the closure: one exclusive-create of a pattern-named file, no process, network, delete, rename or overwrite', () => {
+  const src = readFileSync(join(DIST, 'context', 'proposalRecorder.js'), 'utf8');
+  for (const re of [/child_process/, /node:net\b/, /node:http/, /node:https/, /\bfetch\(/, /unlinkSync|rmSync|renameSync|copyFileSync|chmodSync|symlinkSync|linkSync|createWriteStream|appendFileSync|truncateSync|\beval\(|new Function/]) assert.ok(!re.test(src), `recorder must not match ${re}`);
+  assert.deepEqual([...new Set([...src.matchAll(/\b(writeFileSync|mkdirSync)\b/g)].map((m) => m[1]))].sort(), ['mkdirSync', 'writeFileSync']);
+  assert.match(src, /flag: 'wx'/);
+  for (const i of [...src.matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1])) assert.ok(i.startsWith('node:'), `unexpected import ${i}`);
+  for (const f of [join(DIST, 'context', 'projectReadService.js'), SERVER]) assert.ok(!/writeFileSync|mkdirSync/.test(readFileSync(f, 'utf8')), `${f} stays write-free`);
+});
+
 test('the fixture repository is unchanged after the whole suite of attacks', () => {
   const st = git('status', '--porcelain', '--', 'inventory.txt', 'docs', 'src').toString();
   assert.equal(st, '');

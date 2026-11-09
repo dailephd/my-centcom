@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 import { CODEX_MCP_ONLY_MODEL as SELECTED_MODEL } from './codexModelCompatibility.js';
-import { PROJECT_READ_CODEX_SERVER_ID, PROJECT_READ_ENV_CAPABILITY, PROJECT_READ_TOOLS } from '@my-centcom/contracts';
+import { PROJECT_READ_CODEX_SERVER_ID, PROJECT_READ_ENV_CAPABILITY, PROJECT_READ_TOOLS, PROJECT_PROPOSE_TOOLS } from '@my-centcom/contracts';
 
 /**
  * C06 PROVIDER-SPECIFIC adapter (SW-074): how the pinned Codex CLI (0.167.0) is told about the local read-only project MCP server.
@@ -51,7 +51,7 @@ export function codexMcpOnlyToolSurfaceArgs(): string[] {
   ];
 }
 
-export interface CodexProjectReadMcp { readonly nodeExecutable: string; readonly serverScript: string; /** the staged, digest-pinned MCP-only model catalogue (no apply_patch); see trustedAgentStaging.stageMcpOnlyModelCatalog */ readonly modelCatalog: string }
+export interface CodexProjectReadMcp { readonly nodeExecutable: string; readonly serverScript: string; /** the staged, digest-pinned MCP-only model catalogue (no apply_patch); see trustedAgentStaging.stageMcpOnlyModelCatalog */ readonly modelCatalog: string; /** SW-080: also enable the propose_change tool (only for a run holding a PROPOSE grant) */ readonly proposeTool?: boolean }
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const toml = (v: string): string => JSON.stringify(v); // a JSON string is a valid TOML basic string for these (printable, escaped) values
@@ -61,6 +61,8 @@ export function codexProjectReadMcpArgs(c: CodexProjectReadMcp): string[] {
     if (typeof p !== 'string' || !isAbsolute(p) || CONTROL.test(p) || p.split(/[\\/]+/).includes('..')) throw new Error('CODEX_MCP_CONFIG_INVALID');
   }
   const id = `mcp_servers.${PROJECT_READ_CODEX_SERVER_ID}`;
+  // SW-080: the proposal tool is offered ONLY when the trusted composition asks for it (the run holds a PROPOSE grant); the default surface is unchanged.
+  const tools: readonly string[] = c.proposeTool === true ? [...PROJECT_READ_TOOLS, ...PROJECT_PROPOSE_TOOLS] : PROJECT_READ_TOOLS;
   const kv = (k: string, v: string): string[] => ['-c', `${k}=${v}`];
   return [
     ...codexMcpOnlyToolSurfaceArgs(),
@@ -68,10 +70,10 @@ export function codexProjectReadMcpArgs(c: CodexProjectReadMcp): string[] {
     ...kv(`${id}.command`, toml(c.nodeExecutable)),
     ...kv(`${id}.args`, `[${toml("--preserve-symlinks")},${toml("--preserve-symlinks-main")},${toml(c.serverScript)}]`),
     ...kv(`${id}.env_vars`, `[${CODEX_MCP_FORWARDED_ENV.map(toml).join(',')}]`),
-    ...kv(`${id}.enabled_tools`, `[${PROJECT_READ_TOOLS.map(toml).join(',')}]`),
+    ...kv(`${id}.enabled_tools`, `[${tools.map(toml).join(',')}]`),
     ...kv(`${id}.required`, 'true'),
     ...kv(`${id}.startup_timeout_sec`, '20'),
     ...kv(`${id}.tool_timeout_sec`, '30'),
-    ...PROJECT_READ_TOOLS.flatMap((t) => kv(`${id}.tools.${t}.approval_mode`, '"approve"')),
+    ...tools.flatMap((t) => kv(`${id}.tools.${t}.approval_mode`, '"approve"')),
   ];
 }

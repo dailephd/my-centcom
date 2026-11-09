@@ -1,4 +1,6 @@
 import { createProjectReadService, PR_LIMITS, PR_TOOLS, type PrService } from '../../context/projectReadService.js';
+import { validateProposal, CP_LIMITS } from '../../context/changeProposal.js';
+import { createProposalRecorder } from '../../context/proposalRecorder.js';
 
 /**
  * SW-074 LOCAL PROJECT-READ MCP ADAPTER (stdio). This is NOT the optional ChatGPT-facing gateway (C10/M12): it opens no port, serves no remote client and is started only as a
@@ -39,6 +41,17 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
   },
 ]);
 
+/** SW-080: listed ONLY when the run's capability carries it (a PROPOSE grant authorized it). It records data; it can neither modify the project nor run anything. */
+export const MCP_PROPOSE_TOOL_DEFINITION = Object.freeze({
+  name: 'propose_change', title: 'Propose a change',
+  description: 'Submit ONE proposed code change for human review. The project is NOT modified. Each operation names a project-relative path; modify, delete and rename must carry the SHA-256 of the file as you last read it (get_project_file_metadata). Operations: create (path, content), modify (path, preimageSha256, content = the complete new file text), delete (path, preimageSha256), rename (path, to, preimageSha256). Files under tests/ and executable configuration such as package.json cannot be proposed.',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['summary', 'operations'], properties: {
+    summary: { type: 'string', minLength: 1, maxLength: CP_LIMITS.maxSummaryChars },
+    operations: { type: 'array', minItems: 1, maxItems: CP_LIMITS.maxOperations, items: { type: 'object', required: ['op', 'path'], properties: { op: { enum: ['create', 'modify', 'delete', 'rename'] }, path: PATH_PROP, to: PATH_PROP,
+      preimageSha256: { type: 'string', pattern: '^[a-f0-9]{64}$' }, content: { type: 'string', maxLength: CP_LIMITS.maxFileContentBytes } } } } } },
+  annotations: { title: 'Propose a change', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+});
+
 type Id = string | number | null;
 type Out = (msg: unknown) => void;
 
@@ -75,7 +88,7 @@ export function createMcpAdapter(service: PrService, out: Out): McpAdapter {
       }
       case 'ping': return out({ jsonrpc: '2.0', id, result: {} });
       case 'tools/list':
-        return out({ jsonrpc: '2.0', id, result: { tools: MCP_TOOL_DEFINITIONS } });
+        return out({ jsonrpc: '2.0', id, result: { tools: service.tools.includes('propose_change') ? [...MCP_TOOL_DEFINITIONS, MCP_PROPOSE_TOOL_DEFINITION] : MCP_TOOL_DEFINITIONS } });
       case 'tools/call': {
         if (typeof p.name !== 'string') return out(errorOf(id as Id, -32602, 'tool name is required'));
         const args = p.arguments === undefined ? {} : p.arguments;
@@ -148,7 +161,9 @@ async function main(): Promise<void> {
   const expect: { runId?: string; projectId?: string } = {};
   if (process.env.CENTCOM_PROJECT_READ_RUN) expect.runId = process.env.CENTCOM_PROJECT_READ_RUN;
   if (process.env.CENTCOM_PROJECT_READ_PROJECT) expect.projectId = process.env.CENTCOM_PROJECT_READ_PROJECT;
-  const svc = createProjectReadService({ capabilityPath, ...(auditPath ? { auditPath } : {}), expect });
+  const proposeDir = temp ? join(temp, 'mcp-proposals') : undefined;
+  const svc = createProjectReadService({ capabilityPath, ...(auditPath ? { auditPath } : {}), expect,
+    ...(proposeDir ? { propose: { record: createProposalRecorder(proposeDir), validate: (input: unknown, root: string) => { const r = validateProposal(input, { root }); return r.ok ? { ok: true as const, canonicalJson: r.canonicalJson, digest: r.digest, effect: r.effect } : { ok: false as const, code: String(r.code), message: r.message }; } } } : {}) });
   if (!svc.ok) { process.stderr.write(`centcom-project-read: refused to start (${svc.code})\n`); process.exit(2); }
   const adapter = createMcpAdapter(svc.value, (m) => { process.stdout.write(JSON.stringify(m) + '\n'); });
   const split = createLineSplitter(MCP_MAX_LINE_BYTES, (l) => adapter.handleLine(l), () => process.stdout.write(JSON.stringify(errorOf(null, -32600, 'message too large')) + '\n'));

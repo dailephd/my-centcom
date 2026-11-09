@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROJECT_READ_LIMITS, PROJECT_READ_TOOLS, ProjectReadCapabilitySchema, type ProjectReadCapability } from '@my-centcom/contracts';
+import { PROJECT_READ_LIMITS, PROJECT_READ_TOOLS, PROJECT_PROPOSE_TOOLS, ProjectReadCapabilitySchema, type ProjectReadCapability } from '@my-centcom/contracts';
 import type { PairedAuthority } from '../projects/pairedAuthority.js';
 import type { SqliteLedger } from '../storage/sqliteLedger.js';
 import { materializeProjectView, purgeProjectViews, removeProjectView, verifyProjectView, type ProjectViewResult } from './projectViewService.js';
@@ -18,7 +18,7 @@ import { materializeProjectView, purgeProjectViews, removeProjectView, verifyPro
  * sweep() runs on a short timer owned by the composition root; between a ledger revocation and the next sweep the capability remains valid (bounded by sweepIntervalMs).
  */
 
-export type IssueDenied = 'RUN_UNKNOWN' | 'NOT_AUTHORIZED' | 'PROJECT_ROOT_INVALID' | 'WRITE_FAILED' | 'RUN_MISMATCH' | 'VIEW_UNAVAILABLE';
+export type IssueDenied = 'TOOLS_INVALID' | 'RUN_UNKNOWN' | 'NOT_AUTHORIZED' | 'PROJECT_ROOT_INVALID' | 'WRITE_FAILED' | 'RUN_MISMATCH' | 'VIEW_UNAVAILABLE';
 export type IssueResult =
   | { readonly ok: true; readonly capabilityId: string; readonly descriptorPath: string; readonly descriptorSha256: string; readonly expiresAt: string; readonly canonicalRoot: string; readonly view?: Extract<ProjectViewResult, { ok: true }> }
   | { readonly ok: false; readonly code: IssueDenied };
@@ -28,7 +28,8 @@ interface Active { viewId?: string; runId: string; principalId: string; projectI
 const ACTIVE_STATES = new Set(['STARTING', 'RUNNING', 'WAITING_AGENT_APPROVAL', 'QUEUED']);
 
 export interface ProjectReadIssuer {
-  issue(inv: { runId: string; projectId: string; pluginId: string; operationId: string; authorizationGrantId: string }, opts?: { lifetimeMs?: number }): IssueResult;
+  /** `proposeTool` is honoured ONLY from trusted composition after C03 authorized a PROPOSE grant for this run; a request can never set it. */
+  issue(inv: { runId: string; projectId: string; pluginId: string; operationId: string; authorizationGrantId: string }, opts?: { lifetimeMs?: number; proposeTool?: boolean }): IssueResult;
   revoke(runId: string): boolean;
   /** Re-checks every active capability against C03 and the clock; removes the ones that no longer hold. Returns the revoked capability ids. */
   sweep(): string[];
@@ -94,7 +95,7 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
       const capabilityId = `cap.${randomBytes(18).toString('base64url')}`;
       const cap: ProjectReadCapability = ProjectReadCapabilitySchema.parse({
         protocol: 'my-centcom.project-read/1', capabilityId, projectId: run.projectId, runId: run.runId, grantId: auth.grantId, canonicalRoot: view ? view.root : root,
-        issuedAt: new Date(issuedMs).toISOString(), expiresAt: new Date(issuedMs + lifetime).toISOString(), tools: [...PROJECT_READ_TOOLS], auditRequired: true,
+        issuedAt: new Date(issuedMs).toISOString(), expiresAt: new Date(issuedMs + lifetime).toISOString(), tools: opts?.proposeTool === true ? [...PROJECT_READ_TOOLS, ...PROJECT_PROPOSE_TOOLS] : [...PROJECT_READ_TOOLS], auditRequired: true,
         limits: { maxFileBytes: PROJECT_READ_LIMITS.maxFileBytes, maxReadBytes: PROJECT_READ_LIMITS.maxReadBytes, maxListEntries: PROJECT_READ_LIMITS.maxListEntries, maxRequests: PROJECT_READ_LIMITS.maxRequests, maxTotalResponseBytes: PROJECT_READ_LIMITS.maxTotalResponseBytes },
       });
       const text = JSON.stringify(cap);
