@@ -15,7 +15,7 @@ import type { QueuedRunLauncher } from '../transports/http/secureRoutes.js';
 import { createGitObserver, type GitObserver } from '../context/gitObservation.js';
 import { createProjectReadIssuer, PROJECT_READ_SWEEP_INTERVAL_MS, type ProjectReadIssuer } from '../context/projectReadIssuer.js';
 import { assessProjectReadAudit } from '../context/projectReadService.js';
-import { codexProjectReadMcpArgs, type CodexProjectReadMcp } from '../plugins/drivers/codexMcpConfig.js';
+import { CODEX_MCP_ONLY_MODEL, codexProjectReadMcpArgs, type CodexProjectReadMcp } from '../plugins/drivers/codexMcpConfig.js';
 import { PROJECT_READ_AUDIT_SUBDIR, PROJECT_READ_ENV_CAPABILITY } from '@my-centcom/contracts';
 import { redactText } from './evidenceRedaction.js';
 import { createWindowsJobSupervisor, type WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
@@ -262,7 +262,9 @@ export async function createProvisionedExecution(owners: {
         if (lstatSync(grantsDir).isSymbolicLink()) throw new ProvisionError('MCP_SERVER_UNAVAILABLE');
         grantRestrictedReadOnly(realpathSync.native(grantsDir)); // read-only for the agent identity: it can never write, replace or extend a capability
       }
-      issuerInst = owners.projectRead ?? createProjectReadIssuer({ ledger, authority, grantsDir, now });
+      const viewsRoot = join(projectRoot, '.switchyard-data', 'project-views');
+      if (owners.projectRead === undefined) { mkdirSync(viewsRoot, { recursive: true }); if (lstatSync(viewsRoot).isSymbolicLink()) throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); grantRestrictedReadOnly(realpathSync.native(viewsRoot)); } // read+execute only, inherited by each new view
+      issuerInst = owners.projectRead ?? createProjectReadIssuer({ ledger, authority, grantsDir, now, viewsRoot: realpathSync.native(viewsRoot) });
       const t = setInterval(() => { try { issuerInst?.sweep(); } catch { /* the next sweep retries; every request also re-verifies the descriptor */ } }, PROJECT_READ_SWEEP_INTERVAL_MS);
       if (typeof t.unref === 'function') t.unref();
     }
@@ -276,17 +278,20 @@ export async function createProvisionedExecution(owners: {
       const node = realpathSync.native(process.execPath);
       const staged = stageProjectReadAdapter(projectRoot); // digest-named, read+execute only for the restricted identity, never repaired if it differs
       if (!lstatSync(staged.serverScript).isFile() || !lstatSync(node).isFile()) throw new Error('not a file');
-      const catalog = stageMcpOnlyModelCatalog(projectRoot, realpathSync.native(stagedEntrypointOf(join(projectRoot, '.switchyard-data', 'agents'), build)));
+      const catalog = stageMcpOnlyModelCatalog(projectRoot, realpathSync.native(stagedEntrypointOf(join(projectRoot, '.switchyard-data', 'agents'), build)), CODEX_MCP_ONLY_MODEL);
       return { cfg: { nodeExecutable: node, serverScript: realpathSync.native(staged.serverScript), modelCatalog: realpathSync.native(catalog.path) }, closure: [...staged.files, catalog] };
     } catch { throw new ProvisionError('MCP_SERVER_UNAVAILABLE'); }
   }
-  const mcpRuns = new Map<string, { capabilityId: string; auditDir: string }>();
+  const mcpRuns = new Map<string, { capabilityId: string; auditDir: string; view?: { viewId: string; root: string; files: number; bytes: number; manifestSha256: string; omitted: Record<string, number> } }>();
+  const viewChecks = new Map<string, { ok: boolean; problems: readonly string[]; files: number; viewId: string; manifestSha256: string }>();
   /** Content-free MCP evidence: verified reads and refusals from the hash-chained audit, appended to the run's durable execution evidence. */
   function recordMcpEvidence(runId: string): void {
     const m = mcpRuns.get(runId);
     mcpRuns.delete(runId);
     if (!m) return;
     const note = (data: string): void => { try { ledger.appendExecutionEvidence(runId, { ts: iso(), kind: 'NOTE', data: data.slice(0, 1000), truncated: data.length > 1000 }); } catch { /* degraded evidence is reported by the caller's finish */ } };
+    const vc = viewChecks.get(runId); viewChecks.delete(runId);
+    if (m.view) note(`PROJECT_VIEW view=${m.view.viewId} files=${m.view.files} bytes=${m.view.bytes} manifest=${m.view.manifestSha256.slice(0, 16)} omitted=${Object.entries(m.view.omitted).map(([k, v]) => `${k}:${v}`).join(',') || '-'} integrityAtRelease=${vc ? (vc.ok ? 'VERIFIED' : 'FAILED:' + vc.problems.slice(0, 3).join('|')) : 'NOT_CHECKED'} removed=true`);
     let text = '';
     try { text = readFileSync(join(m.auditDir, `${m.capabilityId}.audit.jsonl`), 'utf8'); } catch { note(`MCP_PROJECT_READ capability=${m.capabilityId} audit=ABSENT (no tool call reached the adapter)`); return; }
     const a = assessProjectReadAudit({ auditText: text, capabilityId: m.capabilityId });
@@ -361,11 +366,11 @@ export async function createProvisionedExecution(owners: {
               const auditDir = join(childTemp as string, PROJECT_READ_AUDIT_SUBDIR); // inherits the restricted-writable, Low-integrity child scratch ACL
               mkdirSync(auditDir, { recursive: true });
               const realAudit = realpathSync.native(auditDir);
-              mcpRuns.set(inv.runId, { capabilityId: issued.capabilityId, auditDir: realAudit });
-              return { files: { [PROJECT_READ_ENV_CAPABILITY]: { path: issued.descriptorPath, sha256: issued.descriptorSha256 } } };
+              mcpRuns.set(inv.runId, { capabilityId: issued.capabilityId, auditDir: realAudit, ...(issued.view ? { view: { viewId: issued.view.viewId, root: issued.view.root, files: issued.view.files, bytes: issued.view.bytes, manifestSha256: issued.view.manifestSha256, omitted: { ...issued.view.omitted } } } : {}) });
+              return { files: { [PROJECT_READ_ENV_CAPABILITY]: { path: issued.descriptorPath, sha256: issued.descriptorSha256 } }, ...(issued.view ? { workingDirectory: issued.view.root } : {}) };
             } catch { issuer().revoke(inv.runId); return undefined; }
           },
-          release: (runId) => { try { issuer().revoke(runId); } finally { recordMcpEvidence(runId); } },
+          release: (runId) => { try { const vv = issuer().verifyView(runId); if (vv) viewChecks.set(runId, vv); issuer().revoke(runId); } finally { recordMcpEvidence(runId); } },
         },
       } : {}),
     });

@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import { CODEX_MCP_ONLY_MODEL as SELECTED_MODEL } from './codexModelCompatibility.js';
 import { PROJECT_READ_CODEX_SERVER_ID, PROJECT_READ_ENV_CAPABILITY, PROJECT_READ_TOOLS } from '@my-centcom/contracts';
 
 /**
@@ -27,11 +28,11 @@ export const CODEX_MCP_FORWARDED_ENV = [PROJECT_READ_ENV_CAPABILITY, 'TEMP'] as 
  *
  * This is a MODEL-VISIBLE restriction only: it removes tools from the list the model is offered. It does NOT revoke any operating-system permission of the Codex process.
  *
- * The model slug is PINNED because the tool surface is a property of the model catalog entry, not only of the feature flags: classic-tool-mode slugs (gpt-5.5) honour the flags below and
- * reduce to {request_user_input, apply_patch} (+ the three MCP tools and the MCP resource helpers), while code-mode slugs (gpt-5.6-*, gpt-6*) ship a JavaScript `exec` orchestration tool and
- * collaboration/sub-agent tools that no feature flag removes. An unreviewed slug therefore must never run this profile.
+ * The model slug comes from the reviewed compatibility registry (codexModelCompatibility.ts) because the tool surface is a property of the model catalog entry, not only of the feature flags:
+ * classic-tool-mode slugs honour the flags below, while code-mode slugs (gpt-5.6-*, gpt-6*) ship a JavaScript `exec` orchestration tool and collaboration/sub-agent tools that no feature flag removes;
+ * those are reduced only by the reviewed, digest-pinned catalogue override. An unreviewed slug must never run this profile. SECURITY DOES NOT DEPEND ON THIS FILTERING ALONE: see the run-scoped project view.
  */
-export const CODEX_MCP_ONLY_MODEL = 'gpt-5.5';
+export { CODEX_MCP_ONLY_MODEL } from './codexModelCompatibility.js'; // SW-077: chosen by the reviewed compatibility registry, never pinned here
 /** Feature flags turned OFF for the MCP-only profile: every built-in capability that reaches local resources, executes code, spawns agents or reaches the network. */
 export const CODEX_MCP_ONLY_DISABLED_FEATURES = [
   'shell_tool', 'unified_exec', 'view_image', 'goals', 'multi_agent', 'multi_agent_v2', 'image_generation', 'apps', 'plugins', 'browser_use', 'browser_use_external',
@@ -40,7 +41,7 @@ export const CODEX_MCP_ONLY_DISABLED_FEATURES = [
 
 export function codexMcpOnlyToolSurfaceArgs(): string[] {
   return [
-    '-c', `model=${toml(CODEX_MCP_ONLY_MODEL)}`,
+    '-c', `model=${toml(SELECTED_MODEL)}`,
     '-c', 'web_search="disabled"',
     // Built-in project READS that reach the model outside the MCP policy (measured, SW-075): AGENTS.md / AGENTS.override.md project documents and SKILL.md skill descriptions. Both are switched off.
     '-c', 'project_doc_max_bytes=0',

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PROJECT_READ_LIMITS, PROJECT_READ_TOOLS, ProjectReadCapabilitySchema, type ProjectReadCapability } from '@my-centcom/contracts';
 import type { PairedAuthority } from '../projects/pairedAuthority.js';
 import type { SqliteLedger } from '../storage/sqliteLedger.js';
+import { materializeProjectView, purgeProjectViews, removeProjectView, verifyProjectView, type ProjectViewResult } from './projectViewService.js';
 
 /**
  * C07 run-scoped project-read CAPABILITY ISSUER (SW-074, daemon side). The only writer of capability descriptors.
@@ -17,12 +18,12 @@ import type { SqliteLedger } from '../storage/sqliteLedger.js';
  * sweep() runs on a short timer owned by the composition root; between a ledger revocation and the next sweep the capability remains valid (bounded by sweepIntervalMs).
  */
 
-export type IssueDenied = 'RUN_UNKNOWN' | 'NOT_AUTHORIZED' | 'PROJECT_ROOT_INVALID' | 'WRITE_FAILED' | 'RUN_MISMATCH';
+export type IssueDenied = 'RUN_UNKNOWN' | 'NOT_AUTHORIZED' | 'PROJECT_ROOT_INVALID' | 'WRITE_FAILED' | 'RUN_MISMATCH' | 'VIEW_UNAVAILABLE';
 export type IssueResult =
-  | { readonly ok: true; readonly capabilityId: string; readonly descriptorPath: string; readonly descriptorSha256: string; readonly expiresAt: string; readonly canonicalRoot: string }
+  | { readonly ok: true; readonly capabilityId: string; readonly descriptorPath: string; readonly descriptorSha256: string; readonly expiresAt: string; readonly canonicalRoot: string; readonly view?: Extract<ProjectViewResult, { ok: true }> }
   | { readonly ok: false; readonly code: IssueDenied };
 
-interface Active { runId: string; principalId: string; projectId: string; pluginId: string; operationId: string; path: string; expiresAtMs: number }
+interface Active { viewId?: string; runId: string; principalId: string; projectId: string; pluginId: string; operationId: string; path: string; expiresAtMs: number }
 
 const ACTIVE_STATES = new Set(['STARTING', 'RUNNING', 'WAITING_AGENT_APPROVAL', 'QUEUED']);
 
@@ -34,12 +35,16 @@ export interface ProjectReadIssuer {
   activeCount(): number;
   /** Number of descriptors from a previous daemon incarnation removed when this issuer started. */
   readonly orphansPurged: number;
+  /** Number of run-scoped project views from a previous daemon incarnation removed when this issuer started (SW-077). */
+  readonly viewsPurged: number;
+  /** SW-077: re-verifies the run's project view against its manifest (exact file set, every digest). undefined when the run has no view. */
+  verifyView(runId: string): { ok: boolean; problems: readonly string[]; files: number; viewId: string; manifestSha256: string } | undefined;
 }
 
 /** The production sweep period (the composition root's timer uses this constant). Worst-case latency from a ledger revocation to descriptor removal is this period plus one sweep. */
 export const PROJECT_READ_SWEEP_INTERVAL_MS = 1000;
 
-export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: PairedAuthority; grantsDir: string; now?: () => number }): ProjectReadIssuer {
+export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: PairedAuthority; grantsDir: string; now?: () => number; viewsRoot?: string }): ProjectReadIssuer {
   const now = o.now ?? Date.now;
   mkdirSync(o.grantsDir, { recursive: true });
   const dir = realpathSync.native(o.grantsDir);
@@ -49,7 +54,11 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
   let orphansPurged = 0;
   try { for (const f of readdirSync(dir)) if (/^cap.[A-Za-z0-9_-]+.json(.tmp)?$/.test(f)) { try { unlinkSync(join(dir, f)); orphansPurged += 1; } catch { /* in use or already gone */ } } } catch { /* an unreadable directory has nothing to purge */ }
 
-  const remove = (a: Active): void => { try { unlinkSync(a.path); } catch { /* already gone */ } };
+  const viewsRoot = o.viewsRoot;
+  const viewMeta = new Map<string, string>(); // viewId -> manifest sha256
+  let viewsPurged = 0;
+  if (viewsRoot) { mkdirSync(viewsRoot, { recursive: true }); viewsPurged = purgeProjectViews(viewsRoot); }
+  const remove = (a: Active): void => { try { unlinkSync(a.path); } catch { /* already gone */ } if (viewsRoot && a.viewId) { removeProjectView(viewsRoot, a.viewId); viewMeta.delete(a.viewId); } };
 
   function canonicalRootOf(projectId: string): string | undefined {
     const root = o.ledger.getProjectRoot(projectId);
@@ -75,9 +84,16 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
       if (!root) return { ok: false, code: 'PROJECT_ROOT_INVALID' };
       const lifetime = Math.max(1000, Math.min(opts?.lifetimeMs ?? 10 * 60 * 1000, PROJECT_READ_LIMITS.maxLifetimeMs));
       const issuedMs = now();
+      // SW-077: the reader serves a private COPY of the policy-allowed material; the capability root is the view, never the original project.
+      let view: Extract<ProjectViewResult, { ok: true }> | undefined;
+      if (viewsRoot) {
+        const v = materializeProjectView({ sourceRoot: root, viewsRoot, projectId: run.projectId, runId: run.runId, grantId: auth.grantId, expiresAt: new Date(issuedMs + lifetime).toISOString(), now });
+        if (!v.ok) return { ok: false, code: 'VIEW_UNAVAILABLE' };
+        view = v; viewMeta.set(v.viewId, v.manifestSha256);
+      }
       const capabilityId = `cap.${randomBytes(18).toString('base64url')}`;
       const cap: ProjectReadCapability = ProjectReadCapabilitySchema.parse({
-        protocol: 'my-centcom.project-read/1', capabilityId, projectId: run.projectId, runId: run.runId, grantId: auth.grantId, canonicalRoot: root,
+        protocol: 'my-centcom.project-read/1', capabilityId, projectId: run.projectId, runId: run.runId, grantId: auth.grantId, canonicalRoot: view ? view.root : root,
         issuedAt: new Date(issuedMs).toISOString(), expiresAt: new Date(issuedMs + lifetime).toISOString(), tools: [...PROJECT_READ_TOOLS], auditRequired: true,
         limits: { maxFileBytes: PROJECT_READ_LIMITS.maxFileBytes, maxReadBytes: PROJECT_READ_LIMITS.maxReadBytes, maxListEntries: PROJECT_READ_LIMITS.maxListEntries, maxRequests: PROJECT_READ_LIMITS.maxRequests, maxTotalResponseBytes: PROJECT_READ_LIMITS.maxTotalResponseBytes },
       });
@@ -88,9 +104,9 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
         writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
         renameSync(tmp, path);
         try { chmodSync(path, 0o444); } catch { /* ACLs, not mode bits, protect the file on Windows */ }
-      } catch { return { ok: false, code: 'WRITE_FAILED' }; }
-      active.set(capabilityId, { runId: run.runId, principalId, projectId: run.projectId, pluginId: run.pluginId, operationId: run.operationId, path, expiresAtMs: issuedMs + lifetime });
-      return { ok: true, capabilityId, descriptorPath: path, descriptorSha256: createHash('sha256').update(text).digest('hex'), expiresAt: cap.expiresAt, canonicalRoot: root };
+      } catch { if (view && viewsRoot) removeProjectView(viewsRoot, view.viewId); return { ok: false, code: 'WRITE_FAILED' }; }
+      active.set(capabilityId, { ...(view ? { viewId: view.viewId } : {}), runId: run.runId, principalId, projectId: run.projectId, pluginId: run.pluginId, operationId: run.operationId, path, expiresAtMs: issuedMs + lifetime });
+      return { ok: true, capabilityId, descriptorPath: path, descriptorSha256: createHash('sha256').update(text).digest('hex'), expiresAt: cap.expiresAt, canonicalRoot: view ? view.root : root, ...(view ? { view } : {}) };
     },
     revoke(runId) {
       let any = false;
@@ -108,5 +124,10 @@ export function createProjectReadIssuer(o: { ledger: SqliteLedger; authority: Pa
     },
     activeCount: () => active.size,
     orphansPurged,
+    viewsPurged,
+    verifyView(runId) {
+      for (const a of active.values()) if (a.runId === runId && a.viewId && viewsRoot) { const m = viewMeta.get(a.viewId) ?? ''; return { ...verifyProjectView({ viewsRoot, viewId: a.viewId, expectedManifestSha256: m }), viewId: a.viewId, manifestSha256: m }; }
+      return undefined;
+    },
   };
 }

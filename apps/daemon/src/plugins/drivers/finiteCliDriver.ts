@@ -183,7 +183,7 @@ export function createFiniteCliDriver(config: {
    * The values pass through the host's trustedEnvironment validation (containment, pinned-file digest) like every other trusted value; the driver adds no new environment path.
    */
   runEnvironment?: {
-    resolve(inv: AuthorizedInvocation): { entries?: Readonly<Record<string, string>>; files?: Readonly<Record<string, { path: string; sha256: string }>> } | undefined;
+    resolve(inv: AuthorizedInvocation): { entries?: Readonly<Record<string, string>>; files?: Readonly<Record<string, { path: string; sha256: string }>>; /** SW-077: the agent process runs in THIS directory (a run-scoped project view) instead of the approved project root. */ workingDirectory?: string } | undefined;
     release(runId: string): void;
   };
   now?: () => number;
@@ -286,12 +286,14 @@ export function createFiniteCliDriver(config: {
       }
       let runTrusted = trustedEnvironment;
       let runEnvRelease: (() => void) | undefined;
+      let runCwd = inv.workingDirectory;
       if (config.runEnvironment) {
         const extra = (() => { try { return config.runEnvironment.resolve(inv); } catch { return undefined; } })();
         if (!extra || !trustedEnvironment) {
           entry.settled = settle({ kind: 'NOT_LAUNCHED', code: 'PROJECT_READ_UNAVAILABLE' });
           return receipt(inv);
         }
+        if (typeof extra.workingDirectory === 'string' && extra.workingDirectory.length > 0) runCwd = extra.workingDirectory;
         const release = config.runEnvironment.release;
         runEnvRelease = () => { try { release(inv.runId); } catch { /* best-effort: the capability also expires */ } };
         runTrusted = {
@@ -326,7 +328,7 @@ export function createFiniteCliDriver(config: {
       let host: ReturnType<typeof createBoundedProcessHost>;
       try {
         host = createBoundedProcessHost({
-          approvedProjectRoot: inv.workingDirectory,
+          approvedProjectRoot: runCwd,
           approvedExecutablePath: ins.record.executable.canonicalPath,
           approvedExecutableSha256: entry.plan.executableSha256,
           supervisor,
@@ -351,7 +353,7 @@ export function createFiniteCliDriver(config: {
         runId: inv.runId,
         executablePath: ins.record.executable.canonicalPath,
         args,
-        cwd: inv.workingDirectory,
+        cwd: runCwd,
         environment: { SystemRoot: systemRoot as string, TEMP: childTempDirectory, TMP: childTempDirectory },
         ...(stdinMode ? { stdinUtf8: prompt as string } : {}),
       });

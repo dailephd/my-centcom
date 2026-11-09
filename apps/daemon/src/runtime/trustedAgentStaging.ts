@@ -193,22 +193,34 @@ export function grantRestrictedReadOnly(dir: string): void {
 // from `codex debug models` of the staged, digest-pinned binary (an empty isolated CODEX_HOME, no network use), verified against a pinned digest of the result (an unreviewed
 // Codex catalogue refuses), written once into a digest-named directory and given READ+EXECUTE only to the restricted identity.
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
-export const MCP_ONLY_CATALOG = Object.freeze({ slug: 'gpt-5.5', sha256: '8d126462b03db5b6fa9cf933da0f65295a9de93480c7db0cd64ce0fedce56f24' });
+export interface McpOnlyCatalogReview { readonly slug: string; /** SHA-256 of the exact derived catalogue text */ readonly sha256: string; /** the ONLY fields changed from the vendor entry */ readonly overrides: Readonly<Record<string, unknown>> }
+export const MCP_ONLY_CATALOGS: Readonly<Record<string, McpOnlyCatalogReview>> = Object.freeze({
+  // SW-077: gpt-6.1-sol is a code-mode model: its vendor entry exposes a JavaScript exec tool and six collaboration/sub-agent tools that no feature flag removes. The reviewed derivation changes
+  // exactly four fields (asserted field by field against the vendor entry): tool_mode, multi_agent_version, apply_patch_tool_type, experimental_supported_tools.
+  'gpt-6.1-sol': Object.freeze({
+    slug: 'gpt-6.1-sol', sha256: '7e48bb068598b0919a40da93cb4638e0be05e915f6a22dc6b6205dc8b0f2f5d6',
+    overrides: Object.freeze({ apply_patch_tool_type: null, tool_mode: null, multi_agent_version: null, experimental_supported_tools: Object.freeze([]) as readonly unknown[] }),
+  }),
+});
 export interface StagedModelCatalog { readonly path: string; readonly sha256: string }
 const catalogCache = new Map<string, StagedModelCatalog>();
 
-/** Pure: the reviewed catalogue text for a `codex debug models` output. Throws CATALOG_UNREVIEWED if the entry is missing or the result is not the pinned digest. */
-export function deriveMcpOnlyCatalog(debugModelsJson: string): string {
+/** Pure: the reviewed catalogue text for a `codex debug models` output and a REVIEWED slug. Throws CATALOG_UNREVIEWED if the slug has no review, the entry is missing or the result is not the pinned digest. */
+export function deriveMcpOnlyCatalog(debugModelsJson: string, slug: string): string {
+  const review = Object.prototype.hasOwnProperty.call(MCP_ONLY_CATALOGS, slug) ? MCP_ONLY_CATALOGS[slug] : undefined;
+  if (!review) throw new Error('CATALOG_UNREVIEWED');
   let entry: Record<string, unknown> | undefined;
-  try { entry = ((JSON.parse(debugModelsJson) as { models?: Array<Record<string, unknown>> }).models ?? []).find((m) => m.slug === MCP_ONLY_CATALOG.slug); } catch { entry = undefined; }
+  try { entry = ((JSON.parse(debugModelsJson) as { models?: Array<Record<string, unknown>> }).models ?? []).find((m) => m.slug === slug); } catch { entry = undefined; }
   if (!entry) throw new Error('CATALOG_UNREVIEWED');
-  const text = JSON.stringify({ models: [{ ...entry, apply_patch_tool_type: null }] });
-  if (createHash('sha256').update(text, 'utf8').digest('hex') !== MCP_ONLY_CATALOG.sha256) throw new Error('CATALOG_UNREVIEWED');
+  const text = JSON.stringify({ models: [{ ...entry, ...review.overrides }] });
+  if (createHash('sha256').update(text, 'utf8').digest('hex') !== review.sha256) throw new Error('CATALOG_UNREVIEWED');
   return text;
 }
 
-export function stageMcpOnlyModelCatalog(projectRoot: string, codexExecutable: string): StagedModelCatalog {
-  const key = `${projectRoot}\0${codexExecutable}`.toLowerCase();
+export function stageMcpOnlyModelCatalog(projectRoot: string, codexExecutable: string, slug: string): StagedModelCatalog {
+  const review = Object.prototype.hasOwnProperty.call(MCP_ONLY_CATALOGS, slug) ? MCP_ONLY_CATALOGS[slug] : undefined;
+  if (!review) throw new Error('CATALOG_UNREVIEWED');
+  const key = `${projectRoot}\0${codexExecutable}\0${slug}`.toLowerCase();
   const cached = catalogCache.get(key);
   if (cached && existsSync(cached.path)) return cached;
   const base = join(projectRoot, '.switchyard-data', 'mcp-adapter');
@@ -216,8 +228,8 @@ export function stageMcpOnlyModelCatalog(projectRoot: string, codexExecutable: s
   mkdirSync(home, { recursive: true });
   const sysRoot = process.env.SystemRoot ?? 'C:\Windows';
   const out = execFileSync(codexExecutable, ['debug', 'models'], { env: { SystemRoot: sysRoot, CODEX_HOME: home }, windowsHide: true, shell: false, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-  const text = deriveMcpOnlyCatalog(out);
-  const dir = join(base, `catalog-${MCP_ONLY_CATALOG.sha256.slice(0, 16)}`);
+  const text = deriveMcpOnlyCatalog(out, slug);
+  const dir = join(base, `catalog-${review.sha256.slice(0, 16)}`);
   mkdirSync(dir, { recursive: true });
   if (lstatSync(dir).isSymbolicLink()) throw new Error('CATALOG_STAGE_LINK');
   const real = realpathSync.native(dir);
@@ -225,7 +237,7 @@ export function stageMcpOnlyModelCatalog(projectRoot: string, codexExecutable: s
   if (existsSync(f)) { if (lstatSync(f).isSymbolicLink() || readFileSync(f, 'utf8') !== text) throw new Error('CATALOG_STAGE_TAMPERED'); } else writeFileSync(f, text, { encoding: 'utf8', flag: 'wx' });
   if (readdirSync(real).join('|') !== 'models.json') throw new Error('CATALOG_STAGE_TAMPERED');
   execFileSync(join(sysRoot, 'System32', 'icacls.exe'), [real, '/grant', '*S-1-5-12:(OI)(CI)(RX)'], { windowsHide: true, shell: false, stdio: 'ignore', timeout: 30_000 });
-  const staged = { path: f, sha256: MCP_ONLY_CATALOG.sha256 };
+  const staged = { path: f, sha256: review.sha256 };
   catalogCache.set(key, staged);
   return staged;
 }

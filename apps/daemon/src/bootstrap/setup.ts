@@ -79,7 +79,7 @@ function grantRestrictedRead(dir: string): void {
 }
 
 /** A disposable Git project for the benign smoke operation, inside the project's runtime data (never the user's real repositories). */
-export function createScratchProject(dir: string): string {
+export function createScratchProject(dir: string, opts: { grantRestrictedRead?: boolean } = {}): string {
   mkdirSync(dir, { recursive: true });
   const git = findGit();
   const g = (...a: string[]) => execFileSync(git, a, { cwd: dir, windowsHide: true, shell: false, stdio: 'ignore' });
@@ -89,7 +89,8 @@ export function createScratchProject(dir: string): string {
     g('add', 'README.txt');
     g('-c', 'user.name=my-centcom-setup', '-c', 'user.email=setup@my-centcom.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'disposable project');
   }
-  grantRestrictedRead(dir);
+  // SW-077: fixtures that must prove the run-scoped view boundary create the project WITHOUT the restricted read grant (default unchanged: existing operators keep their behaviour).
+  if (opts.grantRestrictedRead !== false) grantRestrictedRead(dir);
   return realpathSync.native(dir);
 }
 
