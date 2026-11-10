@@ -55,6 +55,12 @@ export type CodingActionRequestV1 = z.infer<typeof CodingActionRequestV1Schema>;
 /** Distinct immutable coding deliveries; proposal-only never implies TEST. */
 export const CodingResultKindV1Schema = z.enum(['VERIFIED_CODING_RESULT', 'PROPOSAL_ONLY_UNVERIFIED']);
 export type CodingResultKindV1 = z.infer<typeof CodingResultKindV1Schema>;
+export const ModelExecutionModeSchema = z.enum(['STRICT_ISOLATED', 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY']);
+export type ModelExecutionMode = z.infer<typeof ModelExecutionModeSchema>;
+export const TRUSTED_CLI_WARNING = 'Trusted proposal-only CLI: Codex is a trusted local program. It can have your normal OS-level file and network access. The current shared restricted token does not isolate sibling credentials or other agent storage. MCP tool limits are product controls, not OS confidentiality. Only inspection and proposals are authorized; tests, application and commits are not.';
+export const TRUSTED_CLI_WARNING_VERSION = 'trusted-cli-proposal-v1';
+export const TrustedCliConsentRequestSchema = z.strictObject({ schemaVersion: z.literal(1), projectId: IdString, pluginId: IdString, operationId: IdString,
+  action: z.enum(['status', 'accept', 'revoke']), challenge: Sha256Hex.optional(), warningVersion: z.literal(TRUSTED_CLI_WARNING_VERSION).optional() });
 
 // ---- K-boot ------------------------------------------------------------------------------------------------------------------------------
 
@@ -135,6 +141,7 @@ export const CaptureRunRequestV1Schema = z.strictObject({
   operationId: IdString,
 });
 export type CaptureRunRequestV1 = z.infer<typeof CaptureRunRequestV1Schema>;
+export const CodingCaptureRunRequestV1Schema = CaptureRunRequestV1Schema.extend({ executionMode: ModelExecutionModeSchema.optional() });
 
 /** RUN_CLICK: a trusted local grant made the user's own Run click the per-run consent (read-only, verified operations only). */
 export const ConsentModeSchema = z.enum(['RUN_CLICK', 'LOCAL_CONFIRM']);

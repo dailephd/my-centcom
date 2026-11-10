@@ -10,6 +10,7 @@ import { applyProposal, recoverJournal, type ApplyFaults } from './changeApplier
 import { prepareRestrictedAccess, type TestExecutor } from '../runtime/testExecution.js';
 import type { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import { assertValidLifecycleTransition } from '@my-centcom/contracts';
+import { isTrustedProposalRun, type TrustedCliConsent } from '../projects/trustedCliConsent.js';
 
 /**
  * C05 CODING WORKFLOW (SW-080). The single trusted orchestration of:
@@ -28,6 +29,7 @@ import { assertValidLifecycleTransition } from '@my-centcom/contracts';
 export interface CodingWorkflowDeps {
   ledger: SqliteLedger;
   authority: CodingAuthority;
+  trustedCliConsent?: TrustedCliConsent;
   git: GitEvidenceService;
   tests: TestExecutor;
   telemetry?: ExecutionTelemetry;
@@ -52,6 +54,7 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 const ENVELOPE = /^cap\.[A-Za-z0-9_-]{16,64}\.[a-f0-9]{16}\.proposal\.json$/;
 
 export interface ApprovalView {
+  readonly executionMode: 'STRICT_ISOLATED' | 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY';
   readonly testExecutionAvailable: boolean;
   readonly diff: string; readonly target: string; readonly preimagesValid: boolean;
   readonly proposalId: string; readonly runId: string; readonly digest: string; readonly baseHead: string; readonly status: string; readonly summary: string;
@@ -59,6 +62,7 @@ export interface ApprovalView {
 }
 
 export class CodingWorkflowService {
+  get trustedCliConsent(): TrustedCliConsent | undefined { return this.d.trustedCliConsent; }
   async close(): Promise<void> { await this.d.tests.close(); }
   private readonly d: CodingWorkflowDeps;
   private readonly now: () => number;
@@ -144,13 +148,14 @@ export class CodingWorkflowService {
       const lines = (s: string): string[] => s === '' ? [] : s.replace(/\n$/, '').split('\n');
       return [`--- ${o.op === 'create' ? '/dev/null' : 'a/' + o.path}`, `+++ ${o.op === 'delete' ? '/dev/null' : 'b/' + (o.to ?? o.path)}`, `@@ -1,${lines(before).length} +1,${lines(after).length} @@`, ...lines(before).map((s) => '-' + s), ...lines(after).map((s) => '+' + s)].join('\n');
     }).join('\n') : 'Preimages changed; this proposal cannot be applied.';
-    return { testExecutionAvailable: this.testBoundaryAllows(p), diff, target: this.paths(p.proposalId).ws, preimagesValid: valid, proposalId: p.proposalId, runId: p.runId, digest: p.digest, baseHead: p.baseHead, status: this.copyProposal(principalId, proposalId) ? 'PROPOSAL_ONLY_UNVERIFIED' : p.status, summary: prop.summary, effect: JSON.parse(p.effectJson),
+    return { executionMode: isTrustedProposalRun(this.d.ledger, p.runId) ? 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY' : 'STRICT_ISOLATED', testExecutionAvailable: !isTrustedProposalRun(this.d.ledger, p.runId) && this.testBoundaryAllows(p), diff, target: this.paths(p.proposalId).ws, preimagesValid: valid, proposalId: p.proposalId, runId: p.runId, digest: p.digest, baseHead: p.baseHead, status: this.copyProposal(principalId, proposalId) ? 'PROPOSAL_ONLY_UNVERIFIED' : p.status, summary: prop.summary, effect: JSON.parse(p.effectJson),
       operations: prop.operations.map((o) => ({ op: o.op, path: o.path, ...(o.to ? { to: o.to } : {}), ...(o.preimageSha256 ? { preimageSha256: o.preimageSha256 } : {}), ...(o.contentSha256 ? { contentSha256: o.contentSha256 } : {}), contentBytes: o.contentBytes, ...(o.content !== undefined ? { content: o.content } : {}) })) };
   }
 
   /** ONE approval of ONE exact digest. Approval authorizes APPLY only; TEST, GIT_READ and COMMIT each require their own trusted action. */
   approve(i: { principalId: string; proposalId: string; shownDigest: string }): Step<{ grants: { apply: string } }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED');
     if (p.status !== 'SUBMITTED') return this.deny('NOT_PENDING', p.status);
     if (i.shownDigest !== p.digest) { this.ev(p, 'PROPOSAL', 'APPROVAL_REFUSED', 'DENIED', { code: 'DIGEST_MISMATCH' }); return this.deny('DIGEST_MISMATCH'); }
@@ -168,6 +173,7 @@ export class CodingWorkflowService {
   /** A separate deliberate action authorizes one fixed reviewed profile after apply. */
   authorizeTest(i: { principalId: string; proposalId: string; profileId: string }): Step<{ grantId: string }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     if (!this.testBoundaryAllows(p)) { this.ev(p, 'TEST', 'TEST_BOUNDARY_UNVERIFIED', 'DENIED', {}); return this.deny('TEST_BOUNDARY_UNVERIFIED'); }
     const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
@@ -180,6 +186,7 @@ export class CodingWorkflowService {
   /** Git evidence is separately authorized and read only. */
   authorizeGitRead(i: { principalId: string; proposalId: string }): Step<{ grantId: string }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
     const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
     if (!current.ok) return this.deny(current.code);
@@ -198,6 +205,7 @@ export class CodingWorkflowService {
   // ---- 3. apply --------------------------------------------------------------------------------------------------------------------------------
   apply(i: { principalId: string; proposalId: string; faults?: ApplyFaults }): Step<{ state: string; changed: readonly { path: string; sha256: string | null }[] }> | { ok: false; code: string; state: string; unrestored: readonly string[]; detail?: string } {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED');
     if (p.status !== 'APPROVED') return this.deny('NOT_APPROVED', p.status);
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'APPLY', scope: { proposalId: p.proposalId, digest: p.digest } }); // single use: spent here
@@ -226,6 +234,7 @@ export class CodingWorkflowService {
   // ---- 4. controlled test execution ------------------------------------------------------------------------------------------------------------
   async test(i: { principalId: string; proposalId: string; profileId: string; expectedMinTests: number }): Promise<Step<{ passed: boolean; reasons: readonly string[]; summary: unknown; treeSha256: string; testRunId: string }>> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     if (!this.testBoundaryAllows(p)) { this.ev(p, 'TEST', 'TEST_BOUNDARY_UNVERIFIED', 'DENIED', {}); return this.deny('TEST_BOUNDARY_UNVERIFIED'); }
     if (this.sealed(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
@@ -272,6 +281,7 @@ export class CodingWorkflowService {
   // ---- 5. independent Git verification ---------------------------------------------------------------------------------------------------------
   verify(i: { principalId: string; proposalId: string }): Step<{ evidence: GitEvidence }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'GIT_READ' });
     if (!auth.ok) return this.deny(auth.code);
@@ -285,6 +295,7 @@ export class CodingWorkflowService {
   /** The explicit act of a person: authorizes ONE commit of this exact proposal. Without it, commit() cannot run, whatever a model asked for. */
   authorizeCommit(i: { principalId: string; proposalId: string }): Step<{ grantId: string }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
     if (!current.ok) return this.deny(current.code);
@@ -295,6 +306,7 @@ export class CodingWorkflowService {
 
   commit(i: { principalId: string; proposalId: string }): Step<{ commit: string; parent: string; files: readonly string[] }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'COMMIT', scope: { proposalId: p.proposalId, digest: p.digest } }); // single use: spent here
@@ -320,6 +332,7 @@ export class CodingWorkflowService {
   /** Builds the raw summary ONLY from trusted records and stores it once. No sentence in it comes from the model. */
   finalize(i: { principalId: string; proposalId: string }): Step<{ result: CodingResultRow }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (isTrustedProposalRun(this.d.ledger, p.runId)) return this.deny('PROPOSAL_ONLY_MODE');
     const stored = this.copyResult(i.principalId, i.proposalId); if (stored) return { ok: true, result: stored };
     if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED_OR_CORRUPT');
     if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
@@ -369,6 +382,7 @@ export class CodingWorkflowService {
     if (!view?.preimagesValid || !root || this.d.git.headOf(root) !== p.baseHead) return this.deny('PROJECT_CHANGED');
     const run = this.d.ledger.getRunDetailForPrincipal(i.principalId, p.runId), capture = this.d.ledger.getCaptureByRun(i.principalId, p.runId);
     const text = ['my-centcom proposal — UNVERIFIED', 'outcome: PROPOSAL_ONLY_UNVERIFIED',
+      `execution mode: ${isTrustedProposalRun(this.d.ledger, p.runId) ? 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY; OS isolation NOT VERIFIED' : 'STRICT_ISOLATED'}`,
       'verification: NOT TESTED; NOT APPLIED; post-application Git evidence NOT COLLECTED; NOT COMMITTED',
       `proposal: ${p.proposalId}`, `proposal digest: ${p.digest}`, `run: ${p.runId}`, `project: ${p.projectId}`, `base head: ${p.baseHead}`,
       `instruction capture: ${capture?.captureId ?? 'direct input'}`, `instruction fingerprint: ${run?.fingerprint ?? 'unknown'}`, 'provenance: validated canonical proposal from the run-scoped, audited MCP propose_change tool',

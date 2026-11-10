@@ -4,7 +4,7 @@ import {
   BootstrapSessionRequestV1Schema, BootstrapSessionResponseV1Schema, CaptureRunRequestV1Schema, CaptureRunResponseV1Schema, CaptureStoreRequestV1Schema,
   CaptureStoreResponseV1Schema, ReturnRebindRequestV1Schema, ReturnReceiptRequestV1Schema, RunStatusResponseV1Schema, RunWaitRequestV1Schema, SCHEMA_VERSION_V1,
   WorkflowCurrentResponseV1Schema, WorkflowDismissRequestV1Schema, WorkflowPreferenceRequestV1Schema, WorkflowReadRequestV1Schema,
-  CodingReadRequestV1Schema, CodingActionRequestV1Schema,
+  CodingReadRequestV1Schema, CodingActionRequestV1Schema, CodingCaptureRunRequestV1Schema, TrustedCliConsentRequestSchema,
 } from '@my-centcom/contracts';
 import { z } from 'zod';
 import type { AuthenticatedPrincipal, PairedAuthority } from '../../projects/pairedAuthority.js';
@@ -13,6 +13,7 @@ import { WorkflowRefusal, type WorkflowService } from '../../runs/workflowServic
 import type { CodingWorkflowService } from '../../runs/codingWorkflowService.js';
 import type { SqliteLedger } from '../../storage/sqliteLedger.js';
 import { CodingAuthority } from '../../projects/codingAuthority.js';
+import { isTrustedProposalRun } from '../../projects/trustedCliConsent.js';
 import type { QueuedRunLauncher } from './secureRoutes.js';
 
 /**
@@ -37,6 +38,7 @@ export interface WorkflowRouteHelpers {
 
 export const WORKFLOW_BROWSER_PATHS = [
   '/v1/coding/:runId/status', '/v1/coding/:runId/proposal', '/v1/coding/:runId/action',
+  '/v1/coding/trusted-consent',
   '/v1/captures/:captureId/coding',
   '/v1/captures', '/v1/captures/:captureId/run', '/v1/workflow/current', '/v1/workflow/preference', '/v1/workflow/dismiss', '/v1/runs/:runId/wait',
   '/v1/returns/:returnId/receipt', '/v1/returns/:returnId/rebind',
@@ -61,6 +63,19 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
 }): void {
   const { authority, coordinator, workflow, launcher, h } = deps;
   if (deps.codingWorkflow) {
+    app.post('/v1/coding/trusted-consent', async (req, reply) => {
+      const p = h.authenticate(req, reply); if (!p) return reply;
+      const body = TrustedCliConsentRequestSchema.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
+      const i = body.data;
+      if (!authority.authorize(p.principalId, i.projectId, i.pluginId, i.operationId)) return h.fail(reply, 403, 'GRANT_DENIED');
+      const consent = (await deps.codingWorkflow!()).trustedCliConsent;
+      if (!consent) return h.fail(reply, 403, 'TRUSTED_CLI_UNAVAILABLE');
+      try {
+        const target = { principalId: p.principalId, origin: p.origin, projectId: i.projectId, pluginId: i.pluginId, operationId: i.operationId };
+        const state = i.action === 'status' ? consent.status(target) : consent.decide(target, i.action, i.challenge, i.warningVersion);
+        return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, ...state });
+      } catch { return h.fail(reply, 403, 'TRUSTED_CLI_CONSENT_MISMATCH'); }
+    });
     const request = CodingReadRequestV1Schema;
     for (const action of ['status', 'proposal'] as const) app.post(`/v1/coding/:runId/${action}`, async (req, reply) => {
       const p = h.authenticate(req, reply); if (!p) return reply;
@@ -82,6 +97,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
       const service = await deps.codingWorkflow!(); const view = service.describeForApproval(p.principalId, i.proposalId);
       if (!view || view.runId !== runId) return h.fail(reply, 404, 'NOT_FOUND');
       const run = deps.ledger.getRunDetailForPrincipal(p.principalId, runId)!;
+      if (isTrustedProposalRun(deps.ledger, runId) && !['proposal', 'reject'].includes(i.action)) return h.fail(reply, 403, 'PROPOSAL_ONLY_MODE');
       if (!authority.authorize(p.principalId, run.projectId, run.pluginId, run.operationId)) return h.fail(reply, 403, 'GRANT_DENIED');
       if (view.digest !== i.digest) return h.fail(reply, 409, 'STATE_CONFLICT');
       const oldAction = deps.ledger.readCodingActions(i.proposalId).find((a) => a.action === i.action);
@@ -170,13 +186,21 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
   app.post('/v1/captures/:captureId/coding', async (req, reply) => {
     const p = h.authenticate(req, reply); if (!p) return reply;
     if (!deps.codingWorkflow) return h.fail(reply, 404, 'NOT_FOUND');
-    const body = CaptureRunRequestV1Schema.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
+    const body = CodingCaptureRunRequestV1Schema.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
     const { captureId } = req.params as { captureId: string };
     if (!/^cap\.[a-f0-9]{32}$/.test(captureId)) return h.fail(reply, 404, 'CAPTURE_NOT_FOUND');
-    await deps.codingWorkflow();
+    const service = await deps.codingWorkflow();
+    const target = { principalId: p.principalId, origin: p.origin, projectId: body.data.projectId, pluginId: body.data.pluginId, operationId: body.data.operationId };
+    const mode = body.data.executionMode ?? 'STRICT_ISOLATED';
+    if (mode === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY') {
+      try { if (!service.trustedCliConsent?.status(target).enabled) return h.fail(reply, 403, 'TRUSTED_CLI_CONSENT_REQUIRED'); }
+      catch { return h.fail(reply, 403, 'TRUSTED_CLI_CONSENT_REQUIRED'); }
+    }
     try {
       const out = workflow.runCapture(p.principalId, captureId, body.data);
+      if (mode === 'STRICT_ISOLATED' && isTrustedProposalRun(deps.ledger, out.runId)) return h.fail(reply, 409, 'STATE_CONFLICT');
       if (out.launch && !out.duplicate) {
+        if (mode === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY') service.trustedCliConsent!.bind(target, out.runId);
         const codingAuthority = new CodingAuthority({ ledger: deps.ledger });
         const grants = (['INSPECT', 'PROPOSE'] as const).map((operation) => codingAuthority.grant({ principalId: p.principalId, projectId: body.data.projectId, runId: out.runId, operation, lifetimeMs: 15 * 60_000 }));
         if (grants.some((g) => !g.ok)) { codingAuthority.revokeRun(out.runId); return h.fail(reply, 403, 'GRANT_DENIED'); }

@@ -306,6 +306,40 @@ function captureDescription(c: NonNullable<WfView['capture']>): string[] {
   ];
 }
 
+let trustState: { key: string; scopeKey: string; challenge: string; warningVersion: 'trusted-cli-proposal-v1'; enabled: boolean } | undefined;
+let trustKey = '';
+const trustedMode = () => $<HTMLSelectElement>('model-mode').value === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY';
+function selectedTrustTarget() { return wf?.operations.find(x => opKey(x) === $<HTMLSelectElement>('wf-op').value); }
+async function refreshTrust() {
+  const o = selectedTrustTarget(); const key = o ? opKey(o) : '';
+  trustState = undefined;
+  $('trusted-cli').hidden = !trustedMode();
+  if (!o || !trustedMode()) return;
+  const r = await send({ type: 'TRUSTED_CONSENT', projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, action: 'status', userActivation: false });
+  if (!trustedMode() || opKey(selectedTrustTarget() ?? o) !== key) return;
+  const d = (r as unknown as { data?: { scopeKey: string; challenge: string; warningVersion: 'trusted-cli-proposal-v1'; enabled: boolean; warning: string; cliSha256: string } }).data;
+  if (r.ok && d) { trustState = { key, scopeKey: d.scopeKey, challenge: d.challenge, warningVersion: d.warningVersion, enabled: d.enabled }; show('trusted-warning', d.warning); show('trusted-status', (d.enabled ? 'Enabled with scoped consent' : 'Disabled - separate consent required') + '. CLI SHA-256: ' + d.cliSha256); }
+  else show('trusted-status', 'Unavailable - authenticated project/operation consent could not be read.');
+  $<HTMLButtonElement>('trusted-accept').disabled = !trustState || !input('trusted-ack').checked;
+  $<HTMLButtonElement>('trusted-revoke').disabled = !trustState?.enabled;
+  if (wf) renderWorkflow(wf);
+}
+async function decideTrust(action: 'accept' | 'revoke', activation: boolean) {
+  const o = selectedTrustTarget(), t = trustState;
+  if (!o || !t || t.key !== opKey(o) || !activation || (action === 'accept' && !input('trusted-ack').checked)) return;
+  const fresh = await send({ type: 'TRUSTED_CONSENT', projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, action: 'status', userActivation: false });
+  const d = (fresh as unknown as { data?: { scopeKey: string; challenge: string; warningVersion: string } }).data;
+  if (!fresh.ok || !d || d.scopeKey !== t.scopeKey || d.warningVersion !== t.warningVersion) { input('trusted-ack').checked = false; await refreshTrust(); show('trusted-status', 'Configuration changed. Review trust settings again.'); return; }
+  const r = await send({ type: 'TRUSTED_CONSENT', projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, action, challenge: d.challenge, warningVersion: t.warningVersion, userActivation: activation });
+  input('trusted-ack').checked = false;
+  await refreshTrust();
+  if (!r.ok) show('trusted-status', 'Consent refused. Review the current project and CLI again.');
+}
+$('model-mode').addEventListener('change', () => { trustState = undefined; trustKey = 'changed'; input('trusted-ack').checked = false; if (wf) renderWorkflow(wf); });
+$('wf-coding-mode').addEventListener('change', () => { if (wf) renderWorkflow(wf); });
+$('trusted-ack').addEventListener('change', () => { $<HTMLButtonElement>('trusted-accept').disabled = !trustState || !input('trusted-ack').checked; });
+$('trusted-accept').addEventListener('click', () => { void decideTrust('accept', navigator.userActivation.isActive); });
+$('trusted-revoke').addEventListener('click', () => { void decideTrust('revoke', navigator.userActivation.isActive); });
 function renderWorkflow(v: WfView): void {
   wf = v;
   if (!v.run) { codingView = undefined; $('coding-review').hidden = true; $('wf-primary').hidden = false; }
@@ -357,12 +391,17 @@ function renderWorkflow(v: WfView): void {
   $('wf-repair').hidden = v.phase === 'REPAIR'; // in REPAIR it is the primary action
   // Without the one-time setup the manual recovery controls are the only way in: show them (unless the user closed the section).
   if (v.phase === 'REPAIR' && !advancedTouched) ($('advanced') as HTMLDetailsElement).open = true;
+  const key = trustedMode() ? (selectedTrustTarget() ? opKey(selectedTrustTarget()!) : '') : '';
+  if (key !== trustKey) { trustKey = key; input('trusted-ack').checked = false; void refreshTrust(); }
+  if (trustedMode() && v.phase === 'CAPTURED') primary.disabled = !input('wf-coding-mode').checked || !trustState?.enabled || trustState.key !== key;
+
 }
 
 const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let wfInFlight = false;
 
 interface CodingProposalView {
+  executionMode?: string;
   testExecutionAvailable: boolean;
   proposalId: string; runId: string; digest: string; status: string; summary: string; diff: string; target: string; preimagesValid: boolean;
   actions: { action: string; result: { ok?: boolean; passed?: boolean; code?: string; state?: string; commit?: string; summary?: { tests: number; pass: number; fail: number }; evidence?: { match: boolean; changes?: { path: string }[] } } | null }[];
@@ -392,8 +431,10 @@ async function refreshCoding(runId: string): Promise<void> {
   codingView = p; $('coding-review').hidden = false; $('wf-primary').hidden = true; $('wf-copy').hidden = true;
   show('coding-status', `Coding workflow: ${p.status}`);
   show('coding-diff', p.diff);
+  if (p.executionMode === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY') show('coding-status', 'Trusted local CLI proposal - UNVERIFIED; tests not run. OS confidentiality isolation is not provided.');
   const done = (action: string) => p.actions.find((a) => a.action === action)?.result;
   codingAction = p.status === 'SUBMITTED' ? 'apply' : p.status === 'APPLIED' && !done('test') ? 'test' : done('test') && !done('git') ? 'git' : done('git') && !p.result ? 'finalize' : '';
+  if (p.executionMode === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY') codingAction = '';
   const effect = ({ apply: 'Copy Proposal ends with an untested proposal, without applying changes. Approve Changes separately applies the exact patch to a disposable clone; tests and commits require separate approval.', test: 'Execute the reviewed node-test-v1 profile in MXC. Synthetic engineering acceptance only; production isolation remains unverified.', git: 'Read Git status, diff and content digests to compare actual changes with the approved proposal.', finalize: 'Seal an immutable result from the recorded apply, test and Git evidence.' } as Record<string, string>)[codingAction] ?? 'Review the recorded outcome.';
   const outcomes = p.actions.map((a) => {
     const r = a.result; if (!r) return `${a.action}: pending or uncertain; it will not be retried automatically.`;
@@ -466,6 +507,8 @@ async function workflowLoop(): Promise<void> {
   }
 }
 
+
+
 const WF_BUTTONS = ['wf-primary', 'wf-rebind', 'wf-capture', 'wf-paste', 'wf-dismiss', 'wf-repair'];
 
 async function wfAct(message: Record<string, unknown>): Promise<WorkerReply | undefined> {
@@ -498,7 +541,7 @@ $('wf-primary').addEventListener('click', () => {
   if (v.phase === 'CAPTURED' && v.capture) {
     const o = v.operations.find((x) => opKey(x) === $<HTMLSelectElement>('wf-op').value);
     if (!o) { show('wf-detail', formatFailure(describeFailure({ operation: OPERATION_LABELS.RUN, code: 'OPERATION_NOT_SELECTED', component: 'PANEL' }))); return; }
-    void wfAct({ type: input('wf-coding-mode').checked ? 'RUN_CODING' : 'RUN', captureId: v.capture.captureId, projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, userActivation: activation });
+    void wfAct({ type: input('wf-coding-mode').checked ? (trustedMode() ? 'RUN_TRUSTED_CODING' : 'RUN_CODING') : 'RUN', captureId: v.capture.captureId, projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, userActivation: activation });
   } else if ((v.phase === 'RETURN_READY' || v.phase === 'INSERT_FAILED') && v.ret) {
     void wfAct({ type: 'INSERT_RETURN', returnId: v.ret.returnId, userActivation: activation });
   } else if (v.phase === 'REPAIR') {
@@ -507,6 +550,7 @@ $('wf-primary').addEventListener('click', () => {
 });
 
 $('wf-op').addEventListener('change', () => {
+  trustState = undefined; trustKey = 'changed'; if (wf) renderWorkflow(wf);
   const o = wf?.operations.find((x) => opKey(x) === $<HTMLSelectElement>('wf-op').value);
   if (o) void send({ type: 'SET_DEFAULT', projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId });
 });

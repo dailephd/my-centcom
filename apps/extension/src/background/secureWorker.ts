@@ -1,5 +1,6 @@
 import {
   PairCompleteResponseV1Schema,
+  TrustedCliConsentRequestSchema,
   PrepareIntentResponseV1Schema,
   RunStatusResponseV1Schema,
   RunDecisionResponseV1Schema,
@@ -101,6 +102,8 @@ export type PanelMessage =
   // SW-062 one-click workflow (the daemon holds the state; these carry ids, a tab id and a user-action flag only, never text)
   | { type: 'GET_WORKFLOW'; sinceVersion: number; waitMs: number }
   | { type: 'RUN'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
+  | { type: 'RUN_TRUSTED_CODING'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
+  | { type: 'TRUSTED_CONSENT'; projectId: string; pluginId: string; operationId: string; action: 'status' | 'accept' | 'revoke'; challenge?: string; warningVersion?: 'trusted-cli-proposal-v1'; userActivation: boolean }
   | { type: 'RUN_CODING'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
   | { type: 'CODING_STATUS'; runId: string }
   | { type: 'CODING_ACTION'; runId: string; proposalId: string; digest: string; action: 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize' | 'proposal'; userActivation: boolean }
@@ -152,6 +155,8 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   GET_DIAGNOSTICS: ['type'],
   GET_WORKFLOW: ['sinceVersion', 'type', 'waitMs'],
   RUN: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
+  TRUSTED_CONSENT: ['action', 'challenge', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation', 'warningVersion'],
+  RUN_TRUSTED_CODING: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
   RUN_CODING: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
   CODING_STATUS: ['runId', 'type'],
   CODING_ACTION: ['action', 'digest', 'proposalId', 'runId', 'type', 'userActivation'],
@@ -227,7 +232,7 @@ function parseMessage(raw: unknown): ParseOutcome {
   const expected = EXPECTED_KEYS[type as PanelMessage['type']];
   const issues: FieldIssue[] = [];
   const add = (field: string, reason: FieldReason | undefined): void => { if (reason !== undefined) issues.push({ field, reason }); };
-  for (const k of expected) if (!Object.prototype.hasOwnProperty.call(raw, k)) add(k, 'MISSING');
+  for (const k of expected) if (!(type === 'TRUSTED_CONSENT' && (k === 'challenge' || k === 'warningVersion')) && !Object.prototype.hasOwnProperty.call(raw, k)) add(k, 'MISSING');
   for (const k of Object.keys(raw)) if (!expected.includes(k)) add(k, 'UNEXPECTED_FIELD');
   const bad = (): ParseOutcome => ({ code: 'INVALID_FIELD', fields: sanitizeFieldIssues(issues) });
   if (issues.length > 0) return bad();
@@ -321,6 +326,15 @@ function parseMessage(raw: unknown): ParseOutcome {
       add('userActivation', boolIssue(raw.userActivation));
       return issues.length ? bad() : { m: { type, runId: raw.runId as string, proposalId: raw.proposalId as string, digest: raw.digest as string, action: raw.action as 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize' | 'proposal', userActivation: raw.userActivation as boolean } };
     }
+    case 'TRUSTED_CONSENT': {
+      const { type: ignored, userActivation, ...body } = raw;
+      const parsed = TrustedCliConsentRequestSchema.safeParse({ schemaVersion: 1, ...body });
+      add('userActivation', boolIssue(userActivation));
+      if (!parsed.success || issues.length) return bad();
+      const { schemaVersion: ignoredVersion, ...values } = parsed.data;
+      return { m: { type, ...values, userActivation: userActivation as boolean } };
+    }
+    case 'RUN_TRUSTED_CODING':
     case 'RUN_CODING':
     case 'RUN': {
       const { captureId, projectId, pluginId, operationId, userActivation } = raw;
@@ -1180,7 +1194,7 @@ async function codingCall(m: Extract<PanelMessage, { type: 'CODING_STATUS' | 'CO
   return { ok: true, type: 'CODING', data: r.json };
 }
 
-async function runSelected(m: Extract<PanelMessage, { type: 'RUN' | 'RUN_CODING' }>, corr: string): Promise<Reply> {
+async function runSelected(m: Extract<PanelMessage, { type: 'RUN' | 'RUN_CODING' | 'RUN_TRUSTED_CODING' }>, corr: string): Promise<Reply> {
   if (m.userActivation !== true) return fail('NO_USER_ACTION');
   const cur = await readCurrent(corr);
   if ('ok' in cur) return cur;
@@ -1198,7 +1212,7 @@ async function runSelected(m: Extract<PanelMessage, { type: 'RUN' | 'RUN_CODING'
     if (now.documentId !== c.binding.documentId || now.result.nonce !== c.binding.nonce) return fail('DOCUMENT_CHANGED');
   }
   // Idempotent at the daemon (keys derived from the capture id): a repeated click or a lost reply can never start a second run.
-  const r = await wcall(corr, `/v1/captures/${encodeURIComponent(m.captureId)}/${m.type === 'RUN_CODING' ? 'coding' : 'run'}`, { schemaVersion: SCHEMA_VERSION_V1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId });
+  const r = await wcall(corr, `/v1/captures/${encodeURIComponent(m.captureId)}/${m.type !== 'RUN' ? 'coding' : 'run'}`, { schemaVersion: SCHEMA_VERSION_V1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId, ...(m.type === 'RUN_TRUSTED_CODING' ? { executionMode: 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY' } : {}) });
   if ('ok' in r) return r;
   if (r.status !== 200 && r.status !== 202) return errorFrom(r);
   const p = CaptureRunResponseV1Schema.safeParse(r.json);
@@ -1391,6 +1405,12 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (busy) return fail('BUSY');
   busy = true;
   try {
+    if (m.type === 'TRUSTED_CONSENT') {
+      if (m.action !== 'status' && !m.userActivation) return fail('NO_USER_ACTION');
+      const r = await wcall(corr, '/v1/coding/trusted-consent', { schemaVersion: 1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId, action: m.action, ...(m.challenge ? { challenge: m.challenge } : {}), ...(m.warningVersion ? { warningVersion: m.warningVersion } : {}) });
+      if ('ok' in r) return r;
+      return r.status === 200 ? { ok: true, type: 'CODING', data: r.json } : errorFrom(r);
+    }
     if (m.type === 'PAIR') return await pair(m, corr);
     if (m.type === 'PREPARE') return await prepare(m, corr);
     if (m.type === 'CAPTURE') {
@@ -1407,7 +1427,7 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
     if (m.type === 'DISPATCH') return await dispatchCapture(m, corr);
     if (m.type === 'PREPARE_RETURN') return await prepareReturn(m, corr);
     if (m.type === 'INSERT_RETURN') return await insertReturn(m, corr);
-    if (m.type === 'RUN' || m.type === 'RUN_CODING') return await runSelected(m, corr);
+    if (m.type === 'RUN' || m.type === 'RUN_CODING' || m.type === 'RUN_TRUSTED_CODING') return await runSelected(m, corr);
     if (m.type === 'CODING_ACTION') return await codingCall(m, corr);
     if (m.type === 'REBIND_RETURN') return await rebindReturn(m, corr);
     if (m.type === 'SET_DEFAULT') return await setDefault(m, corr);

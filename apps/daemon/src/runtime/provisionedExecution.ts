@@ -26,6 +26,7 @@ import { createGitEvidence } from '../context/gitEvidence.js';
 import { createMxcTestExecutor } from './mxcExecution.js';
 import { syntheticSourceFingerprint } from './mxcIntegrity.js';
 import { modelExecutionReadiness } from './modelExecutionPolicy.js';
+import { TrustedCliConsent, isTrustedProposalRun } from '../projects/trustedCliConsent.js';
 import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
 import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageMcpOnlyModelCatalog, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
@@ -251,6 +252,7 @@ export async function createProvisionedExecution(owners: {
   syntheticTestAcceptance?: { sourceRoot: string; sourceSha256: string };
 }): Promise<ProvisionedExecution> {
   const { ledger, authority, now, projectRoot } = owners;
+  const trustedCliConsent = new TrustedCliConsent(ledger, now);
   const runtimeRoot = owners.runtimeRoot ?? join(projectRoot, '.switchyard-data');
   const active = profilesFor(owners.devSmokeProfiles === true);
   const telemetry = owners.telemetry ?? new ExecutionTelemetry(ledger, now);
@@ -335,7 +337,7 @@ export async function createProvisionedExecution(owners: {
   async function codingWorkflow(): Promise<CodingWorkflowService> {
     await ensureRuntime();
     if (!coding) {
-      coding = new CodingWorkflowService({ ledger, authority: new CodingAuthority({ ledger, now }),
+      coding = new CodingWorkflowService({ ledger, authority: new CodingAuthority({ ledger, now }), trustedCliConsent,
       git: createGitEvidence({ gitExecutablePath: findGit() }), tests: createMxcTestExecutor({ projectRoot, supervisor: mxcSupervisor!, tempBoundary: join(childTemp!, 'coding-tests'),
         ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined && owners.syntheticTestAcceptance ? { syntheticWorkspaceBoundary: join(runtimeRoot, 'coding-workspaces') } : {}) }), telemetry,
       prepareAccess: () => { /* MXC policies replace restricted-token ACL augmentation for TEST. */ },
@@ -434,6 +436,9 @@ export async function createProvisionedExecution(owners: {
       const dir = build ? stagedDirOf(agentsRoot, build.id) : undefined;
       const caFile = caEntry ? stagedCaFileOf(agentsRoot, caEntry) : undefined;
       const treeOk = (): boolean => (build && dir ? verifyTree(dir, build, { hashEntrypoint: false }).ok : true);
+      // Credentials remain in the existing isolated home. Unreviewed home
+      // configuration could add other MCP servers despite our reviewed flags.
+      const trustedConfigOk = (): boolean => !trustedEnvironment?.entries.CODEX_HOME || !existsSync(join(trustedEnvironment.entries.CODEX_HOME, 'config.toml'));
       const mcpPinned = mcp ? mcp.closure : [];
       const mcpOk = (): boolean => { try { return mcpPinned.every((f) => createHash('sha256').update(readFileSync(f.path)).digest('hex') === f.sha256); } catch { return false; } };
       const caOk = (): boolean => (caEntry && caFile ? verifyCaBundleFile(caFile, caEntry).ok : true);
@@ -443,7 +448,10 @@ export async function createProvisionedExecution(owners: {
       driver = Object.freeze({
         ...baseDriver,
         prepare: async (runId: string, operationId: string) => {
-          if (profile.projectReadMcp && !profile.scriptedModelOnly) return { ok: false as const, code: modelExecutionReadiness().code };
+          if (isTrustedProposalRun(ledger, runId)) {
+            if (!trustedCliConsent.authorize(runId)) return { ok: false as const, code: 'TRUSTED_CLI_CONSENT_REQUIRED' as const };
+            if (!trustedConfigOk()) return { ok: false as const, code: 'TRUSTED_CLI_CONFIG_UNREVIEWED' as const };
+          } else if (profile.projectReadMcp && !profile.scriptedModelOnly) return { ok: false as const, code: modelExecutionReadiness().code };
           if (!treeOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
           if (!caOk()) return { ok: false as const, code: 'CA_BUNDLE_CHANGED' as never };
           if (!mcpOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
@@ -451,7 +459,11 @@ export async function createProvisionedExecution(owners: {
           return r.ok ? { ok: true as const, plan: Object.freeze({ ...r.plan, ...(envNames ? { environmentNames: envNames } : {}), ...(pinnedFiles ? { pinnedFiles } : {}) }) } : r;
         },
         invoke: async (request: Parameters<typeof baseDriver.invoke>[0]) => {
-          if (profile.projectReadMcp && !profile.scriptedModelOnly) throw Object.assign(new Error(modelExecutionReadiness().code), { code: modelExecutionReadiness().code });
+          if (isTrustedProposalRun(ledger, request.runId)) {
+            if (!trustedCliConsent.authorize(request.runId)) throw Object.assign(new Error('TRUSTED_CLI_CONSENT_REQUIRED'), { code: 'TRUSTED_CLI_CONSENT_REQUIRED' });
+            if (!trustedConfigOk()) throw Object.assign(new Error('TRUSTED_CLI_CONFIG_UNREVIEWED'), { code: 'TRUSTED_CLI_CONFIG_UNREVIEWED' });
+            ledger.appendCodingEvent({ at: iso(), runId: request.runId, subjectKind: 'GRANT', subjectId: request.runId, event: 'TRUSTED_CLI_LAUNCH_AUTHORIZED', decision: 'ALLOWED', detail: { mode: 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY', identity: 'RESTRICTED_LOW_INTEGRITY', isolation: 'NOT_ISOLATED' } });
+          } else if (profile.projectReadMcp && !profile.scriptedModelOnly) throw Object.assign(new Error(modelExecutionReadiness().code), { code: modelExecutionReadiness().code });
           if (!treeOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
           if (!caOk()) throw Object.assign(new Error('CA_BUNDLE_CHANGED'), { code: 'CA_BUNDLE_CHANGED' });
           if (!mcpOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });

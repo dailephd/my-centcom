@@ -33,6 +33,14 @@
     </label>
     <button id="wf-primary" type="button" disabled>Run</button>
     <label><input id="wf-coding-mode" type="checkbox" style="width:auto"> Inspect and propose a code change (no changes applied)</label>
+    <label>CLI execution mode <select id="model-mode"><option value="STRICT_ISOLATED">Strict isolated (security readiness required)</option><option value="TRUSTED_LOCAL_CLI_PROPOSAL_ONLY">Trusted local CLI — proposal only</option></select></label>
+    <section id="trusted-cli" hidden aria-label="Trusted CLI consent">
+      <p id="trusted-warning">Trusted mode is disabled by default. Codex is a trusted local program and can have your normal OS-level file and network access. The current shared restricted token does not isolate sibling credentials or agent storage. MCP controls are not OS isolation. Only inspection and proposals are authorized.</p>
+      <div id="trusted-status" role="status">Disabled — separate consent required.</div>
+      <label><input id="trusted-ack" type="checkbox" style="width:auto"> I understand and accept this trust for the selected project, operation and pinned CLI.</label>
+      <button id="trusted-accept" type="button" disabled>Allow trusted proposals for 10 minutes</button>
+      <button id="trusted-revoke" type="button" disabled>Revoke trusted CLI consent</button>
+    </section>
     <section id="coding-review" hidden aria-label="Coding proposal review">
       <div id="coding-status" role="status" aria-live="polite"></div>
       <pre id="coding-detail" class="out"></pre>
