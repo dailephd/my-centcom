@@ -4,11 +4,13 @@ import { basename, isAbsolute, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createBoundedProcessHost, type ProcessObserver } from './boundedProcessHost.js';
 import type { WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
+import { TEST_PROFILES } from './testProfiles.js';
+export { TEST_PROFILES, type TestProfile } from './testProfiles.js';
 
 /**
  * C06 CONTROLLED TEST EXECUTION (SW-080). A model, a proposal or a project file can REQUEST a reviewed test profile by id; none of them can create executable authority.
  *
- *   - Profiles are CODE (this file). A profile fixes the executable name, the complete argument template and the timeout. There is no argument, flag, script path, working-directory
+ *   - Profiles are CODE (testProfiles.ts). A profile fixes the executable name, the complete argument template and the timeout. There is no argument, flag, script path, working-directory
  *     or environment value that any caller can supply. Adding a profile is a code review.
  *   - The executable is the trusted composition's pinned interpreter; its SHA-256 is verified by the bounded process host before every launch (tampering => EXECUTABLE_DIGEST_MISMATCH).
  *   - The process is created by the restricted-identity supervisor (Low integrity, restricted token, Job-supervised tree). The workspace is granted READ-only to that identity by the
@@ -17,11 +19,6 @@ import type { WindowsJobSupervisor } from './windows/windowsJobSupervisor.js';
  *     zero fail / cancelled / skipped / todo. Every dimension is returned so that a caller can see exactly why a run did not pass.
  */
 
-export interface TestProfile { readonly id: string; readonly description: string; readonly executableName: string; readonly args: readonly string[]; readonly timeoutMs: number }
-/** The ONLY profiles. `node --test` discovers `*.test.js` and `test/` files itself; the preserve-symlinks flags are the reviewed ones the restricted identity needs (it cannot lstat parents of the project). */
-export const TEST_PROFILES: Readonly<Record<string, TestProfile>> = Object.freeze({
-  'node-test-v1': Object.freeze({ id: 'node-test-v1', description: 'Node.js built-in test runner over the workspace, TAP summary', executableName: 'node.exe', args: Object.freeze(['--preserve-symlinks', '--preserve-symlinks-main', '--test', '--test-isolation=none', '--test-reporter=tap']), timeoutMs: 60_000 }),
-});
 
 export interface TestSummary { tests: number; pass: number; fail: number; cancelled: number; skipped: number; todo: number }
 export interface TestRunResult {
@@ -67,6 +64,8 @@ const sha = (b: string): string => createHash('sha256').update(b).digest('hex');
 const fileShaSync = (p: string): string => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 export interface TestExecutor {
+  readonly executionIdentity?: string;
+  cancel?(runId: string): Promise<boolean>;
   /** SHA-256 of the pinned interpreter (verified again by the process host before every launch). */
   executableSha256(): Promise<string>;
   run(i: { runId: string; profileId: string; workspaceRoot: string; tempDir: string; expectedMinTests: number; observer?: ProcessObserver }): Promise<TestRunResult | { readonly refused: string }>;

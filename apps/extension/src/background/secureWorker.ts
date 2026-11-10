@@ -103,7 +103,7 @@ export type PanelMessage =
   | { type: 'RUN'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
   | { type: 'RUN_CODING'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
   | { type: 'CODING_STATUS'; runId: string }
-  | { type: 'CODING_ACTION'; runId: string; proposalId: string; digest: string; action: 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize'; userActivation: boolean }
+  | { type: 'CODING_ACTION'; runId: string; proposalId: string; digest: string; action: 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize' | 'proposal'; userActivation: boolean }
   | { type: 'REBIND_RETURN'; returnId: string; tabId: number; userActivation: boolean }
   | { type: 'SET_DEFAULT'; projectId: string; pluginId: string; operationId: string }
   | { type: 'DISMISS'; captureId: string }
@@ -317,9 +317,9 @@ function parseMessage(raw: unknown): ParseOutcome {
       add('runId', strIssue(raw.runId, /^run\.[a-f0-9]{32}$/));
       add('proposalId', strIssue(raw.proposalId, /^prop\.[A-Za-z0-9_-]{16,64}$/));
       add('digest', strIssue(raw.digest, /^[a-f0-9]{64}$/));
-      add('action', strIssue(raw.action, /^(apply|reject|test|git|commit|finalize)$/));
+      add('action', strIssue(raw.action, /^(apply|reject|test|git|commit|finalize|proposal)$/));
       add('userActivation', boolIssue(raw.userActivation));
-      return issues.length ? bad() : { m: { type, runId: raw.runId as string, proposalId: raw.proposalId as string, digest: raw.digest as string, action: raw.action as 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize', userActivation: raw.userActivation as boolean } };
+      return issues.length ? bad() : { m: { type, runId: raw.runId as string, proposalId: raw.proposalId as string, digest: raw.digest as string, action: raw.action as 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize' | 'proposal', userActivation: raw.userActivation as boolean } };
     }
     case 'RUN_CODING':
     case 'RUN': {

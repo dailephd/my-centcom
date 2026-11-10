@@ -70,7 +70,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
       const service = await deps.codingWorkflow!();
       const detail = deps.ledger.getRunDetailForPrincipal(p.principalId, runId)!;
       const coding = deps.ledger.findCodingGrants(p.principalId, detail.projectId, runId, 'PROPOSE').length > 0;
-      const proposals = deps.ledger.findCodingProposalsByRun(runId).map((row) => ({ ...service.describeForApproval(p.principalId, row.proposalId), actions: deps.ledger.readCodingActions(row.proposalId), result: service.copyResult(p.principalId, row.proposalId) ?? null }));
+      const proposals = deps.ledger.findCodingProposalsByRun(runId).map((row) => ({ ...service.describeForApproval(p.principalId, row.proposalId), actions: deps.ledger.readCodingActions(row.proposalId), result: service.copyResult(p.principalId, row.proposalId) ?? null, proposalResult: service.copyProposal(p.principalId, row.proposalId) ?? null }));
       return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, runId, lifecycleState: run.lifecycleState, coding, proposals });
     });
     const effectRequest = CodingActionRequestV1Schema;
@@ -97,6 +97,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
       try {
         if (i.action === 'apply') { const a = service.approve({ ...identity, shownDigest: i.digest }); result = a.ok ? service.apply(identity) : a; }
         else if (i.action === 'reject') result = service.reject(p.principalId, i.proposalId);
+        else if (i.action === 'proposal') result = service.finalizeProposal({ ...identity, shownDigest: i.digest });
         else if (i.action === 'test') { const a = service.authorizeTest({ ...identity, profileId: 'node-test-v1' }); result = a.ok ? await service.test({ ...identity, profileId: 'node-test-v1', expectedMinTests: 1 }) : a; }
         else if (i.action === 'git') { const a = service.authorizeGitRead(identity); result = a.ok ? service.verify(identity) : a; }
         else if (i.action === 'commit') { const a = service.authorizeCommit(identity); result = a.ok ? service.commit(identity) : a; }

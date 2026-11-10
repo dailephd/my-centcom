@@ -112,6 +112,8 @@ export interface SecureDaemonOptions {
   devSmokeProfiles?: boolean;
   /** Trusted offline acceptance endpoint; honored only with devSmokeProfiles. Never accepted from HTTP or model arguments. */
   devMockResponsesPort?: number;
+  /** Exact source binding for trusted, non-sensitive offline fixture acceptance. */
+  syntheticTestAcceptance?: { sourceRoot: string; sourceSha256: string };
   /** 0 (ephemeral) .. 65535; loopback only. */
   port?: number;
   now?: () => number;
@@ -358,7 +360,8 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     const telemetry = new ExecutionTelemetry(ledger, now); // SW-068: one evidence recorder for provisioning, execution and the workflow view
     if (!options.createRunLauncher) provisionedRef = await createProvisionedExecution({ ledger, authority, coordinator, now, projectRoot: root,
       runtimeRoot: join(root, '.switchyard-data', 'execution', createHash('sha256').update(dataDir.toLowerCase()).digest('hex').slice(0, 24)), codingJournalRoot: join(dataDir, 'coding-journals'),
-      devSmokeProfiles: options.devSmokeProfiles === true, ...(options.devSmokeProfiles && options.devMockResponsesPort ? { devMockResponsesPort: options.devMockResponsesPort } : {}), telemetry });
+      devSmokeProfiles: options.devSmokeProfiles === true, ...(options.devSmokeProfiles && options.devMockResponsesPort ? { devMockResponsesPort: options.devMockResponsesPort } : {}),
+      ...(options.syntheticTestAcceptance ? { syntheticTestAcceptance: options.syntheticTestAcceptance } : {}), telemetry });
     const rawLauncher = options.createRunLauncher ? options.createRunLauncher({ ledger, authority, coordinator, now }) : provisionedRef?.launcher;
     // SW-062: execution is observed at its single port. Process internals stay with the C06 owner; this records what was asked and what answered.
     const launcher: QueuedRunLauncher | undefined = rawLauncher === undefined ? undefined : {
@@ -403,6 +406,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       close: async () => {
         if (closed) return;
         closed = true;
+        await provisionedRef?.close?.();
         operator?.close();
         try { await server.close(); } finally {
           ledger.close();

@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import type { CodingResultKindV1 } from '@my-centcom/contracts';
 
 /**
  * C09 durable ledger (B02-A). Sole owner of SQL and transactions.
@@ -7,7 +8,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 10;
+export const LEDGER_SCHEMA_VERSION = 11;
+export const MIGRATION_V11_SQL = `
+ALTER TABLE coding_results ADD COLUMN kind TEXT NOT NULL DEFAULT 'VERIFIED_CODING_RESULT' CHECK (kind IN ('VERIFIED_CODING_RESULT','PROPOSAL_ONLY_UNVERIFIED'));
+`;
 export const MIGRATION_V10_SQL = `
 CREATE TABLE coding_actions (proposal_id TEXT NOT NULL REFERENCES coding_proposals(proposal_id), action TEXT NOT NULL, digest TEXT NOT NULL, started_at TEXT NOT NULL, result_json TEXT, PRIMARY KEY(proposal_id, action));
 CREATE TRIGGER coding_actions_identity_immutable BEFORE UPDATE OF proposal_id, action, digest, started_at ON coding_actions BEGIN SELECT RAISE(ABORT, 'CODING_ACTION_IMMUTABLE'); END;
@@ -644,7 +648,7 @@ export interface CodingGrantRow {
 export interface CodingProposalRow {
   proposalId: string; runId: string; projectId: string; principalId: string; digest: string; baseHead: string; canonicalJson: string; effectJson: string; status: CodingProposalStatus; createdAt: string; statusAt: string;
 }
-export interface CodingResultRow { resultId: string; runId: string; principalId: string; proposalId: string; sha256: string; bytes: number; text: string; createdAt: string }
+export interface CodingResultRow { resultId: string; runId: string; principalId: string; proposalId: string; sha256: string; bytes: number; text: string; createdAt: string; kind: CodingResultKindV1 }
 export interface CodingEventRow { seq: number; at: string; runId: string; subjectKind: string; subjectId: string; event: string; decision: 'ALLOWED' | 'DENIED' | null; detailJson: string; prevSha256: string; recordSha256: string }
 export const CODING_CHAIN_GENESIS = sha256HexLocal('coding-events:genesis');
 function sha256HexLocal(s: string): string { return createHash('sha256').update(s).digest('hex'); }
@@ -695,6 +699,7 @@ export class SqliteLedger {
           if (from < 8) this.db.exec(MIGRATION_V8_SQL);
           if (from < 9) this.db.exec(MIGRATION_V9_SQL);
           if (from < 10) this.db.exec(MIGRATION_V10_SQL);
+          if (from < 11) this.db.exec(MIGRATION_V11_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -1556,18 +1561,19 @@ export class SqliteLedger {
   }
 
   /** The raw verified summary of a finished coding workflow, stored once and never changed (Copy Result serves exactly these bytes). */
-  insertCodingResult(r: { resultId: string; runId: string; principalId: string; proposalId: string; text: string; createdAtIso: string }): CodingResultRow | 'DUPLICATE' {
+  insertCodingResult(r: { resultId: string; runId: string; principalId: string; proposalId: string; text: string; createdAtIso: string; kind?: CodingResultRow['kind'] }): CodingResultRow | 'DUPLICATE' {
     const sha = sha256Hex(r.text); const bytes = Buffer.byteLength(r.text, 'utf8');
     try {
-      this.db.prepare('INSERT INTO coding_results (result_id, run_id, principal_id, proposal_id, text_sha256, text_bytes, text_content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(r.resultId, r.runId, r.principalId, r.proposalId, sha, bytes, r.text, r.createdAtIso);
+      this.db.prepare('INSERT INTO coding_results (result_id, run_id, principal_id, proposal_id, text_sha256, text_bytes, text_content, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.resultId, r.runId, r.principalId, r.proposalId, sha, bytes, r.text, r.createdAtIso, r.kind ?? 'VERIFIED_CODING_RESULT');
     } catch (e) { if (/UNIQUE/i.test(String((e as Error).message))) return 'DUPLICATE'; throw e; }
-    return { resultId: r.resultId, runId: r.runId, principalId: r.principalId, proposalId: r.proposalId, sha256: sha, bytes, text: r.text, createdAt: r.createdAtIso };
+    return { resultId: r.resultId, runId: r.runId, principalId: r.principalId, proposalId: r.proposalId, sha256: sha, bytes, text: r.text, createdAt: r.createdAtIso, kind: r.kind ?? 'VERIFIED_CODING_RESULT' };
   }
+  hasCodingResult(principalId: string, proposalId: string): boolean { return !!this.db.prepare('SELECT 1 FROM coding_results WHERE principal_id = ? AND proposal_id = ?').get(principalId, proposalId); }
 
   getCodingResultForPrincipal(principalId: string, proposalId: string): CodingResultRow | undefined {
     const r = this.db.prepare('SELECT * FROM coding_results WHERE proposal_id = ? AND principal_id = ?').get(proposalId, principalId) as Record<string, unknown> | undefined;
     if (!r) return undefined;
-    const row: CodingResultRow = { resultId: String(r.result_id), runId: String(r.run_id), principalId: String(r.principal_id), proposalId: String(r.proposal_id), sha256: String(r.text_sha256), bytes: Number(r.text_bytes), text: String(r.text_content), createdAt: String(r.created_at) };
+    const row: CodingResultRow = { resultId: String(r.result_id), runId: String(r.run_id), principalId: String(r.principal_id), proposalId: String(r.proposal_id), sha256: String(r.text_sha256), bytes: Number(r.text_bytes), text: String(r.text_content), createdAt: String(r.created_at), kind: r.kind as CodingResultRow['kind'] };
     return sha256Hex(row.text) === row.sha256 && Buffer.byteLength(row.text, 'utf8') === row.bytes ? row : undefined; // a row that fails its own digest is not served
   }
 

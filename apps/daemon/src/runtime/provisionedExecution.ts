@@ -23,7 +23,8 @@ import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import { CodingWorkflowService } from '../runs/codingWorkflowService.js';
 import { CodingAuthority } from '../projects/codingAuthority.js';
 import { createGitEvidence } from '../context/gitEvidence.js';
-import { createTestExecutor } from './testExecution.js';
+import { createMxcTestExecutor } from './mxcExecution.js';
+import { syntheticSourceFingerprint } from './mxcIntegrity.js';
 import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
 import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageMcpOnlyModelCatalog, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
@@ -187,6 +188,7 @@ export interface ProvisionActions {
 }
 
 export interface ProvisionedExecution extends ProvisionActions {
+  close?(): Promise<void>;
   codingWorkflow(): Promise<CodingWorkflowService>;
   /** Resolves operations that are provisioned, verified and enabled RIGHT NOW. Plugged into C03 next to the static catalog. */
   readonly resolve: OperationCatalog['resolve'];
@@ -243,6 +245,9 @@ export async function createProvisionedExecution(owners: {
   codingJournalRoot?: string;
   /** SW-074 DEV harness only (honored solely together with devSmokeProfiles): the loopback port of the scripted non-model endpoint for the mock-provider profile. */
   devMockResponsesPort?: number;
+  /** Trusted offline test composition only: exact disposable source manifest.
+   * Dev flags alone never enable TEST. Not accepted from HTTP or environment. */
+  syntheticTestAcceptance?: { sourceRoot: string; sourceSha256: string };
 }): Promise<ProvisionedExecution> {
   const { ledger, authority, now, projectRoot } = owners;
   const runtimeRoot = owners.runtimeRoot ?? join(projectRoot, '.switchyard-data');
@@ -256,6 +261,7 @@ export async function createProvisionedExecution(owners: {
   const retired = new Map<string, RunExecutor>(); // disabled plugins keep their executor ONLY so an in-flight run can still be cancelled
   const inflight = new Set<Promise<unknown>>();
   let supervisor: WindowsJobSupervisor | undefined;
+  let mxcSupervisor: WindowsJobSupervisor | undefined;
   let git: GitObserver | undefined;
   let childTemp: string | undefined;
   const invalidated: string[] = [];
@@ -329,14 +335,20 @@ export async function createProvisionedExecution(owners: {
     await ensureRuntime();
     if (!coding) {
       coding = new CodingWorkflowService({ ledger, authority: new CodingAuthority({ ledger, now }),
-      git: createGitEvidence({ gitExecutablePath: findGit() }), tests: createTestExecutor({ nodeExecutablePath: realpathSync.native(process.execPath), supervisor: supervisor! }), telemetry,
+      git: createGitEvidence({ gitExecutablePath: findGit() }), tests: createMxcTestExecutor({ projectRoot, supervisor: mxcSupervisor!, tempBoundary: join(childTemp!, 'coding-tests'),
+        ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined && owners.syntheticTestAcceptance ? { syntheticWorkspaceBoundary: join(runtimeRoot, 'coding-workspaces') } : {}) }), telemetry,
+      prepareAccess: () => { /* MXC policies replace restricted-token ACL augmentation for TEST. */ },
       workspacesRoot: join(runtimeRoot, 'coding-workspaces'), journalsRoot: owners.codingJournalRoot ?? join(runtimeRoot, 'coding-journals'),
-      testTempRoot: join(childTemp!, 'coding-tests'), ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined ? {
+      testTempRoot: join(childTemp!, 'coding-tests'), ...(owners.devSmokeProfiles === true && owners.devMockResponsesPort !== undefined && owners.syntheticTestAcceptance ? {
         offlineDisposableProjectsRoot: join(projectRoot, '.switchyard-dev', 'cache'),
         offlineDisposableRunAllowed: (runId: string) => {
           const principal = ledger.getRunOwnerPrincipalId(runId); const run = principal ? ledger.getRunDetailForPrincipal(principal, runId) : undefined;
           const selected = run ? ledger.listProvisionedOperations().find((p) => p.pluginId === run.pluginId && p.operationId === run.operationId && p.enabled) : undefined;
-          return selected !== undefined && active[selected.profileId]?.scriptedModelOnly === true;
+          try {
+            const original = run ? ledger.getProjectRoot(run.projectId) : undefined;
+            return selected !== undefined && active[selected.profileId]?.scriptedModelOnly === true && original === realpathSync.native(owners.syntheticTestAcceptance!.sourceRoot)
+              && syntheticSourceFingerprint(original) === owners.syntheticTestAcceptance!.sourceSha256;
+          } catch { return false; }
         },
       } : {}), now });
       coding.recover(ledger.findRecoverableCodingProposals());
@@ -355,6 +367,7 @@ export async function createProvisionedExecution(owners: {
       let built: { helperPath: string; helperSha256: string };
       try { built = mod.verifyBuild(); } catch { mod.buildSupervisor(); built = mod.verifyBuild(); }
       supervisor = createWindowsJobSupervisor({ helperPath: built.helperPath, helperSha256: built.helperSha256, executionIdentity: 'RESTRICTED_LOW_INTEGRITY' });
+      mxcSupervisor = createWindowsJobSupervisor({ helperPath: built.helperPath, helperSha256: built.helperSha256, executionIdentity: 'CALLER_TOKEN' });
     } catch (e) {
       if (e instanceof ProvisionError) throw e;
       throw new ProvisionError('HELPER_UNAVAILABLE');
@@ -513,6 +526,7 @@ export async function createProvisionedExecution(owners: {
   if (selections.length > 0) await rebuildCatalog();
 
   return {
+    close: async () => { await coding?.close(); },
     codingWorkflow,
     resolve: (op) => (op && disabledNow.has(keyOf(op.pluginId, op.operationId)) ? undefined : catalog.resolve(op)),
     invalidatedAtStartup: invalidated,

@@ -59,6 +59,7 @@ export interface ApprovalView {
 }
 
 export class CodingWorkflowService {
+  async close(): Promise<void> { await this.d.tests.close(); }
   private readonly d: CodingWorkflowDeps;
   private readonly now: () => number;
   constructor(d: CodingWorkflowDeps) { this.d = d; this.now = d.now ?? Date.now; }
@@ -78,6 +79,7 @@ export class CodingWorkflowService {
     return this.d.ledger.readCodingEvents({ subjectId: proposalId }).filter((e) => e.subjectKind === kind && e.event === event).pop();
   }
   private deny(code: CodingDenied | string, detail?: string): { ok: false; code: string; detail?: string } { return { ok: false, code, ...(detail ? { detail } : {}) }; }
+  private sealed(principalId: string, proposalId: string): boolean { return this.d.ledger.hasCodingResult(principalId, proposalId); }
   private testBoundaryAllows(p: CodingProposalRow): boolean {
     const scope = this.d.offlineDisposableProjectsRoot, project = this.liveRoot(p.projectId);
     if (!scope || !project || this.d.offlineDisposableRunAllowed?.(p.runId) !== true) return false;
@@ -142,13 +144,14 @@ export class CodingWorkflowService {
       const lines = (s: string): string[] => s === '' ? [] : s.replace(/\n$/, '').split('\n');
       return [`--- ${o.op === 'create' ? '/dev/null' : 'a/' + o.path}`, `+++ ${o.op === 'delete' ? '/dev/null' : 'b/' + (o.to ?? o.path)}`, `@@ -1,${lines(before).length} +1,${lines(after).length} @@`, ...lines(before).map((s) => '-' + s), ...lines(after).map((s) => '+' + s)].join('\n');
     }).join('\n') : 'Preimages changed; this proposal cannot be applied.';
-    return { testExecutionAvailable: this.testBoundaryAllows(p), diff, target: this.paths(p.proposalId).ws, preimagesValid: valid, proposalId: p.proposalId, runId: p.runId, digest: p.digest, baseHead: p.baseHead, status: p.status, summary: prop.summary, effect: JSON.parse(p.effectJson),
+    return { testExecutionAvailable: this.testBoundaryAllows(p), diff, target: this.paths(p.proposalId).ws, preimagesValid: valid, proposalId: p.proposalId, runId: p.runId, digest: p.digest, baseHead: p.baseHead, status: this.copyProposal(principalId, proposalId) ? 'PROPOSAL_ONLY_UNVERIFIED' : p.status, summary: prop.summary, effect: JSON.parse(p.effectJson),
       operations: prop.operations.map((o) => ({ op: o.op, path: o.path, ...(o.to ? { to: o.to } : {}), ...(o.preimageSha256 ? { preimageSha256: o.preimageSha256 } : {}), ...(o.contentSha256 ? { contentSha256: o.contentSha256 } : {}), contentBytes: o.contentBytes, ...(o.content !== undefined ? { content: o.content } : {}) })) };
   }
 
   /** ONE approval of ONE exact digest. Approval authorizes APPLY only; TEST, GIT_READ and COMMIT each require their own trusted action. */
   approve(i: { principalId: string; proposalId: string; shownDigest: string }): Step<{ grants: { apply: string } }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED');
     if (p.status !== 'SUBMITTED') return this.deny('NOT_PENDING', p.status);
     if (i.shownDigest !== p.digest) { this.ev(p, 'PROPOSAL', 'APPROVAL_REFUSED', 'DENIED', { code: 'DIGEST_MISMATCH' }); return this.deny('DIGEST_MISMATCH'); }
     const liveAuthority = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
@@ -169,7 +172,7 @@ export class CodingWorkflowService {
     if (!this.testBoundaryAllows(p)) { this.ev(p, 'TEST', 'TEST_BOUNDARY_UNVERIFIED', 'DENIED', {}); return this.deny('TEST_BOUNDARY_UNVERIFIED'); }
     const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
     if (!current.ok) return this.deny(current.code);
-    if (this.copyResult(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
+    if (this.sealed(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
     const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'TEST', scope: { proposalId: p.proposalId, profileId: i.profileId }, lifetimeMs: 15 * 60_000 });
     return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
   }
@@ -186,6 +189,7 @@ export class CodingWorkflowService {
 
   reject(principalId: string, proposalId: string): Step {
     const p = this.own(principalId, proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (this.sealed(principalId, proposalId)) return this.deny('RESULT_SEALED');
     if (!this.d.ledger.transitionCodingProposal(p.proposalId, ['SUBMITTED', 'APPROVED'], 'REJECTED', this.iso())) return this.deny('NOT_PENDING', p.status);
     this.d.authority.revokeRun(p.runId); this.ev(p, 'PROPOSAL', 'REJECTED', 'ALLOWED', {});
     return { ok: true };
@@ -194,6 +198,7 @@ export class CodingWorkflowService {
   // ---- 3. apply --------------------------------------------------------------------------------------------------------------------------------
   apply(i: { principalId: string; proposalId: string; faults?: ApplyFaults }): Step<{ state: string; changed: readonly { path: string; sha256: string | null }[] }> | { ok: false; code: string; state: string; unrestored: readonly string[]; detail?: string } {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED');
     if (p.status !== 'APPROVED') return this.deny('NOT_APPROVED', p.status);
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'APPLY', scope: { proposalId: p.proposalId, digest: p.digest } }); // single use: spent here
     if (!auth.ok) { this.ev(p, 'APPLY', 'APPLY_REFUSED', 'DENIED', { code: auth.code }); return this.deny(auth.code); }
@@ -223,6 +228,7 @@ export class CodingWorkflowService {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     if (!this.testBoundaryAllows(p)) { this.ev(p, 'TEST', 'TEST_BOUNDARY_UNVERIFIED', 'DENIED', {}); return this.deny('TEST_BOUNDARY_UNVERIFIED'); }
+    if (this.sealed(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'TEST', scope: { proposalId: p.proposalId, profileId: i.profileId } });
     if (!auth.ok) { this.ev(p, 'TEST', 'TEST_REFUSED', 'DENIED', { code: auth.code }); return this.deny(auth.code); }
     const { ws } = this.paths(p.proposalId); const root = realpathSync.native(ws);
@@ -237,7 +243,7 @@ export class CodingWorkflowService {
       this.d.ledger.reserveIntent({ runId: testRunId, principalId: i.principalId, requestId: 'req.' + testRunId, idempotencyKey: 'idem.' + testRunId, fingerprint: sha(testRunId), projectId: p.projectId, pluginId: 'plugin.coding', operationId: 'op.test',
         promptText: 'coding test of ' + p.proposalId, states: [{ state: 'CREATED', reason: 'CODING_TEST' }, { state: 'RUNNING', reason: 'CODING_TEST' }], nowIso: this.iso() });
       handle = this.d.telemetry.begin({ runId: testRunId, driver: 'coding.test', outputProfile: null, pluginId: 'plugin.coding', operationId: 'op.test', executableSha256: await this.d.tests.executableSha256(), manifestFingerprint: sha(i.profileId),
-        config: { profile: i.profileId, identity: 'RESTRICTED_LOW_INTEGRITY', workspace: 'run-scoped clone, read-only', temp: 'task-owned' }, prompt: '' });
+        config: { profile: i.profileId, identity: this.d.tests.executionIdentity ?? 'RESTRICTED_LOW_INTEGRITY', workspace: 'run-scoped clone, read-only', temp: 'task-owned' }, prompt: '' });
     }
     const res = await this.d.tests.run({ runId: testRunId, profileId: i.profileId, workspaceRoot: root, tempDir, expectedMinTests: i.expectedMinTests, ...(handle ? { observer: handle.observer } : {}) });
     const finishTestLifecycle = (passed: boolean): void => {
@@ -259,7 +265,7 @@ export class CodingWorkflowService {
     const passed = res.passed && unchanged;
     finishTestLifecycle(passed);
     const reasons = unchanged ? res.reasons : [...res.reasons, 'WORKSPACE_CHANGED_DURING_TEST'];
-    this.ev(p, 'TEST', 'TEST_FINISHED', passed ? 'ALLOWED' : 'DENIED', { passed, profile: i.profileId, testRunId, outcome: res.outcome, exit: res.exitCode, tests: res.summary?.tests ?? -1, pass: res.summary?.pass ?? -1, fail: res.summary?.fail ?? -1, tree: pre.evidence.treeSha256, reasons: reasons.join(',').slice(0, 200) });
+    this.ev(p, 'TEST', 'TEST_FINISHED', passed ? 'ALLOWED' : 'DENIED', { passed, profile: i.profileId, testRunId, identity: res.identity, outcome: res.outcome, exit: res.exitCode, tests: res.summary?.tests ?? -1, pass: res.summary?.pass ?? -1, fail: res.summary?.fail ?? -1, tree: pre.evidence.treeSha256, reasons: reasons.join(',').slice(0, 200) });
     return { ok: true, passed, reasons, summary: res.summary, treeSha256: pre.evidence.treeSha256, testRunId };
   }
 
@@ -282,13 +288,14 @@ export class CodingWorkflowService {
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     const current = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
     if (!current.ok) return this.deny(current.code);
-    if (this.copyResult(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
+    if (this.sealed(i.principalId, p.proposalId)) return this.deny('RESULT_SEALED');
     const g = this.d.authority.grant({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'COMMIT', scope: { proposalId: p.proposalId, digest: p.digest }, lifetimeMs: 10 * 60_000 });
     return g.ok ? { ok: true, grantId: g.grantId } : this.deny(g.code);
   }
 
   commit(i: { principalId: string; proposalId: string }): Step<{ commit: string; parent: string; files: readonly string[] }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED');
     if (p.status !== 'APPLIED') return this.deny('NOT_APPLIED', p.status);
     const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'COMMIT', scope: { proposalId: p.proposalId, digest: p.digest } }); // single use: spent here
     if (!auth.ok) { this.ev(p, 'COMMIT', 'COMMIT_REFUSED', 'DENIED', { code: auth.code }); return this.deny(auth.code); }
@@ -314,6 +321,7 @@ export class CodingWorkflowService {
   finalize(i: { principalId: string; proposalId: string }): Step<{ result: CodingResultRow }> {
     const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
     const stored = this.copyResult(i.principalId, i.proposalId); if (stored) return { ok: true, result: stored };
+    if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED_OR_CORRUPT');
     if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return this.deny('NOT_APPLIED', p.status);
     if (this.d.ledger.readCodingActions(p.proposalId).some((a) => a.action !== 'finalize' && a.result === null)) return this.deny('ACTION_UNCERTAIN');
     const run = this.d.ledger.getRunDetailForPrincipal(i.principalId, p.runId);
@@ -334,6 +342,7 @@ export class CodingWorkflowService {
       `git evidence: ${gv ? `match=${gv.match} headUnchanged=${gv.headUnchanged} unexpected=${gv.unexpected} missing=${gv.missing} mismatched=${gv.mismatched} tree=${gv.tree} diff=${gv.diff} (event ${gv.seq})` : 'not verified'}`,
       `commit: ${cm ? `${cm.commit} (parent ${cm.parent}, event ${cm.seq})` : 'NOT COMMITTED'}`,
       'workspace: run-scoped clone; the original project was not modified',
+      ...(t.identity === 'MXC_PROCESS_CONTAINER_SYNTHETIC' ? ['acceptance scope: SYNTHETIC_ENGINEERING_INTEGRATION; production TEST isolation NOT VERIFIED'] : []),
     ];
     const text = lines.join('\n') + '\n';
     const row = this.d.ledger.insertCodingResult({ resultId: `cres.${b64(18)}`, runId: p.runId, principalId: i.principalId, proposalId: p.proposalId, text, createdAtIso: this.iso() });
@@ -342,12 +351,42 @@ export class CodingWorkflowService {
   }
 
   /** The exact stored bytes, and only to the owner. */
-  copyResult(principalId: string, proposalId: string): CodingResultRow | undefined { return this.d.ledger.getCodingResultForPrincipal(principalId, proposalId); }
+  copyResult(principalId: string, proposalId: string): CodingResultRow | undefined { const r = this.d.ledger.getCodingResultForPrincipal(principalId, proposalId); return r?.kind === 'VERIFIED_CODING_RESULT' ? r : undefined; }
+  copyProposal(principalId: string, proposalId: string): CodingResultRow | undefined { const r = this.d.ledger.getCodingResultForPrincipal(principalId, proposalId); return r?.kind === 'PROPOSAL_ONLY_UNVERIFIED' ? r : undefined; }
+
+  /** A terminal, immutable proposal snapshot. No apply/test/Git/commit authority
+   * is issued, consumed or inferred from copying it. */
+  finalizeProposal(i: { principalId: string; proposalId: string; shownDigest: string }): Step<{ result: CodingResultRow }> {
+    const p = this.own(i.principalId, i.proposalId); if (!p) return this.deny('PROPOSAL_UNKNOWN');
+    if (i.shownDigest !== p.digest) return this.deny('DIGEST_MISMATCH');
+    const previous = this.copyProposal(i.principalId, i.proposalId); if (previous) return { ok: true, result: previous };
+    if (this.sealed(i.principalId, i.proposalId)) return this.deny('RESULT_SEALED_OR_CORRUPT');
+    if (p.status !== 'SUBMITTED') return this.deny('NOT_PENDING', p.status);
+    const auth = this.d.authority.authorize({ principalId: i.principalId, projectId: p.projectId, runId: p.runId, operation: 'PROPOSE' });
+    if (!auth.ok) return this.deny(auth.code);
+    if (this.d.ledger.readCodingActions(p.proposalId).some(a => a.action !== 'proposal' && a.result === null)) return this.deny('ACTION_UNCERTAIN');
+    const view = this.describeForApproval(i.principalId, p.proposalId), root = this.liveRoot(p.projectId);
+    if (!view?.preimagesValid || !root || this.d.git.headOf(root) !== p.baseHead) return this.deny('PROJECT_CHANGED');
+    const run = this.d.ledger.getRunDetailForPrincipal(i.principalId, p.runId), capture = this.d.ledger.getCaptureByRun(i.principalId, p.runId);
+    const text = ['my-centcom proposal — UNVERIFIED', 'outcome: PROPOSAL_ONLY_UNVERIFIED',
+      'verification: NOT TESTED; NOT APPLIED; post-application Git evidence NOT COLLECTED; NOT COMMITTED',
+      `proposal: ${p.proposalId}`, `proposal digest: ${p.digest}`, `run: ${p.runId}`, `project: ${p.projectId}`, `base head: ${p.baseHead}`,
+      `instruction capture: ${capture?.captureId ?? 'direct input'}`, `instruction fingerprint: ${run?.fingerprint ?? 'unknown'}`, 'provenance: validated canonical proposal from the run-scoped, audited MCP propose_change tool',
+      'files and preimages:', ...view.operations.map(o => `  ${o.op} ${o.path}${o.to ? ' -> ' + o.to : ''} preimage=${o.preimageSha256 ?? 'NEW_FILE'} content=${o.contentSha256 ?? 'UNCHANGED_OR_DELETED'}`),
+      'exact proposed diff:', view.diff, 'This proposal does not authorize applying, executing tests, creating a commit or submitting a ChatGPT message.', ''].join('\n');
+    if (Buffer.byteLength(text, 'utf8') > 60000) return this.deny('PROPOSAL_COPY_TOO_LARGE');
+    this.ev(p, 'PROPOSAL', 'PROPOSAL_ONLY_SEALED', 'ALLOWED', { digest: p.digest, verification: 'UNVERIFIED', bytes: Buffer.byteLength(text) });
+    const row = this.d.ledger.insertCodingResult({ resultId: `cres.${b64(18)}`, runId: p.runId, principalId: i.principalId, proposalId: p.proposalId, text, kind: 'PROPOSAL_ONLY_UNVERIFIED', createdAtIso: this.iso() });
+    if (row === 'DUPLICATE') { const stored = this.copyProposal(i.principalId, p.proposalId); return stored ? { ok: true, result: stored } : this.deny('RESULT_UNAVAILABLE'); }
+    return { ok: true, result: row };
+  }
 
   /** Transport preflight: rejected requests cannot reserve a later legitimate effect. Lifecycle guards remain independently enforced by each operation. */
   actionReady(principalId: string, proposalId: string, action: string): boolean {
     const p = this.own(principalId, proposalId); if (!p) return false;
-    if (action !== 'finalize' && action !== 'git' && this.copyResult(principalId, proposalId)) return false;
+    if (action === 'proposal') return !!this.copyProposal(principalId, proposalId) || (p.status === 'SUBMITTED' && !this.sealed(principalId, proposalId));
+    if (this.sealed(principalId, proposalId) && !this.copyResult(principalId, proposalId)) return false;
+    if (action !== 'finalize' && action !== 'git' && this.sealed(principalId, proposalId)) return false;
     if (action === 'apply') return p.status === 'SUBMITTED';
     if (action === 'reject') return p.status === 'SUBMITTED' || p.status === 'APPROVED';
     if (p.status !== 'APPLIED' && p.status !== 'COMMITTED') return false;

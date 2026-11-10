@@ -53,14 +53,14 @@ const intent = (over = {}) => ({
 });
 
 describe('B02-A SQLite ledger (C09)', () => {
-  it('initializes the current schema version (10 since SW-082) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
+  it('initializes the current schema version (11 since SW-088) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
     const p = dbPath('schema.db');
     const l = L(p);
     l.close();
     const l2 = L(p);
     l2.close();
     const raw = R(p);
-    assert.equal(LEDGER_SCHEMA_VERSION, 10, 'SW-082 durable coding dispatch receipts; a further bump must update this oracle deliberately');
+    assert.equal(LEDGER_SCHEMA_VERSION, 11, 'SW-088 typed immutable proposal results; a further bump must update this oracle deliberately');
     assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
     assert.equal(raw.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
     const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);

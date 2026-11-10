@@ -50,8 +50,11 @@ export type NativeResponseV1 = z.infer<typeof NativeResponseV1Schema>;
 
 /** Coding effects name a stored proposal and its exact reviewed identity; executable and command arguments are never accepted. */
 export const CodingReadRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1) });
-export const CodingActionRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/), digest: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['apply', 'reject', 'test', 'git', 'commit', 'finalize']) });
+export const CodingActionRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/), digest: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['apply', 'reject', 'test', 'git', 'commit', 'finalize', 'proposal']) });
 export type CodingActionRequestV1 = z.infer<typeof CodingActionRequestV1Schema>;
+/** Distinct immutable coding deliveries; proposal-only never implies TEST. */
+export const CodingResultKindV1Schema = z.enum(['VERIFIED_CODING_RESULT', 'PROPOSAL_ONLY_UNVERIFIED']);
+export type CodingResultKindV1 = z.infer<typeof CodingResultKindV1Schema>;
 
 // ---- K-boot ------------------------------------------------------------------------------------------------------------------------------
 

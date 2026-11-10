@@ -367,6 +367,7 @@ interface CodingProposalView {
   proposalId: string; runId: string; digest: string; status: string; summary: string; diff: string; target: string; preimagesValid: boolean;
   actions: { action: string; result: { ok?: boolean; passed?: boolean; code?: string; state?: string; commit?: string; summary?: { tests: number; pass: number; fail: number }; evidence?: { match: boolean; changes?: { path: string }[] } } | null }[];
   result: { text: string; sha256: string; bytes: number } | null;
+  proposalResult: { text: string; sha256: string; bytes: number; kind: 'PROPOSAL_ONLY_UNVERIFIED' } | null;
 }
 let codingView: CodingProposalView | undefined;
 let codingAction = '';
@@ -383,7 +384,7 @@ async function refreshCoding(runId: string): Promise<void> {
       show('coding-status', `Coding agent: ${data.lifecycleState}. No valid proposal is available.`);
       show('coding-detail', 'No implementation, test or commit has been authorized. Agent output is not a verified coding result.');
       show('coding-diff', ''); show('coding-result', '');
-      for (const id of ['coding-primary', 'coding-reject', 'coding-copy']) $(id).hidden = true;
+      for (const id of ['coding-primary', 'coding-reject', 'coding-copy', 'coding-copy-proposal']) $(id).hidden = true;
       $<HTMLButtonElement>('coding-commit').disabled = true;
     }
     return;
@@ -393,7 +394,7 @@ async function refreshCoding(runId: string): Promise<void> {
   show('coding-diff', p.diff);
   const done = (action: string) => p.actions.find((a) => a.action === action)?.result;
   codingAction = p.status === 'SUBMITTED' ? 'apply' : p.status === 'APPLIED' && !done('test') ? 'test' : done('test') && !done('git') ? 'git' : done('git') && !p.result ? 'finalize' : '';
-  const effect = ({ apply: 'Apply only the exact patch below. Tests and commits require separate approval.', test: 'Execute the reviewed node-test-v1 profile against the disposable clone using the restricted process host.', git: 'Read Git status, diff and content digests to compare actual changes with the approved proposal.', finalize: 'Seal an immutable result from the recorded apply, test and Git evidence.' } as Record<string, string>)[codingAction] ?? 'Review the recorded outcome.';
+  const effect = ({ apply: 'Copy Proposal ends with an untested proposal, without applying changes. Approve Changes separately applies the exact patch to a disposable clone; tests and commits require separate approval.', test: 'Execute the reviewed node-test-v1 profile in MXC. Synthetic engineering acceptance only; production isolation remains unverified.', git: 'Read Git status, diff and content digests to compare actual changes with the approved proposal.', finalize: 'Seal an immutable result from the recorded apply, test and Git evidence.' } as Record<string, string>)[codingAction] ?? 'Review the recorded outcome.';
   const outcomes = p.actions.map((a) => {
     const r = a.result; if (!r) return `${a.action}: pending or uncertain; it will not be retried automatically.`;
     if (r.ok === false) return `${a.action}: refused (${r.code ?? 'unknown reason'}).`;
@@ -405,10 +406,13 @@ async function refreshCoding(runId: string): Promise<void> {
   const primary = $<HTMLButtonElement>('coding-primary');
   primary.hidden = !codingAction; primary.disabled = codingBusy || (codingAction === 'apply' && !p.preimagesValid) || (codingAction === 'test' && !p.testExecutionAvailable) || p.actions.some((a) => a.result === null);
   primary.textContent = ({ apply: 'Approve Changes', test: 'Authorize Tests (node-test-v1)', git: 'Authorize Git Evidence', finalize: 'Review Result' } as Record<string, string>)[codingAction] ?? '';
-  if (codingAction === 'test' && !p.testExecutionAvailable) show('coding-status', 'Tests blocked: isolation from agent storage is not verified. No test process will be launched.');
+  if (codingAction === 'test' && !p.testExecutionAvailable) show('coding-status', 'Tests blocked: production MXC security verification is incomplete (native capability review and off-host UDP). No test process will be launched.');
   $('coding-reject').hidden = p.status !== 'SUBMITTED';
   $<HTMLButtonElement>('coding-commit').disabled = codingBusy || done('test')?.passed !== true || done('git')?.evidence?.match !== true || !!p.result || p.status === 'COMMITTED';
   $('coding-copy').hidden = !p.result; show('coding-result', p.result?.text ?? '');
+  $('coding-copy-proposal').hidden = p.status !== 'SUBMITTED' && !p.proposalResult;
+  $<HTMLButtonElement>('coding-copy-proposal').disabled = codingBusy || (!p.proposalResult && !p.preimagesValid);
+  if (p.proposalResult) { show('coding-status', 'Proposal only — UNVERIFIED. No changes applied, tests run or commit created.'); show('coding-result', p.proposalResult.text); }
   if (codingActionFailure?.runId === p.runId) show('coding-status', codingActionFailure.text);
 }
 async function actCoding(action: string): Promise<void> {
@@ -424,6 +428,21 @@ async function actCoding(action: string): Promise<void> {
 $('coding-primary').addEventListener('click', () => { if (codingAction) void actCoding(codingAction); });
 $('coding-reject').addEventListener('click', () => { void actCoding('reject'); });
 $('coding-commit').addEventListener('click', () => { void actCoding('commit'); });
+$('coding-copy-proposal').addEventListener('click', () => {
+  const p = codingView; if (!p || codingBusy) return;
+  const activation = navigator.userActivation.isActive;
+  const raw = (async () => {
+    if (!p.proposalResult) {
+      const sealed = await send({ type: 'CODING_ACTION', runId: p.runId, proposalId: p.proposalId, digest: p.digest, action: 'proposal', userActivation: activation });
+      if (!sealed.ok) throw new Error('Proposal unavailable');
+    }
+    const r = await send({ type: 'CODING_STATUS', runId: p.runId });
+    const result = (r as unknown as { data?: { proposals?: CodingProposalView[] } }).data?.proposals?.find(v => v.proposalId === p.proposalId)?.proposalResult;
+    if (!r.ok || !result || result.kind !== 'PROPOSAL_ONLY_UNVERIFIED' || await sha256Hex(result.text) !== result.sha256 || new TextEncoder().encode(result.text).length !== result.bytes) throw new Error('Proposal integrity failed');
+    return new Blob([result.text], { type: 'text/plain' });
+  })();
+  void writePlainClipboard(raw).then(() => refreshCoding(p.runId).then(() => show('coding-status', 'Copied raw proposal — UNVERIFIED; no tests or commit.')), () => show('coding-status', 'Copy failed; the proposal remains available.'));
+});
 $('coding-copy').addEventListener('click', () => {
   const p = codingView; if (!p?.result) return;
   const verified = send({ type: 'CODING_STATUS', runId: p.runId }).then(async (r) => {
