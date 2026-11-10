@@ -243,6 +243,11 @@ export class WorkflowService {
     return { schemaVersion: SCHEMA_VERSION_V1, operations, preferred, capture, run, ret };
   }
 
+  /** Meaningful durable-state revision. Observation time is deliberately absent: quiet health does not manufacture activity. */
+  revision(principalId:string, snapshot = this.current(principalId)): string {
+    return sha(JSON.stringify([snapshot, snapshot.run ? this.ledger.activityCursor(snapshot.run.runId) : null]));
+  }
+
   /** Authenticated, principal-scoped projection of durable lifecycle, process and coding evidence.
    * Only fixed vocabulary is exposed from coding records; never detailJson, paths, patches or model text.
    * Process text has already been redacted before persistence; redact again and remove terminal markup.
@@ -262,7 +267,7 @@ export class WorkflowService {
     const index = (id: string) => id[0] === 'L' ? 0 : id[0] === 'E' ? 1 : 2;
     const fresh = all.filter(e => Number(e.id.slice(2)) > (since[index(e.id)] ?? 0));
     fresh.sort((a,b) => a.ts.localeCompare(b.ts) || a.id[0]!.localeCompare(b.id[0]!) || Number(a.id.slice(2))-Number(b.id.slice(2)));
-    return { schemaVersion: 1, runId, cursor: rows.cursor, collectedAt: this.iso(), daemonVersion: '0.3.0-sw097',
+    return { schemaVersion: 1, runId, cursor: rows.cursor, collectedAt: this.iso(), daemonVersion: '0.3.0-sw097-r1',
       phase: run.lifecycleState, startedAt: run.createdAt, truncated: fresh.length > 80 || rows.truncated, events: fresh.slice(-80) };
   }
 

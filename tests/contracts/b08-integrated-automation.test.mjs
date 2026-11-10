@@ -81,7 +81,7 @@ function writeConfig(over = {}, macSecret = secret) {
 const BUNDLE = buildSync({ entryPoints: [path.join(ext, 'src', 'background', 'secureWorker.ts')], bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'silent' }).outputFiles[0].text;
 
 function makeWorker(opts = {}) {
-  const st = { listener: undefined, clicked: undefined, tabs: new Map(), injections: [], lastError: undefined, panelsOpened: 0 };
+  const st = { listener: undefined, clicked: undefined, tabs: new Map(), injections: [], lastError: undefined, panelsOpened: 0, requests: [], offline: false };
   const runtimeApi = {
     id: EXT_ID,
     getURL: (p) => `${ORIGIN}/${String(p).replace(/^\//, '')}`,
@@ -120,7 +120,15 @@ function makeWorker(opts = {}) {
     },
   };
   // Chromium attaches the exact extension Origin to the worker's JSON POSTs; Node's fetch does not, so the boundary adds it (and nothing else).
-  const browserFetch = (url, init = {}) => { const { cache: _c, credentials: _cr, ...rest } = init; return fetch(url, { ...rest, headers: { ...(init.headers ?? {}), origin: ORIGIN } }); };
+  const browserFetch = async (url, init = {}) => {
+    const { cache: _c, credentials: _cr, ...rest } = init;
+    const body=JSON.parse(init.body??'{}'), record={path:new URL(url).pathname,watch:body.watchOnly===true,started:Date.now(),requestBytes:Buffer.byteLength(init.body??'')}; st.requests.push(record);
+    if(st.offline)throw new TypeError('network unavailable');
+    if(st.gate)await st.gate;
+    if(st.activityUnavailable && record.path.endsWith('/activity'))return new Response('{}',{status:503});
+    const response=await fetch(url,{...rest,headers:{...(init.headers??{}),origin:ORIGIN}});
+    record.elapsedMs=Date.now()-record.started;record.responseBytes=Buffer.byteLength(await response.clone().text());return response;
+  };
   const sandbox = { chrome, fetch: browserFetch, URL, AbortSignal, TextDecoder, TextEncoder, Response, crypto: globalThis.crypto, Date, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout };
   vm.createContext(sandbox);
   vm.runInContext(BUNDLE, sandbox);
@@ -269,6 +277,16 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.equal(fs.readFileSync(dbFile).includes(Buffer.from('Summarise README')), false, 'the capture is encrypted at rest');
   });
 
+  it('SW-097-R1 authenticated idle with no run/history stays CONNECTED; concurrent panels share one bounded conditional wait', async()=>{
+    const v=await w.workflow();assert.equal(v.daemonHealth.state,'CONNECTED');assert.equal(v.run,null);
+    const diag=await w.send({type:'GET_DIAGNOSTICS'});assert.match(diag.text,/connection=CONNECTED/);
+    const start=w.st.requests.length, launchesBefore=launches();
+    const [a,b]=await Promise.all([w.workflow(1800,v.version),w.workflow(1800,v.version)]);
+    const requests=w.st.requests.slice(start);assert.equal(requests.length,1,JSON.stringify(requests));
+    assert.equal(requests[0].watch,true);assert.ok(requests[0].elapsedMs>=1300);assert.ok(requests[0].responseBytes<400);
+    assert.equal(a.version,v.version);assert.equal(b.version,v.version);assert.equal(a.daemonHealth.state,'CONNECTED');assert.equal(launches(),launchesBefore);
+  });
+
   it('SW-097 exact preview approval preserves code bytes; mismatches, size, stale binding and edits fail closed', async () => {
     const v=await w.workflow(), captureId=v.capture.captureId;
     const original=v.capture.text;
@@ -300,9 +318,28 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     const { v, seen } = await w.until(['RETURN_READY', 'FAILED', 'UNKNOWN']);
     assert.equal(v.phase, 'RETURN_READY', seen.join('>'));
     assert.equal(v.ret.text, EXPECTED); assert.equal(v.ret.sha256, sha(EXPECTED));
+    assert.equal(v.daemonHealth.state,'CONNECTED');
+    const diag=await w.send({type:'GET_DIAGNOSTICS'});assert.match(diag.text,/processStatus=Completed - exit code 0/);assert.match(diag.text,/processEvidence=OBSERVED/);
     returnId = v.ret.returnId;
     assert.equal(runs(), 1); assert.equal(launches(), 1, 'exactly one process launch for three clicks');
     assert.deepEqual(raw("SELECT reason FROM run_events WHERE run_id=? AND state='QUEUED'", runId), [{ reason: 'USER_RUN_CLICK' }]);
+  });
+
+  it('SW-097-R1 disconnect retains STALE process facts; bounded recovery restores authenticated health and cursor without relaunch', {timeout:90000}, async()=>{
+    const before=await w.workflow(),cursor=before.activity.cursor,launchCount=launches();
+    w.st.activityUnavailable=true;const staleHistory=await w.workflow();assert.equal(staleHistory.daemonHealth.state,'CONNECTED');assert.equal(staleHistory.daemonHealth.activityFreshness,'STALE');
+    assert.match((await w.send({type:'GET_DIAGNOSTICS'})).text,/connection=CONNECTED.*activityFreshness=STALE/);w.st.activityUnavailable=false;
+    const historyRecovered=await w.workflow(1800,staleHistory.version);assert.equal(historyRecovered.daemonHealth.activityFreshness,'OBSERVED');
+    w.st.offline=true;
+    const offline=await w.workflow();assert.equal(offline.daemonHealth.state,'DISCONNECTED');assert.equal(offline.daemonHealth.activityFreshness,'STALE');
+    const diag=await w.send({type:'GET_DIAGNOSTICS'});assert.match(diag.text,/connection=DISCONNECTED/);assert.match(diag.text,/processStatus=Completed - exit code 0/);assert.match(diag.text,/processEvidence=STALE/);
+    const start=Date.now(),count=w.st.requests.length;
+    await w.workflow(500,offline.version);assert.ok(Date.now()-start>=450);assert.equal(w.st.requests.length,count,'no retry before recovery deadline');
+    w.st.offline=false;let release;w.st.gate=new Promise(r=>{release=r;});const recovering=w.workflow();
+    await sleep(50);const reconnectDiag=await w.send({type:'GET_DIAGNOSTICS'});assert.match(reconnectDiag.text,/connection=RECONNECTING/);release();w.st.gate=undefined;
+    const recovered=await recovering;assert.equal(recovered.daemonHealth.state,'CONNECTED');assert.equal(recovered.activity.cursor,cursor);assert.equal(launches(),launchCount);
+    const n=w.st.requests.length;await w.workflow(1000,recovered.version);
+    assert.equal(w.st.requests.slice(n).filter(r=>!r.watch).length,0,'historical events do not force repeated full reads');
   });
 
   it('(b, c) worker stop / extension reload: a NEW worker resumes the finished result silently (0 re-pairings, no re-run)', { timeout: 60000 }, async () => {

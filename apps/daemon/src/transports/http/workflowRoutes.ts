@@ -266,7 +266,19 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
     if (!p) return reply;
     const body = WorkflowReadRequestV1Schema.safeParse(req.body);
     if (!body.success) return h.validationFail(reply, body.error);
-    return noStore(reply).code(200).send(WorkflowCurrentResponseV1Schema.parse(workflow.current(p.principalId)));
+    if (body.data.watchOnly) {
+      const deadline=Date.now()+(body.data.timeoutMs ?? 0);
+      for (;;) {
+        if (!h.authenticate(req,reply)) return reply;
+        const revision=workflow.revision(p.principalId);
+        if (revision!==body.data.sinceRevision || Date.now()>=deadline || reply.raw.destroyed) {
+          return noStore(reply).send({schemaVersion:1,revision,changed:revision!==body.data.sinceRevision,observedAt:new Date().toISOString(),daemonVersion:'0.3.0-sw097-r1'});
+        }
+        await sleep(120);
+      }
+    }
+    const current=workflow.current(p.principalId);
+    return noStore(reply).code(200).send(WorkflowCurrentResponseV1Schema.parse({...current,revision:workflow.revision(p.principalId,current),observedAt:new Date().toISOString(),daemonVersion:'0.3.0-sw097-r1'}));
   });
 
   app.post('/v1/workflow/preference', async (req, reply) => {
@@ -300,7 +312,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
         // Re-authenticate while waiting so revocation/expiry also stops an outstanding subscription.
         if (!h.authenticate(req, reply)) return reply;
         const out = workflow.activity(p.principalId, runId, body.data.cursor);
-        if (out.cursor !== body.data.cursor || Date.now() >= deadline || req.raw.destroyed) {
+        if (out.cursor !== body.data.cursor || Date.now() >= deadline || reply.raw.destroyed) {
           const response = {...out,events:[...daemonEvents,...out.events].sort((a,b)=>a.ts.localeCompare(b.ts)).slice(-80)};
           // UTF-8, rather than character count: multibyte process text must also fit the worker's transport ceiling.
           while (Buffer.byteLength(JSON.stringify(response),'utf8') > 48000 && response.events.length) { response.events.shift(); response.truncated=true; }
@@ -322,7 +334,7 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
     for (;;) {
       const run = coordinator.getStatus(p.principalId, runId);
       if (!run) return h.fail(reply, 404, 'NOT_FOUND');
-      if (run.updatedAt !== body.data.sinceUpdatedAt || workflow.isTerminal(run.lifecycleState) || Date.now() >= deadline || req.raw.destroyed) {
+      if (run.updatedAt !== body.data.sinceUpdatedAt || workflow.isTerminal(run.lifecycleState) || Date.now() >= deadline || reply.raw.destroyed) {
         return noStore(reply).code(200).send(RunStatusResponseV1Schema.parse({ schemaVersion: SCHEMA_VERSION_V1, runId: run.runId, lifecycleState: run.lifecycleState, createdAt: run.createdAt, updatedAt: run.updatedAt }));
       }
       await sleep(120);

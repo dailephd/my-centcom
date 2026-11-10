@@ -1615,6 +1615,12 @@ export class SqliteLedger {
     return { cursor: `${lifecycle[0]?.seq ?? 0}:${execution[0]?.seq ?? 0}:${coding[0]?.seq ?? 0}`, truncated: [lifecycle,execution,coding].some(a => a.length > 80), lifecycle:lifecycle.slice(0,80), execution:execution.slice(0,80), coding:coding.slice(0,80) };
   }
 
+  /** Revision-only read: indexed source heads, without fetching event bodies. */
+  activityCursor(runId:string): string {
+    const r=this.db.prepare('SELECT (SELECT COALESCE(MAX(sequence_no),0) FROM run_events WHERE run_id=?) AS l, (SELECT COALESCE(MAX(seq),0) FROM execution_evidence_events WHERE run_id=?) AS e, (SELECT COALESCE(MAX(seq),0) FROM coding_events WHERE run_id=?) AS c').get(runId,runId,runId) as {l:number;e:number;c:number};
+    return `${r.l}:${r.e}:${r.c}`;
+  }
+
   readCodingEvents(filter?: { runId?: string; subjectId?: string }): CodingEventRow[] {
     const rows = (filter?.runId !== undefined
       ? this.db.prepare('SELECT * FROM coding_events WHERE run_id = ? ORDER BY seq').all(filter.runId)

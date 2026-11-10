@@ -37,6 +37,7 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer(); 
 
 let run, dataRoot, dbFile, port, daemon, pageServer, pagePort, context, panel, extId, pw;
 const procs = new Set();
+const requestMetrics=[];const requestRecords=new WeakMap();
 const raw = (sql, ...a) => { const db = new DatabaseSync(dbFile, { readOnly: true }); try { return db.prepare(sql).all(...a).map((r) => ({ ...r })); } finally { db.close(); } };
 
 function startDaemon(cfgFile) {
@@ -100,6 +101,12 @@ before(async () => {
     executablePath: exe, headless: false, env: { ...process.env, TEMP: ctmp, TMP: ctmp },
     args: ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--disk-cache-dir=${path.join(run, 'cache')}`, `--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`],
   });
+  context.on('request',request=>{
+    const u=new URL(request.url());if(u.hostname!=='127.0.0.1'||u.port!==String(port)||request.method()!=='POST')return;
+    let body={};try{body=JSON.parse(request.postData()??'{}');}catch{}
+    const row={path:u.pathname,watch:body.watchOnly===true,started:Date.now(),requestBytes:Buffer.byteLength(request.postData()??'')};requestMetrics.push(row);requestRecords.set(request,row);
+  });
+  context.on('response',async response=>{const row=requestRecords.get(response.request());if(!row)return;row.elapsedMs=Date.now()-row.started;try{row.responseBytes=(await response.body()).length;}catch{row.unavailable=true;}});
   const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 30000 }));
   extId = sw.url().split('/')[2];
   panel = await context.newPage();
@@ -107,6 +114,7 @@ before(async () => {
 });
 
 after(async () => {
+  if(run)fs.writeFileSync(path.join(run,'sw097-r1-all-requests.json'),JSON.stringify(requestMetrics,null,2));
   try { await context?.close(); } catch { /* closed */ }
   try { pageServer?.close(); pageServer?.closeAllConnections?.(); } catch { /* closed */ }
   for (const c of procs) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
@@ -475,6 +483,7 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     const report=(await readClipboard(page)).replace(/\r\n/g,'\n');
     assert.equal(report,await text('diag-out'));
     assert.match(report,/C06.*OBSERVED/);assert.match(report,/productionTEST=DISABLED/);
+    assert.match(report,/connection=CONNECTED/);assert.match(report,/processStatus=Completed - exit code 0/);assert.match(report,/processEvidence=OBSERVED/);
     assert.equal(report.includes(code),false,'no task text in diagnostics');
     await panel.evaluate(()=>{navigator.clipboard.write=()=>Promise.reject(new DOMException('denied','NotAllowedError'));});
     await panel.click('#copy-diagnostics');
@@ -488,9 +497,16 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.bringToFront();await panel.click('#wf-primary');await waitStatus(/^Inserted as an UNSENT draft/);
     assert.equal(await page.evaluate(()=>window.composerValue()),code+'\n');await noSubmit(page);
     await panel.screenshot({path:path.join(run,'sw097-panel.png'),fullPage:true});
+    await sleep(500);const idleStart=Date.now(),idleIndex=requestMetrics.length;await sleep(22000);
+    const idle=requestMetrics.slice(idleIndex);fs.writeFileSync(path.join(run,'sw097-r1-idle-requests.json'),JSON.stringify({durationMs:Date.now()-idleStart,requests:idle},null,2));
+    assert.ok(idle.length>=1 && idle.length<=2,JSON.stringify(idle));assert.ok(idle.every(r=>r.watch),'healthy terminal idle must not re-fetch workflow/activity/coding: '+JSON.stringify(idle));
     await panel.reload();await waitStatus(/^Inserted as an UNSENT draft/);
     assert.equal(await text('diag-btn'),'Show diagnostics');
     assert.equal(await text('wf-text'),code+'\n');
+    await sleep(500);const reopenedIndex=requestMetrics.length;await sleep(22000);
+    const reopened=requestMetrics.slice(reopenedIndex);assert.ok(reopened.length>=1 && reopened.length<=2,JSON.stringify(reopened));assert.ok(reopened.every(r=>r.watch),'reopening shares one listener');
+    assert.ok(requestMetrics.some(r=>r.watch && r.elapsedMs>=18000 && r.responseBytes<400),'observed compact bounded liveness renewal');
+    fs.writeFileSync(path.join(run,'sw097-r1-reopened-requests.json'),JSON.stringify({durationMs:22000,requests:reopened},null,2));
     await page.close();
   });
 
@@ -504,6 +520,8 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     while (!/^Not connected/.test(s) && Date.now() < deadline) { await sleep(500); s = await text('wf-status'); }
     assert.match(s, /^Not connected/);
     assert.match(await text('wf-detail'), /NATIVE_HOST_(MISSING|FORBIDDEN)/);
+    await panel.evaluate(()=>{const send=chrome.runtime.sendMessage;window.__offlineCodingReads=0;chrome.runtime.sendMessage=(m)=>{if(m.type==='CODING_STATUS')window.__offlineCodingReads++;return send.call(chrome.runtime,m);};});
+    await sleep(3500);assert.equal(await panel.evaluate(()=>window.__offlineCodingReads),0,'disconnected panel cannot bypass worker recovery backoff with detail reads');
     assert.ok(raw("SELECT COUNT(*) n FROM return_receipts WHERE state='INSERTED_UNSENT'")[0].n >= 3, 'every receipt is durable in the daemon');
   });
 });

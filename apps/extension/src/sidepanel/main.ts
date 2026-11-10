@@ -5,7 +5,7 @@
  */
 
 // Pure diagnostics vocabulary only (a dedicated subpath: no schema library is bundled into the panel).
-import { OPERATION_LABELS, describeFailure, formatDiagEvent, formatFailure, makeDiagEvent, newCorrelationId, type DiagEventV1, type FailureDetailV1 } from '@my-centcom/contracts/diagnostics';
+import { describeObservedProcess, OPERATION_LABELS, describeFailure, formatDiagEvent, formatFailure, makeDiagEvent, newCorrelationId, type DiagEventV1, type FailureDetailV1 } from '@my-centcom/contracts/diagnostics';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -240,6 +240,7 @@ interface WfOp { projectId: string; pluginId: string; operationId: string; effec
 interface Activity { runId:string; cursor:string; collectedAt:string; daemonVersion:string; phase:string; startedAt:string; truncated:boolean; events: {id:string;ts:string;component:string;severity:string;status:string;kind:string;summary:string;runId:string}[] }
 interface WfView {
   activity?: Activity | null;
+  daemonHealth?:{state:string;version:string;observedAt:string|null;activityFreshness:string};
   version: number; phase: string; connection: string;
   operations: WfOp[]; preferred: { projectId: string; pluginId: string; operationId: string } | null;
   capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity?: string; lineEndingsNormalized?: number } | null;
@@ -476,9 +477,9 @@ let codingView: CodingProposalView | undefined;
 let codingAction = '';
 let codingBusy = false;
 let codingActionFailure: { runId: string; text: string } | undefined;
-async function refreshCoding(runId: string): Promise<void> {
+async function refreshCoding(runId: string): Promise<boolean> {
   const reply = await send({ type: 'CODING_STATUS', runId });
-  if (wf?.run?.runId !== runId) return; // discard a late response for an older task
+  if (wf?.run?.runId !== runId) return false; // discard a late response for an older task
   const data = (reply as unknown as { data?: { proposals?: CodingProposalView[]; coding?: boolean; lifecycleState?: string } }).data;
   const p = data?.proposals?.[0];
   if (!reply.ok || !p) {
@@ -495,7 +496,9 @@ async function refreshCoding(runId: string): Promise<void> {
       for (const id of ['coding-primary', 'coding-reject', 'coding-copy', 'coding-copy-proposal']) $(id).hidden = true;
       $<HTMLButtonElement>('coding-commit').disabled = true;
     }
-    return;
+    // A stable absent coding surface is not a transient transport failure (e.g. a read-only reference operation).
+    // Reconsider it when run/evidence/connection changes, rather than retrying it on every quiet notification.
+    return reply.ok === true || reply.code === 'NOT_FOUND';
   }
   codingView = p; $('coding-review').hidden = false;
   const agentReturn = Boolean(wf?.ret) && RESULT_PHASES.includes(wf!.phase);
@@ -545,6 +548,7 @@ async function refreshCoding(runId: string): Promise<void> {
   if(commitAction)$('local-commit-confirm').hidden=true;
   if(commitAction&&p.result?.kind!=='COMMITTED_UNTESTED_RESULT')show('coding-status',commitAction.result===null||commitAction.result.ok===true?'COMMIT_UNRESOLVED — verified committed result unavailable.':`Commit ${commitAction.result.state??'COMMIT_REFUSED'}: ${commitAction.result.code??'inspect durable evidence'}`);
   if (codingActionFailure?.runId === p.runId) show('coding-status', codingActionFailure.text);
+  return true;
 }
 async function actCoding(action: string): Promise<void> {
   const p = codingView; if (!p || codingBusy) return;
@@ -620,11 +624,12 @@ async function writePlainClipboard(blob: Promise<Blob>): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
 }
 
+let codingRefreshKey='';
 async function workflowLoop(): Promise<void> {
   for (;;) {
     const r = await send({ type: 'GET_WORKFLOW', sinceVersion: wfVersion, waitMs: wfVersion < 0 ? 0 : 20000 });
     const v = (r as unknown as { view?: WfView }).view;
-    if (r.ok && v) { wfVersion = v.version; if (!wfInFlight) { renderWorkflow(v); if (v.run) await refreshCoding(v.run.runId); } }
+    if (r.ok && v) { wfVersion = v.version; if (!wfInFlight) { renderWorkflow(v); const key=v.run?`${v.run.runId}:${v.run.lifecycleState}:${v.activity?.cursor.split(':')[2]??''}:${v.connection}`:''; if(!v.run || v.connection==='REPAIR')codingRefreshKey=''; else if(key!==codingRefreshKey){if(await refreshCoding(v.run.runId))codingRefreshKey=key;} } }
     else { show('wf-status', 'The extension service worker is not answering.'); show('wf-detail', failureText(r)); wfVersion = -1; await sleepMs(3000); }
   }
 }
@@ -850,17 +855,17 @@ void workflowLoop();
 function activityLines(v: WfView): string[] {
   const a=v.activity;
   if (!a) return ['Backend evidence unavailable. No process activity is inferred.'];
-  const stale=v.connection==='REPAIR' || Date.now()-Date.parse(a.collectedAt)>30000;
+  const stale=v.daemonHealth ? v.daemonHealth.activityFreshness==='STALE' : v.connection==='REPAIR';
   const needle=$<HTMLInputElement>('activity-search').value.toLowerCase();
   return [a.truncated ? 'HISTORY_TRUNCATED: bounded recent events; older source records remain subject to retention.' : 'Durable event replay; process output is untrusted text, never task status.',
     ...a.events.map(e=>`${e.ts} ${e.severity} ${e.component} ${stale?'STALE':e.status} ${e.runId} ${e.id} ${e.kind}: ${e.summary}`).filter(l=>l.toLowerCase().includes(needle))];
 }
 function renderActivity(v:WfView):void {
-  show('activity-health',v.connection==='REPAIR' ? 'Daemon disconnected / recovering. Retained evidence is STALE.' : 'Daemon connected - authenticated; health observed.');
+  show('activity-health',v.daemonHealth?.state==='RECONNECTING'?'Reconnecting to the daemon; retained evidence is STALE.':v.connection==='REPAIR' ? 'Daemon disconnected / recovering. Retained evidence is STALE.' : 'Daemon connected - authenticated; health observed.');
   const a=v.activity, op=selectedTrustTarget();
   const elapsed=a ? Math.max(0,Math.floor((Date.parse(a.collectedAt)-Date.parse(a.startedAt))/1000)) : null;
-  const last=a?.events.at(-1);
-  show('activity-current',`${op?.projectLabel ?? (op ? friendly(op.projectId) : 'Select a project')} / ${op?.agentLabel ?? (op ? friendly(op.pluginId) : 'Select an agent')}\n${v.phase}${elapsed!==null ? ` - ${elapsed}s at last observation` : ''}\n${last ? `${last.component}: ${last.kind}` : 'No recorded execution events yet.'}`);
+  const process=describeObservedProcess(a?.events??[],v.run?.lifecycleState);
+  show('activity-current',`${op?.projectLabel ?? (op ? friendly(op.projectId) : 'Select a project')} / ${op?.agentLabel ?? (op ? friendly(op.pluginId) : 'Select an agent')}\n${v.phase}${elapsed!==null ? ` - ${elapsed}s at last observation` : ''}\nProcess: ${process.text} (${v.daemonHealth?.activityFreshness==='STALE'?'STALE':process.evidence})`);
   show('activity-console',activityLines(v).join('\n'));
 }
 $('activity-search').addEventListener('input',()=>{if(wf)renderActivity(wf);});

@@ -290,3 +290,29 @@ export function formatFailure(d: FailureDetailV1): string {
   if (d.correlationId) lines.push(`Correlation id: ${d.correlationId}`);
   return lines.join('\n');
 }
+
+/** SW-097-R1: process facts are not workflow success or event categories. Only trusted C06 host lifecycle records count. */
+export function describeObservedProcess(events: readonly {component:string;kind:string;summary:string;status:string}[], workflowState?:string): {text:string;evidence:string} {
+  const facts=events.filter(e=>e.component==='C06' && e.kind==='LIFECYCLE');
+  const settled=[...facts].reverse().find(e=>/^HOST_SETTLED\b/.test(e.summary));
+  const exited=[...facts].reverse().find(e=>/^PROCESS_EXITED\b/.test(e.summary));
+  const field=(text:string,key:string)=>new RegExp('(?:^|\\s)'+key+'=([A-Za-z0-9_-]+)').exec(text)?.[1];
+  const event=settled ?? exited, evidence=event?.status ?? 'UNKNOWN';
+  if(event){
+    const outcome=settled ? field(settled.summary,'outcome') : 'EXITED';
+    const raw=field(event.summary,settled?'exitCode':'code'),exit=raw && /^-?\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw):null;
+    const rawSignal=field(event.summary,'signal'),signal=rawSignal && /^(SIG[A-Z0-9]+|[0-9]+)$/.test(rawSignal)?rawSignal:null;
+    const detail=exit!==null ? ` - exit code ${exit}` : signal ? ` - signal ${signal}` : '';
+    if(outcome==='TIMEOUT')return{text:'Timed out'+detail,evidence};
+    if(outcome==='CANCELLED')return{text:'Cancelled'+detail,evidence};
+    if(outcome==='EXITED')return{text:(exit===0?'Completed':exit!==null?'Failed':signal?'Terminated':'Exited - code unavailable')+detail,evidence};
+    if(['SPAWN_FAILED','OUTPUT_LIMIT_EXCEEDED','SUPERVISION_FAILED'].includes(outcome??''))return{text:({SPAWN_FAILED:'Launch failed',OUTPUT_LIMIT_EXCEEDED:'Output limit exceeded',SUPERVISION_FAILED:'Supervision failed'} as Record<string,string>)[outcome!]+detail,evidence};
+  }
+  const launchFailure=[...facts].reverse().find(e=>/^FAILED_NOT_LAUNCHED\b/.test(e.summary));
+  if(launchFailure)return{text:'Launch failed - process not started',evidence:launchFailure.status};
+  if(['COMPLETED','FAILED','CANCELLED','UNKNOWN'].includes(workflowState??''))return{text:'Unknown - no observed process outcome',evidence:'UNKNOWN'};
+  if(workflowState==='CANCEL_REQUESTED')return{text:'Cancellation requested - process outcome pending',evidence:'UNKNOWN'};
+  const started=[...facts].reverse().find(e=>/^PROCESS_(SPAWNED|STARTED)\b/.test(e.summary));
+  if(started)return{text:'Running - process observed',evidence:started.status};
+  return{text:'Not started - no observed process',evidence:workflowState?'UNKNOWN':'OBSERVED'};
+}

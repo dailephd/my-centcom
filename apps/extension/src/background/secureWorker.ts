@@ -1,5 +1,5 @@
 import {
-  ActivityResponseSchema, type ActivityResponse,
+  ActivityResponseSchema, WorkflowWatchResponseSchema, describeObservedProcess, type ActivityResponse,
   PairCompleteResponseV1Schema,
   TrustedCliConsentRequestSchema,
   ReviewedPatchRequestV1Schema,
@@ -484,7 +484,7 @@ async function http(corr: string, endpoint: string, method: 'GET' | 'POST', path
       redirect: 'error', // a 3xx must never replay the bearer elsewhere
       credentials: 'omit',
       cache: 'no-store',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: path === '/v1/workflow/current' && isPlainObject(body) && body.watchOnly === true ? AbortSignal.timeout(30_000) : AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
@@ -1061,6 +1061,7 @@ async function decide(runId: string, action: 'approve' | 'cancel', body: Record<
 
 export interface WorkflowView {
   readonly activity: ActivityResponse | null;
+  readonly daemonHealth: {state:string;version:string;observedAt:string|null;activityFreshness:string};
   readonly version: number;
   readonly phase: string;
   readonly connection: 'CONNECTED' | 'MANUAL' | 'REPAIR';
@@ -1077,27 +1078,38 @@ let wfVersion = 0;
 let lastWorkflow: WorkflowCurrentResponseV1 | undefined;
 let lastActivity: ActivityResponse | null = null;
 let activityConnected = false;
+let activityRetryAt=0,activityFailures=0;
+const activityUnavailable=():void=>{activityConnected=false;activityRetryAt=Date.now()+Math.min(30_000,1000*2**Math.min(activityFailures++,5));};
+let daemonHealthState: 'CONNECTED'|'DISCONNECTED'|'RECONNECTING' = 'DISCONNECTED';
+let connectionObservedAt:string|null=null;
+let connectionProblem:FailureDetailV1|null=null;
+let recoveryFailures=0, nextRecoveryAt=0;
+let workflowDirty=true;
+let watchInFlight:Promise<void>|undefined;
+let reconcileInFlight:Promise<void>|undefined;
+const healthy=()=>{connectionProblem=null;daemonHealthState='CONNECTED';connectionObservedAt=new Date().toISOString();recoveryFailures=0;nextRecoveryAt=0;};
+const disconnected=()=>{daemonHealthState='DISCONNECTED';activityConnected=false;nextRecoveryAt=Date.now()+Math.min(30_000,1000*2**Math.min(recoveryFailures++,5));};
 
 async function readActivity(runId: string, timeoutMs: number, corr: string): Promise<void> {
   const cursor = lastActivity?.runId === runId ? lastActivity.cursor : '0:0:0';
   const r = await wcall(corr, `${runPath(runId)}/activity`, {schemaVersion:1, cursor, timeoutMs});
-  if ('ok' in r || r.status !== 200) { activityConnected = false; return; }
+  if ('ok' in r || r.status !== 200) { activityUnavailable(); return; }
   const p = ActivityResponseSchema.safeParse(r.json);
-  if (!p.success || p.data.runId !== runId || (lastWorkflow?.run && lastWorkflow.run.runId !== runId)) { activityConnected=false; return; }
+  if (!p.success || p.data.runId !== runId || (lastWorkflow?.run && lastWorkflow.run.runId !== runId)) { activityUnavailable(); return; }
   // A delayed older response must never roll a source cursor backwards or resurrect a previous task.
   if (lastActivity?.runId === runId && p.data.cursor.split(':').some((n,i)=>Number(n)<Number(lastActivity!.cursor.split(':')[i]))) return;
   const previous = lastActivity?.runId === runId ? lastActivity.events : [];
   const merged = new Map(previous.map(e => [e.id,e]));
   for (const e of p.data.events) merged.set(e.id,e);
   const events = [...merged.values()].sort((a,b) => a.ts.localeCompare(b.ts) || a.id[0]!.localeCompare(b.id[0]!) || Number(a.id.slice(2))-Number(b.id.slice(2))).slice(-80);
-  lastActivity = {...p.data, events}; activityConnected = true;
+  lastActivity = {...p.data, events}; activityConnected = true; activityFailures=0;activityRetryAt=0;
 }
 let lastWorkflowKey = '';
 let lastProblem: FailureDetailV1 | null = null;
 let pendingCapture: Promise<void> | undefined;
 const versionWaiters = new Set<() => void>();
-const bump = (): void => { wfVersion += 1; for (const w of [...versionWaiters]) w(); versionWaiters.clear(); };
-const RUN_TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']);
+const bump = (): void => { workflowDirty=true; notifyVersion(); };
+const notifyVersion = (): void => { wfVersion += 1; for (const w of [...versionWaiters]) w(); versionWaiters.clear(); };
 
 const asDiag = (r: Reply, type: string, corr: string): FailureDetailV1 | null => {
   const f = finalize(r, type, corr);
@@ -1164,7 +1176,8 @@ async function readCurrent(corr: string): Promise<WorkflowCurrentResponseV1 | Re
   if ('ok' in r) return r;
   if (r.status !== 200) return errorFrom(r);
   const p = WorkflowCurrentResponseV1Schema.safeParse(r.json);
-  return p.success ? p.data : fail('UNEXPECTED_RESPONSE');
+  if(p.success) { healthy(); return p.data; }
+  return fail('UNEXPECTED_RESPONSE');
 }
 
 /** Reconcile with the daemon; on COMPLETED without a prepared return, prepare the digest-checked preview automatically (insertion stays explicit). */
@@ -1197,6 +1210,7 @@ function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: Failu
     : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: localOnly.fidelity, lineEndingsNormalized: localOnly.lineEndingsNormalized, attestation: 'USER_ATTESTED_ONLY' as const } : null;
   return {
     activity: w?.run && lastActivity?.runId === w.run.runId ? lastActivity : null,
+    daemonHealth: {state:daemonHealthState,version:w?.daemonVersion ?? 'UNAVAILABLE',observedAt:connectionObservedAt,activityFreshness:activityConnected?'OBSERVED':lastActivity?'STALE':'UNKNOWN'},
     version: wfVersion,
     phase: phaseOf(w, connected),
     connection: !connected ? 'REPAIR' : session?.source === 'MANUAL' ? 'MANUAL' : 'CONNECTED',
@@ -1209,34 +1223,57 @@ function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: Failu
   };
 }
 
+/** One shared authenticated conditional wait per worker, including idle/no-run state. Closing the last panel issues no new wait. */
+async function watchWorkflow(waitMs:number,corr:string):Promise<void>{
+  if(watchInFlight)return watchInFlight;
+  const revision=lastWorkflow?.revision;
+  if(!revision){workflowDirty=true;return;}
+  const task=(async()=>{
+    const r=await wcall(corr,'/v1/workflow/current',{schemaVersion:1,watchOnly:true,sinceRevision:revision,timeoutMs:Math.max(0,Math.min(25000,waitMs-250))});
+    if('ok' in r || r.status!==200){connectionProblem=asDiag('ok' in r?r:errorFrom(r),'CONNECT',corr);disconnected();return;}
+    const p=WorkflowWatchResponseSchema.safeParse(r.json);
+    if(!p.success){connectionProblem=asDiag(fail('UNEXPECTED_RESPONSE'),'CONNECT',corr);disconnected();return;}
+    healthy();
+    if(p.data.revision!==lastWorkflow?.revision)workflowDirty=true;
+    else if(!activityConnected && lastWorkflow?.run && Date.now()>=activityRetryAt)await readActivity(lastWorkflow.run.runId,0,corr);
+  })();
+  watchInFlight=task;
+  try{await task;}finally{if(watchInFlight===task)watchInFlight=undefined;}
+}
+async function refreshWorkflow(corr:string):Promise<void>{
+  if(reconcileInFlight)return reconcileInFlight;
+  const task=(async()=>{
+    const startVersion=wfVersion;
+    if(daemonHealthState!=='CONNECTED')daemonHealthState='RECONNECTING';
+    const {w,problem}=await reconcile(corr);
+    if(problem){connectionProblem=asDiag(problem,'CONNECT',corr);disconnected();return;}
+    if(w){lastWorkflow=w;healthy();
+      if(w.run)await readActivity(w.run.runId,0,corr);
+      else activityConnected=false;
+      if(wfVersion===startVersion)workflowDirty=false;
+    }
+  })();
+  reconcileInFlight=task;
+  try{await task;}finally{if(reconcileInFlight===task)reconcileInFlight=undefined;}
+}
 async function getWorkflow(m: Extract<PanelMessage, { type: 'GET_WORKFLOW' }>, corr: string): Promise<Reply> {
-  if (pendingCapture) await pendingCapture;
-  if (m.waitMs > 0 && m.sinceVersion === wfVersion) {
-    // Bounded push: return early on any local change, or when the daemon reports the active run moved; otherwise after waitMs.
-    const local = new Promise<void>((r) => versionWaiters.add(r));
-    const timer = new Promise<void>((r) => setTimeout(r, m.waitMs));
-    const run = lastWorkflow?.run;
-    const s = authedSession();
-    const remote = run && s ? (async () => {
-      const t0 = Date.now();
-      await readActivity(run.runId, Math.min(m.waitMs, 8000), corr);
-      const el = Date.now() - t0;
-      if (el < 1000) await new Promise((r) => setTimeout(r, 1000 - el)); // an unreachable daemon never turns this into a tight loop
-    })() : new Promise<void>(() => undefined);
-    await Promise.race([local, timer, remote]);
+  if(pendingCapture)await pendingCapture;
+  if(m.waitMs>0 && m.sinceVersion===wfVersion && (!workflowDirty || daemonHealthState!=='CONNECTED')){
+    let wake:()=>void=()=>undefined;
+    const local=new Promise<void>(r=>{wake=r;versionWaiters.add(r);});
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const ms=daemonHealthState==='CONNECTED'?m.waitMs:Math.min(m.waitMs,Math.max(0,nextRecoveryAt-Date.now()));
+    const timeout=new Promise<void>(r=>{timer=setTimeout(r,ms);});
+    try{await Promise.race([local,timeout,daemonHealthState==='CONNECTED'?watchWorkflow(m.waitMs,corr):new Promise<void>(()=>undefined)]);}
+    finally{versionWaiters.delete(wake);if(timer)clearTimeout(timer);}
   }
-  const { w, problem } = await reconcile(corr);
-  const connected = problem === undefined;
-  if (!connected) activityConnected = false;
-  if (w) {
-    if (w.run && lastActivity?.runId !== w.run.runId) { lastWorkflow = w; await readActivity(w.run.runId, 0, corr); }
-    lastWorkflow = w;
-  }
-  const p = problem ? asDiag(problem, 'CONNECT', corr) : lastProblem;
-  const view = viewOfWorkflow(connected ? w : lastWorkflow, p, connected);
-  const key = JSON.stringify({ ...view, version: 0, problem: p?.code ?? null });
-  if (key !== lastWorkflowKey) { lastWorkflowKey = key; bump(); }
-  return { ok: true, type: 'WORKFLOW', view: { ...view, version: wfVersion } };
+  const explicit=m.sinceVersion<0;
+  if((explicit || workflowDirty || daemonHealthState!=='CONNECTED' || !lastWorkflow) && (explicit || Date.now()>=nextRecoveryAt))await refreshWorkflow(corr);
+  const view=viewOfWorkflow(lastWorkflow,daemonHealthState==='CONNECTED'?lastProblem:connectionProblem??lastProblem,daemonHealthState==='CONNECTED');
+  // Observation timestamps prove health, but are not task changes and must not trigger redundant snapshot/coding reads.
+  const key=JSON.stringify({...view,version:0,problem:view.problem?.code??null,daemonHealth:{...view.daemonHealth,observedAt:null},activity:view.activity?{...view.activity,collectedAt:null}:null});
+  if(key!==lastWorkflowKey){lastWorkflowKey=key;notifyVersion();}
+  return{ok:true,type:'WORKFLOW',view:{...view,version:wfVersion}};
 }
 
 async function codingCall(m: Extract<PanelMessage, { type: 'CODING_STATUS' | 'CODING_ACTION' }>, corr: string): Promise<Reply> {
@@ -1386,7 +1423,7 @@ async function dismiss(m: Extract<PanelMessage, { type: 'DISMISS' }>, corr: stri
 
 async function repair(corr: string): Promise<Reply> {
   if (session?.source === 'NATIVE') session = undefined; // a manual (diagnostic) pairing is never silently replaced
-  lastProblem = null;
+  lastProblem = null; nextRecoveryAt=0; recoveryFailures=0;
   bump();
   return getWorkflow({ type: 'GET_WORKFLOW', sinceVersion: -1, waitMs: 0 }, corr);
 }
@@ -1400,9 +1437,9 @@ function diagnosticsExport(): string {
     `extensionVersion=${version} workerStartedAt=${workerStartedAt} exportedAt=${new Date().toISOString()}`,
     `paired=${session !== undefined && session.expiresAtMs > Date.now()}${session ? ` port=${session.port} sessionExpiresAt=${new Date(session.expiresAtMs).toISOString()}` : ''} everPairedThisWorkerRun=${everPaired}${sessionEnd ? ` lastSessionEnd=${sessionEnd}` : ''}`,
     `heldCapture=${held !== undefined} heldReturn=${heldReturn !== undefined} knownRunOrigins=${origins.size} events=${diagRing.length}`,
-    `daemonVersion=${currentActivity?.daemonVersion ?? 'UNAVAILABLE'} connection=${activityConnected ? 'CONNECTED (authenticated response)' : 'STALE / unavailable; retained evidence only'}`,
+    `daemonVersion=${lastWorkflow?.daemonVersion ?? currentActivity?.daemonVersion ?? 'UNAVAILABLE'} connection=${daemonHealthState} authenticatedObservedAt=${connectionObservedAt ?? 'UNAVAILABLE'} activityFreshness=${activityConnected?'OBSERVED':currentActivity?'STALE':'UNKNOWN'}`,
     `project=${lastWorkflow?.preferred?.projectId ?? 'UNAVAILABLE'} agent=${lastWorkflow?.preferred?.pluginId ?? 'UNAVAILABLE'} operation=${lastWorkflow?.preferred?.operationId ?? 'UNAVAILABLE'}`,
-    `run=${lastWorkflow?.run?.runId ?? 'UNAVAILABLE'} phase=${lastWorkflow?.run?.lifecycleState ?? 'UNAVAILABLE'} processStatus=${currentActivity?.events.filter(e=>e.component==='C06').at(-1)?.kind ?? 'UNAVAILABLE'} recovery=${lastWorkflow?.run?.lifecycleState === 'UNKNOWN' ? 'UNKNOWN; not restarted' : 'durable cursor replay'}`,
+    `run=${lastWorkflow?.run?.runId ?? 'UNAVAILABLE'} phase=${lastWorkflow?.run?.lifecycleState ?? 'UNAVAILABLE'} processStatus=${describeObservedProcess(currentActivity?.events ?? [],lastWorkflow?.run?.lifecycleState).text} processEvidence=${activityConnected?describeObservedProcess(currentActivity?.events ?? [],lastWorkflow?.run?.lifecycleState).evidence:currentActivity?'STALE':'UNKNOWN'} recovery=${lastWorkflow?.run?.lifecycleState === 'UNKNOWN' ? 'UNKNOWN; not restarted' : 'durable cursor replay'}`,
     `failureCategory=${lastWorkflow?.run?.failure?.category ?? 'UNAVAILABLE / no recorded failure'} failureBasis=${lastWorkflow?.run?.failure?.basis ?? 'UNAVAILABLE'} correlation=${lastWorkflow?.run?.failure?.correlationId ?? 'UNAVAILABLE'}`,
     `productionTEST=DISABLED TEST_BOUNDARY_UNVERIFIED; strict OS isolation NOT_VERIFIED; trusted consent is separate`,
     'UNAVAILABLE/REDACTED: credentials, private paths, prompts, model output, file contents, hidden reasoning; stdout/stderr only when sanitized telemetry recorded it.',
@@ -1454,7 +1491,7 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   const m = parsed.m;
   if (m.type === 'DISCONNECT') {
     session = undefined;
-    sessionEnd = 'DISCONNECTED';
+    sessionEnd = 'DISCONNECTED'; daemonHealthState='DISCONNECTED'; activityConnected=false;
     heldReturn = undefined; origins.clear();
     return { ok: true, type: 'DISCONNECTED' };
   }

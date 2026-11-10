@@ -182,7 +182,11 @@ export const ReturnRebindRequestV1Schema = z.strictObject({ schemaVersion: Schem
 
 export const WorkflowPreferenceRequestV1Schema = z.strictObject({ schemaVersion: SchemaVersionV1Schema, projectId: IdString, pluginId: IdString, operationId: IdString });
 export const WorkflowDismissRequestV1Schema = z.strictObject({ schemaVersion: SchemaVersionV1Schema, captureId: z.string().regex(/^cap\.[a-f0-9]{32}$/) });
-export const WorkflowReadRequestV1Schema = z.strictObject({ schemaVersion: SchemaVersionV1Schema });
+export const WorkflowReadRequestV1Schema = z.strictObject({ schemaVersion: SchemaVersionV1Schema,
+  watchOnly: z.literal(true).optional(), sinceRevision: Sha256Hex.optional(), timeoutMs: z.number().int().min(0).max(25_000).optional(),
+});
+/** Conditional notification on the existing authenticated workflow channel; no prompt/result duplication on a quiet connection. */
+export const WorkflowWatchResponseSchema = z.strictObject({schemaVersion:z.literal(1), revision:Sha256Hex, changed:z.boolean(), observedAt:Iso, daemonVersion:z.string().max(40)});
 
 const OperationOptionSchema = z.strictObject({
   projectLabel: z.string().max(120).optional(), agentLabel: z.string().max(120).optional(), coding: z.boolean().optional(), strictReady: z.boolean().optional(),
@@ -194,6 +198,7 @@ const OperationOptionSchema = z.strictObject({
 export type OperationOptionV1 = z.infer<typeof OperationOptionSchema>;
 
 export const WorkflowCurrentResponseV1Schema = z.strictObject({
+  revision: Sha256Hex.optional(), daemonVersion:z.string().max(40).optional(), observedAt:Iso.optional(),
   schemaVersion: SchemaVersionV1Schema,
   operations: z.array(OperationOptionSchema).max(32),
   preferred: z.strictObject({ projectId: IdString, pluginId: IdString, operationId: IdString }).nullable(),
