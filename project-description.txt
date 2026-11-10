@@ -1,6 +1,8 @@
 SWITCHYARD
 PROJECT DESCRIPTION
 
+Current product addendum (2026-11-10): Section 15 records the Global Planner's user-experience and backend-observability requirements. This GitHub branch is documentation-only, based on the older remote main; its status paragraphs are historical and do not attest to the unpushed local v0.3.0 implementation.
+
 Document: project-description.txt
 Revision: 2026-11-04
 Status: PLANNED; implementation and real-account acceptance NOT_VERIFIED
@@ -291,3 +293,82 @@ Planning authority:
 software-component-decomposition-workflow-reviewed.txt, revision 2026-10-12
 Existing related Switchyard design:
 switchyard-v3-implementation-plan.txt (design-only; not implementation evidence)
+
+
+15. USER-EXPERIENCE AND BACKEND OBSERVABILITY CORRECTION (2026-11-10)
+
+Status: APPROVED PRODUCT REQUIREMENT; implementation and physical Chrome acceptance
+NOT_VERIFIED by this documentation-only GitHub branch. This addendum describes
+a targeted v0.3.0 Step 3 usability correction (provisional SW-097), not a new
+release and not evidence that the current remote main contains the local work.
+
+Problem: The side panel forces the user to execute backend setup, pairing,
+authorization, run and result steps in sequence without explaining their purpose.
+Critical daemon and coding-agent activity is invisible. "Show diagnostics"
+currently opens a panel that cannot be closed using the same control; no
+"Copy diagnostics" action is present. Captured text has previously lost
+indentation and backslashes before dispatch. The insertion fix does not
+repair source capture fidelity.
+
+REQ-018 — User-centered task journey:
+- A normal task starts from a project, selected installed agent and editable
+  task text, followed by a single Run action.
+- The system automates daemon bootstrap/reconnection, current project binding,
+  supported operation selection, grant bookkeeping, process launch, retrieval,
+  and safe status transitions. It must not repeatedly expose run IDs, pairing
+  codes, raw authorization flags, terminal commands or fixture/debug controls.
+- Remember safe choices only within the authenticated project/agent scope;
+  never turn remembered defaults into effect authorization.
+- Preserve explicit, contextual user approvals for trusted CLI execution,
+  filesystem changes, and local Git commits. No automatic ChatGPT submission.
+- Show outcome, truthful untested/unsupported states, and Insert Draft/Copy
+  Result without requiring file or report path searches.
+
+REQ-019 — Visible local backend activity:
+- The ordinary side panel always shows daemon connected/disconnected/error
+  status and the active task's agent, operation, phase, result and next action.
+- An expandable Activity/Console surface exposes actual daemon, CLI process,
+  MCP, authorization, proposal, Git, persistence, cancellation and recovery
+  events with timestamps, severity, component and run correlation.
+- Show sanitized CLI stdout/stderr or an explicitly stated unavailable
+  reason, without creating visible Windows terminal/console windows.
+- Back the live view with authenticated structured events and durable cursor
+  replay across extension, worker and daemon restart; distinguish observed
+  data from reconstructed or unknown states. No fake progress animation.
+- A human-readable activity view and a detailed diagnostic console are two
+  presentations of the SAME backend evidence; do not add a second daemon.
+
+REQ-020 — Reversible and copyable diagnostics:
+- "Show diagnostics" MUST be a true toggle: when open it becomes "Hide
+  diagnostics", and clicking it closes the section. Reopening preserves
+  task/result state and makes existing permissible history available.
+- "Copy diagnostics" MUST be visibly available inside the diagnostics view
+  and copy a bounded, readable, timestamped diagnostic snapshot. It must
+  include useful daemon health, CLI status, relevant events, error codes,
+  correlation/run identifiers and redacted process output when available.
+- The copied snapshot must not include credentials, authentication tokens,
+  unrestricted file contents, private user data, or unsupported claims.
+  Explicitly state missing/redacted data; never output unfiltered raw logs.
+- Copy must report a trustworthy success/failure state. If the daemon is
+  offline, copy retained permitted diagnostics with an offline/stale label.
+  Provide filtering and a useful empty/error state without hiding errors.
+
+REQ-021 — Fidelity and progressive disclosure:
+- Preview and allow correction of captured instructions before dispatch.
+  Verify preservation of indentation, tabs, backslashes, Unicode and code
+  fences; fail visibly on mismatch rather than silently altering the task.
+- Everyday users see concise language ("Working", "Needs approval",
+  "Failed", "Done"); detailed protocol metadata belongs behind Advanced.
+- Errors state what failed and which action is available, without requiring
+  the user to locate logs through another agent.
+
+Acceptance for the corrective batch: one actual normal Chrome task can be run
+with minimal user steps; critical backend activity is observable during the
+run; Show/Hide diagnostics can be repeated without data loss; Copy diagnostics
+returns a safe and useful snapshot; captured text survives fidelity checks;
+reconnect/restart preserve truthful event history. Contract/negative,
+compiled-extension integration, failure/recovery and attended physical Chrome
+checks must be distinguished. The batch does not enable production TEST,
+relax strict OS isolation, publish remote code or create a second user-facing
+application. Existing REQ-001 through REQ-017 and broader roadmap milestones
+remain intact.
