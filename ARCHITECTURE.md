@@ -1,5 +1,30 @@
 # Architecture
 
+> Current v0.3.0 status (2026-11-10, SW-097-DOC): This reconciliation preserves
+> all original requirements and historical milestone records. Earlier design-only,
+> unimplemented and NOT_STARTED statements describe their recorded baselines;
+> they are not the current local implementation state. Local feature/v0.3.0 at
+> c4a0f3d includes durable authenticated workflow, selected Codex integration,
+> trusted CLI consent, reviewed apply/local commit and immutable return. SW-095
+> records the bounded implementation and unresolved gate distinctions; SW-096
+> records PASS_SW096_LIVE_COMPOSER_INSERTION, including user confirmation and an
+> independently verified retained-draft receipt. That proves stored-result return,
+> not fidelity of the earlier source capture. Evidence remains in
+> .switchyard-dev/reports/SW-095-v030-version-scope-reconciliation.txt and
+> .switchyard-dev/reports/SW-096-composer-insertion-acceptance.txt (ignored local
+> evidence, not distributed documents).
+>
+> Trusted local CLI consent explicitly accepts normal OS file/network access;
+> it is not verified strict OS isolation or permission to execute generated code.
+> Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED); historical failed
+> qualification and unresolved security obligations remain intact. No version or
+> release gate is waived. Full M05-M16 acceptance is not established by minimum
+> implemented slices. The functional-first B01-B06 scope remains authoritative.
+> SW-097 is a binding targeted v0.3.0 Step 3 correction, NOT_IMPLEMENTED and
+> NOT_ACCEPTED by this documentation task. After implementation acceptance,
+> resume Step 4 documentation update and implementation-completeness audit
+> together; no pre-release readiness is initiated here.
+
 ## Purpose and planning status
 
 my-centcom is a local-first, plugin-based control plane between the user's existing
@@ -10,7 +35,7 @@ of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
-- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
@@ -668,6 +693,10 @@ See `ROADMAP.md` for milestones and their stop/advance criteria.
 | REQ-015 Optional native MCP | C10, C03 | M01, M12 (account gated) |
 | REQ-016 Quiet Windows and path hygiene | C06, C09 | M01, M08, M09, M14 |
 | REQ-017 Deterministic harness | C05, C08, C09 | M05, M11, M13, M15 |
+| REQ-018 Simplified task journey | C01/C11, C02, C03, C05 | SW-097 Step 3; M10/M15 trace |
+| REQ-019 Live backend activity | C02, C05, C06, C07, C09, C11 | SW-097 Step 3; M13/M14 trace |
+| REQ-020 Toggle/copy diagnostics | C01/C11, C02, C09 | SW-097 Step 3; M10/M15 trace |
+| REQ-021 Capture fidelity/disclosure | C01/C11, C02 | SW-097 Step 3; M10/M15 trace |
 
 ## Open risks and decisions
 
@@ -706,3 +735,109 @@ of a real Chrome user journey or of native ChatGPT MCP capability.
   workflow and gate definitions (2026-10-12).
 - [my-dev-kit-orchestrator architecture](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ARCHITECTURE.md)
   — structure and responsibility-boundary precedent, not my-centcom source.
+
+## User-centered task UI and live backend observability (2026-11-10)
+
+Source: approved architecture addendum at 94e153f6 from
+`docs/sw097-ux-observability`, reconciled without replacing local contracts.
+
+Decision status: approved binding SW-097 architecture correction; implementation
+and acceptance of this correction remain pending. Deliver inside the existing
+C01-C11 architecture.
+Do NOT create a second daemon, event database, agent runtime, authorization
+system, independent dashboard, or provider-specific front-end journey.
+
+### Two levels of presentation, one task journey
+
+Normal C11 panel: project selector, installed-agent selector, editable verified
+task preview, Run task, one concise status/next-action region, contextual
+approval screens, and result with Insert Draft and Copy Result. Keep advanced
+operation scopes, technical IDs, daemon connection controls, process details
+and diagnostic filters behind an expandable Advanced/Diagnostics region.
+
+The backend owns orchestration. C02/C03/C05/C06/C07/C08/C09 must handle
+startup/session establishment, constrained tool invocation, durable state,
+scoped grant issuance and enforcement, Git evidence and result retrieval.
+User approval is still required for any distinct trust, APPLY and COMMIT
+boundary. Remembered UI settings never grant those permissions. Preserve
+non-submission of ChatGPT messages and honest TEST_BOUNDARY_UNVERIFIED output.
+
+### Existing owner responsibilities
+
+- C01/C11: capture/editor fidelity checks, simple task surface, user-clicked
+  approvals, reversible Show/Hide diagnostics, Copy diagnostics, live Activity
+  and detailed Console views, staleness/reconnect indicators.
+- C02: authenticated loopback event subscription and bounded catch-up query;
+  enforce principal, origin, project/run scopes, transport limits and
+  cancellation/disconnection semantics. Keep existing authenticated channels;
+  do not expose raw unauthenticated logs or a generic shell terminal.
+- C05: publish normalized run/lifecycle transitions and approval-wait states;
+  identify observed, reconstructed, terminal and UNKNOWN outcomes truthfully.
+- C06: publish process start/exit, selected agent/version, cancellation and
+  bounded sanitized stdout/stderr/diagnostics through existing supervision.
+  The real Windows daemon remains hidden/windowless; Chrome displays evidence,
+  not a newly opened OS console.
+- C07: publish bounded MCP repository operations and Git/apply/commit
+  verification milestones without exporting source contents or secrets.
+- C09: authoritative durable event/audit history, sequence and restart cursor
+  reconciliation. Use existing records/schemas where possible and append only
+  the smallest necessary contract fields, with migration and compatibility
+  review if required.
+- packages/contracts: typed event/result/health/diagnostic envelopes shared
+  across the existing owners. No ad hoc provider-specific UI wire protocol.
+
+### Event and console contract
+
+Every displayable event must be linkable to a source record and include or
+derive a sequence/cursor, timestamp, component, severity, event type, run or
+session correlation where appropriate, user-safe summary, and evidence status
+(OBSERVED, RECONSTRUCTED, STALE or UNKNOWN). Preserve ordering, deduplication,
+bounded buffering, searchable sanitized console/error events and replay across
+worker/panel/daemon reconnect. Prefer
+authenticated push updates plus cursor-based recovery over periodic polling.
+
+Expose daemon health, current task and agent state, CLI/tool activity,
+approved file/Git changes, elapsed duration, errors and recoveries.
+Never display internal model reasoning as if it were observable. Where process
+stream capture is unsupported, state that explicitly rather than inventing
+console output. Backend and frontend errors should be inspectable by the user
+without asking a coding agent to locate local report files.
+
+### Diagnostics interaction contract
+
+The same control must alternate "Show diagnostics" and "Hide diagnostics"
+and support unlimited reversible open/close cycles. A collapsed panel does not
+clear stored events, reset selection, lose the immutable result or interrupt
+a running operation. Keyboard activation and accessible expanded-state
+semantics are required.
+
+Inside the panel, "Copy diagnostics" creates a bounded, immutable-at-copy-time
+human-readable report with collection time, daemon connectivity/version,
+selected project/run identity, active CLI process state, recent C05/C06/C07
+events, redacted errors, and relevant stdout/stderr where authorized.
+A disconnected daemon may supply retained history labeled STALE. Copy
+success must be verified through the supported clipboard path; denial or
+failure is visible and no false success toast is shown.
+
+Security: redact by allowlist before the browser boundary, strip secrets,
+tokens, private/auth paths, unsupported request bodies, raw model/private
+content and unrelated project events. Apply authentication/scope controls,
+payload limits, backpressure and retention to both event stream and copy.
+Treat CLI output as untrusted text, not markup, instructions or executable UI.
+Provide diagnostics for refusal/error states without leaking protected values.
+
+### Capture fidelity, failure and acceptance
+
+C01 must compare the approved prompt preview with what is actually sent to
+the daemon. Cover leading spaces, literal backslashes, tab characters, code
+fences, multiline Unicode and length limits; allow edits and refuse/flag
+mismatches. Prior inserted-draft fidelity does not prove capture fidelity.
+
+Required vertical acceptance: signed-in real Chrome task invocation with one
+Run action, daemon/agent status shown while working, observable MCP/CLI/Git
+events, appropriate contextual approval, verified return, reversible
+diagnostics toggle, Copy diagnostics with safe output, reconnect recovery,
+and negative authorization/redaction/fidelity tests. Headless Chromium and
+scripted-provider evidence remain distinct from physical Chrome and real
+inference. Preserve existing C01-C11/K01-K12 authority and production TEST
+refusals; do not describe this addendum as a release gate PASS.

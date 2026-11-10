@@ -1,9 +1,34 @@
 my-centcom
 PROJECT DESCRIPTION
 
+Current v0.3.0 status (2026-11-10, SW-097-DOC): This reconciliation preserves
+all original requirements and historical milestone records. Earlier design-only,
+unimplemented and NOT_STARTED statements describe their recorded baselines;
+they are not the current local implementation state. Local feature/v0.3.0 at
+c4a0f3d includes durable authenticated workflow, selected Codex integration,
+trusted CLI consent, reviewed apply/local commit and immutable return. SW-095
+records the bounded implementation and unresolved gate distinctions; SW-096
+records PASS_SW096_LIVE_COMPOSER_INSERTION, including user confirmation and an
+independently verified retained-draft receipt. That proves stored-result return,
+not fidelity of the earlier source capture. Evidence remains in
+.switchyard-dev/reports/SW-095-v030-version-scope-reconciliation.txt and
+.switchyard-dev/reports/SW-096-composer-insertion-acceptance.txt (ignored local
+evidence, not distributed documents).
+
+Trusted local CLI consent explicitly accepts normal OS file/network access;
+it is not verified strict OS isolation or permission to execute generated code.
+Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED); historical failed
+qualification and unresolved security obligations remain intact. No version or
+release gate is waived. Full M05-M16 acceptance is not established by minimum
+implemented slices. The functional-first B01-B06 scope remains authoritative.
+SW-097 is a binding targeted v0.3.0 Step 3 correction, NOT_IMPLEMENTED and
+NOT_ACCEPTED by this documentation task. After implementation acceptance,
+resume Step 4 documentation update and implementation-completeness audit
+together; no pre-release readiness is initiated here.
+
 Document: project-description.txt
 Revision: 2026-11-04
-Status: PLANNED; implementation and real-account acceptance NOT_VERIFIED
+Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first, plugin-based bridge between ChatGPT Web and installed CLI tools
 Initial platform: Windows with Google Chrome
@@ -264,7 +289,7 @@ NOT_VERIFIED; a browser-assisted substitute must not be called equivalent.
 
 13. CURRENT STATE AND OPEN DECISIONS
 
-Current state: DESIGN ONLY. No my-centcom implementation, CLI compatibility
+Historical planning state (2026-11-04): DESIGN ONLY. No my-centcom implementation, CLI compatibility
 testing, Chrome end-to-end test, or real-account native MCP acceptance is evidenced
 by this document.
 
@@ -290,4 +315,86 @@ https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/src/greenfield/boo
 Planning authority:
 software-component-decomposition-workflow-reviewed.txt, revision 2026-10-12
 Existing related my-centcom design:
-switchyard-v3-implementation-plan.txt (design-only; not implementation evidence)
+switchyard-v3-implementation-plan.txt (historical external design input; not
+included in this repository, not implementation evidence; see START_HERE.md)
+
+15. USER-EXPERIENCE AND BACKEND OBSERVABILITY CORRECTION (2026-11-10)
+
+Source: approved project addendum at 4617e115, retrieved from
+docs/sw097-ux-observability; reconciled with the local v0.3.0 baseline.
+
+Status: APPROVED BINDING PRODUCT REQUIREMENT for SW-097; implementation and
+physical Chrome acceptance of this correction remain NOT_VERIFIED. This is a
+targeted v0.3.0 Step 3 correction, not a new release or completed implementation.
+
+Problem: The side panel forces the user to execute backend setup, pairing,
+authorization, run and result steps in sequence without explaining their purpose.
+Critical daemon and coding-agent activity is invisible. "Show diagnostics"
+currently opens a panel that cannot be closed using the same control; no
+"Copy diagnostics" action is present. Captured text has previously lost
+indentation and backslashes before dispatch. The insertion fix does not
+repair source capture fidelity.
+
+REQ-018 — User-centered task journey:
+- A normal task starts from a project, selected installed agent and editable
+  task text, followed by a single Run action.
+- The system automates daemon bootstrap/reconnection, current project binding,
+  supported operation selection, grant bookkeeping, process launch, retrieval,
+  and safe status transitions. It must not repeatedly expose run IDs, pairing
+  codes, raw authorization flags, terminal commands or fixture/debug controls.
+- Remember safe choices only within the authenticated project/agent scope;
+  never turn remembered defaults into effect authorization.
+- Preserve explicit, contextual user approvals for trusted CLI execution,
+  filesystem changes, and local Git commits. No automatic ChatGPT submission.
+- Show outcome, truthful untested/unsupported states, and Insert Draft/Copy
+  Result without requiring file or report path searches.
+
+REQ-019 — Visible local backend activity:
+- The ordinary side panel always shows daemon connected/disconnected/error
+  status and the active task's agent, operation, phase, result and next action.
+- An expandable Activity/Console surface exposes actual daemon, CLI process,
+  MCP, authorization, proposal, Git, persistence, cancellation and recovery
+  events with timestamps, severity, component and run correlation.
+- Show sanitized CLI stdout/stderr or an explicitly stated unavailable
+  reason, without creating visible Windows terminal/console windows.
+- Back the live view with authenticated structured events and durable cursor
+  replay across extension, worker and daemon restart; distinguish observed
+  data from reconstructed or unknown states. No fake progress animation.
+- A human-readable activity view and a detailed diagnostic console are two
+  presentations of the SAME backend evidence; do not add a second daemon.
+
+REQ-020 — Reversible and copyable diagnostics:
+- "Show diagnostics" MUST be a true toggle: when open it becomes "Hide
+  diagnostics", and clicking it closes the section. Reopening preserves
+  task/result state and makes existing permissible history available.
+- "Copy diagnostics" MUST be visibly available inside the diagnostics view
+  and copy a bounded, readable, timestamped diagnostic snapshot. It must
+  include useful daemon health, CLI status, relevant events, error codes,
+  correlation/run identifiers and redacted process output when available.
+- The copied snapshot must not include credentials, authentication tokens,
+  unrestricted file contents, private user data, or unsupported claims.
+  Explicitly state missing/redacted data; never output unfiltered raw logs.
+- Copy must report a trustworthy success/failure state. If the daemon is
+  offline, copy retained permitted diagnostics with an offline/stale label.
+  Provide searchable event filtering and a useful empty/error state without
+  hiding errors.
+
+REQ-021 — Fidelity and progressive disclosure:
+- Preview and allow correction of captured instructions before dispatch.
+  Verify preservation of indentation, tabs, backslashes, Unicode and code
+  fences; fail visibly on mismatch rather than silently altering the task.
+- Everyday users see concise language ("Working", "Needs approval",
+  "Failed", "Done"); detailed protocol metadata belongs behind Advanced.
+- Errors state what failed and which action is available, without requiring
+  the user to locate logs through another agent.
+
+Acceptance for the corrective batch: one actual normal Chrome task can be run
+with minimal user steps; critical backend activity is observable during the
+run; Show/Hide diagnostics can be repeated without data loss; Copy diagnostics
+returns a safe and useful snapshot; captured text survives fidelity checks;
+reconnect/restart preserve truthful event history. Contract/negative,
+compiled-extension integration, failure/recovery and attended physical Chrome
+checks must be distinguished. The batch does not enable production TEST,
+relax strict OS isolation, publish remote code or create a second user-facing
+application. Existing REQ-001 through REQ-017 and broader roadmap milestones
+remain intact.

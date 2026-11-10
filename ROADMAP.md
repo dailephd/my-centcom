@@ -1,5 +1,30 @@
 # Roadmap
 
+> Current v0.3.0 status (2026-11-10, SW-097-DOC): This reconciliation preserves
+> all original requirements and historical milestone records. Earlier design-only,
+> unimplemented and NOT_STARTED statements describe their recorded baselines;
+> they are not the current local implementation state. Local feature/v0.3.0 at
+> c4a0f3d includes durable authenticated workflow, selected Codex integration,
+> trusted CLI consent, reviewed apply/local commit and immutable return. SW-095
+> records the bounded implementation and unresolved gate distinctions; SW-096
+> records PASS_SW096_LIVE_COMPOSER_INSERTION, including user confirmation and an
+> independently verified retained-draft receipt. That proves stored-result return,
+> not fidelity of the earlier source capture. Evidence remains in
+> .switchyard-dev/reports/SW-095-v030-version-scope-reconciliation.txt and
+> .switchyard-dev/reports/SW-096-composer-insertion-acceptance.txt (ignored local
+> evidence, not distributed documents).
+>
+> Trusted local CLI consent explicitly accepts normal OS file/network access;
+> it is not verified strict OS isolation or permission to execute generated code.
+> Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED); historical failed
+> qualification and unresolved security obligations remain intact. No version or
+> release gate is waived. Full M05-M16 acceptance is not established by minimum
+> implemented slices. The functional-first B01-B06 scope remains authoritative.
+> SW-097 is a binding targeted v0.3.0 Step 3 correction, NOT_IMPLEMENTED and
+> NOT_ACCEPTED by this documentation task. After implementation acceptance,
+> resume Step 4 documentation update and implementation-completeness audit
+> together; no pre-release readiness is initiated here.
+
 ## Scope and status
 
 This document is the ordered implementation roadmap for **my-centcom**, the
@@ -8,7 +33,7 @@ Chrome and installed CLI programs, including Claude Code and Codex.
 
 - **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integrated into private main via PR #1; not tagged or released).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. M05–M16 remain unimplemented.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. M05–M16 remain unimplemented.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -66,7 +91,7 @@ independent bounded task. M05–M11 can interleave small vertical integrations
 once their own prerequisites pass. M12 is **account-gated**, not a substitute
 for M10 or M11.
 
-## Milestone summary
+## Historical milestone summary - v0.2.0 baseline
 
 | Milestone | Goal | Dependency | Verification gate | Status |
 | --- | --- | --- | --- | --- |
@@ -888,3 +913,69 @@ implemented within that repository or inherits its release status.
   and evidence model.
 - [my-dev-kit-orchestrator roadmap](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ROADMAP.md)
   — documentation structure precedent.
+
+## v0.3.0 user-experience correction — SW-097, Step 3 (2026-11-10)
+
+Source: approved roadmap addendum at 7cb1dfac from
+`docs/sw097-ux-observability`, adapted to local implementation evidence.
+
+Global Planner decision: preserve the current v0.3.0 functional-first B01-B06
+scope and C01-C11/K01-K12 boundaries. The local SW-095 reconciliation and
+SW-096 acceptance evidence record the bounded proposal/apply/commit/return
+journey and live composer insertion. Source is present locally; user attestation
+and instrumented receipts retain their distinct evidence limits. These earlier
+acceptances do not implement or accept SW-097.
+
+The user's attended acceptance exposed a material operating gap: too many
+ordered internal actions appear as ordinary UI steps, the daemon is opaque,
+"Show diagnostics" cannot toggle closed, and there is no "Copy diagnostics"
+control. Earlier capture can alter indentation or backslashes. These are
+product usability/observability correctness issues, not reasons to weaken
+authorization or claim production TEST readiness.
+
+**One cohesive Step 3 correction batch (SW-097), not separate mini-releases:**
+
+1. Back-end evidence: reuse existing C05/C06/C07/C09 events and C02
+   authenticated connection to expose daemon health, active CLI, progress,
+   tool calls, errors, process stream diagnostics and durable cursor replay.
+   Use authenticated push updates and bounded catch-up, not continuous
+   polling or an unauthenticated/raw command console.
+2. Front-end simplification: C01/C11 normal view offers project, agent,
+   editable task and one Run task button. Internal bootstrap, operation
+   selection, grant plumbing, evidence retrieval and recovery are automated
+   whenever safe. Ask only for real trust, APPLY and COMMIT approvals.
+   Keep protocol/diagnostic controls in Advanced.
+3. Diagnostics usability fixes: "Show diagnostics" changes to "Hide
+   diagnostics" when expanded and can close/reopen repeatedly without
+   losing the task, result or event history. Provide a separate, readily
+   visible "Copy diagnostics" action that copies safely redacted useful
+   daemon/CLI/MCP/Git/status/error evidence, including honest offline state
+   and clipboard failure feedback.
+4. Capture fidelity: verify editable source preview and exact bounded
+   dispatch bytes for whitespace, tabs, backslashes, code fences and Unicode.
+   Reject or explain mismatch; do not confuse successful Insert Draft with
+   accurate original capture.
+5. Integrated acceptance: tests across daemon, actual compiled extension,
+   cursor replay, duplicate/restart, changing task and browser tab, refusal,
+   privacy/redaction, UI toggling and diagnostic copy. Attended physical
+   Chrome acceptance must demonstrate both minimal-click normal workflow and
+   inspectable live backend evidence. Distinguish user attestation from
+   instrumented observation.
+
+**Batch acceptance:** an ordinary user can run a task without acting as
+the daemon operator; see exactly what is working and why it is waiting;
+toggle diagnostics on and off; copy a safe diagnostic snapshot without
+searching local files; approve real consequences contextually; return the
+result without re-pairing or manual Git commands. No false progress, no
+auto-submit, no raw secrets, no unreviewed operation grants, no TEST bypass.
+
+**Workflow transition:** This correction remains in version Step 3.
+On SW-097 accepted evidence, resume Step 4 of
+the Planner-designated version implementation workflow (external process
+reference, not a repository file): hardened documentation update
+AND implementation-completeness inspection/audit together, using the actual
+local version branch. Only Step 4 PASS permits the distinct Step 5
+pre-release readiness workflow. This document is a planning amendment, not
+an implementation completion claim or authorization to push, merge, release
+or deploy. Claude Code, broad plugin onboarding and optional native ChatGPT
+MCP are not newly introduced first-MVP prerequisites.
