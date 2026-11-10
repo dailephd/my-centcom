@@ -28,14 +28,14 @@ const RICH = ['  Return me exactly.  ', '', 'Rules:\t- keep tabs', '    indented
 
 let pw, browser, insertSrc;
 
-async function openPage({ mode = 'normal', composers = 1, draft } = {}) {
+async function openPage({ mode = 'normal', composers = 1, draft, paragraphPlaceholders = false } = {}) {
   const page = await browser.newPage();
   await page.setContent(editorPageHtml());
   await page.addScriptTag({ content: editorBundle() });
-  await page.evaluate(({ m, n, d }) => {
-    for (let i = 0; i < n; i += 1) { const h = document.createElement('div'); document.getElementById('slot').appendChild(h); window.mountEditor(h, { mode: m }); }
+  await page.evaluate(({ m, n, d, placeholders }) => {
+    for (let i = 0; i < n; i += 1) { const h = document.createElement('div'); document.getElementById('slot').appendChild(h); window.mountEditor(h, { mode: m, paragraphPlaceholders: placeholders }); }
     if (d) window.editorSet(d);
-  }, { m: mode, n: composers, d: draft });
+  }, { m: mode, n: composers, d: draft, placeholders: paragraphPlaceholders });
   await page.evaluate(({ src, nonce }) => { window.__centcomDocNonce = nonce; window.__ins = (0, eval)(src + ';__ins'); }, { src: insertSrc, nonce: NONCE });
   return page;
 }
@@ -58,6 +58,24 @@ describe('SW-064 real ProseMirror (stateful EditorState) vs the compiled insertI
     browser = await pw.chromium.launch({ executablePath: exe, headless: false, env: { ...process.env, TEMP: path.join(SCRATCH, 'tmp'), TMP: path.join(SCRATCH, 'tmp') }, args: ['--headless=new', '--disable-gpu', '--no-first-run'] });
   });
   after(async () => { try { await browser?.close(); } catch { /* closed */ } });
+
+  it('SW096 legitimate blank-paragraph placeholders survive exact multiline insertion', async () => {
+    const page = await openPage({ paragraphPlaceholders: true });
+    const text = 'first\n\n```text\nsecond\n```\n';
+    const r = await insert(page, text);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal((await state(page)).text, text);
+    assert.ok((await state(page)).marker > 0, 'empty paragraphs retain legitimate decorations');
+    await quiet(page); await page.close();
+  });
+
+  it('SW096 a placeholder on nonempty content is still refused even with exact text', async () => {
+    const page = await openPage({ paragraphPlaceholders: 'all' });
+    const r = await insert(page, 'first\n\nsecond\n');
+    assert.equal(r.ok, false); assert.equal(r.code, 'READBACK_MISMATCH');
+    assert.equal(r.detail, 'PLACEHOLDER_MISMATCH');
+    await quiet(page); await page.close();
+  });
 
   it('the editor is a genuine stateful ProseMirror: the document lives in EditorState and the placeholder marker is state-derived', async () => {
     const page = await openPage();

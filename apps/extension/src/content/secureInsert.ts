@@ -22,7 +22,7 @@
  *    A non-empty draft is never touched;
  *  - it never presses Enter or any key, never clicks, never submits a form, never reads or writes the clipboard. It DOES focus the composer (needed for
  *    native editing) and leaves it focused so the draft stays visible and editable;
- *  - success needs ALL of: the exact text in every block, the expected block shape, the editor's empty-placeholder marker cleared, and that exact state
+ *  - success needs ALL of: the exact text in every block, the expected block shape, no placeholder marker on nonempty content, and that exact state
  *    held across repeated reads for a stable window (an editor that reverts or normalizes the change asynchronously is caught). Contenteditable failure is ROLLED
  *    BACK to the original empty state (select-all + native delete) and the result says truthfully whether the original state really came back
  *    (`restored`). Focus loss or trusted concurrent input prevents rollback, preserving user edits. Textarea failures also preserve observed bytes.
@@ -137,11 +137,12 @@ export async function insertInPage(text: string, expectedNonce: string): Promise
         shapeOk: blocks.length === lines.length && el.childNodes.length === blocks.length && blocks.every((b) => Array.from(b.children).every((c) => c.tagName === 'BR')),
       };
     };
-    // the editor model, not only the DOM, holds the text: the DOM is exact, the shape is exact AND the editor's own empty marker is gone
+    // Empty paragraphs may legitimately retain their placeholder decoration in
+    // a nonempty document. A marker on nonempty content remains inconsistent.
     const exact = (): boolean => {
       if (!el.isConnected) return false;
       const r = read();
-      return r.dom === text && r.shapeOk && (!hadMarker || text === '' || el.querySelector(marker) === null);
+      return r.dom === text && r.shapeOk && Array.from(el.querySelectorAll(marker)).every((p) => p.textContent === '');
     };
     const selectIn = (node: Node, whole: boolean): void => {
       const sel = window.getSelection();
@@ -183,7 +184,8 @@ export async function insertInPage(text: string, expectedNonce: string): Promise
     if (ok) return { ok: true, readback: read().dom, editor: isPm ? 'PROSEMIRROR' : 'CONTENTEDITABLE' };
 
     // ---- not exactly held: restore the original empty state through the same native path and verify it truly came back ----
-    const observed = el.isConnected ? read().dom : '';
+    const observation = el.isConnected ? read() : { dom: '', shapeOk: false };
+    const observed = observation.dom;
     let restored = false;
     if (!userEdited && el.isConnected && document.activeElement === el) {
       el.focus({ preventScroll: true });
@@ -198,7 +200,8 @@ export async function insertInPage(text: string, expectedNonce: string): Promise
         restored = el.isConnected && emptyShape() && (!hadMarker || el.querySelector(marker) !== null);
       }
     }
-    return { ok: false, code: 'READBACK_MISMATCH', restored, diag: diagOf(stage, observed, restored) };
+    return { ok: false, code: 'READBACK_MISMATCH', restored, diag: diagOf(stage, observed, restored),
+      ...((stage === 'SETTLE' || stage === 'STABLE') && observed === text ? { detail: observation.shapeOk ? 'PLACEHOLDER_MISMATCH' : 'BLOCK_SHAPE_MISMATCH' } : {}) };
   }
   return { ok: false, code: 'COMPOSER_UNSUPPORTED' };
 }

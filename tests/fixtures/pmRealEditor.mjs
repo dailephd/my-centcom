@@ -38,6 +38,10 @@ window.mountEditor = (host, opts) => {
   const placeholder = new Plugin({
     props: { decorations(state) {
       const d = state.doc;
+      if (opts && opts.paragraphPlaceholders) {
+        const marks = []; d.forEach((p, pos) => { if (p.content.size === 0 || opts.paragraphPlaceholders === 'all') marks.push(Decoration.node(pos, pos + p.nodeSize, { 'data-empty-paragraph': 'true' })); });
+        return DecorationSet.create(d, marks);
+      }
       if (d.childCount === 1 && d.firstChild.content.size === 0) {
         return DecorationSet.create(d, [Decoration.node(0, d.firstChild.nodeSize, { class: 'placeholder', 'data-empty-paragraph': 'true', 'data-placeholder': 'Ask anything' })]);
       }

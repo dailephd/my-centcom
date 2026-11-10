@@ -202,6 +202,16 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.close();
   });
 
+  it('SW096 real extension keeps an exact draft with legitimate blank-paragraph decorations', {timeout:120000}, async()=>{
+    const page=await openPage('/realpm','realpm');
+    await page.evaluate(()=>{window.__view.destroy();const h=document.createElement('div');document.getElementById('slot').replaceChildren(h);window.mountEditor(h,{mode:'normal',paragraphPlaceholders:true});});
+    await panel.click('#wf-capture');await waitStatus(/^Captured/);await panel.click('#wf-primary');await waitStatus(/^Result ready/);
+    await page.bringToFront();await panel.click('#wf-primary');await waitStatus(/^Inserted as an UNSENT draft/);
+    await sleep(1000);assert.equal(await page.evaluate(()=>window.editorText()),EXPECTED);
+    assert.ok(await page.evaluate(()=>document.querySelectorAll('[data-empty-paragraph="true"]').length)>0);
+    await pageQuiet(page);assert.deepEqual(raw('SELECT state FROM return_receipts ORDER BY rowid DESC LIMIT 1'),[{state:'INSERTED_UNSENT'}]);await page.close();
+  });
+
   it('STALE TARGET: a navigated source tab refuses insertion (RETURN_STALE); "Use this tab" rebinds the SAME result to another conversation without re-running', { timeout: 240000 }, async () => {
     const page = await openPage('/src');
     await panel.click('#wf-capture');
