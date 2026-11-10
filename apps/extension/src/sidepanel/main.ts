@@ -402,6 +402,7 @@ let wfInFlight = false;
 
 interface CodingProposalView {
   executionMode?: string;
+  operations?: {path:string;contentSha256?:string}[];
   testExecutionAvailable: boolean;
   proposalId: string; runId: string; digest: string; status: string; summary: string; diff: string; target: string; preimagesValid: boolean;
   actions: { action: string; result: { ok?: boolean; passed?: boolean; code?: string; state?: string; commit?: string; summary?: { tests: number; pass: number; fail: number }; evidence?: { match: boolean; changes?: { path: string }[] } } | null }[];
@@ -468,6 +469,12 @@ async function refreshCoding(runId: string): Promise<void> {
     if (p.proposalResult && !p.preimagesValid) show('coding-diff', p.proposalResult.text);
   }
   if (p.result?.kind === 'APPLIED_UNTESTED_RESULT') show('coding-status', 'APPLIED — NOT TESTED — NOT COMMITTED. Independent Git verification matched.');
+  $('local-commit').hidden=p.result?.kind!=='APPLIED_UNTESTED_RESULT';
+  if(p.result?.kind==='COMMITTED_UNTESTED_RESULT')show('coding-status','COMMITTED — NOT TESTED — LOCAL ONLY');
+  const commitAction=p.actions.find(a=>a.action==='reviewed_commit');
+  $<HTMLButtonElement>('local-commit-review').disabled=codingBusy||!!commitAction;
+  if(commitAction)$('local-commit-confirm').hidden=true;
+  if(commitAction&&p.result?.kind!=='COMMITTED_UNTESTED_RESULT')show('coding-status',commitAction.result===null||commitAction.result.ok===true?'COMMIT_UNRESOLVED — verified committed result unavailable.':`Commit ${commitAction.result.state??'COMMIT_REFUSED'}: ${commitAction.result.code??'inspect durable evidence'}`);
   if (codingActionFailure?.runId === p.runId) show('coding-status', codingActionFailure.text);
 }
 async function actCoding(action: string): Promise<void> {
@@ -500,6 +507,21 @@ async function reviewedPatchAction(action: 'apply' | 'cancel', activation: boole
 }
 $('reviewed-confirm').addEventListener('click', () => { void reviewedPatchAction('apply', navigator.userActivation.isActive); });
 $('reviewed-cancel').addEventListener('click', () => { void reviewedPatchAction('cancel', navigator.userActivation.isActive); });
+let commitReceipt: {challenge:string;message:string;proposalId:string}|undefined;
+$('local-commit-review').addEventListener('click',()=>{
+  const p=codingView;if(!p||codingBusy)return;const message=$<HTMLTextAreaElement>('local-commit-message').value,activation=navigator.userActivation.isActive;
+  commitReceipt=undefined;$('local-commit-confirm').hidden=true;
+  void send({type:'REVIEWED_COMMIT',runId:p.runId,proposalId:p.proposalId,message,challenge:'0'.repeat(64),review:true,userActivation:activation}).then(r=>{
+    const result=(r as unknown as {data?:{result?:{challenge:string;message:string;target:string;parent:string;branch:string;identity:string}}}).data?.result;
+    if(!r.ok||!result){show('local-commit-scope','COMMIT_REFUSED: review unavailable.');return;}
+    commitReceipt={challenge:result.challenge,message:result.message,proposalId:p.proposalId};show('local-commit-scope',`Target: ${result.target}\nBranch: ${result.branch}\nExpected HEAD: ${result.parent}\nApproved files: ${p.operations?.map(o=>o.path+' '+(o.contentSha256??'')).join('\n')??'see exact proposal'}\nIdentity: ${result.identity}\nMessage: ${result.message}\nSeparate COMMIT authority. NOT TESTED. LOCAL ONLY.`);$('local-commit-confirm').hidden=false;
+  });
+});
+$('local-commit-confirm').addEventListener('click',()=>{
+  const p=codingView,r=commitReceipt;if(!p||!r||p.proposalId!==r.proposalId||$<HTMLTextAreaElement>('local-commit-message').value.trim()!==r.message)return;
+  const activation=navigator.userActivation.isActive;commitReceipt=undefined;codingBusy=true;$('local-commit-confirm').hidden=true;show('coding-status','COMMIT_IN_PROGRESS — local only, not tested.');
+  void send({type:'REVIEWED_COMMIT',runId:p.runId,proposalId:p.proposalId,message:r.message,challenge:r.challenge,review:false,userActivation:activation}).then(async response=>{if(!response.ok)show('local-commit-scope','COMMIT_UNRESOLVED or refused; inspect durable status.');codingBusy=false;await refreshCoding(p.runId);});
+});
 $('coding-copy-proposal').addEventListener('click', () => {
   const p = codingView; if (!p || codingBusy) return;
   const activation = navigator.userActivation.isActive;

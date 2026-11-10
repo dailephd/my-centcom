@@ -368,6 +368,52 @@ export class CodingWorkflowService {
   copyProposal(principalId: string, proposalId: string): CodingResultRow | undefined { return this.d.ledger.getCodingResultForPrincipal(principalId, proposalId, 'PROPOSAL_ONLY_UNVERIFIED'); }
 
   copyAppliedResult(principalId: string, proposalId: string): CodingResultRow | undefined { return this.d.ledger.getCodingResultForPrincipal(principalId, proposalId, 'APPLIED_UNTESTED_RESULT'); }
+  copyCommittedResult(principalId:string,proposalId:string){return this.d.ledger.getCodingResultForPrincipal(principalId,proposalId,'COMMITTED_UNTESTED_RESULT');}
+  commitReview(principalId:string,origin:string,proposalId:string,message:string){
+    const p=this.own(principalId,proposalId),applied=this.copyAppliedResult(principalId,proposalId);if(!p||!applied)throw Error('APPLIED_RESULT_REQUIRED');
+    if(sha(p.canonicalJson)!==p.digest||!this.d.ledger.verifyCodingChain().ok)throw Error('COMMIT_INTEGRITY_FAILED');
+    const root=this.liveRoot(p.projectId)!;
+    const appliedAt=this.lastEvent(p.proposalId,'APPLY','REVIEWED_APPLY_STARTED');
+    if(!appliedAt||JSON.parse(appliedAt.detailJson).root!==root||this.d.ledger.getRunDetailForPrincipal(principalId,p.runId)?.projectId!==p.projectId)throw Error('APPLIED_PROJECT_BINDING_CHANGED');
+    const branch=this.d.git.branchOf(root),proposal=this.proposalOf(p),observed=this.d.git.observe(root,p.baseHead,proposal);
+    if(!observed.ok||!observed.evidence.match)throw Error('COMMIT_WORKTREE_CHANGED');
+    const identity='my-centcom <my-centcom@localhost.invalid>',binding=JSON.stringify({principalId,origin,proposalId,digest:p.digest,root,appliedId:applied.resultId,applied:applied.sha256,branch,paths:proposal.operations.map(o=>({path:o.path,sha256:o.contentSha256})),identity,message:message.trim(),parent:p.baseHead});
+    return{challenge:this.d.authority.commitChallenge(binding),binding,projectId:p.projectId,target:root,parent:p.baseHead,branch,message:message.trim(),identity};
+  }
+  reviewedCommit(i:{principalId:string;origin:string;proposalId:string;message:string;challenge:string}){
+    const p=this.own(i.principalId,i.proposalId);if(!p)return this.deny('PROPOSAL_UNKNOWN');
+    const existing=this.copyCommittedResult(i.principalId,i.proposalId);if(existing)return{ok:true,result:existing,duplicate:true};
+    const review=this.commitReview(i.principalId,i.origin,i.proposalId,i.message);if(review.challenge!==i.challenge)return this.deny('COMMIT_APPROVAL_INVALID');
+    if(this.d.ledger.reserveCodingAction(p.proposalId,'reviewed_commit',sha(review.binding),this.iso())!=='NEW')return this.deny('COMMIT_UNRESOLVED');
+    const scope={proposalId:p.proposalId,digest:p.digest,reviewKey:sha(review.binding)};
+    const g=this.d.authority.grant({principalId:i.principalId,projectId:p.projectId,runId:p.runId,operation:'COMMIT',scope,lifetimeMs:60000});if(!g.ok)return g;
+    this.ev(p,'COMMIT','COMMIT_INTENT','ALLOWED',{binding:scope.reviewKey,root:review.target,parent:p.baseHead});
+    const candidate=this.d.git.prepareCommit({root:review.target,baseHead:p.baseHead,proposal:this.proposalOf(p),indexFile:join(this.d.journalsRoot,p.proposalId,'commit.index'),message:i.message});
+    this.ev(p,'COMMIT','COMMIT_CANDIDATE','ALLOWED',candidate);
+    if(candidate.branch!==review.branch)throw Error('COMMIT_BRANCH_CHANGED');
+    const a=this.d.authority.authorize({principalId:i.principalId,projectId:p.projectId,runId:p.runId,operation:'COMMIT',scope,consume:true});if(!a.ok)return a;
+    this.ev(p,'COMMIT','COMMIT_REF_AUTHORIZED','ALLOWED',{grantId:a.grantId,candidate:candidate.candidate,reviewKey:scope.reviewKey});
+    this.d.git.finishCommit({root:review.target,...candidate,proposal:this.proposalOf(p)},true);
+    return this.sealCommitted(p,candidate);
+  }
+  private sealCommitted(p:CodingProposalRow,c:{candidate:string;parent:string;tree:string;message:string;branch:string}){
+    const applied=this.copyAppliedResult(p.principalId,p.proposalId),authorization=this.lastEvent(p.proposalId,'COMMIT','COMMIT_REF_AUTHORIZED');
+    if(!applied||!authorization)throw Error('COMMIT_PROVENANCE_UNAVAILABLE');const approval=JSON.parse(authorization.detailJson);
+    const text=['my-centcom local commit result','COMMITTED — NOT TESTED — LOCAL ONLY',`proposal: ${p.proposalId}`,`proposal digest: ${p.digest}`,`source run: ${p.runId}`,`project: ${p.projectId}`,`applied result: ${applied.resultId}`,`applied result SHA-256: ${applied.sha256}`,`COMMIT grant: ${approval.grantId}`,`approval: ${approval.reviewKey}`,`branch: ${c.branch}`,`commit: ${c.candidate}`,`parent: ${c.parent}`,`tree: ${c.tree}`,'author/committer: my-centcom <my-centcom@localhost.invalid>',`message: ${c.message}`,...this.proposalOf(p).operations.map(o=>`file: ${o.path} SHA-256=${o.contentSha256}`),'Independent commit verification: MATCH. Worktree/index clean. No push, test or source execution.',''].join('\n');
+    const result=this.d.ledger.insertCodingResult({resultId:`cres.${b64(18)}`,runId:p.runId,principalId:p.principalId,proposalId:p.proposalId,text,kind:'COMMITTED_UNTESTED_RESULT',createdAtIso:this.iso()});if(result==='DUPLICATE')throw Error('COMMIT_RESULT_CONFLICT');
+    this.d.ledger.finishCodingAction(p.proposalId,'reviewed_commit',{ok:true,state:'COMMITTED_UNTESTED',result});return{ok:true,result};
+  }
+  recoverReviewedCommits(): void {
+    if(!this.d.ledger.verifyCodingChain().ok)return; // Untrusted durable evidence cannot authorize reconciliation.
+    for(const id of this.d.ledger.unresolvedReviewedCommits()){
+      const p=this.d.ledger.getCodingProposal(id);if(!p)continue;
+      const existing=this.copyCommittedResult(p.principalId,id);if(existing){this.d.ledger.finishCodingAction(id,'reviewed_commit',{ok:true,state:'COMMITTED_UNTESTED',result:existing});continue;}
+      const event=this.lastEvent(id,'COMMIT','COMMIT_CANDIDATE'),intent=this.lastEvent(id,'COMMIT','COMMIT_INTENT');let state='COMMIT_UNRESOLVED';
+      try{if(event&&intent){const c=JSON.parse(event.detailJson),root=this.liveRoot(p.projectId),record=JSON.parse(intent.detailJson);if(root!==record.root)throw Error('ROOT_CHANGED');const head=this.d.git.headOf(root!);if(head===c.candidate){const authorized=this.lastEvent(id,'COMMIT','COMMIT_REF_AUTHORIZED');if(!authorized||JSON.parse(authorized.detailJson).candidate!==c.candidate)throw Error('COMMIT_AUTHORIZATION_UNPROVEN');this.d.git.finishCommit({root:root!,...c,proposal:this.proposalOf(p)},false);this.sealCommitted(p,c);continue;}state=head===c.parent?'COMMIT_REFUSED':'COMMIT_CONFLICT';}}
+      catch{state='COMMIT_UNRESOLVED';}
+      this.ev(p,'COMMIT','COMMIT_RECOVERED','DENIED',{state});this.d.ledger.finishCodingAction(id,'reviewed_commit',{ok:false,state,code:'INTERRUPTED_COMMIT'});
+    }
+  }
 
   /** A subsequent, non-model transaction. It never changes the model run's authorities or immutable proposal delivery. */
   reviewedPatchView(principalId: string, origin: string, proposalId: string) {

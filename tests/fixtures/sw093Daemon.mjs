@@ -40,5 +40,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1]
    const apply=CodingWorkflowService.prototype.reviewedApply;
    CodingWorkflowService.prototype.reviewedApply=function(i){return apply.call(this,{...i,faults:{before:at=>{if(at==='AFTER_OP')process.exit(93);}}});};process.send({type:'armed'});
   }
+  else if(m.type==='arm-commit-crash'){
+   const commit=CodingWorkflowService.prototype.reviewedCommit;
+   CodingWorkflowService.prototype.reviewedCommit=function(i){const deps=this.d,git=deps.git;deps.git={...git,finishCommit:(...args)=>{git.finishCommit(...args);process.exit(94);}};return commit.call(this,i);};process.send({type:'commit-armed'});
+  }
  }catch(e){process.send({type:'error',message:String(e)});}});process.send({type:'ready',port:daemon.port});
 }

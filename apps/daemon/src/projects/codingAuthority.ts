@@ -48,7 +48,7 @@ const b64 = (n: number): string => randomBytes(n).toString('base64url');
 const sameCanon = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 function scopeValid(op: CodingOperationName, scope: CodingScope): boolean {
-  if ((op === 'APPLY' || op === 'GIT_READ') && Object.keys(scope).length === 3 && PROPOSAL_ID.test(scope.proposalId ?? '') && DIGEST.test(scope.digest ?? '') && DIGEST.test(scope.reviewKey ?? '')) return true;
+  if ((op === 'APPLY' || op === 'GIT_READ' || op === 'COMMIT') && Object.keys(scope).length === 3 && PROPOSAL_ID.test(scope.proposalId ?? '') && DIGEST.test(scope.digest ?? '') && DIGEST.test(scope.reviewKey ?? '')) return true;
   const want = SCOPE_KEYS[op];
   const have = Object.keys(scope);
   if (have.length !== want.length || !want.every((k) => have.includes(k))) return false;
@@ -57,6 +57,7 @@ function scopeValid(op: CodingOperationName, scope: CodingScope): boolean {
 
 export class CodingAuthority {
   private readonly reviewSecret = randomBytes(32);
+  private readonly reviewReceipts = new Map<string,{expiresAt:number;reviewKey:string;challenge:string}>();
   private readonly ledger: SqliteLedger;
   private readonly now: () => number;
 
@@ -66,15 +67,21 @@ export class CodingAuthority {
   }
 
   private iso(): string { return new Date(this.now()).toISOString(); }
+  private receipt(binding:string){
+    const now=this.now();for(const[key,value]of this.reviewReceipts)if(value.expiresAt<=now)this.reviewReceipts.delete(key);
+    const existing=this.reviewReceipts.get(binding);if(existing)return existing;
+    if(this.reviewReceipts.size>=1024)throw Error('REVIEW_CAPACITY');
+    const expiresAt=now+300000,reviewKey=createHash('sha256').update(binding+':'+expiresAt).digest('hex');
+    const value={expiresAt,reviewKey,challenge:createHmac('sha256',this.reviewSecret).update(reviewKey).digest('hex')};this.reviewReceipts.set(binding,value);return value;
+  }
+  commitChallenge(binding: string): string { return this.receipt('COMMIT:'+binding).challenge; }
 
   /** A short-lived, daemon-incarnation-bound review receipt, not an execution grant. */
   reviewedPatch(i: { principalId: string; origin: string; projectId: string; proposalId: string; digest: string; baseHead: string }) {
     const p = this.ledger.getCodingProposal(i.proposalId), root = this.ledger.getProjectRoot(i.projectId);
     if (!p || p.principalId !== i.principalId || p.projectId !== i.projectId || p.digest !== i.digest || p.baseHead !== i.baseHead || !root || !this.ledger.principalIsEnabled(i.principalId)
       || this.ledger.getRunDetailForPrincipal(i.principalId, p.runId)?.projectId !== i.projectId || !this.ledger.verifyCodingChain().ok) throw Error('REVIEW_SCOPE_INVALID');
-    const expiresAt = (Math.floor(this.now() / 300_000) + 1) * 300_000;
-    const reviewKey = createHash('sha256').update(JSON.stringify({ ...i, root, expiresAt })).digest('hex');
-    const challenge = createHmac('sha256', this.reviewSecret).update(reviewKey).digest('hex');
+    const {expiresAt,reviewKey,challenge}=this.receipt('APPLY:'+JSON.stringify({...i,root}));
     return { projectId: i.projectId, target: root, baseHead: p.baseHead, digest: p.digest, reviewKey, challenge, expiresAt, authorities: ['APPLY', 'GIT_READ'] as const };
   }
 

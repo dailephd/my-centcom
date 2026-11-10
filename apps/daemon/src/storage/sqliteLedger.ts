@@ -8,7 +8,7 @@ import type { CodingResultKindV1 } from '@my-centcom/contracts';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 12;
+export const LEDGER_SCHEMA_VERSION = 13;
 /** Preserve previous immutable snapshots while allowing a separately typed applied delivery. */
 export const MIGRATION_V12_SQL = `
 CREATE TABLE coding_results_v12 (
@@ -25,6 +25,7 @@ ALTER TABLE coding_results_v12 RENAME TO coding_results;
 CREATE TRIGGER coding_results_immutable BEFORE UPDATE ON coding_results BEGIN SELECT RAISE(ABORT, 'CODING_RESULT_IMMUTABLE'); END;
 CREATE TRIGGER coding_results_no_delete BEFORE DELETE ON coding_results BEGIN SELECT RAISE(ABORT, 'CODING_RESULT_IMMUTABLE'); END;
 `;
+export const MIGRATION_V13_SQL = MIGRATION_V12_SQL.replaceAll('coding_results_v12','coding_results_v13').replace("'APPLIED_UNTESTED_RESULT'))", "'APPLIED_UNTESTED_RESULT','COMMITTED_UNTESTED_RESULT'))");
 export const MIGRATION_V11_SQL = `
 ALTER TABLE coding_results ADD COLUMN kind TEXT NOT NULL DEFAULT 'VERIFIED_CODING_RESULT' CHECK (kind IN ('VERIFIED_CODING_RESULT','PROPOSAL_ONLY_UNVERIFIED'));
 `;
@@ -717,6 +718,7 @@ export class SqliteLedger {
           if (from < 10) this.db.exec(MIGRATION_V10_SQL);
           if (from < 11) this.db.exec(MIGRATION_V11_SQL);
           if (from < 12) this.db.exec(MIGRATION_V12_SQL);
+          if (from < 13) this.db.exec(MIGRATION_V13_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -1553,6 +1555,7 @@ export class SqliteLedger {
   unresolvedReviewedPatches(): string[] {
     return (this.db.prepare("SELECT proposal_id FROM coding_actions WHERE action='reviewed_apply' AND result_json IS NULL").all() as { proposal_id: string }[]).map(r => r.proposal_id);
   }
+  unresolvedReviewedCommits(): string[] { return (this.db.prepare("SELECT proposal_id FROM coding_actions WHERE action='reviewed_commit' AND result_json IS NULL").all() as {proposal_id:string}[]).map(r=>r.proposal_id); }
 
   findCodingProposalsByRun(runId: string): CodingProposalRow[] {
     return (this.db.prepare('SELECT * FROM coding_proposals WHERE run_id = ? ORDER BY created_at').all(runId) as Array<Record<string, unknown>>).map((r) => this.codingProposalOf(r));

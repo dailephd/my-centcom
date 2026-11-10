@@ -2,6 +2,7 @@ import {
   PairCompleteResponseV1Schema,
   TrustedCliConsentRequestSchema,
   ReviewedPatchRequestV1Schema,
+  ReviewedCommitRequestSchema,
   PrepareIntentResponseV1Schema,
   RunStatusResponseV1Schema,
   RunDecisionResponseV1Schema,
@@ -107,6 +108,7 @@ export type PanelMessage =
   | { type: 'TRUSTED_CONSENT'; projectId: string; pluginId: string; operationId: string; action: 'status' | 'accept' | 'revoke'; challenge?: string; warningVersion?: 'trusted-cli-proposal-v1'; userActivation: boolean }
   | { type: 'RUN_CODING'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
   | { type: 'CODING_STATUS'; runId: string }
+  | { type: 'REVIEWED_COMMIT'; runId: string; proposalId: string; message: string; challenge: string; review: boolean; userActivation: boolean }
   | { type: 'CODING_ACTION'; runId: string; proposalId: string; digest: string; action: 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize' | 'proposal'; userActivation: boolean }
   | { type: 'REVIEWED_PATCH'; runId: string; proposalId: string; digest: string; projectId: string; baseHead: string; challenge: string; action: 'apply' | 'cancel'; userActivation: boolean }
   | { type: 'REBIND_RETURN'; returnId: string; tabId: number; userActivation: boolean }
@@ -161,6 +163,7 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   RUN_TRUSTED_CODING: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
   RUN_CODING: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
   CODING_STATUS: ['runId', 'type'],
+  REVIEWED_COMMIT: ['challenge','message','proposalId','review','runId','type','userActivation'],
   CODING_ACTION: ['action', 'digest', 'proposalId', 'runId', 'type', 'userActivation'],
   REVIEWED_PATCH: ['action', 'baseHead', 'challenge', 'digest', 'projectId', 'proposalId', 'runId', 'type', 'userActivation'],
   REBIND_RETURN: ['returnId', 'tabId', 'type', 'userActivation'],
@@ -320,6 +323,11 @@ function parseMessage(raw: unknown): ParseOutcome {
     case 'CODING_STATUS': {
       add('runId', strIssue(raw.runId, /^run\.[a-f0-9]{32}$/));
       return issues.length ? bad() : { m: { type, runId: raw.runId as string } };
+    }
+    case 'REVIEWED_COMMIT': {
+      const p=ReviewedCommitRequestSchema.safeParse({schemaVersion:1,proposalId:raw.proposalId,message:raw.message,challenge:raw.challenge});
+      add('runId',strIssue(raw.runId,/^run\.[a-f0-9]{32}$/));add('review',boolIssue(raw.review));add('userActivation',boolIssue(raw.userActivation));
+      if(!p.success||issues.length)return bad();return{m:{type,runId:raw.runId as string,proposalId:p.data.proposalId,message:p.data.message,challenge:p.data.challenge,review:raw.review as boolean,userActivation:raw.userActivation as boolean}};
     }
     case 'CODING_ACTION': {
       add('runId', strIssue(raw.runId, /^run\.[a-f0-9]{32}$/));
@@ -1416,6 +1424,11 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (busy) return fail('BUSY');
   busy = true;
   try {
+    if(m.type==='REVIEWED_COMMIT'){
+      if(!m.userActivation)return fail('NO_USER_ACTION');
+      const r=await wcall(corr,`/v1/coding/${encodeURIComponent(m.runId)}/${m.review?'commit-review':'reviewed-commit'}`,{schemaVersion:1,proposalId:m.proposalId,message:m.message,challenge:m.challenge});
+      if('ok'in r)return r;return r.status===200?{ok:true,type:'CODING',data:r.json}:errorFrom(r);
+    }
     if (m.type === 'REVIEWED_PATCH') {
       if (!m.userActivation) return fail('NO_USER_ACTION');
       const { type: ignored, runId, userActivation: ignoredActivation, ...body } = m;

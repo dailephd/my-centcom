@@ -356,6 +356,7 @@ export async function createProvisionedExecution(owners: {
       } : {}), now });
       coding.recover(ledger.findRecoverableCodingProposals());
       coding.recoverReviewedPatches();
+      coding.recoverReviewedCommits();
     }
     return coding;
   }

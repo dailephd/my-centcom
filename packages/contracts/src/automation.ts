@@ -53,7 +53,8 @@ export const CodingReadRequestV1Schema = z.strictObject({ schemaVersion: z.liter
 export const CodingActionRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/), digest: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['apply', 'reject', 'test', 'git', 'commit', 'finalize', 'proposal']) });
 export type CodingActionRequestV1 = z.infer<typeof CodingActionRequestV1Schema>;
 /** Distinct immutable coding deliveries; proposal-only never implies TEST. */
-export const CodingResultKindV1Schema = z.enum(['VERIFIED_CODING_RESULT', 'PROPOSAL_ONLY_UNVERIFIED', 'APPLIED_UNTESTED_RESULT']);
+export const CodingResultKindV1Schema = z.enum(['VERIFIED_CODING_RESULT', 'PROPOSAL_ONLY_UNVERIFIED', 'APPLIED_UNTESTED_RESULT', 'COMMITTED_UNTESTED_RESULT']);
+export const ReviewedCommitRequestSchema = z.strictObject({schemaVersion:z.literal(1),proposalId:z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/),message:z.string().trim().min(1).max(1000),challenge:Sha256Hex});
 export type CodingResultKindV1 = z.infer<typeof CodingResultKindV1Schema>;
 /** Separate non-model transaction. Both displayed authorities must be approved. */
 export const ReviewedPatchRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/),
