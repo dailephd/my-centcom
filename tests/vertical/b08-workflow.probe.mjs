@@ -420,6 +420,24 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.close();
   });
 
+  it('SW096 controlled coding-status reply without a proposal retains the real daemon return and clears stale review controls', { timeout:120000 }, async()=>{
+    const page=await openPage('/a');
+    await panel.click('#wf-capture');await waitStatus(/^Captured/);
+    // This legacy bootstrap has no coding routes. Only the presentation reply
+    // is controlled here; Run, immutable return, authorization and insertion stay real.
+    await panel.uncheck('#wf-coding-mode');
+    await panel.evaluate(()=>{const original=chrome.runtime.sendMessage.bind(chrome.runtime);window.restoreCodingReply=()=>{chrome.runtime.sendMessage=original;};chrome.runtime.sendMessage=(m,...a)=>m.type==='CODING_STATUS'?Promise.resolve({ok:true,type:'CODING',data:{coding:true,lifecycleState:'COMPLETED',proposals:[]}}):original(m,...a);});
+    await panel.evaluate(()=>{for(const id of ['reviewed-patch','local-commit','reviewed-confirmation'])document.getElementById(id).hidden=false;});
+    await panel.click('#wf-primary');await waitStatus(/^Result ready/);
+    await panel.waitForFunction(()=>document.getElementById('coding-status').textContent.includes('No valid proposal'));
+    assert.equal(await panel.isVisible('#wf-primary'),true);
+    assert.equal(await text('wf-primary'),'Insert Draft');
+    for(const id of ['reviewed-patch','local-commit','reviewed-confirmation'])assert.equal(await panel.isVisible('#'+id),false,id);
+    await page.bringToFront();await panel.click('#wf-primary');await waitStatus(/^Inserted as an UNSENT draft/);
+    assert.equal(await page.evaluate(()=>window.composerValue()),EXPECTED);await pageQuiet(page);
+    await panel.evaluate(()=>window.restoreCodingReply());await page.close();
+  });
+
   it('WORKER STOPPED: the durable state survives in the daemon; with only the diagnostic pairing the panel truthfully asks for repair (the native host re-connects silently: see b08-integrated-automation)', { timeout: 120000 }, async () => {
     const cdp = await context.newCDPSession(panel);
     await cdp.send('ServiceWorker.enable');

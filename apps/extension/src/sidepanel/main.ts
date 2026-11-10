@@ -342,6 +342,8 @@ $('trusted-accept').addEventListener('click', () => { void decideTrust('accept',
 $('trusted-revoke').addEventListener('click', () => { void decideTrust('revoke', navigator.userActivation.isActive); });
 function renderWorkflow(v: WfView): void {
   wf = v;
+  // A previous proposal review must not hide this task's ordinary return controls.
+  $('wf-primary').hidden = false;
   if (!v.run) { codingView = undefined; $('coding-review').hidden = true; $('wf-primary').hidden = false; }
   const lines: string[] = [];
   let text = '';
@@ -416,12 +418,17 @@ let codingBusy = false;
 let codingActionFailure: { runId: string; text: string } | undefined;
 async function refreshCoding(runId: string): Promise<void> {
   const reply = await send({ type: 'CODING_STATUS', runId });
+  if (wf?.run?.runId !== runId) return; // discard a late response for an older task
   const data = (reply as unknown as { data?: { proposals?: CodingProposalView[]; coding?: boolean; lifecycleState?: string } }).data;
   const p = data?.proposals?.[0];
   if (!reply.ok || !p) {
     codingView = undefined; $('coding-review').hidden = !data?.coding;
+    for (const id of ['reviewed-patch', 'reviewed-confirmation', 'local-commit']) $(id).hidden = true;
     if (data?.coding) {
-      $('wf-primary').hidden = true; $('wf-copy').hidden = true;
+      // A completed run without a proposal may still have a genuine immutable
+      // final-text return. Insertion does not imply a validated coding proposal.
+      const hasReturn = Boolean(wf?.ret) && RESULT_PHASES.includes(wf!.phase);
+      $('wf-primary').hidden = !hasReturn; $('wf-copy').hidden = !hasReturn;
       show('coding-status', `Coding agent: ${data.lifecycleState}. No valid proposal is available.`);
       show('coding-detail', 'No implementation, test or commit has been authorized. Agent output is not a verified coding result.');
       show('coding-diff', ''); show('coding-result', '');
