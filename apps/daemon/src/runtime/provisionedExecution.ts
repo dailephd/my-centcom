@@ -205,6 +205,12 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const WIN = process.platform === 'win32';
 const sysRoot = (): string => process.env.SystemRoot ?? 'C:\\Windows';
 
+/** Presentation of reviewed capabilities only; a label never authorizes execution. */
+export function reviewedTaskPresentation(profileId: string): {agentLabel:string;coding:boolean;strictReady?:boolean} | undefined {
+  const profile = REVIEWED_PROFILES[profileId];
+  return profile ? { agentLabel: profile.projectReadMcp ? (profile.scriptedModelOnly ? 'Scripted CLI (test only)' : 'Codex CLI') : 'Reference CLI (test only)', coding: profile.projectReadMcp === true, ...(profile.projectReadMcp && !profile.scriptedModelOnly ? {strictReady:modelExecutionReadiness().ready} : {}) } : undefined;
+}
+
 function manifestFor(profile: ReviewedProfile, pluginId: string, operationId: string, codeInputs: readonly string[], ctx?: ProfileContext): string {
   return JSON.stringify({
     schemaVersion: 1, id: pluginId, kind: 'agent', name: pluginId, version: '0.0.0-provisioned', description: `operator provisioned (${profile.id})`, state: 'registered',

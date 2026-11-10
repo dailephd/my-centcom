@@ -8,7 +8,7 @@ import { createDaemonApp } from './app.js';
 import { createOperatorConsole, type OperatorActions, type OperatorConsole, type OperatorStream } from './operatorConsole.js';
 import { PrivateDataRootError, assertOrInitializePrivateDataRoot, verifyPrivateDataFiles } from './privateDataRoot.js';
 import { createOperationCatalog, type OperationCatalog } from '../plugins/registry/operationCatalog.js';
-import { createProvisionedExecution, type ProvisionedExecution } from '../runtime/provisionedExecution.js';
+import { createProvisionedExecution, reviewedTaskPresentation, type ProvisionedExecution } from '../runtime/provisionedExecution.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import type { OperationEffectResolver } from '../projects/pairedAuthority.js';
 import { PairedAuthority } from '../projects/pairedAuthority.js';
@@ -374,7 +374,10 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     };
     if (launcher !== undefined && (typeof launcher.launch !== 'function' || typeof launcher.cancel !== 'function')) throw new SecureStartupError('CATALOG_INVALID');
     // SW-062: the durable workflow. The capture data key is created/unsealed with DPAPI only when the first capture is stored or read.
-    const workflow = new WorkflowService(ledger, authority, coordinator, lazySealer(dataDir, options.dpapi ?? windowsDpapi), now, telemetry);
+    const workflow = new WorkflowService(ledger, authority, coordinator, lazySealer(dataDir, options.dpapi ?? windowsDpapi), now, telemetry, (pluginId, operationId) => {
+      const op = provisionedRef?.listProvisioned().find(o => o.pluginId === pluginId && o.operationId === operationId && o.enabled);
+      return op ? reviewedTaskPresentation(op.profileId) : undefined;
+    });
     app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     const addr = app.server.address();
@@ -406,6 +409,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       close: async () => {
         if (closed) return;
         closed = true;
+        diag.info('DAEMON','shutdown','DAEMON_STOPPING',{outcome:'STARTED'});
         await provisionedRef?.close?.();
         operator?.close();
         try { await server.close(); } finally {
@@ -414,6 +418,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
             try { const cur = JSON.parse(readFileSync(runtimeFile, 'utf8')) as { instanceId?: unknown }; if (cur.instanceId === instanceId) rmSync(runtimeFile, { force: true }); } catch { /* gone */ }
           }
           releaseLock();
+          diag.info('DAEMON','shutdown','DAEMON_STOPPED',{outcome:'OK'});
         }
       },
     };

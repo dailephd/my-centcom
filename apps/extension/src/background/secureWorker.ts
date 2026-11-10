@@ -1,4 +1,5 @@
 import {
+  ActivityResponseSchema, type ActivityResponse,
   PairCompleteResponseV1Schema,
   TrustedCliConsentRequestSchema,
   ReviewedPatchRequestV1Schema,
@@ -88,6 +89,7 @@ const FORWARDED_CODES: ReadonlySet<string> = new Set([
 ]);
 
 export type PanelMessage =
+  | { type: 'SET_TASK'; captureId: string; text: string; sha256: string; userActivation: boolean }
   | { type: 'PAIR'; port: number; challengeId: string; code: string }
   | { type: 'PREPARE'; projectId: string; pluginId: string; operationId: string; prompt: string }
   | { type: 'CAPTURE'; tabId: number; userActivation: boolean }
@@ -144,6 +146,7 @@ export type Reply =
   | { ok: false; code: ErrorCode; diag?: FailureDetailV1; _x?: FailExtra };
 
 const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> = {
+  SET_TASK: ['captureId', 'sha256', 'text', 'type', 'userActivation'],
   PAIR: ['challengeId', 'code', 'port', 'type'],
   PREPARE: ['operationId', 'pluginId', 'projectId', 'prompt', 'type'],
   CAPTURE: ['tabId', 'type', 'userActivation'],
@@ -248,6 +251,16 @@ function parseMessage(raw: unknown): ParseOutcome {
   const boolIssue = (v: unknown): FieldReason | undefined => (typeof v === 'boolean' ? undefined : 'WRONG_TYPE');
 
   switch (type) {
+    case 'SET_TASK': {
+      add('captureId', strIssue(raw.captureId, /^cap\.[a-f0-9]{32}$/));
+      add('sha256', strIssue(raw.sha256, /^[a-f0-9]{64}$/));
+      add('userActivation', boolIssue(raw.userActivation));
+      if (typeof raw.text !== 'string') add('text', 'WRONG_TYPE');
+      else if (!raw.text.trim()) add('text', 'EMPTY');
+      else if (new TextEncoder().encode(raw.text).length > CAPTURE_MAX_BYTES) add('text', 'TOO_LONG');
+      else if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(raw.text)) add('text', 'BAD_FORMAT');
+      return issues.length ? bad() : { m: { type, captureId: raw.captureId as string, sha256: raw.sha256 as string, text: raw.text as string, userActivation: raw.userActivation as boolean } };
+    }
     case 'PAIR': {
       const { port, challengeId, code } = raw;
       add('port', typeof port !== 'number' ? 'WRONG_TYPE' : !Number.isInteger(port) || port < 1 || port > 65535 ? 'OUT_OF_RANGE' : undefined);
@@ -1047,6 +1060,7 @@ async function decide(runId: string, action: 'approve' | 'cancel', body: Record<
 // ---------------------------------------------------------------------------
 
 export interface WorkflowView {
+  readonly activity: ActivityResponse | null;
   readonly version: number;
   readonly phase: string;
   readonly connection: 'CONNECTED' | 'MANUAL' | 'REPAIR';
@@ -1061,6 +1075,23 @@ export interface WorkflowView {
 
 let wfVersion = 0;
 let lastWorkflow: WorkflowCurrentResponseV1 | undefined;
+let lastActivity: ActivityResponse | null = null;
+let activityConnected = false;
+
+async function readActivity(runId: string, timeoutMs: number, corr: string): Promise<void> {
+  const cursor = lastActivity?.runId === runId ? lastActivity.cursor : '0:0:0';
+  const r = await wcall(corr, `${runPath(runId)}/activity`, {schemaVersion:1, cursor, timeoutMs});
+  if ('ok' in r || r.status !== 200) { activityConnected = false; return; }
+  const p = ActivityResponseSchema.safeParse(r.json);
+  if (!p.success || p.data.runId !== runId || (lastWorkflow?.run && lastWorkflow.run.runId !== runId)) { activityConnected=false; return; }
+  // A delayed older response must never roll a source cursor backwards or resurrect a previous task.
+  if (lastActivity?.runId === runId && p.data.cursor.split(':').some((n,i)=>Number(n)<Number(lastActivity!.cursor.split(':')[i]))) return;
+  const previous = lastActivity?.runId === runId ? lastActivity.events : [];
+  const merged = new Map(previous.map(e => [e.id,e]));
+  for (const e of p.data.events) merged.set(e.id,e);
+  const events = [...merged.values()].sort((a,b) => a.ts.localeCompare(b.ts) || a.id[0]!.localeCompare(b.id[0]!) || Number(a.id.slice(2))-Number(b.id.slice(2))).slice(-80);
+  lastActivity = {...p.data, events}; activityConnected = true;
+}
 let lastWorkflowKey = '';
 let lastProblem: FailureDetailV1 | null = null;
 let pendingCapture: Promise<void> | undefined;
@@ -1165,6 +1196,7 @@ function viewOfWorkflow(w: WorkflowCurrentResponseV1 | undefined, problem: Failu
     ? { captureId: w.capture.captureId, text: w.capture.text, sha256: w.capture.sha256, bytes: w.capture.bytes, source: w.capture.binding.sourceUrl, state: w.capture.state, expiresAt: w.capture.expiresAt, fidelity: w.capture.fidelity, lineEndingsNormalized: w.capture.lineEndingsNormalized, attestation: 'USER_ATTESTED_ONLY' as const }
     : localOnly ? { captureId: '', text: localOnly.text, sha256: localOnly.sha256, bytes: localOnly.bytes, source: localOnly.source, state: 'CAPTURED_NOT_STORED', expiresAt: localOnly.expiresAt, fidelity: localOnly.fidelity, lineEndingsNormalized: localOnly.lineEndingsNormalized, attestation: 'USER_ATTESTED_ONLY' as const } : null;
   return {
+    activity: w?.run && lastActivity?.runId === w.run.runId ? lastActivity : null,
     version: wfVersion,
     phase: phaseOf(w, connected),
     connection: !connected ? 'REPAIR' : session?.source === 'MANUAL' ? 'MANUAL' : 'CONNECTED',
@@ -1183,11 +1215,11 @@ async function getWorkflow(m: Extract<PanelMessage, { type: 'GET_WORKFLOW' }>, c
     // Bounded push: return early on any local change, or when the daemon reports the active run moved; otherwise after waitMs.
     const local = new Promise<void>((r) => versionWaiters.add(r));
     const timer = new Promise<void>((r) => setTimeout(r, m.waitMs));
-    const run = lastWorkflow?.run && !RUN_TERMINAL.has(lastWorkflow.run.lifecycleState) ? lastWorkflow.run : undefined;
+    const run = lastWorkflow?.run;
     const s = authedSession();
     const remote = run && s ? (async () => {
       const t0 = Date.now();
-      await http(corr, s.endpoint, 'POST', `${runPath(run.runId)}/wait`, s.bearer, { schemaVersion: SCHEMA_VERSION_V1, sinceUpdatedAt: run.updatedAt, timeoutMs: Math.min(m.waitMs, 20_000) });
+      await readActivity(run.runId, Math.min(m.waitMs, 8000), corr);
       const el = Date.now() - t0;
       if (el < 1000) await new Promise((r) => setTimeout(r, 1000 - el)); // an unreachable daemon never turns this into a tight loop
     })() : new Promise<void>(() => undefined);
@@ -1195,7 +1227,11 @@ async function getWorkflow(m: Extract<PanelMessage, { type: 'GET_WORKFLOW' }>, c
   }
   const { w, problem } = await reconcile(corr);
   const connected = problem === undefined;
-  if (w) lastWorkflow = w;
+  if (!connected) activityConnected = false;
+  if (w) {
+    if (w.run && lastActivity?.runId !== w.run.runId) { lastWorkflow = w; await readActivity(w.run.runId, 0, corr); }
+    lastWorkflow = w;
+  }
   const p = problem ? asDiag(problem, 'CONNECT', corr) : lastProblem;
   const view = viewOfWorkflow(connected ? w : lastWorkflow, p, connected);
   const key = JSON.stringify({ ...view, version: 0, problem: p?.code ?? null });
@@ -1356,6 +1392,7 @@ async function repair(corr: string): Promise<Reply> {
 }
 
 function diagnosticsExport(): string {
+  const currentActivity = lastWorkflow?.run?.runId === lastActivity?.runId ? lastActivity : null;
   let version = 'unknown';
   try { const mf = (chrome.runtime as unknown as { getManifest?: () => { version?: string; version_name?: string } }).getManifest?.(); version = (mf?.version_name ?? mf?.version ?? 'unknown').replace(/\s+/g, '_'); } catch { /* not available */ }
   const head = [
@@ -1363,8 +1400,16 @@ function diagnosticsExport(): string {
     `extensionVersion=${version} workerStartedAt=${workerStartedAt} exportedAt=${new Date().toISOString()}`,
     `paired=${session !== undefined && session.expiresAtMs > Date.now()}${session ? ` port=${session.port} sessionExpiresAt=${new Date(session.expiresAtMs).toISOString()}` : ''} everPairedThisWorkerRun=${everPaired}${sessionEnd ? ` lastSessionEnd=${sessionEnd}` : ''}`,
     `heldCapture=${held !== undefined} heldReturn=${heldReturn !== undefined} knownRunOrigins=${origins.size} events=${diagRing.length}`,
+    `daemonVersion=${currentActivity?.daemonVersion ?? 'UNAVAILABLE'} connection=${activityConnected ? 'CONNECTED (authenticated response)' : 'STALE / unavailable; retained evidence only'}`,
+    `project=${lastWorkflow?.preferred?.projectId ?? 'UNAVAILABLE'} agent=${lastWorkflow?.preferred?.pluginId ?? 'UNAVAILABLE'} operation=${lastWorkflow?.preferred?.operationId ?? 'UNAVAILABLE'}`,
+    `run=${lastWorkflow?.run?.runId ?? 'UNAVAILABLE'} phase=${lastWorkflow?.run?.lifecycleState ?? 'UNAVAILABLE'} processStatus=${currentActivity?.events.filter(e=>e.component==='C06').at(-1)?.kind ?? 'UNAVAILABLE'} recovery=${lastWorkflow?.run?.lifecycleState === 'UNKNOWN' ? 'UNKNOWN; not restarted' : 'durable cursor replay'}`,
+    `failureCategory=${lastWorkflow?.run?.failure?.category ?? 'UNAVAILABLE / no recorded failure'} failureBasis=${lastWorkflow?.run?.failure?.basis ?? 'UNAVAILABLE'} correlation=${lastWorkflow?.run?.failure?.correlationId ?? 'UNAVAILABLE'}`,
+    `productionTEST=DISABLED TEST_BOUNDARY_UNVERIFIED; strict OS isolation NOT_VERIFIED; trusted consent is separate`,
+    'UNAVAILABLE/REDACTED: credentials, private paths, prompts, model output, file contents, hidden reasoning; stdout/stderr only when sanitized telemetry recorded it.',
   ];
-  return [...head, ...diagRing.map(formatDiagEvent)].join('\n');
+  const activity = currentActivity?.events.map(e => `${e.ts} ${e.severity} ${e.component} ${activityConnected ? e.status : 'STALE'} ${e.runId} ${e.id} ${e.kind}: ${e.summary}`) ?? ['Backend events UNAVAILABLE.'];
+  const report = [...head, ...activity, ...diagRing.slice(-40).map(formatDiagEvent)].join('\n');
+  return report.length <= 32000 ? report : report.slice(0,31920) + '\nEXPORT_TRUNCATED: diagnostic size limit; older records remain subject to retention.';
 }
 
 /** Turns an internal failure into the public, correlated, actionable one. The typed code is never replaced. */
@@ -1424,6 +1469,27 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (busy) return fail('BUSY');
   busy = true;
   try {
+    if (m.type === 'SET_TASK') {
+      if (!m.userActivation) return fail('NO_USER_ACTION');
+      const bytes = new TextEncoder().encode(m.text);
+      if (toHex(await crypto.subtle.digest('SHA-256', bytes)) !== m.sha256) return fail('READBACK_MISMATCH');
+      const cur = await readCurrent(corr); if ('ok' in cur) return cur;
+      const c = cur.capture;
+      if (!c || c.captureId !== m.captureId || c.state !== 'CAPTURED') return fail('CAPTURE_CONFLICT');
+      const t = await targetTab(c.binding.tabId); if ('ok' in t) return t;
+      if (t.tab.url !== c.binding.sourceUrl || t.tab.windowId !== c.binding.windowId) return fail('TAB_CHANGED');
+      const page = await inject(c.binding.tabId); if ('ok' in page) return page;
+      if (page.documentId !== c.binding.documentId || page.result.nonce !== c.binding.nonce) return fail('DOCUMENT_CHANGED');
+      if (c.text === m.text && c.sha256 === m.sha256 && c.bytes === bytes.length) return {ok:true,type:'CAPTURED',view: { ...c, state:'CAPTURED', source:c.binding.sourceUrl, capturedAt:c.createdAt, attestation:'USER_ATTESTED_ONLY', warnings:[] }};
+      const r = await wcall(corr, '/v1/captures', {schemaVersion:1, text:m.text, sha256:m.sha256, bytes:bytes.length, binding:c.binding, fidelity:'EDITED_TASK_TEXT', lineEndingsNormalized:0, editOf:c.captureId});
+      if ('ok' in r) return r;
+      const p = CaptureStoreResponseV1Schema.safeParse(r.json);
+      if ((r.status !== 200 && r.status !== 201) || !p.success || p.data.sha256 !== m.sha256 || p.data.bytes !== bytes.length) return fail('READBACK_MISMATCH');
+      const check = await readCurrent(corr);
+      if ('ok' in check || check.capture?.captureId !== p.data.captureId || check.capture.text !== m.text) return fail('READBACK_MISMATCH');
+      bump();
+      return {ok:true,type:'CAPTURED',view:{...check.capture,state:'CAPTURED',source:c.binding.sourceUrl,capturedAt:p.data.createdAt,attestation:'USER_ATTESTED_ONLY',warnings:[]}};
+    }
     if(m.type==='REVIEWED_COMMIT'){
       if(!m.userActivation)return fail('NO_USER_ACTION');
       const r=await wcall(corr,`/v1/coding/${encodeURIComponent(m.runId)}/${m.review?'commit-review':'reviewed-commit'}`,{schemaVersion:1,proposalId:m.proposalId,message:m.message,challenge:m.challenge});

@@ -109,11 +109,12 @@ export type TabBindingV1 = z.infer<typeof TabBindingV1Schema>;
  *  PASTED_PLAIN_TEXT       the text/plain flavor of what the USER pasted into the side panel (Ctrl+V), line breaks normalized to LF and nothing else
  *                          changed. Text copied with ChatGPT's own Copy button is normally the message's Markdown source, but that is not verified.
  */
-export const CAPTURE_FIDELITIES = ['CAPTURED_RENDERED_TEXT', 'PASTED_PLAIN_TEXT'] as const;
+export const CAPTURE_FIDELITIES = ['CAPTURED_RENDERED_TEXT', 'PASTED_PLAIN_TEXT', 'EDITED_TASK_TEXT'] as const;
 export const CaptureFidelitySchema = z.enum(CAPTURE_FIDELITIES);
 export type CaptureFidelity = z.infer<typeof CaptureFidelitySchema>;
 
 export const CaptureStoreRequestV1Schema = z.strictObject({
+  editOf: z.string().regex(/^cap\.[a-f0-9]{32}$/).optional(),
   schemaVersion: SchemaVersionV1Schema,
   text: z.string().min(1),
   sha256: Sha256Hex,
@@ -184,6 +185,7 @@ export const WorkflowDismissRequestV1Schema = z.strictObject({ schemaVersion: Sc
 export const WorkflowReadRequestV1Schema = z.strictObject({ schemaVersion: SchemaVersionV1Schema });
 
 const OperationOptionSchema = z.strictObject({
+  projectLabel: z.string().max(120).optional(), agentLabel: z.string().max(120).optional(), coding: z.boolean().optional(), strictReady: z.boolean().optional(),
   projectId: IdString, pluginId: IdString, operationId: IdString,
   effectClass: z.enum(['read', 'write_project', 'external_network', 'destructive']),
   consent: ConsentModeSchema,
@@ -213,3 +215,19 @@ export const WORKFLOW_PHASES = [
   'RETURN_READY', 'INSERTED_UNSENT', 'RETURN_STALE', 'INSERT_FAILED',
 ] as const;
 export type WorkflowPhase = (typeof WORKFLOW_PHASES)[number];
+
+/** SW-097: projections of existing C09 rows, never a second event store. */
+export const ActivityRequestSchema = z.strictObject({ schemaVersion: z.literal(1),
+  cursor: z.string().max(100).regex(/^\d+:\d+:\d+$/), timeoutMs: z.number().int().min(0).max(8000),
+});
+export const ActivityEventSchema = z.strictObject({
+  id: z.string().regex(/^(?:[LEC]:[1-9][0-9]{0,14}|D:[a-f0-9]{16})$/), ts: Iso, component: z.enum(['C02', 'C05', 'C06', 'C07']),
+  severity: z.enum(['INFO', 'WARN', 'ERROR']), status: z.enum(['OBSERVED', 'RECONSTRUCTED', 'STALE', 'UNKNOWN']),
+  kind: z.string().max(64), summary: z.string().max(240), runId: IdString,
+});
+export const ActivityResponseSchema = z.strictObject({ schemaVersion: z.literal(1), runId: IdString,
+  cursor: z.string().max(100), collectedAt: Iso, daemonVersion: z.string().max(40),
+  phase: z.string().max(64), startedAt: Iso, truncated: z.boolean(),
+  events: z.array(ActivityEventSchema).max(80),
+});
+export type ActivityResponse = z.infer<typeof ActivityResponseSchema>;

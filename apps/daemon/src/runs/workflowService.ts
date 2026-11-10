@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { CAPTURE_TTL_MS, CaptureFidelitySchema, SCHEMA_VERSION_V1, TabBindingV1Schema, type CaptureFidelity, type TabBindingV1, type WorkflowCurrentResponseV1 } from '@my-centcom/contracts';
+import { basename } from 'node:path';
+import { CAPTURE_TTL_MS, CaptureFidelitySchema, SCHEMA_VERSION_V1, TabBindingV1Schema, type ActivityResponse, type CaptureFidelity, type TabBindingV1, type WorkflowCurrentResponseV1 } from '@my-centcom/contracts';
+import { redactText } from '../runtime/evidenceRedaction.js';
 import type { PairedAuthority, ConsentMode } from '../projects/pairedAuthority.js';
 import type { CaptureRow, ReturnStateName, SqliteLedger, ReturnSnapshotRow } from '../storage/sqliteLedger.js';
 import type { Sealer } from '../storage/protectedSecrets.js';
@@ -42,6 +44,7 @@ export class WorkflowService {
     private readonly now: () => number = Date.now,
     /** SW-068: lets the workflow show a failed execution's category and correlation id directly. */
     private readonly telemetry?: ExecutionTelemetry,
+    private readonly presentation?: (pluginId:string, operationId:string) => {agentLabel:string;coding:boolean;strictReady?:boolean} | undefined,
   ) {}
 
   private iso(): string { return new Date(this.now()).toISOString(); }
@@ -58,7 +61,7 @@ export class WorkflowService {
     return { text: o.text, binding: b.data, fidelity: f.data, lineEndingsNormalized: n };
   }
 
-  storeCapture(principalId: string, input: { text: string; sha256: string; bytes: number; binding: TabBindingV1; fidelity: CaptureFidelity; lineEndingsNormalized?: number }): { captureId: string; createdAt: string; expiresAt: string; duplicate: boolean; sha256: string; bytes: number } {
+  storeCapture(principalId: string, input: { text: string; sha256: string; bytes: number; binding: TabBindingV1; fidelity: CaptureFidelity; lineEndingsNormalized?: number; editOf?:string }): { captureId: string; createdAt: string; expiresAt: string; duplicate: boolean; sha256: string; bytes: number } {
     // The worker's digest is re-verified here: the daemon never stores text under a digest it did not compute itself.
     if (sha(input.text) !== input.sha256 || Buffer.byteLength(input.text, 'utf8') !== input.bytes || input.text.trim().length === 0) throw new WorkflowRefusal('CAPTURE_INVALID');
     // A pasted capture is normalized to LF by the panel; a CR here means a producer skipped that step (never stored, never guessed).
@@ -66,11 +69,17 @@ export class WorkflowService {
     // SW-066: only a pasted capture can have had line endings normalized; a rendered selection is never rewritten, so a non-zero count there is a producer bug.
     const normalized = input.lineEndingsNormalized ?? 0;
     if (normalized > 0 && input.fidelity !== 'PASTED_PLAIN_TEXT') throw new WorkflowRefusal('CAPTURE_INVALID');
+    if (input.fidelity === 'EDITED_TASK_TEXT') {
+      const parent = input.editOf ? this.ledger.getCapture(principalId,input.editOf) : undefined;
+      if (!parent || parent.consumedRunId || parent.dismissedAt || Date.parse(parent.expiresAt) <= this.now() || this.ledger.latestCapture(principalId)?.captureId !== parent.captureId) throw new WorkflowRefusal('CAPTURE_CONFLICT');
+      if (JSON.stringify(this.openCapture(parent).binding) !== JSON.stringify(TabBindingV1Schema.parse(input.binding))) throw new WorkflowRefusal('CAPTURE_CONFLICT');
+    } else if (input.editOf) throw new WorkflowRefusal('CAPTURE_INVALID');
     this.ledger.purgeExpiredCaptures(this.iso());
     const b = input.binding;
     // The id of a rendered-selection capture is unchanged from SW-062; a pasted capture of the same bytes in the same document is a DIFFERENT capture.
     const idParts: unknown[] = [principalId, input.sha256, b.tabId, b.windowId, b.documentId, b.nonce, b.sourceUrl];
     if (input.fidelity !== 'CAPTURED_RENDERED_TEXT') idParts.push(input.fidelity);
+    if (input.editOf) idParts.push(input.editOf);
     const captureId = `cap.${sha(JSON.stringify(idParts)).slice(0, 32)}`;
     let sealed: Uint8Array;
     try { sealed = this.sealer().seal({ text: input.text, binding: b, fidelity: input.fidelity, lineEndingsNormalized: normalized }); } catch { throw new WorkflowRefusal('SEAL_FAILED'); }
@@ -201,6 +210,9 @@ export class WorkflowService {
       if (seen.has(k) || !this.authority.authorize(principalId, g.projectId, g.pluginId, g.operationId)) continue;
       seen.add(k);
       operations.push({ projectId: g.projectId, pluginId: g.pluginId, operationId: g.operationId, effectClass: (this.authority.effectClassOf(g.pluginId, g.operationId) ?? 'read') as 'read', consent: this.authority.consentModeFor(principalId, g.projectId, g.pluginId, g.operationId), expiresAt: g.expiresAt });
+      const option = operations[operations.length-1]!;
+      option.projectLabel = basename(this.ledger.getProjectRoot(g.projectId) ?? 'Registered project').slice(0,120);
+      Object.assign(option, this.presentation?.(g.pluginId,g.operationId));
     }
     const pref = this.ledger.getPreference(principalId);
     const preferred = pref && operations.some((o) => o.projectId === pref.projectId && o.pluginId === pref.pluginId && o.operationId === pref.operationId)
@@ -229,6 +241,29 @@ export class WorkflowService {
       }
     }
     return { schemaVersion: SCHEMA_VERSION_V1, operations, preferred, capture, run, ret };
+  }
+
+  /** Authenticated, principal-scoped projection of durable lifecycle, process and coding evidence.
+   * Only fixed vocabulary is exposed from coding records; never detailJson, paths, patches or model text.
+   * Process text has already been redacted before persistence; redact again and remove terminal markup.
+   */
+  activity(principalId: string, runId: string, cursor: string): ActivityResponse {
+    const run = this.ledger.getRunForPrincipal(principalId, runId);
+    if (!run) throw new WorkflowRefusal('NOT_FOUND');
+    const rows = this.ledger.activityRows(runId);
+    const safe = (s: string) => redactText(s.replace(/(?:[A-Za-z]:[\\/]|\/home\/|\/Users\/)[^\s"']+/g, '[PRIVATE_PATH]').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/<[^>]*>/g, '[MARKUP]'), { max: 240 }).text;
+    const vocabulary = (s: string) => /^[A-Z][A-Z0-9_.:-]{0,63}$/.test(s) ? s : 'RECORD_REDACTED';
+    const all: ActivityResponse['events'] = [
+      ...rows.lifecycle.map(r => ({ id: `L:${r.seq}`, ts: r.ts, component: 'C05' as const, severity: (['FAILED', 'UNKNOWN'].includes(r.state) ? 'ERROR' : 'INFO') as 'ERROR' | 'INFO', status: 'OBSERVED' as const, kind: vocabulary(r.state), summary: vocabulary(r.state), runId })),
+      ...rows.execution.map(r => ({ id: `E:${r.seq}`, ts: r.ts, component: 'C06' as const, severity: (r.kind === 'STDERR' ? 'WARN' : 'INFO') as 'WARN' | 'INFO', status: 'OBSERVED' as const, kind: vocabulary(r.kind), summary: safe(`${r.stage ?? ''} ${r.data}`), runId })),
+      ...rows.coding.map(r => ({ id: `C:${r.seq}`, ts: r.ts, component: 'C07' as const, severity: (r.decision === 'DENIED' ? 'WARN' : 'INFO') as 'WARN' | 'INFO', status: 'OBSERVED' as const, kind: vocabulary(r.event), summary: `${vocabulary(r.event)} ${r.decision === 'DENIED' ? 'DENIED' : r.decision === 'ALLOWED' ? 'ALLOWED' : ''}`, runId })),
+    ];
+    const since = cursor.split(':').map(Number);
+    const index = (id: string) => id[0] === 'L' ? 0 : id[0] === 'E' ? 1 : 2;
+    const fresh = all.filter(e => Number(e.id.slice(2)) > (since[index(e.id)] ?? 0));
+    fresh.sort((a,b) => a.ts.localeCompare(b.ts) || a.id[0]!.localeCompare(b.id[0]!) || Number(a.id.slice(2))-Number(b.id.slice(2)));
+    return { schemaVersion: 1, runId, cursor: rows.cursor, collectedAt: this.iso(), daemonVersion: '0.3.0-sw097',
+      phase: run.lifecycleState, startedAt: run.createdAt, truncated: fresh.length > 80 || rows.truncated, events: fresh.slice(-80) };
   }
 
   isTerminal(state: string): boolean { return TERMINAL.has(state); }

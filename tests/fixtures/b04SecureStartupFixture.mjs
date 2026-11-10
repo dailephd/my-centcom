@@ -1,3 +1,4 @@
+import {ExecutionTelemetry} from '../../apps/daemon/dist/storage/executionTelemetry.js';
 /**
  * SW-055 TEST-OWNED bootstrap: runs the REAL compiled startSecureDaemon factory in its own OS process, with a TRUSTED, construction-time,
  * non-model launcher built from the daemon's OWN ledger/authority owners, and the REAL attended-operator-console code driven over this
@@ -59,7 +60,7 @@ async function main() {
     port: cfg.port,
     promptCapBytes: (pluginId, operationId) => registry.get(pluginId)?.operations.find((o) => o.operationId === operationId)?.inputTransport?.maxBytes ?? 16384,
     createRunLauncher: ({ ledger, authority }) => {
-      const executor = new RunExecutor(ledger, authority, driver, git);
+      const executor = new RunExecutor(ledger, authority, driver, git, Date.now, {telemetry: new ExecutionTelemetry(ledger), requireTelemetry:true});
       const inflight = new Map();
       return {
         launch(principalId, runId) { inflight.set(runId, executor.execute(principalId, runId).catch(() => undefined)); },

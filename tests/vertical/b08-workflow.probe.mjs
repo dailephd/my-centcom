@@ -21,7 +21,7 @@ import { RETURN_PAGE_TEXT, startReturnPageServer } from '../fixtures/b05ReturnPa
  */
 
 const root = fs.realpathSync.native(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
-const SCRATCH = path.join(root, '.switchyard-dev', 'cache', 'sw096', 'workflow');
+const SCRATCH = path.join(root, '.switchyard-dev', 'cache', 'sw097', 'workflow');
 const DATA_PARENT = path.join(root, '.switchyard-data', 'sw062b');
 const FIXTURE_SRC = path.join(root, 'tests', 'fixtures', 'b05SecureReturnFixture.mjs');
 const BOOTSTRAP = path.join(root, 'tests', 'fixtures', 'b04SecureStartupFixture.mjs');
@@ -150,7 +150,7 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     assert.equal(await panel.evaluate(() => document.getElementById('wf-text').children.length), 0, 'inert preview: the literal markup created no element');
     assert.equal(await panel.evaluate(() => document.title), 'my-centcom control');
     assert.match(await panel.evaluate(() => document.getElementById('wf-op').selectedOptions[0].textContent), /plugin\.sw062b \/ op\.stdin \(read\) in project\.sw062b/);
-    assert.equal(await panel.evaluate(() => document.getElementById('wf-primary').textContent), 'Run');
+    assert.equal(await panel.evaluate(() => document.getElementById('wf-primary').textContent), 'Run task');
     const launches0 = raw('SELECT COUNT(*) n FROM run_launches')[0].n;
     await panel.click('#wf-primary');
     const seen = await waitStatus(/^Result ready/);
@@ -446,6 +446,52 @@ describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; na
     await page.bringToFront();await panel.click('#wf-primary');await waitStatus(/^Inserted as an UNSENT draft/);
     assert.equal(await page.evaluate(()=>window.composerValue()),EXPECTED);await pageQuiet(page);
     await panel.evaluate(()=>window.restoreCodingReply());await page.close();
+  });
+
+  it('SW-097 editable exact task -> one Run -> durable console -> toggle/copy diagnostics -> return', {timeout:240000}, async()=>{
+    const page=await openPage('/sw097');
+    await panel.click('#wf-capture');await waitStatus(/^Captured/);
+    const code='  const p = "C:\\repo\\file";\n\t```js\n  const rocket = "\u{1f680}";\n```\n\n';
+    await panel.fill('#task-editor',code);
+    assert.equal(await panel.inputValue('#task-editor'),code);
+    assert.match(await text('task-fidelity'),/Edited/);
+    const launches0=raw('SELECT COUNT(*) n FROM run_launches')[0].n;
+    await panel.click('#wf-primary');await waitStatus(/^Result ready/);
+    assert.equal(raw('SELECT COUNT(*) n FROM run_launches')[0].n,launches0+1);
+    assert.equal(await text('wf-text'),code+'\n');
+    await panel.waitForFunction(()=>document.getElementById('activity-console').textContent.includes('C06'));
+    assert.match(await text('activity-health'),/authenticated/);
+    const runState=await text('wf-text');
+    for(let i=0;i<3;i++){
+      await panel.click('#diag-btn');assert.equal(await text('diag-btn'),'Hide diagnostics');
+      assert.equal(await panel.getAttribute('#diag-btn','aria-expanded'),'true');
+      assert.match(await text('activity-console'),/C06.*OBSERVED/);
+      await panel.click('#diag-btn');assert.equal(await text('diag-btn'),'Show diagnostics');
+      assert.equal(await text('wf-text'),runState);
+    }
+    await panel.click('#diag-btn');
+    await panel.bringToFront();await panel.click('#copy-diagnostics');
+    await panel.waitForFunction(()=>/^Copied exact/.test(document.getElementById('diag-copy-status').textContent));
+    const report=(await readClipboard(page)).replace(/\r\n/g,'\n');
+    assert.equal(report,await text('diag-out'));
+    assert.match(report,/C06.*OBSERVED/);assert.match(report,/productionTEST=DISABLED/);
+    assert.equal(report.includes(code),false,'no task text in diagnostics');
+    await panel.evaluate(()=>{navigator.clipboard.write=()=>Promise.reject(new DOMException('denied','NotAllowedError'));});
+    await panel.click('#copy-diagnostics');
+    await panel.waitForFunction(()=>/^Copy diagnostics failed/.test(document.getElementById('diag-copy-status').textContent));
+    await panel.evaluate(()=>{delete navigator.clipboard.write;});
+    // Oversize diagnostic data is a simulated worker-response fault; no clipboard write is permitted.
+    await panel.evaluate(()=>{const send=chrome.runtime.sendMessage;window.__sw097Send=send;chrome.runtime.sendMessage=(m)=>m.type==='GET_DIAGNOSTICS'?Promise.resolve({ok:true,text:'x'.repeat(48001)}):send.call(chrome.runtime,m);});
+    await panel.click('#copy-diagnostics');
+    await panel.waitForFunction(()=>/size limit/.test(document.getElementById('diag-copy-status').textContent));
+    await panel.evaluate(()=>{chrome.runtime.sendMessage=window.__sw097Send;});
+    await page.bringToFront();await panel.click('#wf-primary');await waitStatus(/^Inserted as an UNSENT draft/);
+    assert.equal(await page.evaluate(()=>window.composerValue()),code+'\n');await noSubmit(page);
+    await panel.screenshot({path:path.join(run,'sw097-panel.png'),fullPage:true});
+    await panel.reload();await waitStatus(/^Inserted as an UNSENT draft/);
+    assert.equal(await text('diag-btn'),'Show diagnostics');
+    assert.equal(await text('wf-text'),code+'\n');
+    await page.close();
   });
 
   it('WORKER STOPPED: the durable state survives in the daemon; with only the diagnostic pairing the panel truthfully asks for repair (the native host re-connects silently: see b08-integrated-automation)', { timeout: 120000 }, async () => {

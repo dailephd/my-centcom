@@ -269,6 +269,23 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.equal(fs.readFileSync(dbFile).includes(Buffer.from('Summarise README')), false, 'the capture is encrypted at rest');
   });
 
+  it('SW-097 exact preview approval preserves code bytes; mismatches, size, stale binding and edits fail closed', async () => {
+    const v=await w.workflow(), captureId=v.capture.captureId;
+    const original=v.capture.text;
+    const request=text=>({type:'SET_TASK',captureId,text,sha256:sha(text),userActivation:true});
+    assert.equal((await w.send({...request(original),sha256:'0'.repeat(64)})).code,'READBACK_MISMATCH');
+    assert.equal((await w.send({...request(original),userActivation:false})).code,'NO_USER_ACTION');
+    assert.equal((await w.send(request('x'.repeat(32769)))).ok,false);
+    const code='  const path = "C:\\code\\file";\n\t```js\n  const rocket = "\u{1f680}";\n```\n\n';
+    const changed=await w.send(request(code));assert.equal(changed.ok,true,JSON.stringify(changed));
+    assert.equal(changed.view.text,code);assert.equal(changed.view.sha256,sha(code));assert.equal(changed.view.fidelity,'EDITED_TASK_TEXT');
+    w.st.tabs.get(7).nonce='changed';
+    assert.equal((await w.send({...request(code+'a'),captureId:changed.view.captureId})).code,'DOCUMENT_CHANGED');
+    w.st.tabs.get(7).nonce='nonce-7-a';
+    const back=await w.send({...request(original),captureId:changed.view.captureId});assert.equal(back.ok,true,JSON.stringify(back));
+    assert.equal(back.view.text,original);assert.equal(runs(),0);assert.equal(launches(),0);
+  });
+
   it('(e, j) Run is one click: duplicate clicks create ONE run and ONE launch; status and the result preview arrive by push', { timeout: 150000 }, async () => {
     const v0 = await w.workflow();
     const runMsg = { type: 'RUN', captureId: v0.capture.captureId, projectId: PROJECT, pluginId: PLUGIN, operationId: OP, userActivation: true };
@@ -294,6 +311,8 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     const v = await fresh.workflow();
     assert.equal(v.phase, 'RETURN_READY'); assert.equal(v.ret.returnId, returnId); assert.equal(v.ret.text, EXPECTED);
     assert.equal(launches(), 1);
+    assert.ok(v.activity?.events.some(e=>e.component==='C06'),'durable process activity replayed into a fresh worker');
+    assert.equal(new Set(v.activity.events.map(e=>e.id)).size,v.activity.events.length);
     w = fresh;
   });
 

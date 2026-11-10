@@ -343,6 +343,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
   });
 
   registerWorkflowRoutes(app, {
+    diag,
     authority, coordinator, ledger: deps.ledger, ...(deps.codingWorkflow ? { codingWorkflow: deps.codingWorkflow } : {}), ...(deps.workflow ? { workflow: deps.workflow } : {}), ...(launcher ? { launcher } : {}),
     h: { authenticate, fail, validationFail, note },
   });

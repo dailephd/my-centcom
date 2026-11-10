@@ -1602,6 +1602,19 @@ export class SqliteLedger {
     return sha256Hex(row.text) === row.sha256 && Buffer.byteLength(row.text, 'utf8') === row.bytes ? row : undefined; // a row that fails its own digest is not served
   }
 
+  /** SW-097 bounded read-only projection from existing tables. No raw output payloads or coding details. */
+  activityRows(runId: string): {
+    lifecycle: {seq:number;ts:string;state:string}[];
+    execution: {seq:number;ts:string;kind:string;stage:string|null;data:string}[];
+    coding: {seq:number;ts:string;event:string;decision:string|null}[];
+    cursor:string; truncated:boolean;
+  } {
+    const lifecycle = this.db.prepare('SELECT sequence_no AS seq, occurred_at AS ts, state FROM run_events WHERE run_id = ? ORDER BY sequence_no DESC LIMIT 81').all(runId) as {seq:number;ts:string;state:string}[];
+    const execution = this.db.prepare('SELECT seq, ts, kind, stage, data FROM execution_evidence_events WHERE run_id = ? ORDER BY seq DESC LIMIT 81').all(runId) as {seq:number;ts:string;kind:string;stage:string|null;data:string}[];
+    const coding = this.db.prepare('SELECT seq, at AS ts, event, decision FROM coding_events WHERE run_id = ? ORDER BY seq DESC LIMIT 81').all(runId) as {seq:number;ts:string;event:string;decision:string|null}[];
+    return { cursor: `${lifecycle[0]?.seq ?? 0}:${execution[0]?.seq ?? 0}:${coding[0]?.seq ?? 0}`, truncated: [lifecycle,execution,coding].some(a => a.length > 80), lifecycle:lifecycle.slice(0,80), execution:execution.slice(0,80), coding:coding.slice(0,80) };
+  }
+
   readCodingEvents(filter?: { runId?: string; subjectId?: string }): CodingEventRow[] {
     const rows = (filter?.runId !== undefined
       ? this.db.prepare('SELECT * FROM coding_events WHERE run_id = ? ORDER BY seq').all(filter.runId)

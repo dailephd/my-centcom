@@ -22,18 +22,26 @@
   </style>
 </head>
 <body>
-  <h1>my-centcom control</h1>
+  <h1>my-centcom</h1>
 
   <section id="workflow" aria-label="Current task">
     <div id="wf-status" role="status" aria-live="polite">Connecting...</div>
-    <div id="wf-detail" class="out small"></div>
+    <div id="wf-next" class="out small" role="status"></div>
+    <div id="wf-detail" class="out small" hidden></div>
+    <label>Project<select id="task-project"></select></label>
+    <label>Coding agent<select id="task-agent"></select></label>
+    <label for="task-editor">Task (review and edit before running)</label>
+    <textarea id="task-editor" rows="10" spellcheck="false" wrap="off" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;tab-size:4;white-space:pre"></textarea>
+    <div id="task-fidelity" role="status" class="small"></div>
+    <div id="activity-health" role="status" aria-live="polite">Daemon health unavailable.</div>
+    <div id="activity-current" class="out" role="status" aria-live="polite"></div>
     <pre id="wf-text" class="out" aria-label="Read-only preview"></pre>
     <label id="wf-op-label" hidden>Approved operation
       <select id="wf-op"></select>
     </label>
     <button id="wf-primary" type="button" disabled>Run</button>
-    <label><input id="wf-coding-mode" type="checkbox" style="width:auto"> Inspect and propose a code change (no changes applied)</label>
-    <label>CLI execution mode <select id="model-mode"><option value="STRICT_ISOLATED">Strict isolated (security readiness required)</option><option value="TRUSTED_LOCAL_CLI_PROPOSAL_ONLY">Trusted local CLI — proposal only</option></select></label>
+    <div id="strict-readiness" role="status" hidden>Strict model isolation is unavailable. You may review the trusted local CLI option; it has normal OS access and requires separate consent.</div>
+    <button id="review-trust" type="button" hidden>Review trusted local CLI option</button>
     <section id="trusted-cli" hidden aria-label="Trusted CLI consent">
       <p id="trusted-warning">Trusted mode is disabled by default. Codex is a trusted local program and can have your normal OS-level file and network access. The current shared restricted token does not isolate sibling credentials or agent storage. MCP controls are not OS isolation. Only inspection and proposals are authorized.</p>
       <div id="trusted-status" role="status">Disabled — separate consent required.</div>
@@ -60,7 +68,7 @@
       <details><summary>Optional Git commit</summary><p>Authorizes a commit in the disposable clone only, after passing tests and Git verification.</p><button id="coding-commit" type="button">Authorize Commit</button></details>
       <pre id="coding-result" class="out"></pre>
       <button id="coding-copy" type="button" hidden>Copy Result</button>
-      <section id="local-commit" hidden><p>This change has been applied and Git-verified, but has not been runtime-tested. Local only. Identity: my-centcom &lt;my-centcom@localhost.invalid&gt;.</p><label>Commit message<textarea id="local-commit-message" maxlength="1000">Fix shipping threshold</textarea></label><button id="local-commit-review" type="button">Review local COMMIT</button><pre id="local-commit-scope" class="out"></pre><button id="local-commit-confirm" type="button" hidden>Confirm local COMMIT — NOT TESTED</button></section>
+      <section id="local-commit" hidden><p>This change has been applied and Git-verified, but has not been runtime-tested. Local only. Identity: my-centcom &lt;my-centcom@localhost.invalid&gt;.</p><label>Commit message<textarea id="local-commit-message" maxlength="1000">Apply reviewed change</textarea></label><button id="local-commit-review" type="button">Review local COMMIT</button><pre id="local-commit-scope" class="out"></pre><button id="local-commit-confirm" type="button" hidden>Confirm local COMMIT — NOT TESTED</button></section>
     </section>
     <button id="wf-copy" type="button" hidden>Copy Result</button>
     <button id="wf-select" type="button" hidden>Select result text</button>
@@ -82,8 +90,22 @@
     <div id="wf-build" class="small"></div>
   </section>
 
+  <section aria-label="Activity and diagnostics">
+    <button id="diag-btn" type="button" aria-expanded="false" aria-controls="diagnostics">Show diagnostics</button>
+    <section id="diagnostics" hidden>
+      <h2>Activity &amp; Console</h2>
+      <button id="copy-diagnostics" type="button">Copy diagnostics</button>
+      <div id="diag-copy-status" role="status" aria-live="polite"></div>
+      <label>Search events<input id="activity-search" type="search" maxlength="120"></label>
+      <pre id="activity-console" class="out" style="max-height:24em;overflow:auto" aria-label="Sanitized backend console"></pre>
+      <pre id="diag-out" class="out" style="max-height:18em;overflow:auto" aria-label="Redacted diagnostics (read-only)"></pre>
+    </section>
+  </section>
   <details id="advanced">
     <summary>Advanced: manual pairing, run controls and diagnostics (recovery only)</summary>
+    <details id="execution-options"><summary>Execution permissions (strict by default)</summary><label><input id="wf-coding-mode" type="checkbox" style="width:auto"> Inspect and propose a code change (no changes applied)</label>
+    <label>CLI execution mode <select id="model-mode"><option value="STRICT_ISOLATED">Strict isolated (security readiness required)</option><option value="TRUSTED_LOCAL_CLI_PROPOSAL_ONLY">Trusted local CLI — proposal only</option></select></label>
+    </details>
     <p>Control surface. Approving a run queues it; whether anything is started is decided only by the local daemon, never by this page.</p>
 
     <fieldset>
@@ -172,14 +194,10 @@
       <button id="insert-return-btn" type="button">Insert into the original composer as a draft</button>
     </fieldset>
 
-    <fieldset>
-      <legend>Diagnostics (redacted: no secrets, codes, prompts, page text or paths)</legend>
-      <button id="diag-btn" type="button">Show diagnostics</button>
-      <pre id="diag-out" class="out" aria-label="Redacted diagnostics (read-only)"></pre>
-    </fieldset>
+
   </details>
 
-  <div id="result" class="out" role="status" aria-live="polite"></div>
+  <div id="result" class="out" hidden></div>
   <script type="module" src="main.js"></script>
 </body>
 </html>

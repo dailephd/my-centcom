@@ -236,8 +236,10 @@ $('cancel-btn').addEventListener('click', () => {
 // phase: Run, (local risk confirmation is shown, never clicked here), Insert Draft. Status arrives by a bounded long-poll; there is no "Check status" step.
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
-interface WfOp { projectId: string; pluginId: string; operationId: string; effectClass: string; consent: string }
+interface WfOp { projectId: string; pluginId: string; operationId: string; effectClass: string; consent: string; projectLabel?: string; agentLabel?: string; coding?: boolean; strictReady?:boolean }
+interface Activity { runId:string; cursor:string; collectedAt:string; daemonVersion:string; phase:string; startedAt:string; truncated:boolean; events: {id:string;ts:string;component:string;severity:string;status:string;kind:string;summary:string;runId:string}[] }
 interface WfView {
+  activity?: Activity | null;
   version: number; phase: string; connection: string;
   operations: WfOp[]; preferred: { projectId: string; pluginId: string; operationId: string } | null;
   capture: { captureId: string; text: string; sha256: string; bytes: number; source: string; state: string; expiresAt: string; fidelity?: string; lineEndingsNormalized?: number } | null;
@@ -248,6 +250,43 @@ interface WfView {
 
 let wf: WfView | undefined;
 let wfVersion = -1;
+let editorCapture = '';
+let editorOriginal = '';
+let taskDirty = false;
+const editor = () => $<HTMLTextAreaElement>('task-editor');
+editor().addEventListener('input', () => {
+  taskDirty = editor().value !== editorOriginal;
+  show('task-fidelity', taskDirty ? 'Edited. Exact UTF-8 text will be verified before dispatch.' : 'Captured preview. Review formatting before running.');
+});
+// Keep literal tabs in the editor instead of moving focus; Shift+Tab retains normal keyboard navigation.
+editor().addEventListener('keydown', e => {
+  if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); editor().setRangeText('\t', editor().selectionStart, editor().selectionEnd, 'end'); editor().dispatchEvent(new Event('input')); }
+});
+
+const friendly = (id:string) => id.replace(/^(project|plugin|op)\./, '').replace(/[._-]+/g, ' ');
+function renderSelectors(v:WfView) {
+  const project = $<HTMLSelectElement>('task-project'), agent = $<HTMLSelectElement>('task-agent');
+  const selected = selectedTrustTarget() ?? v.operations.find(o => v.preferred && opKey(o) === opKey(v.preferred)) ?? v.operations[0];
+  const options = (sel:HTMLSelectElement, entries:{value:string;label:string}[], value?:string) => {
+    const signature = JSON.stringify(entries);
+    if (sel.dataset.items !== signature) { sel.textContent = ''; for (const item of entries) { const o = document.createElement('option'); o.value=item.value; o.textContent=item.label; sel.appendChild(o); } sel.dataset.items=signature; }
+    if (value !== undefined) sel.value=value;
+  };
+  const projects = [...new Map(v.operations.map(o=>[o.projectId,o])).values()];
+  options(project,projects.map(o=>({value:o.projectId,label:o.projectLabel ?? friendly(o.projectId)})),selected?.projectId);
+  options(agent,v.operations.filter(o=>o.projectId===project.value).map(o=>({value:opKey(o),label:o.agentLabel ?? `${friendly(o.pluginId)} (${friendly(o.operationId)})`})),selected ? opKey(selected) : undefined);
+  project.disabled = agent.disabled = !['NO_CAPTURE','CAPTURED'].includes(v.phase) || wfInFlight;
+}
+function selectTaskOperation() {
+  const project=$<HTMLSelectElement>('task-project'), agent=$<HTMLSelectElement>('task-agent');
+  const o=wf?.operations.find(o=>opKey(o)===agent.value && o.projectId===project.value) ?? wf?.operations.find(o=>o.projectId===project.value);
+  if (!o) return;
+  $<HTMLSelectElement>('wf-op').value=opKey(o);
+  input('wf-coding-mode').checked=o.coding === true;
+  $('wf-op').dispatchEvent(new Event('change'));
+}
+$('task-project').addEventListener('change',selectTaskOperation);
+$('task-agent').addEventListener('change',selectTaskOperation);
 let advancedTouched = false;
 $('advanced').addEventListener('toggle', () => { advancedTouched = true; });
 
@@ -289,6 +328,7 @@ let pasteInfo: { text: string; crToLf: number; html: boolean; markdownHint: bool
 let copyInFlight = false;
 
 function captureDescription(c: NonNullable<WfView['capture']>): string[] {
+  if (c.fidelity === 'EDITED_TASK_TEXT') return [`Edited task: ${c.bytes} UTF-8 bytes; durable preview verified. Original page source is not inferred.`];
   if (c.fidelity === 'PASTED_PLAIN_TEXT') {
     const out = [`${c.bytes} bytes you pasted (the plain-text clipboard content), for the conversation ${shortHost(c.source)}. Text copied with the assistant message's own Copy button is normally its Markdown source; that is not verified.`];
     // SW-066: the normalization count is part of the stored capture (it survives a refresh and a restart), not just this panel's memory.
@@ -306,7 +346,7 @@ function captureDescription(c: NonNullable<WfView['capture']>): string[] {
   ];
 }
 
-let trustState: { key: string; scopeKey: string; challenge: string; warningVersion: 'trusted-cli-proposal-v1'; enabled: boolean } | undefined;
+let trustState: { key: string; scopeKey: string; challenge: string; warningVersion: 'trusted-cli-proposal-v1'; enabled: boolean; expiresAt?:number } | undefined;
 let trustKey = '';
 const trustedMode = () => $<HTMLSelectElement>('model-mode').value === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY';
 function selectedTrustTarget() { return wf?.operations.find(x => opKey(x) === $<HTMLSelectElement>('wf-op').value); }
@@ -317,8 +357,8 @@ async function refreshTrust() {
   if (!o || !trustedMode()) return;
   const r = await send({ type: 'TRUSTED_CONSENT', projectId: o.projectId, pluginId: o.pluginId, operationId: o.operationId, action: 'status', userActivation: false });
   if (!trustedMode() || opKey(selectedTrustTarget() ?? o) !== key) return;
-  const d = (r as unknown as { data?: { scopeKey: string; challenge: string; warningVersion: 'trusted-cli-proposal-v1'; enabled: boolean; warning: string; cliSha256: string } }).data;
-  if (r.ok && d) { trustState = { key, scopeKey: d.scopeKey, challenge: d.challenge, warningVersion: d.warningVersion, enabled: d.enabled }; show('trusted-warning', d.warning); show('trusted-status', (d.enabled ? 'Enabled with scoped consent' : 'Disabled - separate consent required') + '. CLI SHA-256: ' + d.cliSha256); }
+  const d = (r as unknown as { data?: { scopeKey: string; challenge: string; warningVersion: 'trusted-cli-proposal-v1'; enabled: boolean; expiresAt?:number; warning: string; cliSha256: string } }).data;
+  if (r.ok && d) { trustState = { key, scopeKey: d.scopeKey, challenge: d.challenge, warningVersion: d.warningVersion, enabled: d.enabled, expiresAt:d.expiresAt }; show('trusted-warning', d.warning); show('trusted-status', (d.enabled ? 'Enabled with scoped consent' : 'Disabled - separate consent required') + '. CLI SHA-256: ' + d.cliSha256); }
   else show('trusted-status', 'Unavailable - authenticated project/operation consent could not be read.');
   $<HTMLButtonElement>('trusted-accept').disabled = !trustState || !input('trusted-ack').checked;
   $<HTMLButtonElement>('trusted-revoke').disabled = !trustState?.enabled;
@@ -336,6 +376,10 @@ async function decideTrust(action: 'accept' | 'revoke', activation: boolean) {
   if (!r.ok) show('trusted-status', 'Consent refused. Review the current project and CLI again.');
 }
 $('model-mode').addEventListener('change', () => { trustState = undefined; trustKey = 'changed'; input('trusted-ack').checked = false; if (wf) renderWorkflow(wf); });
+$('review-trust').addEventListener('click',()=>{
+  $<HTMLSelectElement>('model-mode').value='TRUSTED_LOCAL_CLI_PROPOSAL_ONLY';
+  $('model-mode').dispatchEvent(new Event('change'));
+});
 $('wf-coding-mode').addEventListener('change', () => { if (wf) renderWorkflow(wf); });
 $('trusted-ack').addEventListener('change', () => { $<HTMLButtonElement>('trusted-accept').disabled = !trustState || !input('trusted-ack').checked; });
 $('trusted-accept').addEventListener('click', () => { void decideTrust('accept', navigator.userActivation.isActive); });
@@ -359,8 +403,18 @@ function renderWorkflow(v: WfView): void {
   if (actionFailure && actionFailure.diag?.correlationId !== v.problem?.correlationId) lines.push('', failureText(actionFailure));
   show('wf-status', v.phase === 'CAPTURED' && v.capture?.fidelity === 'PASTED_PLAIN_TEXT' ? 'Captured from your paste. Review the text, then click Run.' : PHASE_TEXT[v.phase] ?? v.phase);
   show('wf-detail', lines.join('\n'));
+  show('wf-next', v.problem?.action ?? (actionFailure && !actionFailure.ok ? 'Action failed. Open diagnostics for the recorded reason; task and result are retained.' : v.phase === 'CAPTURED' ? 'Review project, agent and exact task, then Run task. Execution permissions are in Advanced; strict mode is the default.' : 'Review the current activity and available action.'));
   show('wf-text', text);
+  if (v.capture && editorCapture !== v.capture.captureId) {
+    editorCapture=v.capture.captureId; editorOriginal=v.capture.text; editor().value=v.capture.text; taskDirty=false;
+    if (editor().value !== v.capture.text) show('wf-next','Fidelity warning: the browser editor cannot represent the original line endings exactly. Review and explicitly approve the displayed text.');
+    show('task-fidelity', `${v.capture.fidelity === 'EDITED_TASK_TEXT' ? 'Edited' : 'Captured'} preview: ${v.capture.bytes} UTF-8 bytes. ${v.capture.fidelity === 'CAPTURED_RENDERED_TEXT' ? 'Fidelity warning: rendered selection may omit source formatting; correct here or paste Markdown source.' : 'Whitespace and literal characters retained; review before Run.'}`);
+  }
+  editor().disabled = v.phase !== 'CAPTURED' || wfInFlight;
+  editor().hidden = !v.capture || !['CAPTURED','REPAIR'].includes(v.phase);
+  renderActivity(v);
   const hasResult = Boolean(v.ret) && RESULT_PHASES.includes(v.phase);
+  $('wf-text').hidden = !hasResult;
   $('wf-copy').hidden = !hasResult;
   $('wf-select').hidden = !hasResult;
   const receipt = hasResult && v.ret ? copyReceipts.get(v.ret.returnId) : undefined;
@@ -381,11 +435,13 @@ function renderWorkflow(v: WfView): void {
     }
     sel.dataset.ops = want;
     if (v.preferred) sel.value = opKey(v.preferred);
+    input('wf-coding-mode').checked = v.operations.find(o=>opKey(o)===sel.value)?.coding === true;
   }
-  $('wf-op-label').hidden = !(v.phase === 'CAPTURED' && v.operations.length > 0);
+  $('wf-op-label').hidden = true;
+  renderSelectors(v);
 
   const primary = $<HTMLButtonElement>('wf-primary');
-  const label: Record<string, string> = { CAPTURED: 'Run', RETURN_READY: 'Insert Draft', INSERT_FAILED: 'Insert Draft', REPAIR: 'Repair connection' };
+  const label: Record<string, string> = { CAPTURED: 'Run task', RETURN_READY: 'Insert Draft', INSERT_FAILED: 'Insert Draft', REPAIR: 'Repair connection' };
   primary.textContent = label[v.phase] ?? (v.phase === 'RUNNING' || v.phase === 'QUEUED' ? 'Running...' : v.phase === 'INSERTED_UNSENT' ? 'Done' : 'Run');
   primary.disabled = !(v.phase in label) || (v.phase === 'CAPTURED' && v.operations.length === 0);
   $('wf-rebind').hidden = v.phase !== 'RETURN_STALE';
@@ -395,7 +451,11 @@ function renderWorkflow(v: WfView): void {
   if (v.phase === 'REPAIR' && !advancedTouched) ($('advanced') as HTMLDetailsElement).open = true;
   const key = trustedMode() ? (selectedTrustTarget() ? opKey(selectedTrustTarget()!) : '') : '';
   if (key !== trustKey) { trustKey = key; input('trusted-ack').checked = false; void refreshTrust(); }
+  if (trustState?.enabled && trustState.expiresAt && trustState.expiresAt <= Date.now()) { trustState.enabled=false; show('trusted-status','Consent expired. Review and approve the current scoped warning again.'); }
   if (trustedMode() && v.phase === 'CAPTURED') primary.disabled = !input('wf-coding-mode').checked || !trustState?.enabled || trustState.key !== key;
+  const strictUnavailable = selectedTrustTarget()?.strictReady === false && !trustedMode() && v.phase === 'CAPTURED';
+  $('strict-readiness').hidden = $('review-trust').hidden = !strictUnavailable;
+  if (strictUnavailable) primary.disabled = true;
 
 }
 
@@ -437,7 +497,9 @@ async function refreshCoding(runId: string): Promise<void> {
     }
     return;
   }
-  codingView = p; $('coding-review').hidden = false; $('wf-primary').hidden = true; $('wf-copy').hidden = true;
+  codingView = p; $('coding-review').hidden = false;
+  const agentReturn = Boolean(wf?.ret) && RESULT_PHASES.includes(wf!.phase);
+  $('wf-primary').hidden = !agentReturn; $('wf-copy').hidden = !agentReturn;
   show('coding-status', `Coding workflow: ${p.status}`);
   show('coding-diff', p.diff);
   if (p.executionMode === 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY') show('coding-status', 'Trusted local CLI proposal - UNVERIFIED; tests not run. OS confidentiality isolation is not provided.');
@@ -552,7 +614,7 @@ $('coding-copy').addEventListener('click', () => {
     if (!r.ok || !result || await sha256Hex(result.text) !== result.sha256 || new TextEncoder().encode(result.text).length !== result.bytes) throw new Error('Immutable result unavailable or altered');
     return new Blob([result.text], { type: 'text/plain' });
   });
-  void writePlainClipboard(verified).then(() => show('coding-status', p.result?.kind === 'APPLIED_UNTESTED_RESULT' ? 'Copied raw result — APPLIED, Git verified, NOT TESTED, NOT COMMITTED.' : 'Copied verified raw result.'), () => show('coding-status', 'Copy failed; the immutable result remains available.'));
+  void writePlainClipboard(verified).then(() => show('coding-status', p.result?.kind === 'COMMITTED_UNTESTED_RESULT' ? 'Copied raw result - COMMITTED, NOT TESTED, LOCAL ONLY.' : p.result?.kind === 'APPLIED_UNTESTED_RESULT' ? 'Copied raw result — APPLIED, Git verified, NOT TESTED, NOT COMMITTED.' : 'Copied verified raw result.'), () => show('coding-status', 'Copy failed; the immutable result remains available.'));
 });
 async function writePlainClipboard(blob: Promise<Blob>): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
@@ -574,9 +636,21 @@ const WF_BUTTONS = ['wf-primary', 'wf-rebind', 'wf-capture', 'wf-paste', 'wf-dis
 async function wfAct(message: Record<string, unknown>): Promise<WorkerReply | undefined> {
   if (wfInFlight) return undefined;
   wfInFlight = true;
+  const approvedText = editor().value;
+  editor().disabled = true;
   for (const b of WF_BUTTONS) $<HTMLButtonElement>(b).disabled = true;
   let reply: WorkerReply | undefined;
   try {
+    if (['RUN','RUN_CODING','RUN_TRUSTED_CODING'].includes(String(message.type))) {
+      const verified = await send({type:'SET_TASK',captureId:message.captureId,text:approvedText,sha256:await sha256Hex(approvedText),userActivation:message.userActivation});
+      if (!verified.ok || !verified.view?.captureId || editor().value !== approvedText) {
+        actionFailure = verified.ok ? {ok:false,code:'READBACK_MISMATCH'} : verified;
+        show('task-fidelity','Fidelity verification failed. Nothing dispatched. Correct or recapture the task.');
+        return actionFailure;
+      }
+      message = {...message,captureId:verified.view.captureId};
+      show('task-fidelity','Verified: exact approved UTF-8 bytes stored and read back before dispatch.');
+    }
     reply = await send(message);
     show('result', describe(reply));
     // SW-065: the failure is KEPT (rendered on every refresh until the next successful action). Before, the re-render below erased it at once, so
@@ -772,11 +846,53 @@ try {
 
 void workflowLoop();
 
-/** Redacted troubleshooting export: the worker's ring + this panel's events. Shown in a read-only <pre>; the user copies it by hand. */
-$('diag-btn').addEventListener('click', () => {
-  void (async () => {
-    const r = await send({ type: 'GET_DIAGNOSTICS' });
-    const panelPart = panelEvents.map(formatDiagEvent).join('\n');
-    show('diag-out', r.ok && typeof r.text === 'string' ? `${r.text}\n${panelPart}` : `${failureText(r)}\n${panelPart}`);
-  })();
+/** SW-097: diagnostics is a reversible inline view; it never owns task/run state. */
+function activityLines(v: WfView): string[] {
+  const a=v.activity;
+  if (!a) return ['Backend evidence unavailable. No process activity is inferred.'];
+  const stale=v.connection==='REPAIR' || Date.now()-Date.parse(a.collectedAt)>30000;
+  const needle=$<HTMLInputElement>('activity-search').value.toLowerCase();
+  return [a.truncated ? 'HISTORY_TRUNCATED: bounded recent events; older source records remain subject to retention.' : 'Durable event replay; process output is untrusted text, never task status.',
+    ...a.events.map(e=>`${e.ts} ${e.severity} ${e.component} ${stale?'STALE':e.status} ${e.runId} ${e.id} ${e.kind}: ${e.summary}`).filter(l=>l.toLowerCase().includes(needle))];
+}
+function renderActivity(v:WfView):void {
+  show('activity-health',v.connection==='REPAIR' ? 'Daemon disconnected / recovering. Retained evidence is STALE.' : 'Daemon connected - authenticated; health observed.');
+  const a=v.activity, op=selectedTrustTarget();
+  const elapsed=a ? Math.max(0,Math.floor((Date.parse(a.collectedAt)-Date.parse(a.startedAt))/1000)) : null;
+  const last=a?.events.at(-1);
+  show('activity-current',`${op?.projectLabel ?? (op ? friendly(op.projectId) : 'Select a project')} / ${op?.agentLabel ?? (op ? friendly(op.pluginId) : 'Select an agent')}\n${v.phase}${elapsed!==null ? ` - ${elapsed}s at last observation` : ''}\n${last ? `${last.component}: ${last.kind}` : 'No recorded execution events yet.'}`);
+  show('activity-console',activityLines(v).join('\n'));
+}
+$('activity-search').addEventListener('input',()=>{if(wf)renderActivity(wf);});
+let diagnosticOpen=false;
+let diagnosticGeneration=0;
+$('diag-btn').addEventListener('click',()=>{
+  diagnosticOpen=!diagnosticOpen;
+  $('diagnostics').hidden=!diagnosticOpen;
+  $('diag-btn').setAttribute('aria-expanded',String(diagnosticOpen));
+  show('diag-btn',diagnosticOpen?'Hide diagnostics':'Show diagnostics');
+  const generation=++diagnosticGeneration;
+  if(diagnosticOpen) void send({type:'GET_DIAGNOSTICS'}).then(r=>{
+    if(generation!==diagnosticGeneration)return;
+    show('diag-out',r.ok && typeof r.text==='string' ? r.text : failureText(r));
+    if(wf)renderActivity(wf);
+  });
+});
+let diagCopyBusy=false;
+$('copy-diagnostics').addEventListener('click',()=>{
+  if(diagCopyBusy)return;
+  diagCopyBusy=true;
+  $<HTMLButtonElement>('copy-diagnostics').disabled=true;
+  let reportFailure: string | undefined;
+  const report=send({type:'GET_DIAGNOSTICS'}).then(async r=>{
+    if(!r.ok || typeof r.text!=='string')throw new Error('DIAGNOSTICS_UNAVAILABLE');
+    const text=r.text;
+    if(new TextEncoder().encode(text).length>48000)throw new Error('DIAGNOSTICS_TOO_LARGE');
+    const hash=await sha256Hex(text);
+    const blob=new Blob([text],{type:'text/plain'});
+    if(await sha256Hex(await blob.text())!==hash)throw new Error('DIAGNOSTICS_READBACK_MISMATCH');
+    show('diag-out',text);
+    return blob;
+  }).catch((e:unknown)=>{ reportFailure=(e as {message?:string}).message; throw e; });
+  void writePlainClipboard(report).then(()=>show('diag-copy-status','Copied exact sanitized diagnostics. Retained offline data is labeled STALE.'),(e:unknown)=>{ const err=e as {message?:string;name?:string}; const failure=reportFailure ?? err.message; const reason=failure==='DIAGNOSTICS_TOO_LARGE'?'Diagnostic report exceeds the size limit.':failure==='DIAGNOSTICS_UNAVAILABLE'?'Diagnostic data is unavailable.':failure==='DIAGNOSTICS_READBACK_MISMATCH'?'Diagnostic report integrity failed.':err.name==='NotAllowedError'?'Clipboard permission was denied.':'Clipboard unavailable or write failed.'; show('diag-copy-status',`Copy diagnostics failed. ${reason} Nothing is claimed copied.`); }).finally(()=>{diagCopyBusy=false;$<HTMLButtonElement>('copy-diagnostics').disabled=false;});
 });

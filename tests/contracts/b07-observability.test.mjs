@@ -297,7 +297,7 @@ describe('SW-062 A3: transport, pairing state and activeTab diagnostics', () => 
 
   it('every error code the worker can emit has a guide entry (message + next action), so no failure is shown as a bare label', () => {
     const src = fs.readFileSync(path.join(ext, 'src', 'background', 'secureWorker.ts'), 'utf8');
-    const union = /export type ErrorCode =([\s\S]*?);\n/.exec(src)[1];
+    const union = /export type ErrorCode =([\s\S]*?);\r?\n/.exec(src)[1];
     const codes = [...union.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
     assert.ok(codes.length > 40);
     for (const c of codes) { assert.ok(ERROR_GUIDE[c], `no guide for ${c}`); assert.ok(ERROR_GUIDE[c].message.length > 10 && ERROR_GUIDE[c].action.length > 5, c); }

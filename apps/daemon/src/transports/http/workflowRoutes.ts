@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { createHash } from 'node:crypto';
+import type { DiagnosticLog } from '../../storage/diagnosticLog.js';
 import type { ZodError } from 'zod';
 import {
   BootstrapSessionRequestV1Schema, BootstrapSessionResponseV1Schema, CaptureRunRequestV1Schema, CaptureRunResponseV1Schema, CaptureStoreRequestV1Schema,
   CaptureStoreResponseV1Schema, ReturnRebindRequestV1Schema, ReturnReceiptRequestV1Schema, RunStatusResponseV1Schema, RunWaitRequestV1Schema, SCHEMA_VERSION_V1,
   WorkflowCurrentResponseV1Schema, WorkflowDismissRequestV1Schema, WorkflowPreferenceRequestV1Schema, WorkflowReadRequestV1Schema,
-  CodingReadRequestV1Schema, CodingActionRequestV1Schema, CodingCaptureRunRequestV1Schema, TrustedCliConsentRequestSchema, ReviewedPatchRequestV1Schema, ReviewedCommitRequestSchema,
+  CodingReadRequestV1Schema, CodingActionRequestV1Schema, CodingCaptureRunRequestV1Schema, TrustedCliConsentRequestSchema, ReviewedPatchRequestV1Schema, ReviewedCommitRequestSchema, ActivityRequestSchema, ActivityResponseSchema,
 } from '@my-centcom/contracts';
 import { z } from 'zod';
 import type { AuthenticatedPrincipal, PairedAuthority } from '../../projects/pairedAuthority.js';
@@ -37,6 +39,7 @@ export interface WorkflowRouteHelpers {
 }
 
 export const WORKFLOW_BROWSER_PATHS = [
+  '/v1/runs/:runId/activity',
   '/v1/coding/:runId/status', '/v1/coding/:runId/proposal', '/v1/coding/:runId/action', '/v1/coding/:runId/reviewed-patch', '/v1/coding/:runId/commit-review', '/v1/coding/:runId/reviewed-commit',
   '/v1/coding/trusted-consent',
   '/v1/captures/:captureId/coding',
@@ -58,6 +61,7 @@ const isNonBrowserRequest = (req: FastifyRequest): boolean =>
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function registerWorkflowRoutes(app: FastifyInstance, deps: {
+  diag?: DiagnosticLog;
   ledger: SqliteLedger; codingWorkflow?: () => Promise<CodingWorkflowService>;
   authority: PairedAuthority; coordinator: DurableIntentCoordinator; workflow?: WorkflowService; launcher?: QueuedRunLauncher; h: WorkflowRouteHelpers;
 }): void {
@@ -280,6 +284,31 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
     const body = WorkflowDismissRequestV1Schema.safeParse(req.body);
     if (!body.success) return h.validationFail(reply, body.error);
     return noStore(reply).code(200).send({ schemaVersion: SCHEMA_VERSION_V1, dismissed: workflow.dismiss(p.principalId, body.data.captureId) });
+  });
+
+  // SW-097: existing authenticated bounded long-poll transport; durable source cursors survive
+  // daemon/worker restart. Never reads another principal's run. No generic log endpoint.
+  app.post('/v1/runs/:runId/activity', async (req, reply) => {
+    const p = h.authenticate(req, reply); if (!p) return reply;
+    const body = ActivityRequestSchema.safeParse(req.body);
+    if (!body.success) return h.validationFail(reply, body.error);
+    const { runId } = req.params as {runId:string};
+    const deadline = Date.now() + body.data.timeoutMs;
+    const daemonEvents = (deps.diag?.lifecycleHistory() ?? []).map(e => ({id:`D:${createHash('sha256').update(`${e.ts}:${e.event}`).digest('hex').slice(0,16)}`,ts:e.ts,component:'C02' as const,severity:'INFO' as const,status:'OBSERVED' as const,kind:e.event,summary:e.event,runId}));
+    try {
+      for (;;) {
+        // Re-authenticate while waiting so revocation/expiry also stops an outstanding subscription.
+        if (!h.authenticate(req, reply)) return reply;
+        const out = workflow.activity(p.principalId, runId, body.data.cursor);
+        if (out.cursor !== body.data.cursor || Date.now() >= deadline || req.raw.destroyed) {
+          const response = {...out,events:[...daemonEvents,...out.events].sort((a,b)=>a.ts.localeCompare(b.ts)).slice(-80)};
+          // UTF-8, rather than character count: multibyte process text must also fit the worker's transport ceiling.
+          while (Buffer.byteLength(JSON.stringify(response),'utf8') > 48000 && response.events.length) { response.events.shift(); response.truncated=true; }
+          return noStore(reply).send(ActivityResponseSchema.parse(response));
+        }
+        await sleep(120);
+      }
+    } catch(e) { return refusal(reply, req, e, 'run.activity'); }
   });
 
   // Bounded long-poll: answers as soon as the run's updatedAt differs from the caller's, the run is terminal, or the timeout passes. Read-only.

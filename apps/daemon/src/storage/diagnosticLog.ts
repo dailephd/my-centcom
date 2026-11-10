@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIAG_LEVEL_RANK, formatDiagEvent, makeDiagEvent, type DiagEventV1, type DiagLevel } from '@my-centcom/contracts';
 
@@ -83,6 +83,24 @@ export class DiagnosticLog {
   recent(n = 20, correlationId?: string): readonly DiagEventV1[] {
     const all = correlationId === undefined ? this.ring : this.ring.filter((e) => e.correlationId === correlationId);
     return all.slice(-Math.max(1, Math.min(n, this.ringSize)));
+  }
+
+  /** SW-097 allowlisted daemon lifecycle only, replayed from the existing rotated log.
+   * No request, project, metadata, path or log body crosses this boundary. */
+  lifecycleHistory(): {ts:string;event:string}[] {
+    const out = new Map<string,{ts:string;event:string}>();
+    const take = (v: {ts?:unknown;component?:unknown;event?:unknown}) => {
+      if (v.component !== 'DAEMON' || typeof v.ts !== 'string' || !Number.isFinite(Date.parse(v.ts)) || !['DAEMON_STARTING','DAEMON_LISTENING','DAEMON_STOPPING','DAEMON_STOPPED'].includes(String(v.event))) return;
+      out.set(`${v.ts}:${v.event}`,{ts:v.ts,event:String(v.event)});
+    };
+    if (this.dir) for (let i=this.maxFiles-1;i>=0;i--) {
+      try {
+        const file=this.file(i); if (statSync(file).size > this.maxBytes + DIAG_LOG_MAX_LINE_BYTES) continue;
+        for (const line of readFileSync(file,'utf8').split('\n')) { try { take(JSON.parse(line) as {ts?:unknown;component?:unknown;event?:unknown}); } catch { /* incomplete last line is unavailable */ } }
+      } catch { /* absent/rotated file: no invented event */ }
+    }
+    for (const e of this.ring) take(e);
+    return [...out.values()].sort((a,b)=>a.ts.localeCompare(b.ts)).slice(-12);
   }
 
   private append(e: DiagEventV1): void {
