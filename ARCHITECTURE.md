@@ -1,5 +1,7 @@
 # Architecture
 
+> **2026-11-10 planning addendum:** See "User-centered task UI and live backend observability" below. This remote-main-based documentation branch records design decisions only; it is not an implementation-status reconciliation for the local v0.3.0 source.
+
 ## Purpose and planning status
 
 Switchyard is a local-first, plugin-based control plane between the user's existing
@@ -706,3 +708,105 @@ of a real Chrome user journey or of native ChatGPT MCP capability.
   workflow and gate definitions (2026-10-12).
 - [my-dev-kit-orchestrator architecture](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ARCHITECTURE.md)
   — structure and responsibility-boundary precedent, not Switchyard source.
+
+
+## User-centered task UI and live backend observability (2026-11-10)
+
+Decision status: approved architecture correction; not implemented by this
+documentation-only branch. Deliver inside the existing C01-C11 architecture.
+Do NOT create a second daemon, event database, agent runtime, authorization
+system, independent dashboard, or provider-specific front-end journey.
+
+### Two levels of presentation, one task journey
+
+Normal C11 panel: project selector, installed-agent selector, editable verified
+task preview, Run task, one concise status/next-action region, contextual
+approval screens, and result with Insert Draft and Copy Result. Keep advanced
+operation scopes, technical IDs, daemon connection controls, process details
+and diagnostic filters behind an expandable Advanced/Diagnostics region.
+
+The backend owns orchestration. C02/C03/C05/C06/C07/C08/C09 must handle
+startup/session establishment, constrained tool invocation, durable state,
+scoped grant issuance and enforcement, Git evidence and result retrieval.
+User approval is still required for any distinct trust, APPLY and COMMIT
+boundary. Remembered UI settings never grant those permissions. Preserve
+non-submission of ChatGPT messages and honest TEST_BOUNDARY_UNVERIFIED output.
+
+### Existing owner responsibilities
+
+- C01/C11: capture/editor fidelity checks, simple task surface, user-clicked
+  approvals, reversible Show/Hide diagnostics, Copy diagnostics, live Activity
+  and detailed Console views, staleness/reconnect indicators.
+- C02: authenticated loopback event subscription and bounded catch-up query;
+  enforce principal, origin, project/run scopes, transport limits and
+  cancellation/disconnection semantics. Keep existing authenticated channels;
+  do not expose raw unauthenticated logs or a generic shell terminal.
+- C05: publish normalized run/lifecycle transitions and approval-wait states;
+  identify observed, reconstructed, terminal and UNKNOWN outcomes truthfully.
+- C06: publish process start/exit, selected agent/version, cancellation and
+  bounded sanitized stdout/stderr/diagnostics through existing supervision.
+  The real Windows daemon remains hidden/windowless; Chrome displays evidence,
+  not a newly opened OS console.
+- C07: publish bounded MCP repository operations and Git/apply/commit
+  verification milestones without exporting source contents or secrets.
+- C09: authoritative durable event/audit history, sequence and restart cursor
+  reconciliation. Use existing records/schemas where possible and append only
+  the smallest necessary contract fields, with migration and compatibility
+  review if required.
+- packages/contracts: typed event/result/health/diagnostic envelopes shared
+  across the existing owners. No ad hoc provider-specific UI wire protocol.
+
+### Event and console contract
+
+Every displayable event must be linkable to a source record and include or
+derive a sequence/cursor, timestamp, component, severity, event type, run or
+session correlation where appropriate, user-safe summary, and evidence status
+(OBSERVED, RECONSTRUCTED, STALE or UNKNOWN). Preserve ordering, deduplication,
+bounded buffering and replay across worker/panel/daemon reconnect. Prefer
+authenticated push updates plus cursor-based recovery over periodic polling.
+
+Expose daemon health, current task and agent state, CLI/tool activity,
+approved file/Git changes, elapsed duration, errors and recoveries.
+Never display internal model reasoning as if it were observable. Where process
+stream capture is unsupported, state that explicitly rather than inventing
+console output. Backend and frontend errors should be inspectable by the user
+without asking a coding agent to locate local report files.
+
+### Diagnostics interaction contract
+
+The same control must alternate "Show diagnostics" and "Hide diagnostics"
+and support unlimited reversible open/close cycles. A collapsed panel does not
+clear stored events, reset selection, lose the immutable result or interrupt
+a running operation. Keyboard activation and accessible expanded-state
+semantics are required.
+
+Inside the panel, "Copy diagnostics" creates a bounded, immutable-at-copy-time
+human-readable report with collection time, daemon connectivity/version,
+selected project/run identity, active CLI process state, recent C05/C06/C07
+events, redacted errors, and relevant stdout/stderr where authorized.
+A disconnected daemon may supply retained history labeled STALE. Copy
+success must be verified through the supported clipboard path; denial or
+failure is visible and no false success toast is shown.
+
+Security: redact by allowlist before the browser boundary, strip secrets,
+tokens, private/auth paths, unsupported request bodies, raw model/private
+content and unrelated project events. Apply authentication/scope controls,
+payload limits, backpressure and retention to both event stream and copy.
+Treat CLI output as untrusted text, not markup, instructions or executable UI.
+Provide diagnostics for refusal/error states without leaking protected values.
+
+### Capture fidelity, failure and acceptance
+
+C01 must compare the approved prompt preview with what is actually sent to
+the daemon. Cover leading spaces, literal backslashes, tab characters, code
+fences, multiline Unicode and length limits; allow edits and refuse/flag
+mismatches. Prior inserted-draft fidelity does not prove capture fidelity.
+
+Required vertical acceptance: signed-in real Chrome task invocation with one
+Run action, daemon/agent status shown while working, observable MCP/CLI/Git
+events, appropriate contextual approval, verified return, reversible
+diagnostics toggle, Copy diagnostics with safe output, reconnect recovery,
+and negative authorization/redaction/fidelity tests. Headless Chromium and
+scripted-provider evidence remain distinct from physical Chrome and real
+inference. Preserve existing C01-C11/K01-K12 authority and production TEST
+refusals; do not describe this addendum as a release gate PASS.
