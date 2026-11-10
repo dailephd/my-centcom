@@ -405,7 +405,8 @@ interface CodingProposalView {
   testExecutionAvailable: boolean;
   proposalId: string; runId: string; digest: string; status: string; summary: string; diff: string; target: string; preimagesValid: boolean;
   actions: { action: string; result: { ok?: boolean; passed?: boolean; code?: string; state?: string; commit?: string; summary?: { tests: number; pass: number; fail: number }; evidence?: { match: boolean; changes?: { path: string }[] } } | null }[];
-  result: { text: string; sha256: string; bytes: number } | null;
+  result: { text: string; sha256: string; bytes: number; kind?: string } | null;
+  reviewedPatch?: { projectId: string; target: string; baseHead: string; digest: string; challenge: string; expiresAt: number; state: string; eligible: boolean };
   proposalResult: { text: string; sha256: string; bytes: number; kind: 'PROPOSAL_ONLY_UNVERIFIED' } | null;
 }
 let codingView: CodingProposalView | undefined;
@@ -443,7 +444,8 @@ async function refreshCoding(runId: string): Promise<void> {
     if (a.action === 'git') return `Git ${r.evidence?.match ? 'matches' : 'does not match'} the approved proposal. Changed files: ${r.evidence?.changes?.map((c) => c.path).join(', ') ?? 'see evidence'}.`;
     return `${a.action}: ${r.commit ?? r.state ?? 'recorded'}.`;
   });
-  show('coding-detail', `${p.summary}\nTarget disposable clone: ${p.target}\nProposal SHA-256: ${p.digest}\nNext effect: ${effect}\n${outcomes.join('\n')}`);
+  const target = p.reviewedPatch ? `Registered application project: ${p.reviewedPatch.projectId}\nTarget repository: ${p.reviewedPatch.target}` : `Target disposable clone: ${p.target}`;
+  show('coding-detail', `${p.summary}\n${target}\nProposal SHA-256: ${p.digest}\nNext effect: ${effect}\n${outcomes.join('\n')}`);
   const primary = $<HTMLButtonElement>('coding-primary');
   primary.hidden = !codingAction; primary.disabled = codingBusy || (codingAction === 'apply' && !p.preimagesValid) || (codingAction === 'test' && !p.testExecutionAvailable) || p.actions.some((a) => a.result === null);
   primary.textContent = ({ apply: 'Approve Changes', test: 'Authorize Tests (node-test-v1)', git: 'Authorize Git Evidence', finalize: 'Review Result' } as Record<string, string>)[codingAction] ?? '';
@@ -453,7 +455,19 @@ async function refreshCoding(runId: string): Promise<void> {
   $('coding-copy').hidden = !p.result; show('coding-result', p.result?.text ?? '');
   $('coding-copy-proposal').hidden = p.status !== 'SUBMITTED' && !p.proposalResult;
   $<HTMLButtonElement>('coding-copy-proposal').disabled = codingBusy || (!p.proposalResult && !p.preimagesValid);
-  if (p.proposalResult) { show('coding-status', 'Proposal only — UNVERIFIED. No changes applied, tests run or commit created.'); show('coding-result', p.proposalResult.text); }
+  if (p.proposalResult && !p.result) { show('coding-status', 'Proposal only — UNVERIFIED. No changes applied, tests run or commit created.'); show('coding-result', p.proposalResult.text); }
+  const review = p.reviewedPatch;
+  $('reviewed-patch').hidden = !review;
+  if (review) {
+    show('reviewed-scope', `Separate reviewed-patch transaction: ${review.state}\nProject: ${review.projectId}\nTarget: ${review.target}\nExpected HEAD: ${review.baseHead}\nExact proposal: ${p.proposalId}\nSHA-256: ${review.digest}\nApproval scope: APPLY + GIT_READ only. NOT TESTED. NOT COMMITTED.`);
+    $<HTMLButtonElement>('reviewed-apply').disabled = codingBusy || !review.eligible;
+    if (!review.eligible) $('reviewed-confirmation').hidden = true;
+    if (review.state !== 'APPROVAL_REQUIRED') show('coding-status', `Reviewed patch: ${review.state}. No tests or commit.`);
+    // Never parse model-controlled source using text delimiters: source comments may contain them.
+    // Before application the daemon supplies the exact live-preimage diff; afterward retain the full immutable proposal.
+    if (p.proposalResult && !p.preimagesValid) show('coding-diff', p.proposalResult.text);
+  }
+  if (p.result?.kind === 'APPLIED_UNTESTED_RESULT') show('coding-status', 'APPLIED — NOT TESTED — NOT COMMITTED. Independent Git verification matched.');
   if (codingActionFailure?.runId === p.runId) show('coding-status', codingActionFailure.text);
 }
 async function actCoding(action: string): Promise<void> {
@@ -469,6 +483,23 @@ async function actCoding(action: string): Promise<void> {
 $('coding-primary').addEventListener('click', () => { if (codingAction) void actCoding(codingAction); });
 $('coding-reject').addEventListener('click', () => { void actCoding('reject'); });
 $('coding-commit').addEventListener('click', () => { void actCoding('commit'); });
+$('reviewed-apply').addEventListener('click', () => { $('reviewed-confirmation').hidden = false; });
+async function reviewedPatchAction(action: 'apply' | 'cancel', activation: boolean): Promise<void> {
+  const p = codingView, r = p?.reviewedPatch; if (!p || !r || codingBusy || !activation) return;
+  codingBusy = true; $('reviewed-confirmation').hidden = true;
+  show('coding-status', action === 'apply' ? 'Application in progress — verifying approval and Git state.' : 'Cancelling application.');
+  $<HTMLButtonElement>('reviewed-apply').disabled = true;
+  try {
+    const response = await send({ type: 'REVIEWED_PATCH', runId: p.runId, proposalId: p.proposalId, projectId: r.projectId, digest: p.digest, baseHead: r.baseHead, challenge: r.challenge, action, userActivation: activation });
+    if (!response.ok) codingActionFailure = { runId: p.runId, text: failureText(response) };
+    else {
+      const data = (response as unknown as { data?: { result?: { ok: boolean; code?: string } } }).data;
+      if (data?.result?.ok === false) codingActionFailure = { runId: p.runId, text: `Application refused or unresolved: ${data.result.code}. No successful result is claimed.` };
+    }
+  } finally { codingBusy = false; await refreshCoding(p.runId); }
+}
+$('reviewed-confirm').addEventListener('click', () => { void reviewedPatchAction('apply', navigator.userActivation.isActive); });
+$('reviewed-cancel').addEventListener('click', () => { void reviewedPatchAction('cancel', navigator.userActivation.isActive); });
 $('coding-copy-proposal').addEventListener('click', () => {
   const p = codingView; if (!p || codingBusy) return;
   const activation = navigator.userActivation.isActive;
@@ -492,7 +523,7 @@ $('coding-copy').addEventListener('click', () => {
     if (!r.ok || !result || await sha256Hex(result.text) !== result.sha256 || new TextEncoder().encode(result.text).length !== result.bytes) throw new Error('Immutable result unavailable or altered');
     return new Blob([result.text], { type: 'text/plain' });
   });
-  void writePlainClipboard(verified).then(() => show('coding-status', 'Copied verified raw result.'), () => show('coding-status', 'Copy failed; the immutable result remains available.'));
+  void writePlainClipboard(verified).then(() => show('coding-status', p.result?.kind === 'APPLIED_UNTESTED_RESULT' ? 'Copied raw result — APPLIED, Git verified, NOT TESTED, NOT COMMITTED.' : 'Copied verified raw result.'), () => show('coding-status', 'Copy failed; the immutable result remains available.'));
 });
 async function writePlainClipboard(blob: Promise<Blob>): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);

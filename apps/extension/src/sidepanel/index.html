@@ -46,6 +46,15 @@
       <pre id="coding-detail" class="out"></pre>
       <pre id="coding-diff" class="out" style="max-height:24em;overflow:auto" aria-label="Proposed diff"></pre>
       <button id="coding-copy-proposal" type="button" hidden>Copy Proposal (unverified)</button>
+      <section id="reviewed-patch" hidden aria-label="Reviewed patch application">
+        <pre id="reviewed-scope" class="out"></pre>
+        <button id="reviewed-apply" type="button">Approve &amp; Apply</button>
+        <div id="reviewed-confirmation" hidden>
+          <p>Authorize APPLY of this exact proposal to the displayed registered project, and independently authorize GIT_READ to verify it. No tests, commits or model invocation.</p>
+          <button id="reviewed-confirm" type="button">Confirm APPLY + GIT_READ</button>
+          <button id="reviewed-cancel" type="button">Cancel application</button>
+        </div>
+      </section>
       <button id="coding-primary" type="button"></button>
       <button id="coding-reject" type="button">Reject proposal</button>
       <details><summary>Optional Git commit</summary><p>Authorizes a commit in the disposable clone only, after passing tests and Git verification.</p><button id="coding-commit" type="button">Authorize Commit</button></details>

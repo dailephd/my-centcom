@@ -55,10 +55,18 @@ export function createGitEvidence(cfg: { gitExecutablePath: string; timeoutMs?: 
   if (WIN && typeof process.env.SystemRoot === 'string') env.SystemRoot = process.env.SystemRoot;
   const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'core.hooksPath=' + (WIN ? 'NUL' : '/dev/null'), '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false'];
   type Out = { code: number | 'SPAWN'; out: string };
-  const run = (cwd: string, args: readonly string[]): Out => {
+  const rawRun = (cwd: string, args: readonly string[]): Out => {
     const r = spawnSync(git, [...SAFE, ...args], { cwd, env, shell: false, windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8' });
     if (r.error) return { code: 'SPAWN', out: '' };
     return { code: r.status ?? -1, out: r.stdout ?? '' };
+  };
+  const run = (cwd: string, args: readonly string[]): Out => {
+    // Local attributes can select executable clean/smudge/textconv filters even for status/diff.
+    // Inspect configuration without includes before any Git inspection; never execute those filters.
+    const config = rawRun(cwd, ['config', '--local', '--no-includes', '--list']);
+    if (config.code === 0 && config.out.split(/\r?\n/).some(line => /^(filter\.|include\.|includeif\.|diff\..*\.(command|textconv)=|core\.worktree=)/i.test(line))) return { code: -1, out: '' };
+    if (config.code !== 0 && existsSync(join(cwd, '.git'))) return { code: -1, out: '' };
+    return rawRun(cwd, args);
   };
   const canon = (root: string): string | undefined => {
     try {
@@ -131,7 +139,7 @@ export function createGitEvidence(cfg: { gitExecutablePath: string; timeoutMs?: 
     const headUnchanged = head === baseHead;
     const evidence: GitEvidence = {
       baseHead, headNow: head, headUnchanged, clean: st.entries.length === 0, changes, diffSha256, treeSha256,
-      match: !!proposal && headUnchanged && unexpected.length === 0 && missing.length === 0 && mismatched.length === 0 && unreadable.length === 0,
+      match: !!proposal && d.code === 0 && headUnchanged && changes.every(c => c.xy === '??' || c.xy[0] === ' ') && unexpected.length === 0 && missing.length === 0 && mismatched.length === 0 && unreadable.length === 0,
       expected: [...expectedMap].map(([path, s]) => ({ path, sha256: s })), unexpected, missing, mismatched, unreadable,
     };
     return { ok: true, evidence };

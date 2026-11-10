@@ -53,8 +53,11 @@ export const CodingReadRequestV1Schema = z.strictObject({ schemaVersion: z.liter
 export const CodingActionRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/), digest: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['apply', 'reject', 'test', 'git', 'commit', 'finalize', 'proposal']) });
 export type CodingActionRequestV1 = z.infer<typeof CodingActionRequestV1Schema>;
 /** Distinct immutable coding deliveries; proposal-only never implies TEST. */
-export const CodingResultKindV1Schema = z.enum(['VERIFIED_CODING_RESULT', 'PROPOSAL_ONLY_UNVERIFIED']);
+export const CodingResultKindV1Schema = z.enum(['VERIFIED_CODING_RESULT', 'PROPOSAL_ONLY_UNVERIFIED', 'APPLIED_UNTESTED_RESULT']);
 export type CodingResultKindV1 = z.infer<typeof CodingResultKindV1Schema>;
+/** Separate non-model transaction. Both displayed authorities must be approved. */
+export const ReviewedPatchRequestV1Schema = z.strictObject({ schemaVersion: z.literal(1), proposalId: z.string().regex(/^prop\.[A-Za-z0-9_-]{16,64}$/),
+  projectId: IdString, digest: Sha256Hex, baseHead: z.string().regex(/^[a-f0-9]{40,64}$/), challenge: Sha256Hex, action: z.enum(['apply', 'cancel']) });
 export const ModelExecutionModeSchema = z.enum(['STRICT_ISOLATED', 'TRUSTED_LOCAL_CLI_PROPOSAL_ONLY']);
 export type ModelExecutionMode = z.infer<typeof ModelExecutionModeSchema>;
 export const TRUSTED_CLI_WARNING = 'Trusted proposal-only CLI: Codex is a trusted local program. It can have your normal OS-level file and network access. The current shared restricted token does not isolate sibling credentials or other agent storage. MCP tool limits are product controls, not OS confidentiality. Only inspection and proposals are authorized; tests, application and commits are not.';

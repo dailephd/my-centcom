@@ -122,7 +122,7 @@ function seededLedger() {
 
 describe('SW-058 C09 return_snapshots (real SQLite)', () => {
   it('schema v5 added the return table and its two immutability triggers (still present at v6); a v4 database migrates additively and a newer one fails closed', () => {
-    assert.equal(LEDGER_SCHEMA_VERSION, 11); // SW-088 additive immutable proposal outcome
+    assert.equal(LEDGER_SCHEMA_VERSION, 12); // SW-093 separately typed immutable applied outcome
     const s = seededLedger();
     try {
       assert.equal(s.raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);

@@ -4,7 +4,7 @@ import {
   BootstrapSessionRequestV1Schema, BootstrapSessionResponseV1Schema, CaptureRunRequestV1Schema, CaptureRunResponseV1Schema, CaptureStoreRequestV1Schema,
   CaptureStoreResponseV1Schema, ReturnRebindRequestV1Schema, ReturnReceiptRequestV1Schema, RunStatusResponseV1Schema, RunWaitRequestV1Schema, SCHEMA_VERSION_V1,
   WorkflowCurrentResponseV1Schema, WorkflowDismissRequestV1Schema, WorkflowPreferenceRequestV1Schema, WorkflowReadRequestV1Schema,
-  CodingReadRequestV1Schema, CodingActionRequestV1Schema, CodingCaptureRunRequestV1Schema, TrustedCliConsentRequestSchema,
+  CodingReadRequestV1Schema, CodingActionRequestV1Schema, CodingCaptureRunRequestV1Schema, TrustedCliConsentRequestSchema, ReviewedPatchRequestV1Schema,
 } from '@my-centcom/contracts';
 import { z } from 'zod';
 import type { AuthenticatedPrincipal, PairedAuthority } from '../../projects/pairedAuthority.js';
@@ -37,7 +37,7 @@ export interface WorkflowRouteHelpers {
 }
 
 export const WORKFLOW_BROWSER_PATHS = [
-  '/v1/coding/:runId/status', '/v1/coding/:runId/proposal', '/v1/coding/:runId/action',
+  '/v1/coding/:runId/status', '/v1/coding/:runId/proposal', '/v1/coding/:runId/action', '/v1/coding/:runId/reviewed-patch',
   '/v1/coding/trusted-consent',
   '/v1/captures/:captureId/coding',
   '/v1/captures', '/v1/captures/:captureId/run', '/v1/workflow/current', '/v1/workflow/preference', '/v1/workflow/dismiss', '/v1/runs/:runId/wait',
@@ -85,10 +85,22 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
       const service = await deps.codingWorkflow!();
       const detail = deps.ledger.getRunDetailForPrincipal(p.principalId, runId)!;
       const coding = deps.ledger.findCodingGrants(p.principalId, detail.projectId, runId, 'PROPOSE').length > 0;
-      const proposals = deps.ledger.findCodingProposalsByRun(runId).map((row) => ({ ...service.describeForApproval(p.principalId, row.proposalId), actions: deps.ledger.readCodingActions(row.proposalId), result: service.copyResult(p.principalId, row.proposalId) ?? null, proposalResult: service.copyProposal(p.principalId, row.proposalId) ?? null }));
+      const proposals = deps.ledger.findCodingProposalsByRun(runId).map((row) => ({ ...service.describeForApproval(p.principalId, row.proposalId), reviewedPatch: service.reviewedPatchView(p.principalId, p.origin, row.proposalId), actions: deps.ledger.readCodingActions(row.proposalId), result: service.copyAppliedResult(p.principalId, row.proposalId) ?? service.copyResult(p.principalId, row.proposalId) ?? null, proposalResult: service.copyProposal(p.principalId, row.proposalId) ?? null }));
       return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, runId, lifecycleState: run.lifecycleState, coding, proposals });
     });
     const effectRequest = CodingActionRequestV1Schema;
+    app.post('/v1/coding/:runId/reviewed-patch', async (req, reply) => {
+      const p = h.authenticate(req, reply); if (!p) return reply;
+      const body = ReviewedPatchRequestV1Schema.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);
+      const { runId } = req.params as { runId: string };
+      if (!coordinator.getStatus(p.principalId, runId)) return h.fail(reply, 404, 'NOT_FOUND');
+      const row = deps.ledger.getCodingProposal(body.data.proposalId);
+      if (!row || row.runId !== runId || row.principalId !== p.principalId) return h.fail(reply, 404, 'NOT_FOUND');
+      const service = await deps.codingWorkflow!();
+      try { const result = service.reviewedApply({ ...body.data, principalId: p.principalId, origin: p.origin });
+        return reply.header('cache-control', 'no-store').send({ schemaVersion: 1, result });
+      } catch { h.note(req, 'ERROR', 'RUN', 'coding.reviewed-patch', 'CODING_ACTION_UNCERTAIN', 'FAILED', { runId }); return h.fail(reply, 409, 'STATE_CONFLICT'); }
+    });
     app.post('/v1/coding/:runId/action', async (req, reply) => {
       const p = h.authenticate(req, reply); if (!p) return reply;
       const body = effectRequest.safeParse(req.body); if (!body.success) return h.validationFail(reply, body.error);

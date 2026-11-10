@@ -1,6 +1,7 @@
 import {
   PairCompleteResponseV1Schema,
   TrustedCliConsentRequestSchema,
+  ReviewedPatchRequestV1Schema,
   PrepareIntentResponseV1Schema,
   RunStatusResponseV1Schema,
   RunDecisionResponseV1Schema,
@@ -107,6 +108,7 @@ export type PanelMessage =
   | { type: 'RUN_CODING'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
   | { type: 'CODING_STATUS'; runId: string }
   | { type: 'CODING_ACTION'; runId: string; proposalId: string; digest: string; action: 'apply' | 'reject' | 'test' | 'git' | 'commit' | 'finalize' | 'proposal'; userActivation: boolean }
+  | { type: 'REVIEWED_PATCH'; runId: string; proposalId: string; digest: string; projectId: string; baseHead: string; challenge: string; action: 'apply' | 'cancel'; userActivation: boolean }
   | { type: 'REBIND_RETURN'; returnId: string; tabId: number; userActivation: boolean }
   | { type: 'SET_DEFAULT'; projectId: string; pluginId: string; operationId: string }
   | { type: 'DISMISS'; captureId: string }
@@ -160,6 +162,7 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   RUN_CODING: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
   CODING_STATUS: ['runId', 'type'],
   CODING_ACTION: ['action', 'digest', 'proposalId', 'runId', 'type', 'userActivation'],
+  REVIEWED_PATCH: ['action', 'baseHead', 'challenge', 'digest', 'projectId', 'proposalId', 'runId', 'type', 'userActivation'],
   REBIND_RETURN: ['returnId', 'tabId', 'type', 'userActivation'],
   SET_DEFAULT: ['operationId', 'pluginId', 'projectId', 'type'],
   DISMISS: ['captureId', 'type'],
@@ -333,6 +336,14 @@ function parseMessage(raw: unknown): ParseOutcome {
       if (!parsed.success || issues.length) return bad();
       const { schemaVersion: ignoredVersion, ...values } = parsed.data;
       return { m: { type, ...values, userActivation: userActivation as boolean } };
+    }
+    case 'REVIEWED_PATCH': {
+      const { type: ignored, runId, userActivation, ...body } = raw;
+      const parsed = ReviewedPatchRequestV1Schema.safeParse({ schemaVersion: 1, ...body });
+      add('runId', strIssue(runId, /^run\.[a-f0-9]{32}$/)); add('userActivation', boolIssue(userActivation));
+      if (!parsed.success || issues.length) return bad();
+      const { schemaVersion: ignoredVersion, ...values } = parsed.data;
+      return { m: { type, runId: runId as string, userActivation: userActivation as boolean, ...values } };
     }
     case 'RUN_TRUSTED_CODING':
     case 'RUN_CODING':
@@ -1405,6 +1416,13 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (busy) return fail('BUSY');
   busy = true;
   try {
+    if (m.type === 'REVIEWED_PATCH') {
+      if (!m.userActivation) return fail('NO_USER_ACTION');
+      const { type: ignored, runId, userActivation: ignoredActivation, ...body } = m;
+      const r = await wcall(corr, `/v1/coding/${encodeURIComponent(runId)}/reviewed-patch`, { schemaVersion: 1, ...body });
+      if ('ok' in r) return r;
+      return r.status === 200 ? { ok: true, type: 'CODING', data: r.json } : errorFrom(r);
+    }
     if (m.type === 'TRUSTED_CONSENT') {
       if (m.action !== 'status' && !m.userActivation) return fail('NO_USER_ACTION');
       const r = await wcall(corr, '/v1/coding/trusted-consent', { schemaVersion: 1, projectId: m.projectId, pluginId: m.pluginId, operationId: m.operationId, action: m.action, ...(m.challenge ? { challenge: m.challenge } : {}), ...(m.warningVersion ? { warningVersion: m.warningVersion } : {}) });

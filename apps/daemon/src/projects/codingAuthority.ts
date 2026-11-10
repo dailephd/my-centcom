@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import type { CodingEffectClassName, CodingGrantRow, CodingOperationName, SqliteLedger } from '../storage/sqliteLedger.js';
 
@@ -48,6 +48,7 @@ const b64 = (n: number): string => randomBytes(n).toString('base64url');
 const sameCanon = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 function scopeValid(op: CodingOperationName, scope: CodingScope): boolean {
+  if ((op === 'APPLY' || op === 'GIT_READ') && Object.keys(scope).length === 3 && PROPOSAL_ID.test(scope.proposalId ?? '') && DIGEST.test(scope.digest ?? '') && DIGEST.test(scope.reviewKey ?? '')) return true;
   const want = SCOPE_KEYS[op];
   const have = Object.keys(scope);
   if (have.length !== want.length || !want.every((k) => have.includes(k))) return false;
@@ -55,6 +56,7 @@ function scopeValid(op: CodingOperationName, scope: CodingScope): boolean {
 }
 
 export class CodingAuthority {
+  private readonly reviewSecret = randomBytes(32);
   private readonly ledger: SqliteLedger;
   private readonly now: () => number;
 
@@ -64,6 +66,32 @@ export class CodingAuthority {
   }
 
   private iso(): string { return new Date(this.now()).toISOString(); }
+
+  /** A short-lived, daemon-incarnation-bound review receipt, not an execution grant. */
+  reviewedPatch(i: { principalId: string; origin: string; projectId: string; proposalId: string; digest: string; baseHead: string }) {
+    const p = this.ledger.getCodingProposal(i.proposalId), root = this.ledger.getProjectRoot(i.projectId);
+    if (!p || p.principalId !== i.principalId || p.projectId !== i.projectId || p.digest !== i.digest || p.baseHead !== i.baseHead || !root || !this.ledger.principalIsEnabled(i.principalId)
+      || this.ledger.getRunDetailForPrincipal(i.principalId, p.runId)?.projectId !== i.projectId || !this.ledger.verifyCodingChain().ok) throw Error('REVIEW_SCOPE_INVALID');
+    const expiresAt = (Math.floor(this.now() / 300_000) + 1) * 300_000;
+    const reviewKey = createHash('sha256').update(JSON.stringify({ ...i, root, expiresAt })).digest('hex');
+    const challenge = createHmac('sha256', this.reviewSecret).update(reviewKey).digest('hex');
+    return { projectId: i.projectId, target: root, baseHead: p.baseHead, digest: p.digest, reviewKey, challenge, expiresAt, authorities: ['APPLY', 'GIT_READ'] as const };
+  }
+
+  approveReviewedPatch(i: Parameters<CodingAuthority['reviewedPatch']>[0] & { challenge: string }): GrantResult & { gitGrantId?: string; reviewKey?: string } {
+    let review;
+    try { review = this.reviewedPatch({ principalId: i.principalId, origin: i.origin, projectId: i.projectId, proposalId: i.proposalId, digest: i.digest, baseHead: i.baseHead }); }
+    catch { return { ok: false, code: 'SCOPE_MISMATCH' }; }
+    const a = Buffer.from(i.challenge, 'hex'), b = Buffer.from(review.challenge, 'hex');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, code: 'SCOPE_MISMATCH' };
+    const p = this.ledger.getCodingProposal(i.proposalId)!;
+    const common = { principalId: i.principalId, projectId: p.projectId, runId: p.runId, scope: { proposalId: p.proposalId, digest: p.digest, reviewKey: review.reviewKey }, lifetimeMs: Math.min(60_000, review.expiresAt - this.now()) };
+    const apply = this.grant({ ...common, operation: 'APPLY' }); if (!apply.ok) return apply;
+    const git = this.grant({ ...common, operation: 'GIT_READ' });
+    if (!git.ok) { this.revoke(apply.grantId); return git; }
+    if (!this.record(p.runId, p.proposalId, 'REVIEWED_PATCH_APPROVED', 'ALLOWED', { origin: i.origin, projectId: p.projectId, reviewKey: review.reviewKey, applyGrant: apply.grantId, gitGrant: git.grantId })) { this.revoke(apply.grantId); this.revoke(git.grantId); return { ok: false, code: 'AUDIT_UNAVAILABLE' }; }
+    return { ...apply, gitGrantId: git.grantId, reviewKey: review.reviewKey };
+  }
 
   /** Writes decision evidence; false = the evidence store is unavailable and the caller must deny. */
   private record(runId: string, subjectId: string, event: string, decision: 'ALLOWED' | 'DENIED', detail: Record<string, string | number | boolean | null>, kind: 'GRANT' | 'APPLY' | 'TEST' | 'GIT' | 'COMMIT' | 'PROPOSAL' = 'GRANT'): boolean {
@@ -124,7 +152,7 @@ export class CodingAuthority {
       if (g.consumedAt !== null) { reason = 'GRANT_CONSUMED'; continue; }
       let gs: Record<string, string>;
       try { gs = JSON.parse(g.scopeJson) as Record<string, string>; } catch { continue; }
-      if (g.effectClass !== CODING_EFFECT[r.operation] || !SCOPE_KEYS[r.operation].every((k) => gs[k] === requested[k])) { reason = 'SCOPE_MISMATCH'; continue; }
+      if (g.effectClass !== CODING_EFFECT[r.operation] || Object.keys(gs).length !== Object.keys(requested).length || !Object.keys(requested).every((k) => gs[k] === requested[k])) { reason = 'SCOPE_MISMATCH'; continue; }
       spent = g; break;
     }
     if (!spent) return refuse(reason, all[all.length - 1].grantId);

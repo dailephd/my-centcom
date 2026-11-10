@@ -8,7 +8,23 @@ import type { CodingResultKindV1 } from '@my-centcom/contracts';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 11;
+export const LEDGER_SCHEMA_VERSION = 12;
+/** Preserve previous immutable snapshots while allowing a separately typed applied delivery. */
+export const MIGRATION_V12_SQL = `
+CREATE TABLE coding_results_v12 (
+ result_id TEXT PRIMARY KEY CHECK (result_id GLOB 'cres.*'), run_id TEXT NOT NULL,
+ principal_id TEXT NOT NULL REFERENCES principals(principal_id), proposal_id TEXT NOT NULL REFERENCES coding_proposals(proposal_id),
+ text_sha256 TEXT NOT NULL CHECK(length(text_sha256)=64), text_bytes INTEGER NOT NULL CHECK(text_bytes BETWEEN 1 AND 65536),
+ text_content TEXT NOT NULL, created_at TEXT NOT NULL,
+ kind TEXT NOT NULL CHECK(kind IN ('VERIFIED_CODING_RESULT','PROPOSAL_ONLY_UNVERIFIED','APPLIED_UNTESTED_RESULT')), UNIQUE(proposal_id,kind));
+INSERT INTO coding_results_v12 SELECT result_id,run_id,principal_id,proposal_id,text_sha256,text_bytes,text_content,created_at,kind FROM coding_results;
+DROP TRIGGER coding_results_immutable;
+DROP TRIGGER coding_results_no_delete;
+DROP TABLE coding_results;
+ALTER TABLE coding_results_v12 RENAME TO coding_results;
+CREATE TRIGGER coding_results_immutable BEFORE UPDATE ON coding_results BEGIN SELECT RAISE(ABORT, 'CODING_RESULT_IMMUTABLE'); END;
+CREATE TRIGGER coding_results_no_delete BEFORE DELETE ON coding_results BEGIN SELECT RAISE(ABORT, 'CODING_RESULT_IMMUTABLE'); END;
+`;
 export const MIGRATION_V11_SQL = `
 ALTER TABLE coding_results ADD COLUMN kind TEXT NOT NULL DEFAULT 'VERIFIED_CODING_RESULT' CHECK (kind IN ('VERIFIED_CODING_RESULT','PROPOSAL_ONLY_UNVERIFIED'));
 `;
@@ -700,6 +716,7 @@ export class SqliteLedger {
           if (from < 9) this.db.exec(MIGRATION_V9_SQL);
           if (from < 10) this.db.exec(MIGRATION_V10_SQL);
           if (from < 11) this.db.exec(MIGRATION_V11_SQL);
+          if (from < 12) this.db.exec(MIGRATION_V12_SQL);
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -1533,6 +1550,10 @@ export class SqliteLedger {
     return rows.map((r) => ({ action: r.action, startedAt: r.started_at, result: r.result_json === null ? null : JSON.parse(r.result_json) as unknown }));
   }
 
+  unresolvedReviewedPatches(): string[] {
+    return (this.db.prepare("SELECT proposal_id FROM coding_actions WHERE action='reviewed_apply' AND result_json IS NULL").all() as { proposal_id: string }[]).map(r => r.proposal_id);
+  }
+
   findCodingProposalsByRun(runId: string): CodingProposalRow[] {
     return (this.db.prepare('SELECT * FROM coding_proposals WHERE run_id = ? ORDER BY created_at').all(runId) as Array<Record<string, unknown>>).map((r) => this.codingProposalOf(r));
   }
@@ -1570,8 +1591,9 @@ export class SqliteLedger {
   }
   hasCodingResult(principalId: string, proposalId: string): boolean { return !!this.db.prepare('SELECT 1 FROM coding_results WHERE principal_id = ? AND proposal_id = ?').get(principalId, proposalId); }
 
-  getCodingResultForPrincipal(principalId: string, proposalId: string): CodingResultRow | undefined {
-    const r = this.db.prepare('SELECT * FROM coding_results WHERE proposal_id = ? AND principal_id = ?').get(proposalId, principalId) as Record<string, unknown> | undefined;
+  getCodingResultForPrincipal(principalId: string, proposalId: string, kind?: CodingResultKindV1): CodingResultRow | undefined {
+    const r = (kind ? this.db.prepare('SELECT * FROM coding_results WHERE proposal_id = ? AND principal_id = ? AND kind = ?').get(proposalId, principalId, kind)
+      : this.db.prepare("SELECT * FROM coding_results WHERE proposal_id = ? AND principal_id = ? AND kind != 'APPLIED_UNTESTED_RESULT' ORDER BY created_at LIMIT 1").get(proposalId, principalId)) as Record<string, unknown> | undefined;
     if (!r) return undefined;
     const row: CodingResultRow = { resultId: String(r.result_id), runId: String(r.run_id), principalId: String(r.principal_id), proposalId: String(r.proposal_id), sha256: String(r.text_sha256), bytes: Number(r.text_bytes), text: String(r.text_content), createdAt: String(r.created_at), kind: r.kind as CodingResultRow['kind'] };
     return sha256Hex(row.text) === row.sha256 && Buffer.byteLength(row.text, 'utf8') === row.bytes ? row : undefined; // a row that fails its own digest is not served

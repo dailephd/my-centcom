@@ -365,7 +365,88 @@ export class CodingWorkflowService {
 
   /** The exact stored bytes, and only to the owner. */
   copyResult(principalId: string, proposalId: string): CodingResultRow | undefined { const r = this.d.ledger.getCodingResultForPrincipal(principalId, proposalId); return r?.kind === 'VERIFIED_CODING_RESULT' ? r : undefined; }
-  copyProposal(principalId: string, proposalId: string): CodingResultRow | undefined { const r = this.d.ledger.getCodingResultForPrincipal(principalId, proposalId); return r?.kind === 'PROPOSAL_ONLY_UNVERIFIED' ? r : undefined; }
+  copyProposal(principalId: string, proposalId: string): CodingResultRow | undefined { return this.d.ledger.getCodingResultForPrincipal(principalId, proposalId, 'PROPOSAL_ONLY_UNVERIFIED'); }
+
+  copyAppliedResult(principalId: string, proposalId: string): CodingResultRow | undefined { return this.d.ledger.getCodingResultForPrincipal(principalId, proposalId, 'APPLIED_UNTESTED_RESULT'); }
+
+  /** A subsequent, non-model transaction. It never changes the model run's authorities or immutable proposal delivery. */
+  reviewedPatchView(principalId: string, origin: string, proposalId: string) {
+    const p = this.own(principalId, proposalId); if (!p || !this.copyProposal(principalId, proposalId)) return undefined;
+    try {
+      const review = this.d.authority.reviewedPatch({ principalId, origin, projectId: p.projectId, proposalId, digest: p.digest, baseHead: p.baseHead });
+      const old = this.d.ledger.readCodingActions(proposalId).find(a => a.action === 'reviewed_apply');
+      const st = this.d.git.statusOf(review.target), valid = sha(p.canonicalJson) === p.digest && this.d.git.headOf(review.target) === p.baseHead && st.ok && st.entries.length === 0 && revalidateStored(p.canonicalJson, { root: review.target }).ok;
+      return { ...review, state: old ? old.result === null ? 'APPLICATION_UNRESOLVED' : (old.result as { state?: string }).state ?? 'REFUSED' : valid ? 'APPROVAL_REQUIRED' : 'STALE_OR_CONFLICTING', eligible: !old && valid, result: this.copyAppliedResult(principalId, proposalId) ?? null };
+    } catch { return undefined; }
+  }
+
+  reviewedApply(i: { principalId: string; origin: string; proposalId: string; projectId: string; digest: string; baseHead: string; challenge: string; action: 'apply' | 'cancel'; faults?: ApplyFaults }): Step<{ state: string; result?: CodingResultRow; duplicate?: boolean }> {
+    const p = this.own(i.principalId, i.proposalId);
+    const refuse = (code: string) => { if (p) this.ev(p, 'APPLY', 'REVIEWED_APPLY_REFUSED', 'DENIED', { code }); return this.deny(code); };
+    if (!p || p.projectId !== i.projectId || p.digest !== i.digest || sha(p.canonicalJson) !== p.digest || p.baseHead !== i.baseHead || !this.copyProposal(i.principalId, p.proposalId)) return refuse('REVIEW_SCOPE_MISMATCH');
+    const old = this.d.ledger.readCodingActions(p.proposalId).find(a => a.action === 'reviewed_apply');
+    if (old) {
+      if (!old.result) return refuse('APPLICATION_UNRESOLVED');
+      const r = old.result as Step<{ state: string; result?: CodingResultRow }>;
+      if (r.ok && r.result && !this.copyAppliedResult(i.principalId, p.proposalId)) return refuse('RESULT_UNAVAILABLE');
+      return r.ok ? { ...r, duplicate: true } : r;
+    }
+    const view = this.reviewedPatchView(i.principalId, i.origin, p.proposalId);
+    if (!view || view.challenge !== i.challenge) return refuse('REVIEW_APPROVAL_MISMATCH');
+    if (!view.eligible) return refuse('PROJECT_CHANGED');
+    if (this.d.ledger.reserveCodingAction(p.proposalId, 'reviewed_apply', p.digest, this.iso()) !== 'NEW') return refuse('APPLICATION_UNRESOLVED');
+    const finish = <T extends Step<{ state: string; result?: CodingResultRow }>>(r: T): T => { this.d.ledger.finishCodingAction(p.proposalId, 'reviewed_apply', r); return r; };
+    if (i.action === 'cancel') { this.ev(p, 'APPLY', 'REVIEWED_APPLY_CANCELLED', 'DENIED', {}); return finish({ ok: true, state: 'CANCELLED' }); }
+    const approval = this.d.authority.approveReviewedPatch(i);
+    if (!approval.ok || !approval.reviewKey) return finish({ ok: false, code: approval.ok ? 'REVIEW_APPROVAL_MISMATCH' : approval.code, state: 'REFUSED' });
+    const scope = { proposalId: p.proposalId, digest: p.digest, reviewKey: approval.reviewKey };
+    const common = { principalId: i.principalId, projectId: p.projectId, runId: p.runId, scope };
+    // BOTH authorities must admit before the first repository write; Git is rechecked after mutation too.
+    const apply = this.d.authority.authorize({ ...common, operation: 'APPLY', consume: true });
+    const git = this.d.authority.authorize({ ...common, operation: 'GIT_READ' });
+    if (!apply.ok || !git.ok) return finish({ ok: false, code: !apply.ok ? apply.code : !git.ok ? git.code : 'NO_GRANT', state: 'REFUSED' });
+    const root = this.liveRoot(p.projectId)!;
+    const st = this.d.git.statusOf(root), rv = revalidateStored(p.canonicalJson, { root });
+    if (!st.ok || st.entries.length || this.d.git.headOf(root) !== p.baseHead || !rv.ok || rv.digest !== p.digest || root !== view.target) return finish({ ok: false, code: 'PROJECT_CHANGED', state: 'REFUSED' });
+    const journal = join(this.d.journalsRoot, p.proposalId, 'reviewed_apply');
+    this.ev(p, 'APPLY', 'REVIEWED_APPLY_STARTED', 'ALLOWED', { root, baseHead: p.baseHead, digest: p.digest, reviewKey: approval.reviewKey, applyGrant: apply.grantId, gitGrant: git.grantId });
+    try {
+      const written = applyProposal({ workspaceRoot: root, journalDir: journal, proposalId: p.proposalId, proposalDigest: p.digest, proposal: rv.proposal, ...(i.faults ? { faults: i.faults } : {}) });
+      if (!written.ok) { this.ev(p, 'APPLY', 'REVIEWED_APPLY_FAILED', 'DENIED', { state: written.state, code: written.code }); return finish({ ok: false, code: written.code, state: written.state }); }
+      const afterAuth = this.d.authority.authorize({ ...common, operation: 'GIT_READ' });
+      if (!afterAuth.ok) return finish({ ok: false, code: afterAuth.code, state: 'APPLIED_GIT_UNVERIFIED' });
+      const observed = this.d.git.observe(root, p.baseHead, rv.proposal);
+      if (!observed.ok || !observed.evidence.match) { this.ev(p, 'GIT', 'REVIEWED_GIT_MISMATCH', 'DENIED', {}); return finish({ ok: false, code: 'GIT_VERIFICATION_FAILED', state: 'APPLIED_GIT_UNVERIFIED' }); }
+      const e = observed.evidence;
+      this.ev(p, 'GIT', 'REVIEWED_GIT_VERIFIED', 'ALLOWED', { tree: e.treeSha256, diff: e.diffSha256, head: e.headNow, reviewKey: scope.reviewKey });
+      const text = ['my-centcom reviewed patch result', 'outcome: APPLIED — NOT TESTED — NOT COMMITTED', `proposal: ${p.proposalId}`, `proposal digest: ${p.digest}`, `source run: ${p.runId}`, `project: ${p.projectId}`, `target: ${root}`, `base HEAD: ${p.baseHead}`, `observed HEAD: ${e.headNow}`, `approval: ${scope.reviewKey}`, `APPLY grant: ${apply.grantId}`, `GIT_READ grant: ${git.grantId}`, 'independent Git verification: MATCH; no staged files; only approved paths and content', ...e.changes.map(c => `  ${c.xy} ${c.path} sha256=${c.sha256 ?? 'ABSENT'}`), `Git diff SHA-256: ${e.diffSha256}`, `Git tree SHA-256: ${e.treeSha256}`, 'Tests: NOT_RUN. No TEST or COMMIT authority issued. No automatic ChatGPT submission.', ''].join('\n');
+      const inserted = this.d.ledger.insertCodingResult({ resultId: `cres.${b64(18)}`, runId: p.runId, principalId: p.principalId, proposalId: p.proposalId, text, kind: 'APPLIED_UNTESTED_RESULT', createdAtIso: this.iso() });
+      if (inserted === 'DUPLICATE') return finish({ ok: false, code: 'RESULT_CONFLICT', state: 'APPLICATION_UNRESOLVED' });
+      this.ev(p, 'APPLY', 'REVIEWED_APPLY_COMPLETED', 'ALLOWED', { result: inserted.resultId, sha256: inserted.sha256 });
+      return finish({ ok: true, state: 'APPLIED_NOT_TESTED', result: inserted });
+    } catch (e) {
+      // A crash or storage failure must leave the durable reservation unresolved, never redispatch it.
+      this.ev(p, 'APPLY', 'REVIEWED_APPLY_UNCERTAIN', 'DENIED', {});
+      throw e;
+    }
+  }
+
+  recoverReviewedPatches(): void {
+    for (const id of this.d.ledger.unresolvedReviewedPatches()) {
+      const p = this.d.ledger.getCodingProposal(id); if (!p) continue;
+      const done = this.copyAppliedResult(p.principalId, id);
+      if (done) { this.d.ledger.finishCodingAction(id, 'reviewed_apply', { ok: true, state: 'APPLIED_NOT_TESTED', result: done }); continue; }
+      const start = this.lastEvent(id, 'APPLY', 'REVIEWED_APPLY_STARTED');
+      const root = this.liveRoot(p.projectId), detail = start ? JSON.parse(start.detailJson) : undefined;
+      let state = 'APPLICATION_UNRESOLVED';
+      if (root && detail?.root === root && detail.digest === p.digest && existsSync(root) && realpathSync.native(root).toLowerCase() === root.toLowerCase()) {
+        const recovered = recoverJournal({ workspaceRoot: root, journalDir: join(this.d.journalsRoot, id, 'reviewed_apply') });
+        state = recovered.state === 'ROLLED_BACK' ? 'ROLLED_BACK' : recovered.state === 'ROLLBACK_INCOMPLETE' ? 'ROLLBACK_INCOMPLETE' : recovered.state === 'APPLIED' ? 'APPLIED_GIT_UNVERIFIED' : state;
+      }
+      this.ev(p, 'APPLY', 'REVIEWED_APPLY_RECOVERED', 'DENIED', { state });
+      this.d.ledger.finishCodingAction(id, 'reviewed_apply', { ok: false, state, code: 'INTERRUPTED_APPLICATION' });
+    }
+  }
 
   /** A terminal, immutable proposal snapshot. No apply/test/Git/commit authority
    * is issued, consumed or inferred from copying it. */

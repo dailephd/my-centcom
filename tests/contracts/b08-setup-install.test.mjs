@@ -135,7 +135,7 @@ describe('SW-062 schema migration 6 -> 7 (real SQLite)', () => {
       } finally { l.close(); }
       const c = new DatabaseSync(f);
       try {
-        assert.equal(c.prepare('PRAGMA user_version').get().user_version, 11);
+        assert.equal(c.prepare('PRAGMA user_version').get().user_version, 12);
         assert.throws(() => c.exec("UPDATE grants SET max_effect_class='destructive' WHERE grant_id='grant.m'"), /GRANT_SCOPE_IMMUTABLE/);
         assert.throws(() => c.exec("UPDATE grants SET consent_mode='RUN_CLICK' WHERE grant_id='grant.m'"), /GRANT_SCOPE_IMMUTABLE/);
       } finally { c.close(); }
