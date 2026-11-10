@@ -344,9 +344,9 @@ describe('SW-058 worker INSERT_RETURN', () => {
     assert.equal(w.state.calls.length, 1, 'one daemon re-check before touching the page'); assert.equal(w.state.calls[0].url, `${ENDPOINT}/v1/runs/${RUN}/return`);
     assert.equal(w.state.injected.length, 1);
     const inj = w.state.injected[0];
-    assert.deepEqual(JSON.parse(JSON.stringify(inj.target)), { tabId: 7, allFrames: false }); assert.equal(inj.world, 'ISOLATED'); assert.equal(typeof inj.func, 'function');
+    assert.deepEqual(JSON.parse(JSON.stringify(inj.target)), { tabId: 7, documentIds: ['DOC-1'] }); assert.equal(inj.world, 'ISOLATED'); assert.equal(typeof inj.func, 'function');
     assert.deepEqual(JSON.parse(JSON.stringify(inj.args)), [FINAL, 'N-1'],'the page function receives the exact text and the per-document nonce, nothing else');
-    assert.equal(Object.keys(inj).sort().join(','), 'args,func,target,world', 'no files, code string, frame ids or document ids');
+    assert.equal(Object.keys(inj).sort().join(','), 'args,func,target,world', 'no files, code string or broad frame selection');
     assert.equal((await w.send({ type: 'GET_RETURN' })).view.state, 'INSERTED');
     assert.deepEqual(await w.send(insertMsg(view)), { ok: false, code: 'ALREADY_INSERTED' });
     assert.equal(w.state.injected.length, 1, 'a second click injected nothing'); assert.equal(w.state.calls.length, 1, 'and asked the daemon nothing');
@@ -494,15 +494,15 @@ describe('SW-058 static boundaries', () => {
       assert.equal(insertTs.includes(bad), false, bad);
     }
     // SW-064 (deliberate change of this pin): native editing replaces foreign DOM writes. execCommand is allowed ONLY for the three plain-text commands
-    // below, and the composer is focused exactly twice (before the write and before a rollback) - never any other element.
+    // below, and the composer is focused in exactly three reviewed sites (textarea write, contenteditable write and rollback) - never any other element.
     const cmds = Array.from(insertTs.matchAll(/execCommand\(\s*'([A-Za-z]+)'/g)).map((m) => m[1]).sort();
     assert.deepEqual(cmds, ['delete', 'insertParagraph', 'insertText'], 'only the reviewed plain-text editing commands');
     assert.equal((insertTs.match(/execCommand\(/g) ?? []).length, 3, 'no execCommand with a computed command name');
-    assert.equal((insertTs.match(/\.focus\(/g) ?? []).length, 2); assert.equal((insertTs.match(/\bel\.focus\(/g) ?? []).length, 2, 'only the validated composer is ever focused');
+    assert.equal((insertTs.match(/\.focus\(/g) ?? []).length, 3); assert.equal((insertTs.match(/\bel\.focus\(/g) ?? []).length, 3, 'only the validated composer is ever focused');
     assert.equal(/['"](cut|paste|copy|insertHTML|insertHtml|insertImage|createLink|paste)['"]/.test(insertTs), false, 'no clipboard-like or HTML-producing editing command');
     assert.equal((insertTs.match(/dispatchEvent/g) ?? []).length, 1, 'one dispatch site, firing only the input event (write and rollback share it)');
     assert.equal((insertTs.match(/new Event\('input', \{ bubbles: true \}\)/g) ?? []).length, 1); assert.equal((insertTs.match(/new [A-Za-z]*Event\(/g) ?? []).length, 1, 'no other event type is ever constructed'); assert.equal(/innerHTML|outerHTML|DOMParser|createContextualFragment/.test(insertTs), false, 'text nodes only: no HTML parsing');
-    assert.match(insertTs, /window !== window\.top/); assert.match(insertTs, /__centcomDocNonce/); assert.match(insertTs, /el\.value !== ''/); assert.match(insertTs, /readback !== text/);
+    assert.match(insertTs, /window !== window\.top/); assert.match(insertTs, /__centcomDocNonce/); assert.match(insertTs, /el\.value !== ''/); assert.match(insertTs, /el\.value !== text/);
   });
 
   it('the worker never submits, presses keys or clicks on a page, and uses the insertion function only through the one hardened call', () => {

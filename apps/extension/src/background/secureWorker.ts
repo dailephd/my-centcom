@@ -955,12 +955,12 @@ interface InsertTarget { readonly text: string; readonly binding: { readonly tab
 
 /**
  * The ONE page injection that writes a draft (shared by the legacy held-return path and the SW-062 durable path). Validated textarea or the narrowly
- * defined ProseMirror composer only (secureInsert.ts); plain text; no focus, keys, clipboard or submit; exact readback in the bound document.
+ * defined ProseMirror composer only (secureInsert.ts); plain text; composer-only focus, no keys, clipboard or submit; stable exact readback in the bound document.
  */
 async function injectInsert(h: InsertTarget): Promise<{ inserted: 'TEXTAREA' | 'CONTENTEDITABLE' | 'PROSEMIRROR' } | Reply> {
   let out: Array<{ result?: unknown; frameId?: number; documentId?: string }>;
   try {
-    out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, allFrames: false }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
+    out = await chrome.scripting.executeScript({ target: { tabId: h.binding.tabId, documentIds: [h.binding.documentId] }, func: insertInPage, args: [h.text, h.binding.nonce], world: 'ISOLATED' }) as typeof out;
   } catch { return fail('INSERT_NOT_PERMITTED'); }
   if (!Array.isArray(out) || out.length !== 1 || out[0].frameId !== 0 || typeof out[0].documentId !== 'string' || !isPlainObject(out[0].result)) return fail('INSERT_FAILED');
   const r = out[0].result as { ok?: unknown; code?: unknown; readback?: unknown; editor?: unknown; restored?: unknown; detail?: unknown; diag?: unknown };

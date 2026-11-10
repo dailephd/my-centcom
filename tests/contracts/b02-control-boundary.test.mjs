@@ -111,9 +111,10 @@ describe('SW-036 static control-boundary restrictions', () => {
     // exactly TWO injections (SW-058 added the insertion), each single tab, main frame only, isolated world, a function (never files or a code string), never all frames
     assert.equal((workerCode.match(/executeScript/g) ?? []).length, 2);
     assert.match(workerCode, /chrome\.scripting\.executeScript\(\{ target: \{ tabId, allFrames: false \}, func: captureInPage, world: 'ISOLATED' \}\)/);
-    assert.match(workerCode, /chrome\.scripting\.executeScript\(\{ target: \{ tabId: h\.binding\.tabId, allFrames: false \}, func: insertInPage, args: \[h\.text, h\.binding\.nonce\], world: 'ISOLATED' \}\)/);
+    assert.match(workerCode, /chrome\.scripting\.executeScript\(\{ target: \{ tabId: h\.binding\.tabId, documentIds: \[h\.binding\.documentId\] \}, func: insertInPage, args: \[h\.text, h\.binding\.nonce\], world: 'ISOLATED' \}\)/);
     // (the exact call above already excludes files:/code: parameters; 'code:' is also a legitimate key in the page function's result objects)
-    assert.equal(/allFrames:\s*true|frameIds|documentIds|world:\s*'MAIN'|injectImmediately|func:\s*new Function/.test(workerCode), false);
+    assert.equal((workerCode.match(/documentIds:/g) ?? []).length, 1, 'only the immutable captured document can receive insertion');
+    assert.equal(/allFrames:\s*true|frameIds|world:\s*'MAIN'|injectImmediately|func:\s*new Function/.test(workerCode), false);
     // the worker reads exactly one tab by id; it never enumerates, opens, navigates or edits tabs; the panel only asks which tab is active
     assert.equal(/chrome\.tabs\.(query|create|update|remove|reload|executeScript|captureVisibleTab|sendMessage|connect)/.test(workerCode), false);
     assert.equal(/chrome\.tabs\.(get|create|update|remove|reload|executeScript|captureVisibleTab|sendMessage|connect)/.test(panelCode), false);

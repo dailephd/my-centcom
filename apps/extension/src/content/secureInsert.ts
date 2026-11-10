@@ -23,9 +23,11 @@
  *  - it never presses Enter or any key, never clicks, never submits a form, never reads or writes the clipboard. It DOES focus the composer (needed for
  *    native editing) and leaves it focused so the draft stays visible and editable;
  *  - success needs ALL of: the exact text in every block, the expected block shape, the editor's empty-placeholder marker cleared, and that exact state
- *    held across repeated reads for a stable window (an editor that reverts or normalizes the change asynchronously is caught). Anything else is ROLLED
+ *    held across repeated reads for a stable window (an editor that reverts or normalizes the change asynchronously is caught). Contenteditable failure is ROLLED
  *    BACK to the original empty state (select-all + native delete) and the result says truthfully whether the original state really came back
- *    (`restored`). INSERTED is only ever reported for an exact, stable readback; READBACK_MISMATCH is never downgraded.
+ *    (`restored`). Focus loss or trusted concurrent input prevents rollback, preserving user edits. Textarea failures also preserve observed bytes.
+ *    INSERTED is only ever reported for exact LF text (including spaces, tabs, Unicode and trailing newlines), stable for 600ms.
+ *    CR text is refused, never silently normalized. READBACK_MISMATCH is never downgraded. This bounded observation is not a promise against later edits.
  * The result carries a fixed code only, a fixed-vocabulary count-only `detail`, and (failures after the page was touched) a privacy-preserving `diag`
  * string made only of stage, byte lengths, a short non-reversible checksum of each side, the first mismatch offset and character CATEGORIES. Never text.
  */
@@ -64,15 +66,25 @@ export async function insertInPage(text: string, expectedNonce: string): Promise
     if (el.value !== '') return { ok: false, code: 'COMPOSER_NOT_EMPTY' };
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
     if (typeof setter !== 'function') return { ok: false, code: 'COMPOSER_UNSUPPORTED' };
+    // Textarea cannot represent CR faithfully. No trimming, Unicode or whitespace
+    // normalization is permitted: compare LF text exactly, including the final LF.
+    if (text.includes('\r')) return { ok: false, code: 'COMPOSER_UNSUPPORTED', detail: 'CARRIAGE_RETURN' };
+    el.focus({ preventScroll: true });
+    if (document.activeElement !== el) return { ok: false, code: 'COMPOSER_UNAVAILABLE' };
     setter.call(el, text);
     fire();
-    const readback = el.value;
-    if (readback !== text) {
-      setter.call(el, '');
-      fire();
-      return { ok: false, code: 'READBACK_MISMATCH', restored: el.value === '' };
+    const started = Date.now();
+    let stable = true;
+    while (Date.now() - started < 600) {
+      await sleep(40);
+      if (!el.isConnected || document.activeElement !== el || el.value !== text) { stable = false; break; }
     }
-    return { ok: true, readback, editor: 'TEXTAREA' };
+    if (!stable) {
+      // A framework or a person may have changed the draft during the wait. Do
+      // not erase their bytes or steal focus to perform a speculative rollback.
+      return { ok: false, code: 'READBACK_MISMATCH', restored: el.isConnected && el.value === '' };
+    }
+    return { ok: true, readback: el.value, editor: 'TEXTAREA' };
   }
 
   const ce = el.getAttribute('contenteditable');
@@ -152,22 +164,28 @@ export async function insertInPage(text: string, expectedNonce: string): Promise
 
     // ---- prove persistence: the exact state must appear AND stay for a stable window; an editor that reverts or normalizes later is caught ----
     const STABLE_MS = 600; const DEADLINE_MS = 3000;
+    let userEdited = false;
+    const onEdit = (event: Event): void => { if (event.isTrusted) userEdited = true; };
+    el.addEventListener('beforeinput', onEdit);
     const t0 = Date.now();
     let exactSince = -1; let stage = execOk ? 'SETTLE' : 'EXEC'; let ok = false;
     while (execOk && Date.now() - t0 < DEADLINE_MS) {
       await sleep(40);
+      if (userEdited) { stage = 'USER'; break; }
       if (!el.isConnected) { stage = 'DETACHED'; break; }
+      if (document.activeElement !== el) { stage = 'FOCUS'; break; }
       if (exact()) {
         if (exactSince < 0) exactSince = Date.now();
         if (Date.now() - exactSince >= STABLE_MS) { ok = true; break; }
       } else if (exactSince >= 0) { stage = 'STABLE'; break; } // was exact, then the editor changed it
     }
+    el.removeEventListener('beforeinput', onEdit);
     if (ok) return { ok: true, readback: read().dom, editor: isPm ? 'PROSEMIRROR' : 'CONTENTEDITABLE' };
 
     // ---- not exactly held: restore the original empty state through the same native path and verify it truly came back ----
     const observed = el.isConnected ? read().dom : '';
     let restored = false;
-    if (el.isConnected) {
+    if (!userEdited && el.isConnected && document.activeElement === el) {
       el.focus({ preventScroll: true });
       selectIn(el, true);
       document.execCommand('delete');

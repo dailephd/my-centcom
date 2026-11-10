@@ -21,7 +21,7 @@ import { RETURN_PAGE_TEXT, startReturnPageServer } from '../fixtures/b05ReturnPa
  */
 
 const root = fs.realpathSync.native(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
-const SCRATCH = path.join(root, '.switchyard-dev', 'cache', 'sw062b', 'probe');
+const SCRATCH = path.join(root, '.switchyard-dev', 'cache', 'sw096', 'workflow');
 const DATA_PARENT = path.join(root, '.switchyard-data', 'sw062b');
 const FIXTURE_SRC = path.join(root, 'tests', 'fixtures', 'b05SecureReturnFixture.mjs');
 const BOOTSTRAP = path.join(root, 'tests', 'fixtures', 'b04SecureStartupFixture.mjs');
@@ -111,7 +111,8 @@ after(async () => {
   try { pageServer?.close(); pageServer?.closeAllConnections?.(); } catch { /* closed */ }
   for (const c of procs) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
   await sleep(1000);
-  for (const d of [run, dataRoot]) { try { if (d) fs.rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch { /* next run */ } }
+  // Preserve successful and failed workflow evidence; never remove the fixture ledger automatically.
+  console.log('RETAINED_WORKFLOW_EVIDENCE=' + run + ' PRIVATE_LEDGER=' + dataRoot);
 });
 
 describe('SW-062 one-click panel in real Chromium (manual diagnostic pairing; native host deliberately not registered)', () => {
