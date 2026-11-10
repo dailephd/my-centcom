@@ -25,6 +25,7 @@ import { CodingAuthority } from '../projects/codingAuthority.js';
 import { createGitEvidence } from '../context/gitEvidence.js';
 import { createMxcTestExecutor } from './mxcExecution.js';
 import { syntheticSourceFingerprint } from './mxcIntegrity.js';
+import { modelExecutionReadiness } from './modelExecutionPolicy.js';
 import { REVIEWED_CA_BUNDLES, stagedCaFileOf, verifyCaBundleFile } from './trustedCaBundle.js';
 import { REVIEWED_AGENT_BUILDS, grantRestrictedReadOnly, stageMcpOnlyModelCatalog, stageProjectReadAdapter, stagedDirOf, stagedEntrypointOf, verifyTree } from './trustedAgentStaging.js';
 
@@ -442,6 +443,7 @@ export async function createProvisionedExecution(owners: {
       driver = Object.freeze({
         ...baseDriver,
         prepare: async (runId: string, operationId: string) => {
+          if (profile.projectReadMcp && !profile.scriptedModelOnly) return { ok: false as const, code: modelExecutionReadiness().code };
           if (!treeOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
           if (!caOk()) return { ok: false as const, code: 'CA_BUNDLE_CHANGED' as never };
           if (!mcpOk()) return { ok: false as const, code: 'EXECUTABLE_CHANGED' as const };
@@ -449,6 +451,7 @@ export async function createProvisionedExecution(owners: {
           return r.ok ? { ok: true as const, plan: Object.freeze({ ...r.plan, ...(envNames ? { environmentNames: envNames } : {}), ...(pinnedFiles ? { pinnedFiles } : {}) }) } : r;
         },
         invoke: async (request: Parameters<typeof baseDriver.invoke>[0]) => {
+          if (profile.projectReadMcp && !profile.scriptedModelOnly) throw Object.assign(new Error(modelExecutionReadiness().code), { code: modelExecutionReadiness().code });
           if (!treeOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });
           if (!caOk()) throw Object.assign(new Error('CA_BUNDLE_CHANGED'), { code: 'CA_BUNDLE_CHANGED' });
           if (!mcpOk()) throw Object.assign(new Error('EXECUTABLE_CHANGED'), { code: 'EXECUTABLE_CHANGED' });

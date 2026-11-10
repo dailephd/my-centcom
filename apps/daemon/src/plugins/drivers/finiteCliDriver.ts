@@ -78,7 +78,7 @@ export class DriverError extends Error {
 
 export type PrepareResult =
   | { readonly ok: true; readonly plan: LaunchPlan }
-  | { readonly ok: false; readonly code: 'EXECUTABLE_CHANGED' | 'OPERATION_UNKNOWN' | 'TEMPLATE_UNSAFE' | 'PLUGIN_MISMATCH' | 'DUPLICATE_RUN' | 'TRANSPORT_NOT_ENABLED' | 'TIMEOUT_EXCEEDS_LIMIT' | 'SCRIPT_UNPINNED' | 'CODE_INPUT_NOT_IN_TEMPLATE' };
+  | { readonly ok: false; readonly code: 'MODEL_BOUNDARY_UNVERIFIED' | 'EXECUTABLE_CHANGED' | 'OPERATION_UNKNOWN' | 'TEMPLATE_UNSAFE' | 'PLUGIN_MISMATCH' | 'DUPLICATE_RUN' | 'TRANSPORT_NOT_ENABLED' | 'TIMEOUT_EXCEEDS_LIMIT' | 'SCRIPT_UNPINNED' | 'CODE_INPUT_NOT_IN_TEMPLATE' };
 
 export type LaunchPlan = Readonly<{
   runId: string;
