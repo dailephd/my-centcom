@@ -1,5 +1,7 @@
 # Roadmap
 
+> **2026-11-10 planning addendum:** The "v0.3.0 user-experience correction" section is a targeted Step 3 requirement based on later attended-use feedback. Earlier implementation-status snapshots in this remote main remain historical, not a claim about the unpushed local v0.3.0 implementation.
+
 ## Scope and status
 
 This document is the ordered implementation roadmap for **Switchyard**, the
@@ -888,3 +890,65 @@ implemented within that repository or inherits its release status.
   and evidence model.
 - [my-dev-kit-orchestrator roadmap](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ROADMAP.md)
   — documentation structure precedent.
+
+
+## v0.3.0 user-experience correction — SW-097, Step 3 (2026-11-10)
+
+Global Planner decision: preserve the current v0.3.0 functional-first B01-B06
+scope and C01-C11/K01-K12 boundaries. User-attested local SW-092-SW-096
+success established a real proposal/apply/commit/return journey and composer
+insertion, but this remote-main-based docs branch contains no source or
+independent runtime evidence for those later local checkpoints.
+
+The user's attended acceptance exposed a material operating gap: too many
+ordered internal actions appear as ordinary UI steps, the daemon is opaque,
+"Show diagnostics" cannot toggle closed, and there is no "Copy diagnostics"
+control. Earlier capture can alter indentation or backslashes. These are
+product usability/observability correctness issues, not reasons to weaken
+authorization or claim production TEST readiness.
+
+**One cohesive Step 3 correction batch (SW-097), not separate mini-releases:**
+
+1. Back-end evidence: reuse existing C05/C06/C07/C09 events and C02
+   authenticated connection to expose daemon health, active CLI, progress,
+   tool calls, errors, process stream diagnostics and durable cursor replay.
+   Use authenticated push updates and bounded catch-up, not continuous
+   polling or an unauthenticated/raw command console.
+2. Front-end simplification: C01/C11 normal view offers project, agent,
+   editable task and one Run task button. Internal bootstrap, operation
+   selection, grant plumbing, evidence retrieval and recovery are automated
+   whenever safe. Ask only for real trust, APPLY and COMMIT approvals.
+   Keep protocol/diagnostic controls in Advanced.
+3. Diagnostics usability fixes: "Show diagnostics" changes to "Hide
+   diagnostics" when expanded and can close/reopen repeatedly without
+   losing the task, result or event history. Provide a separate, readily
+   visible "Copy diagnostics" action that copies safely redacted useful
+   daemon/CLI/MCP/Git/status/error evidence, including honest offline state
+   and clipboard failure feedback.
+4. Capture fidelity: verify editable source preview and exact bounded
+   dispatch bytes for whitespace, tabs, backslashes, code fences and Unicode.
+   Reject or explain mismatch; do not confuse successful Insert Draft with
+   accurate original capture.
+5. Integrated acceptance: tests across daemon, actual compiled extension,
+   cursor replay, duplicate/restart, changing task and browser tab, refusal,
+   privacy/redaction, UI toggling and diagnostic copy. Attended physical
+   Chrome acceptance must demonstrate both minimal-click normal workflow and
+   inspectable live backend evidence. Distinguish user attestation from
+   instrumented observation.
+
+**Batch acceptance:** an ordinary user can run a task without acting as
+the daemon operator; see exactly what is working and why it is waiting;
+toggle diagnostics on and off; copy a safe diagnostic snapshot without
+searching local files; approve real consequences contextually; return the
+result without re-pairing or manual Git commands. No false progress, no
+auto-submit, no raw secrets, no unreviewed operation grants, no TEST bypass.
+
+**Workflow transition:** This correction remains in version Step 3.
+On SW-097 accepted evidence, resume Step 4 of
+version-implementation-workflow_20261018.txt: hardened documentation update
+AND implementation-completeness inspection/audit together, using the actual
+local version branch. Only Step 4 PASS permits the distinct Step 5
+pre-release readiness workflow. This document is a planning amendment, not
+an implementation completion claim or authorization to push, merge, release
+or deploy. Claude Code, broad plugin onboarding and optional native ChatGPT
+MCP are not newly introduced first-MVP prerequisites.
