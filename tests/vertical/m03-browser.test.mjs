@@ -2,7 +2,8 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 import { startM03Daemon } from '../../apps/daemon/dist/bootstrap/main.js';
 import { FakePluginDriver } from '../../apps/daemon/dist/plugins/drivers/fakePluginDriver.js';
@@ -22,39 +23,83 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(
   'browsers'
 );
 
-async function resolveChromium() {
-  try {
-    const pw = await import('playwright');
-    return pw.chromium;
-  } catch {
-    const localPwPath = path.join(
-      rootDir,
-      '.switchyard-dev',
-      'tools',
-      'playwright',
-      'node_modules',
-      'playwright',
-      'index.mjs'
-    );
-    if (fs.existsSync(localPwPath)) {
-      const pw = await import(pathToFileURL(localPwPath).href);
-      return pw.chromium;
-    }
-    const cjsPwPath = path.join(
-      rootDir,
-      '.switchyard-dev',
-      'tools',
-      'playwright',
-      'node_modules',
-      'playwright',
-      'index.js'
-    );
-    const { createRequire } = await import('node:module');
-    const require = createRequire(import.meta.url);
-    const pw = require(cjsPwPath);
-    return pw.chromium;
+const PINNED_PLAYWRIGHT = '1.56.1';
+const PINNED_CHROMIUM_REVISION = '1194';
+
+function loadPinnedChromium(packageDir) {
+  const packageFile = path.join(packageDir, 'package.json');
+  const require = createRequire(packageFile);
+  const driver = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+  const coreFile = require.resolve('playwright-core/package.json');
+  const core = JSON.parse(fs.readFileSync(coreFile, 'utf8'));
+  const browsers = JSON.parse(fs.readFileSync(path.join(path.dirname(coreFile), 'browsers.json'), 'utf8'));
+  const browser = browsers.browsers.find(candidate => candidate.name === 'chromium');
+  if (driver.version !== PINNED_PLAYWRIGHT || core.version !== driver.version ||
+      driver.dependencies?.['playwright-core'] !== core.version || browser?.revision !== PINNED_CHROMIUM_REVISION) {
+    throw new Error(`M03 requires Playwright ${PINNED_PLAYWRIGHT}/Chromium ${PINNED_CHROMIUM_REVISION}; incompatible driver/core/browser metadata`);
   }
+  // Validate before importing executable driver code; never silently use an
+  // unrelated root dependency against the older pinned browser binary.
+  return require(packageDir).chromium;
 }
+
+async function resolveChromium() {
+  const candidates = [
+    path.join(rootDir, '.switchyard-dev', 'tools', 'playwright', 'node_modules', 'playwright'),
+    path.join(rootDir, 'node_modules', 'playwright'),
+  ];
+  const rejected = [];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(path.join(candidate, 'package.json'))) continue;
+    try {
+      const chromium = loadPinnedChromium(candidate);
+      console.log(`M03_PINNED_BROWSER_PAIR playwright=${PINNED_PLAYWRIGHT} chromium=${PINNED_CHROMIUM_REVISION}`);
+      return chromium;
+    } catch (error) {
+      rejected.push(error.message);
+    }
+  }
+  throw new Error(`M03 compatible project-local browser driver unavailable: ${rejected.join('; ')}`);
+}
+
+// Real on-disk package metadata establishes the tool contract before any
+// browser or driver code can run. These cases do not replace browser assertions.
+describe('M03 pinned browser driver ownership', () => {
+  function incompatibleFixture(driverVersion, coreVersion, revision, check) {
+    const cache = path.join(rootDir, '.switchyard-dev', 'cache', 'tmp');
+    fs.mkdirSync(cache, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(cache, 'm03-driver-'));
+    const modules = path.join(dir, 'node_modules');
+    const driver = path.join(modules, 'playwright');
+    const core = path.join(modules, 'playwright-core');
+    const marker = path.join(dir, 'DRIVER_WAS_LOADED');
+    try {
+      fs.mkdirSync(driver, { recursive: true });
+      fs.mkdirSync(core, { recursive: true });
+      fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({ name: 'playwright', version: driverVersion, main: 'index.cjs', dependencies: { 'playwright-core': driverVersion } }));
+      fs.writeFileSync(path.join(core, 'package.json'), JSON.stringify({ name: 'playwright-core', version: coreVersion }));
+      fs.writeFileSync(path.join(core, 'browsers.json'), JSON.stringify({ browsers: [{ name: 'chromium', revision }] }));
+      fs.writeFileSync(path.join(driver, 'index.cjs'), `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'loaded'); module.exports = { chromium: {} };`);
+      check(driver);
+      assert.equal(fs.existsSync(marker), false, 'an incompatible driver is rejected before its code executes');
+    } finally {
+      assert.ok(path.resolve(dir).startsWith(path.resolve(cache) + path.sep));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('refuses a driver pinned to Chromium 1248 before executable import', () => {
+    incompatibleFixture('1.64.1', '1.64.1', '1248', driver => {
+      assert.throws(() => loadPinnedChromium(driver), /requires Playwright 1\.56\.1\/Chromium 1194/);
+    });
+  });
+
+  it('refuses a mismatched core even when browser metadata claims revision 1194', () => {
+    incompatibleFixture('1.56.1', '1.64.1', '1194', driver => {
+      assert.throws(() => loadPinnedChromium(driver), /incompatible driver\/core\/browser metadata/);
+    });
+  });
+});
 
 // M04: dispatch requires an explicit preview first. M03 responsibilities are otherwise unchanged.
 async function previewSelection(page) {
