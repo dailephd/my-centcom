@@ -1,0 +1,1465 @@
+{
+  "schema": "my-centcom.codex-proposal-replay/1",
+  "provenance": "Real pinned Codex 0.167.0, restricted identity, scripted endpoint; zero inference",
+  "requests": [
+    {
+      "method": "POST",
+      "url": "/v1/responses",
+      "body": {
+        "model": "gpt-6.1-sol",
+        "stream": true,
+        "input": [
+          {
+            "type": "additional_tools",
+            "id": "at_01a1c1f6-793d-71b0-9100-bd9071d358ef",
+            "role": "developer",
+            "tools": [
+              {
+                "type": "namespace",
+                "name": "functions",
+                "description": "",
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "list_mcp_resources",
+                    "description": "Lists resources provided by MCP servers. Resources allow servers to share data that provides context to language models, such as files, database schemas, or application-specific information. Prefer resources over web search when possible.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "cursor": {
+                          "type": "string",
+                          "description": "Opaque cursor from a previous list_mcp_resources call; omit for the first page."
+                        },
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name. Omit to list resources from every configured server."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "list_mcp_resource_templates",
+                    "description": "Lists resource templates provided by MCP servers. Parameterized resource templates allow servers to share data that takes parameters and provides context to language models, such as files, database schemas, or application-specific information. Prefer resource templates over web search when possible.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "cursor": {
+                          "type": "string",
+                          "description": "Opaque cursor from a previous list_mcp_resource_templates call; omit for the first page."
+                        },
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name. Omit to list resource templates from every configured server."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "read_mcp_resource",
+                    "description": "Read a specific resource from an MCP server given the server name and resource URI.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name exactly as configured. Must match the 'server' field returned by list_mcp_resources."
+                        },
+                        "uri": {
+                          "type": "string",
+                          "description": "Resource URI to read. Must be one of the URIs returned by list_mcp_resources."
+                        }
+                      },
+                      "required": [
+                        "server",
+                        "uri"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "request_user_input",
+                    "description": "Request user input for one to three short questions and wait for the response. This tool is only available in Plan mode.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "questions": {
+                          "type": "array",
+                          "description": "Questions to show the user. Prefer 1 and do not exceed 3",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "header": {
+                                "type": "string",
+                                "description": "Short header label shown in the UI (12 or fewer chars)."
+                              },
+                              "id": {
+                                "type": "string",
+                                "description": "Stable identifier for mapping answers (snake_case)."
+                              },
+                              "options": {
+                                "type": "array",
+                                "description": "Provide 2-3 mutually exclusive choices. Put the recommended option first and suffix its label with \"(Recommended)\". Do not include an \"Other\" option in this list; the client will add a free-form \"Other\" option automatically.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "description": {
+                                      "type": "string",
+                                      "description": "One short sentence explaining impact/tradeoff if selected."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "User-facing label (1-5 words)."
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "description"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "question": {
+                                "type": "string",
+                                "description": "Single-sentence prompt shown to the user."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "header",
+                              "question",
+                              "options"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "questions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "namespace",
+                "name": "mcp__centcom_project",
+                "description": "Tools in the mcp__centcom_project namespace.",
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "get_project_file_metadata",
+                    "description": "Return size, SHA-256 digest, file identity and modification time of one regular file of the approved project, without its content. Read-only.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "list_project_entries",
+                    "description": "List the files and directories directly inside one directory of the approved project. Read-only. Entries the project policy withholds (credentials, Git internals, private directories, links) are omitted.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative directory; omit for the project root."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "propose_change",
+                    "description": "Submit ONE proposed code change for human review. The project is NOT modified. Each operation names a project-relative path; modify, delete and rename must carry the SHA-256 of the file as you last read it (get_project_file_metadata). Operations: create (path, content), modify (path, preimageSha256, content = the complete new file text), delete (path, preimageSha256), rename (path, to, preimageSha256). Files under tests/ and executable configuration such as package.json cannot be proposed.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "content": {
+                                "type": "string"
+                              },
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "create",
+                                  "modify",
+                                  "delete",
+                                  "rename"
+                                ]
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                              },
+                              "preimageSha256": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "path"
+                            ]
+                          },
+                          "minItems": 1
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "operations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "read_project_text",
+                    "description": "Read UTF-8 text from one regular file of the approved project. Read-only and size-bounded; returns the SHA-256 of the whole file and of the returned range. Binary or non-UTF-8 files are refused.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "description": "Byte offset; must be on a character boundary."
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bda976763783",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bdb92d7f9b7b",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              },
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bdcb62aa8765",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "<environment_context>\n  <cwd>C:/Users/fixture\\Projects\\my-centcom\\.switchyard-data\\execution/fixture-runtime\\project-views\\view.fixture000000000000000000000001</cwd>\n  <shell>powershell</shell>\n  <current_date>2026-11-09</current_date>\n  <timezone>America/Chicago</timezone>\n  <filesystem><workspace_roots><root>C:/Users/fixture\\Projects\\my-centcom\\.switchyard-data\\execution/fixture-runtime\\project-views\\view.fixture000000000000000000000001</root></workspace_roots><permission_profile type=\"managed\"><file_system type=\"restricted\"><entry access=\"read\"><special>:root</special></entry></file_system></permission_profile></filesystem>\n</environment_context>"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793e-79c1-8d15-15f67e98dbed",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Fix addition in src/calc.js. Inspect it and propose a correction."
+              }
+            ]
+          }
+        ],
+        "tool_choice": "auto",
+        "parallel_tool_calls": false,
+        "reasoning": {
+          "effort": "low",
+          "context": "all_turns"
+        },
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "prompt_cache_key": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+        "text": {
+          "verbosity": "low"
+        },
+        "client_metadata": {
+          "x-codex-turn-metadata": "{\"installation_id\":\"9e36ce92-819f-43ca-b4d5-033db51daeeb\",\"session_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1\",\"thread_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1\",\"agent_name\":\"/root\",\"turn_id\":\"01a1c1f6-7920-7a53-92ca-3041158cbef9\",\"window_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1:0\",\"window_number\":0,\"context_window_id\":\"01a1c1f6-77ce-70d0-b563-4068b29876d8\",\"request_kind\":\"turn\",\"history_initialization\":\"new\",\"root_turn_id\":\"01a1c1f6-7920-7a53-92ca-3041158cbef9\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"none\",\"sandbox_mode\":\"read-only\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":true,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":1794255518007,\"analytics_enabled\":true,\"model\":\"gpt-6.1-sol\",\"reasoning_effort\":\"low\"}",
+          "x-codex-installation-id": "9e36ce92-819f-43ca-b4d5-033db51daeeb",
+          "session_id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+          "thread_id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+          "turn_id": "01a1c1f6-7920-7a53-92ca-3041158cbef9",
+          "x-codex-window-id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1:0",
+          "root_turn_id": "01a1c1f6-7920-7a53-92ca-3041158cbef9"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/v1/responses",
+      "body": {
+        "model": "gpt-6.1-sol",
+        "stream": true,
+        "input": [
+          {
+            "type": "additional_tools",
+            "id": "at_01a1c1f6-793d-71b0-9100-bd9071d358ef",
+            "role": "developer",
+            "tools": [
+              {
+                "type": "namespace",
+                "name": "functions",
+                "description": "",
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "list_mcp_resources",
+                    "description": "Lists resources provided by MCP servers. Resources allow servers to share data that provides context to language models, such as files, database schemas, or application-specific information. Prefer resources over web search when possible.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "cursor": {
+                          "type": "string",
+                          "description": "Opaque cursor from a previous list_mcp_resources call; omit for the first page."
+                        },
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name. Omit to list resources from every configured server."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "list_mcp_resource_templates",
+                    "description": "Lists resource templates provided by MCP servers. Parameterized resource templates allow servers to share data that takes parameters and provides context to language models, such as files, database schemas, or application-specific information. Prefer resource templates over web search when possible.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "cursor": {
+                          "type": "string",
+                          "description": "Opaque cursor from a previous list_mcp_resource_templates call; omit for the first page."
+                        },
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name. Omit to list resource templates from every configured server."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "read_mcp_resource",
+                    "description": "Read a specific resource from an MCP server given the server name and resource URI.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name exactly as configured. Must match the 'server' field returned by list_mcp_resources."
+                        },
+                        "uri": {
+                          "type": "string",
+                          "description": "Resource URI to read. Must be one of the URIs returned by list_mcp_resources."
+                        }
+                      },
+                      "required": [
+                        "server",
+                        "uri"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "request_user_input",
+                    "description": "Request user input for one to three short questions and wait for the response. This tool is only available in Plan mode.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "questions": {
+                          "type": "array",
+                          "description": "Questions to show the user. Prefer 1 and do not exceed 3",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "header": {
+                                "type": "string",
+                                "description": "Short header label shown in the UI (12 or fewer chars)."
+                              },
+                              "id": {
+                                "type": "string",
+                                "description": "Stable identifier for mapping answers (snake_case)."
+                              },
+                              "options": {
+                                "type": "array",
+                                "description": "Provide 2-3 mutually exclusive choices. Put the recommended option first and suffix its label with \"(Recommended)\". Do not include an \"Other\" option in this list; the client will add a free-form \"Other\" option automatically.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "description": {
+                                      "type": "string",
+                                      "description": "One short sentence explaining impact/tradeoff if selected."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "User-facing label (1-5 words)."
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "description"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "question": {
+                                "type": "string",
+                                "description": "Single-sentence prompt shown to the user."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "header",
+                              "question",
+                              "options"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "questions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "namespace",
+                "name": "mcp__centcom_project",
+                "description": "Tools in the mcp__centcom_project namespace.",
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "get_project_file_metadata",
+                    "description": "Return size, SHA-256 digest, file identity and modification time of one regular file of the approved project, without its content. Read-only.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "list_project_entries",
+                    "description": "List the files and directories directly inside one directory of the approved project. Read-only. Entries the project policy withholds (credentials, Git internals, private directories, links) are omitted.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative directory; omit for the project root."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "propose_change",
+                    "description": "Submit ONE proposed code change for human review. The project is NOT modified. Each operation names a project-relative path; modify, delete and rename must carry the SHA-256 of the file as you last read it (get_project_file_metadata). Operations: create (path, content), modify (path, preimageSha256, content = the complete new file text), delete (path, preimageSha256), rename (path, to, preimageSha256). Files under tests/ and executable configuration such as package.json cannot be proposed.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "content": {
+                                "type": "string"
+                              },
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "create",
+                                  "modify",
+                                  "delete",
+                                  "rename"
+                                ]
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                              },
+                              "preimageSha256": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "path"
+                            ]
+                          },
+                          "minItems": 1
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "operations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "read_project_text",
+                    "description": "Read UTF-8 text from one regular file of the approved project. Read-only and size-bounded; returns the SHA-256 of the whole file and of the returned range. Binary or non-UTF-8 files are refused.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "description": "Byte offset; must be on a character boundary."
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bda976763783",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bdb92d7f9b7b",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              },
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bdcb62aa8765",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "<environment_context>\n  <cwd>C:/Users/fixture\\Projects\\my-centcom\\.switchyard-data\\execution/fixture-runtime\\project-views\\view.fixture000000000000000000000001</cwd>\n  <shell>powershell</shell>\n  <current_date>2026-11-09</current_date>\n  <timezone>America/Chicago</timezone>\n  <filesystem><workspace_roots><root>C:/Users/fixture\\Projects\\my-centcom\\.switchyard-data\\execution/fixture-runtime\\project-views\\view.fixture000000000000000000000001</root></workspace_roots><permission_profile type=\"managed\"><file_system type=\"restricted\"><entry access=\"read\"><special>:root</special></entry></file_system></permission_profile></filesystem>\n</environment_context>"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793e-79c1-8d15-15f67e98dbed",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Fix addition in src/calc.js. Inspect it and propose a correction."
+              }
+            ]
+          },
+          {
+            "type": "function_call",
+            "id": "fc_01a1c1f6-794d-71f0-8a92-972d3e55f72b",
+            "name": "read_project_text",
+            "namespace": "mcp__centcom_project",
+            "arguments": "{\"path\":\"src/calc.js\"}",
+            "call_id": "call_0"
+          },
+          {
+            "type": "function_call_output",
+            "id": "fco_01a1c1f6-795d-7cd0-8057-e60c8944064e",
+            "call_id": "call_0",
+            "output": "Wall time: 0.0146 seconds\nOutput:\n{\"provenance\":{\"protocol\":\"my-centcom.project-read/1\",\"projectId\":\"project.sw082\",\"runId\":\"run.fixture000000000000000000000002\",\"capabilityId\":\"cap.fixture000000000000000000000003\",\"observedAt\":\"2026-01-01T00:00:00.000Z\"},\"path\":\"src/calc.js\",\"encoding\":\"utf-8\",\"offset\":0,\"returnedBytes\":36,\"nextOffset\":null,\"fileSizeBytes\":36,\"fileSha256\":\"33a5a81349f3940bb66bd78fa2a9fc507a4c2346d61e4bd6ad0a915e506dd53a\",\"returnedSha256\":\"33a5a81349f3940bb66bd78fa2a9fc507a4c2346d61e4bd6ad0a915e506dd53a\",\"fileIdentity\":\"6e74def9:20000005af137\",\"truncated\":false,\"text\":\"export const add = (a, b) => a - b;\\n\"}"
+          }
+        ],
+        "tool_choice": "auto",
+        "parallel_tool_calls": false,
+        "reasoning": {
+          "effort": "low",
+          "context": "all_turns"
+        },
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "prompt_cache_key": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+        "text": {
+          "verbosity": "low"
+        },
+        "client_metadata": {
+          "x-codex-installation-id": "9e36ce92-819f-43ca-b4d5-033db51daeeb",
+          "session_id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+          "x-codex-window-id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1:0",
+          "root_turn_id": "01a1c1f6-7920-7a53-92ca-3041158cbef9",
+          "thread_id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+          "turn_id": "01a1c1f6-7920-7a53-92ca-3041158cbef9",
+          "x-codex-turn-metadata": "{\"installation_id\":\"9e36ce92-819f-43ca-b4d5-033db51daeeb\",\"session_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1\",\"thread_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1\",\"agent_name\":\"/root\",\"turn_id\":\"01a1c1f6-7920-7a53-92ca-3041158cbef9\",\"window_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1:0\",\"window_number\":0,\"context_window_id\":\"01a1c1f6-77ce-70d0-b563-4068b29876d8\",\"request_kind\":\"turn\",\"history_initialization\":\"new\",\"root_turn_id\":\"01a1c1f6-7920-7a53-92ca-3041158cbef9\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"none\",\"sandbox_mode\":\"read-only\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":true,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":1794255518007,\"analytics_enabled\":true,\"model\":\"gpt-6.1-sol\",\"reasoning_effort\":\"low\"}"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/v1/responses",
+      "body": {
+        "model": "gpt-6.1-sol",
+        "stream": true,
+        "input": [
+          {
+            "type": "additional_tools",
+            "id": "at_01a1c1f6-793d-71b0-9100-bd9071d358ef",
+            "role": "developer",
+            "tools": [
+              {
+                "type": "namespace",
+                "name": "functions",
+                "description": "",
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "list_mcp_resources",
+                    "description": "Lists resources provided by MCP servers. Resources allow servers to share data that provides context to language models, such as files, database schemas, or application-specific information. Prefer resources over web search when possible.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "cursor": {
+                          "type": "string",
+                          "description": "Opaque cursor from a previous list_mcp_resources call; omit for the first page."
+                        },
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name. Omit to list resources from every configured server."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "list_mcp_resource_templates",
+                    "description": "Lists resource templates provided by MCP servers. Parameterized resource templates allow servers to share data that takes parameters and provides context to language models, such as files, database schemas, or application-specific information. Prefer resource templates over web search when possible.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "cursor": {
+                          "type": "string",
+                          "description": "Opaque cursor from a previous list_mcp_resource_templates call; omit for the first page."
+                        },
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name. Omit to list resource templates from every configured server."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "read_mcp_resource",
+                    "description": "Read a specific resource from an MCP server given the server name and resource URI.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "server": {
+                          "type": "string",
+                          "description": "MCP server name exactly as configured. Must match the 'server' field returned by list_mcp_resources."
+                        },
+                        "uri": {
+                          "type": "string",
+                          "description": "Resource URI to read. Must be one of the URIs returned by list_mcp_resources."
+                        }
+                      },
+                      "required": [
+                        "server",
+                        "uri"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "request_user_input",
+                    "description": "Request user input for one to three short questions and wait for the response. This tool is only available in Plan mode.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "questions": {
+                          "type": "array",
+                          "description": "Questions to show the user. Prefer 1 and do not exceed 3",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "header": {
+                                "type": "string",
+                                "description": "Short header label shown in the UI (12 or fewer chars)."
+                              },
+                              "id": {
+                                "type": "string",
+                                "description": "Stable identifier for mapping answers (snake_case)."
+                              },
+                              "options": {
+                                "type": "array",
+                                "description": "Provide 2-3 mutually exclusive choices. Put the recommended option first and suffix its label with \"(Recommended)\". Do not include an \"Other\" option in this list; the client will add a free-form \"Other\" option automatically.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "description": {
+                                      "type": "string",
+                                      "description": "One short sentence explaining impact/tradeoff if selected."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "User-facing label (1-5 words)."
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "description"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "question": {
+                                "type": "string",
+                                "description": "Single-sentence prompt shown to the user."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "header",
+                              "question",
+                              "options"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "questions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "namespace",
+                "name": "mcp__centcom_project",
+                "description": "Tools in the mcp__centcom_project namespace.",
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "get_project_file_metadata",
+                    "description": "Return size, SHA-256 digest, file identity and modification time of one regular file of the approved project, without its content. Read-only.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "list_project_entries",
+                    "description": "List the files and directories directly inside one directory of the approved project. Read-only. Entries the project policy withholds (credentials, Git internals, private directories, links) are omitted.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative directory; omit for the project root."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "propose_change",
+                    "description": "Submit ONE proposed code change for human review. The project is NOT modified. Each operation names a project-relative path; modify, delete and rename must carry the SHA-256 of the file as you last read it (get_project_file_metadata). Operations: create (path, content), modify (path, preimageSha256, content = the complete new file text), delete (path, preimageSha256), rename (path, to, preimageSha256). Files under tests/ and executable configuration such as package.json cannot be proposed.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "content": {
+                                "type": "string"
+                              },
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "create",
+                                  "modify",
+                                  "delete",
+                                  "rename"
+                                ]
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                              },
+                              "preimageSha256": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "path"
+                            ]
+                          },
+                          "minItems": 1
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "operations"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "function",
+                    "name": "read_project_text",
+                    "description": "Read UTF-8 text from one regular file of the approved project. Read-only and size-bounded; returns the SHA-256 of the whole file and of the returned range. Binary or non-UTF-8 files are refused.",
+                    "strict": false,
+                    "parameters": {
+                      "type": "object",
+                      "properties": {
+                        "max_bytes": {
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "description": "Byte offset; must be on a character boundary."
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bda976763783",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bdb92d7f9b7b",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              },
+              {
+                "type": "input_text",
+                "text": "[CONTROLLED_INSTRUCTIONS]"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793d-71b0-9100-bdcb62aa8765",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "<environment_context>\n  <cwd>C:/Users/fixture\\Projects\\my-centcom\\.switchyard-data\\execution/fixture-runtime\\project-views\\view.fixture000000000000000000000001</cwd>\n  <shell>powershell</shell>\n  <current_date>2026-11-09</current_date>\n  <timezone>America/Chicago</timezone>\n  <filesystem><workspace_roots><root>C:/Users/fixture\\Projects\\my-centcom\\.switchyard-data\\execution/fixture-runtime\\project-views\\view.fixture000000000000000000000001</root></workspace_roots><permission_profile type=\"managed\"><file_system type=\"restricted\"><entry access=\"read\"><special>:root</special></entry></file_system></permission_profile></filesystem>\n</environment_context>"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "id": "msg_01a1c1f6-793e-79c1-8d15-15f67e98dbed",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Fix addition in src/calc.js. Inspect it and propose a correction."
+              }
+            ]
+          },
+          {
+            "type": "function_call",
+            "id": "fc_01a1c1f6-794d-71f0-8a92-972d3e55f72b",
+            "name": "read_project_text",
+            "namespace": "mcp__centcom_project",
+            "arguments": "{\"path\":\"src/calc.js\"}",
+            "call_id": "call_0"
+          },
+          {
+            "type": "function_call_output",
+            "id": "fco_01a1c1f6-795d-7cd0-8057-e60c8944064e",
+            "call_id": "call_0",
+            "output": "Wall time: 0.0146 seconds\nOutput:\n{\"provenance\":{\"protocol\":\"my-centcom.project-read/1\",\"projectId\":\"project.sw082\",\"runId\":\"run.fixture000000000000000000000002\",\"capabilityId\":\"cap.fixture000000000000000000000003\",\"observedAt\":\"2026-01-01T00:00:00.000Z\"},\"path\":\"src/calc.js\",\"encoding\":\"utf-8\",\"offset\":0,\"returnedBytes\":36,\"nextOffset\":null,\"fileSizeBytes\":36,\"fileSha256\":\"33a5a81349f3940bb66bd78fa2a9fc507a4c2346d61e4bd6ad0a915e506dd53a\",\"returnedSha256\":\"33a5a81349f3940bb66bd78fa2a9fc507a4c2346d61e4bd6ad0a915e506dd53a\",\"fileIdentity\":\"6e74def9:20000005af137\",\"truncated\":false,\"text\":\"export const add = (a, b) => a - b;\\n\"}"
+          },
+          {
+            "type": "function_call",
+            "id": "fc_01a1c1f6-7969-79c1-991b-95317386c9d7",
+            "name": "propose_change",
+            "namespace": "mcp__centcom_project",
+            "arguments": "{\"summary\":\"Fix addition for positive and negative inputs\",\"operations\":[{\"op\":\"modify\",\"path\":\"src/calc.js\",\"preimageSha256\":\"33a5a81349f3940bb66bd78fa2a9fc507a4c2346d61e4bd6ad0a915e506dd53a\",\"content\":\"export const add = (a, b) => a + b;\\n\"}]}",
+            "call_id": "call_1"
+          },
+          {
+            "type": "function_call_output",
+            "id": "fco_01a1c1f6-797a-7200-b24b-ebf75ab2c9c3",
+            "call_id": "call_1",
+            "output": "Wall time: 0.0167 seconds\nOutput:\n{\"provenance\":{\"protocol\":\"my-centcom.project-read/1\",\"projectId\":\"project.sw082\",\"runId\":\"run.fixture000000000000000000000002\",\"capabilityId\":\"cap.fixture000000000000000000000003\",\"observedAt\":\"2026-01-01T00:00:00.000Z\"},\"accepted\":true,\"digest\":\"dd38e22a1dfc3807cea435902e1d78b2f6312ece2f75fb248606e3032678b0e1\",\"effect\":{\"classification\":\"write_project\",\"destructive\":false,\"operations\":1,\"creates\":0,\"modifies\":1,\"deletes\":0,\"renames\":0,\"totalContentBytes\":36,\"paths\":[\"src/calc.js\"]},\"notice\":\"Recorded. The project has NOT been modified. A person must review and approve this exact proposal before anything is applied.\"}"
+          }
+        ],
+        "tool_choice": "auto",
+        "parallel_tool_calls": false,
+        "reasoning": {
+          "effort": "low",
+          "context": "all_turns"
+        },
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "prompt_cache_key": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+        "text": {
+          "verbosity": "low"
+        },
+        "client_metadata": {
+          "session_id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+          "x-codex-window-id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1:0",
+          "thread_id": "01a1c1f6-77c8-7912-94d0-cc37676b03a1",
+          "turn_id": "01a1c1f6-7920-7a53-92ca-3041158cbef9",
+          "root_turn_id": "01a1c1f6-7920-7a53-92ca-3041158cbef9",
+          "x-codex-turn-metadata": "{\"installation_id\":\"9e36ce92-819f-43ca-b4d5-033db51daeeb\",\"session_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1\",\"thread_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1\",\"agent_name\":\"/root\",\"turn_id\":\"01a1c1f6-7920-7a53-92ca-3041158cbef9\",\"window_id\":\"01a1c1f6-77c8-7912-94d0-cc37676b03a1:0\",\"window_number\":0,\"context_window_id\":\"01a1c1f6-77ce-70d0-b563-4068b29876d8\",\"request_kind\":\"turn\",\"history_initialization\":\"new\",\"root_turn_id\":\"01a1c1f6-7920-7a53-92ca-3041158cbef9\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"none\",\"sandbox_mode\":\"read-only\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":true,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":1794255518007,\"analytics_enabled\":true,\"model\":\"gpt-6.1-sol\",\"reasoning_effort\":\"low\"}",
+          "x-codex-installation-id": "9e36ce92-819f-43ca-b4d5-033db51daeeb"
+        }
+      }
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "events": [
+        {
+          "type": "response.created",
+          "response": {
+            "id": "resp_0"
+          }
+        },
+        {
+          "type": "response.output_item.done",
+          "item": {
+            "type": "function_call",
+            "call_id": "call_0",
+            "name": "read_project_text",
+            "namespace": "mcp__centcom_project",
+            "arguments": "{\"path\":\"src/calc.js\"}"
+          }
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "resp_0",
+            "usage": {
+              "input_tokens": 0,
+              "input_tokens_details": null,
+              "output_tokens": 0,
+              "output_tokens_details": null,
+              "total_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "status": 200,
+      "events": [
+        {
+          "type": "response.created",
+          "response": {
+            "id": "resp_1"
+          }
+        },
+        {
+          "type": "response.output_item.done",
+          "item": {
+            "type": "function_call",
+            "call_id": "call_1",
+            "name": "propose_change",
+            "namespace": "mcp__centcom_project",
+            "arguments": "{\"summary\":\"Fix addition for positive and negative inputs\",\"operations\":[{\"op\":\"modify\",\"path\":\"src/calc.js\",\"preimageSha256\":\"33a5a81349f3940bb66bd78fa2a9fc507a4c2346d61e4bd6ad0a915e506dd53a\",\"content\":\"export const add = (a, b) => a + b;\\n\"}]}"
+          }
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "resp_1",
+            "usage": {
+              "input_tokens": 0,
+              "input_tokens_details": null,
+              "output_tokens": 0,
+              "output_tokens_details": null,
+              "total_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "status": 200,
+      "events": [
+        {
+          "type": "response.created",
+          "response": {
+            "id": "resp_2"
+          }
+        },
+        {
+          "type": "response.output_item.done",
+          "item": {
+            "type": "message",
+            "role": "assistant",
+            "id": "msg_2",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "{\"status\":\"PROPOSAL_SUBMITTED\",\"verification\":\"PENDING_TRUSTED_WORKFLOW\"}"
+              }
+            ]
+          }
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "resp_2",
+            "usage": {
+              "input_tokens": 0,
+              "input_tokens_details": null,
+              "output_tokens": 0,
+              "output_tokens_details": null,
+              "total_tokens": 0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inventory": [
+    {
+      "namespace": "functions",
+      "name": "list_mcp_resources",
+      "type": "function",
+      "description": "Lists resources provided by MCP servers. Resources allow servers to share data that provides context to language models, such as files, database schemas, or application-specific information. Prefer resources over web search when possible.",
+      "definitionSha256": "04dd58ad7ea2ad255192a19ca32be4d2826158c6dbd3c60b14669e4a63dfea84",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "Opaque cursor from a previous list_mcp_resources call; omit for the first page."
+          },
+          "server": {
+            "type": "string",
+            "description": "MCP server name. Omit to list resources from every configured server."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "functions",
+      "name": "list_mcp_resource_templates",
+      "type": "function",
+      "description": "Lists resource templates provided by MCP servers. Parameterized resource templates allow servers to share data that takes parameters and provides context to language models, such as files, database schemas, or application-specific information. Prefer resource templates over web search when possible.",
+      "definitionSha256": "1ad523e2bd98ac8b40b4ee30f0f566c612a17c15883ce1469a9bc4f982feebf3",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "Opaque cursor from a previous list_mcp_resource_templates call; omit for the first page."
+          },
+          "server": {
+            "type": "string",
+            "description": "MCP server name. Omit to list resource templates from every configured server."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "functions",
+      "name": "read_mcp_resource",
+      "type": "function",
+      "description": "Read a specific resource from an MCP server given the server name and resource URI.",
+      "definitionSha256": "eeb78a95d2e8985e0503f0371cc116af3e21e512c1b662eed8ac3812849f666e",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "description": "MCP server name exactly as configured. Must match the 'server' field returned by list_mcp_resources."
+          },
+          "uri": {
+            "type": "string",
+            "description": "Resource URI to read. Must be one of the URIs returned by list_mcp_resources."
+          }
+        },
+        "required": [
+          "server",
+          "uri"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "functions",
+      "name": "request_user_input",
+      "type": "function",
+      "description": "Request user input for one to three short questions and wait for the response. This tool is only available in Plan mode.",
+      "definitionSha256": "7c87e1abf8df3981b02f6df9de22ef8544c6159ebaf50ed6d52fcf9a1e30b413",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "description": "Questions to show the user. Prefer 1 and do not exceed 3",
+            "items": {
+              "type": "object",
+              "properties": {
+                "header": {
+                  "type": "string",
+                  "description": "Short header label shown in the UI (12 or fewer chars)."
+                },
+                "id": {
+                  "type": "string",
+                  "description": "Stable identifier for mapping answers (snake_case)."
+                },
+                "options": {
+                  "type": "array",
+                  "description": "Provide 2-3 mutually exclusive choices. Put the recommended option first and suffix its label with \"(Recommended)\". Do not include an \"Other\" option in this list; the client will add a free-form \"Other\" option automatically.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string",
+                        "description": "One short sentence explaining impact/tradeoff if selected."
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "User-facing label (1-5 words)."
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "description"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "question": {
+                  "type": "string",
+                  "description": "Single-sentence prompt shown to the user."
+                }
+              },
+              "required": [
+                "id",
+                "header",
+                "question",
+                "options"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "mcp__centcom_project",
+      "name": "get_project_file_metadata",
+      "type": "function",
+      "description": "Return size, SHA-256 digest, file identity and modification time of one regular file of the approved project, without its content. Read-only.",
+      "definitionSha256": "c4ee2b7f924b929b16079e4b27437e1175d15b20ffe2f0fb0a6b40a1d51d6771",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "mcp__centcom_project",
+      "name": "list_project_entries",
+      "type": "function",
+      "description": "List the files and directories directly inside one directory of the approved project. Read-only. Entries the project policy withholds (credentials, Git internals, private directories, links) are omitted.",
+      "definitionSha256": "e7bfc196df62c83e9a38179d87d67f8ade6390c41747b01b6289df57fc8114ef",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string",
+            "description": "Project-relative directory; omit for the project root."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "mcp__centcom_project",
+      "name": "propose_change",
+      "type": "function",
+      "description": "Submit ONE proposed code change for human review. The project is NOT modified. Each operation names a project-relative path; modify, delete and rename must carry the SHA-256 of the file as you last read it (get_project_file_metadata). Operations: create (path, content), modify (path, preimageSha256, content = the complete new file text), delete (path, preimageSha256), rename (path, to, preimageSha256). Files under tests/ and executable configuration such as package.json cannot be proposed.",
+      "definitionSha256": "d9aa9d0efb98957401f38c26ccf075c8f56fb9b2a414cd45918d03c855423429",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "modify",
+                    "delete",
+                    "rename"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                },
+                "preimageSha256": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+                }
+              },
+              "required": [
+                "op",
+                "path"
+              ]
+            },
+            "minItems": 1
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "operations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "namespace": "mcp__centcom_project",
+      "name": "read_project_text",
+      "type": "function",
+      "description": "Read UTF-8 text from one regular file of the approved project. Read-only and size-bounded; returns the SHA-256 of the whole file and of the returned range. Binary or non-UTF-8 files are refused.",
+      "definitionSha256": "b4901b89107d2d628b26e34c76a6b2bee12bc4c104677efd647664fc76a520e6",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "max_bytes": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Byte offset; must be on a character boundary."
+          },
+          "path": {
+            "type": "string",
+            "description": "Project-relative path using forward slashes. Never absolute, never containing \"..\"."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "result": "my-centcom verified coding result\nverdict: PASS_VERIFIED_CHANGE\nstatus: APPLIED\nrun: run.fixture000000000000000000000002\ncoding operation: plugin.sw082/op.coding\ninstruction capture: cap.fixture000000000000000000000004\ninstruction fingerprint: ab926597fd11fe0c9deeea0e8d8f441fd1b2ddc441e05a5b5f30efd70cb0da47\nproposal: prop.fixture000000000000000000000005\nproposal digest: dd38e22a1dfc3807cea435902e1d78b2f6312ece2f75fb248606e3032678b0e1\nbase head: 0000000000000000000000000000000000000001\nsummary (from the approved proposal): Fix addition for positive and negative inputs\nchanges:\n  modify src/calc.js sha256=4a381860447226426a116b024081641b32f9b6c4f7c2c5d3cb86987e85c8ae33\napplied: yes (event 28)\nactual modified files (trusted applier): [{\"path\":\"src/calc.js\",\"sha256\":\"4a381860447226426a116b024081641b32f9b6c4f7c2c5d3cb86987e85c8ae33\"}]\nindependent Git changes: [{\"path\":\"src/calc.js\",\"sha256\":\"4a381860447226426a116b024081641b32f9b6c4f7c2c5d3cb86987e85c8ae33\",\"xy\":\" M\"}]; observed HEAD=0000000000000000000000000000000000000001\ntests: profile=node-test-v1 passed=true tests=3 pass=3 fail=0 outcome=EXITED exit=0 reasons=- tree=c10f628c7281271b58d45c7c8b0f001fd50aaf6a13c6f677239125fcbe0f4357 (event 32, run run.fixture000000000000000000000006)\ngit evidence: match=true headUnchanged=true unexpected=0 missing=0 mismatched=0 tree=c10f628c7281271b58d45c7c8b0f001fd50aaf6a13c6f677239125fcbe0f4357 diff=fb1a8770ac3442c414c70c34039b140f3cd9177af29e00dbaa6122042f4ad595 (event 36)\ncommit: NOT COMMITTED\nworkspace: run-scoped clone; the original project was not modified\n"
+}

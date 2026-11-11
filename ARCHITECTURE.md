@@ -1,8 +1,59 @@
 # Architecture
 
+> v0.3.0 - first MVP
+>
+> Chrome connects to the installed local daemon and the real installed Codex CLI.
+> The accepted scope includes authenticated durable tasks, project-scoped source
+> inspection and proposals, separately approved patch application and local commits,
+> independent Git verification, immutable results, and user-approved unsent composer
+> insertion. The simplified task interface includes live backend activity, reversible
+> Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+> cancellation, authorization, replay and recovery safeguards.
+>
+> Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+> normal OS file/network access remains possible; strict OS isolation is not established.
+> Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+> qualification. Local Git verification does not prove runtime correctness of
+> model-generated changes; applied/committed results remain NOT TESTED.
+> Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+> discovery, attachments and optional native ChatGPT MCP are future scope.
+> REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+> minimum implemented slices do not establish every eventual requirement or gate.
+>
+> Distribution is private source plus source-built local Windows installation and
+> an unpacked secure Chrome extension. All npm packages remain private; npm
+> publication and a downloadable installer archive are not configured channels.
+> See docs/releases/v0.3.0.md for the supported contract and evidence limits.
+
+## Current minimum implementation map - SW-098
+
+This table records source ownership without changing any component or connection contract. PASS evidence is scoped; full-product acceptance remains separate.
+
+| Owners | Current source and limitation |
+| --- | --- |
+| C01/C11 | `secureWorker.ts` (captureInPage/capture/capturePasted), `secureInsert.ts`, sidepanel `main.ts`/`index.html`: capture/edit/Run, contextual approval, diagnostics and unsent return. Physical formatted capture/reload PASS - USER_ATTESTED (SW-098-R1); no new independent instrumentation. |
+| C02/C03 | `secureRoutes.ts`, `workflowRoutes.ts`, `nativeHost.ts`, `pairedAuthority.ts`, `codingAuthority.ts`, `trustedCliConsent.ts`: authenticated bootstrap and independently scoped effects. |
+| C04/C05/C06 | `verifiedCapabilityRegistry.ts`, `runExecutor.ts`, `durableIntentCoordinator.ts`, `workflowService.ts`, `codingWorkflowService.ts`, `finiteCliDriver.ts`, `provisionedExecution.ts`, `boundedProcessHost.ts`: one pinned Codex adapter and durable execution. Strict isolation/production TEST unqualified. |
+| C07/C08/C09 | `projectReadService.ts`, `projectViewService.ts`, `changeProposal.ts`, `gitEvidence.ts`, `returnSnapshots.ts`, `sqliteLedger.ts` (schema 13): bounded reads, reviewed data changes, independent Git and immutable text. Broad discovery/attachments deferred. |
+| C10 | `localProjectReadServer.ts` is Codex-local stdio transport; optional ChatGPT-facing remote gateway remains deferred/account-gated. |
+
+| Connection | Current minimum evidence and remaining scope |
+| --- | --- |
+| K01 | Source preview/capture implemented and automated; physical formatted capture PASS — USER_ATTESTED (SW-098-R1). |
+| K02/K03 | Sender/tab-bound worker and authenticated loopback; contract/vertical plus retained physical workflow evidence. |
+| K04 | Native ChatGPT MCP OUT_OF_SCOPE for first MVP, NOT_VERIFIED. Local Codex MCP does not close K04. |
+| K05/K06 | Scoped authorization before durable reservation/effects, deduplication and recovery; automated and retained real-run records. |
+| K07/K08 | Pinned Codex structured invocation/events with durable redacted evidence; real proposal acceptance SW-092, trusted NOT_ISOLATED. |
+| K09 | Proposal/Git provenance and final-text result discovery only; general report discovery deferred. |
+| K10 | Immutable durable final-text snapshots and coding results; multi-artifact breadth deferred. |
+| K11 | Approved bounded read/selected text return, hashes and scope checks; broad search/shipment deferred. |
+| K12 | User-approved unsent composer insertion physically accepted SW-096; formatted source capture is separately user-attested in SW-098-R1. |
+
+Production TEST refusal is implemented at authorization and execution; it is not successful qualification. Strict model mode returns MODEL_BOUNDARY_UNVERIFIED, independently of the TEST gate. Trusted consent is scoped/revocable and does not prove OS isolation. Proposal, applied and committed immutable results remain distinct and untested. Historical SW-080/backend-only and v0.2.0 tables below describe those earlier boundaries.
+
 ## Purpose and planning status
 
-Switchyard is a local-first, plugin-based control plane between the user's existing
+my-centcom is a local-first, plugin-based control plane between the user's existing
 ChatGPT Web conversation in Chrome and installed command-line tools, initially
 Claude Code CLI and Codex CLI. It enables explicit instruction dispatch,
 refreshable repository evidence, discovery of generated reports, selective return
@@ -10,18 +61,16 @@ of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
-- **Implementation status:** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is not merged or released.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
   `software-component-decomposition-workflow-reviewed.txt` (2026-10-12).
 - **Execution schedule:** `ROADMAP.md` is the milestone and evidence record.
 
-This is a planned target architecture, not a description of a complete,
-functioning product. Only the parts listed under "Implemented v0.2.0 status"
-exist as running code, and only against fixtures and a fake driver. Any
-implementation must inspect the existing repository and reuse verified owners
-rather than create a parallel implementation.
+The original target architecture below retains its full-product scope. Current
+v0.3.0 minimum implementations are mapped above; the v0.2.0 section records only
+the historical fixture baseline. Reuse existing owners for future implementation.
 
 ## Implemented v0.2.0 status
 
@@ -63,12 +112,12 @@ Connection coverage at v0.2.0 (executed with fixtures/fake driver versus design-
 
 ## Product boundary
 
-Switchyard does not replace the ChatGPT Web client, Claude Code, or Codex.
+my-centcom does not replace the ChatGPT Web client, Claude Code, or Codex.
 It runs the installed CLI programs using their supported local interfaces;
 it does not call the vendors' model APIs as substitutes. The user keeps their
 existing ChatGPT account and active conversation.
 
-Switchyard's authoritative responsibilities are:
+my-centcom's authoritative responsibilities are:
 
 - Register projects, CLI plugins, supported operations, and explicit grants.
 - Accept user-approved instructions from the ChatGPT Chrome extension.
@@ -80,16 +129,16 @@ Switchyard's authoritative responsibilities are:
 
 ChatGPT retains responsibility for planning and analysis. CLI agents retain
 responsibility for reasoning and coding. Git and the filesystem retain authority
-for actual repository and file contents. Switchyard must distinguish observed
+for actual repository and file contents. my-centcom must distinguish observed
 facts from model-produced statements and test verdicts.
 
 ### Required distinction: two ChatGPT integration lanes
 
 **Lane A — Chrome-assisted user actions (required).** A Chrome Manifest V3
 extension selects a message from the signed-in `chatgpt.com` page. After a
-local confirmation it delivers the text to Switchyard. The extension can also
+local confirmation it delivers the text to my-centcom. The extension can also
 prepare a user-selected return packet for the same tab's composer. This lane
-does **not** make arbitrary Switchyard operations callable by ChatGPT's model.
+does **not** make arbitrary my-centcom operations callable by ChatGPT's model.
 
 **Lane B — native ChatGPT tools (optional, account-gated).** An authenticated
 MCP endpoint exposes bounded, reviewed project search/read operations. CLI
@@ -101,7 +150,7 @@ native action must each be tested using the current account.
 
 Neither lane grants access to hidden ChatGPT reasoning, undisclosed context, or
 private browser session credentials. Only explicitly selected conversation text
-and retrievable project data can form Switchyard's project context.
+and retrievable project data can form my-centcom's project context.
 
 ## System overview
 
@@ -296,7 +345,7 @@ Each component owns its data and policy rather than duplicating neighbors.
 - **Tests:** CLI conformance on real Windows binaries, invalid frames,
   unapproved tool permission requests, crash, cancellation and timeout.
 
-A session **observed** via hooks is not automatically a session that Switchyard
+A session **observed** via hooks is not automatically a session that my-centcom
 can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C07 — Project context and Git service
@@ -314,7 +363,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Failures:** `FILE_NOT_FOUND`, `STALE_SNAPSHOT`, `TOO_LARGE`,
   `BINARY_UNSUPPORTED`, `SCAN_LIMIT`, `READ_DENIED`.
 - **Security:** exact path revalidation before reads; ignore `.git` internals,
-  Switchyard state and secrets by default; untrusted file content is data.
+  my-centcom state and secrets by default; untrusted file content is data.
 - **Tests:** find new report without known path; detect dirty/untracked/renamed
   files; script-generated output; stale hash; out-of-root denial.
 
@@ -548,7 +597,7 @@ mutation or reset a user's dirty worktree.
 ## Project context and artifact model
 
 ChatGPT and local agents do not continuously share invisible internal state.
-Switchyard creates an **explicit, versioned evidence bridge**:
+my-centcom creates an **explicit, versioned evidence bridge**:
 
 1. A user selects ChatGPT instructions/decisions and publishes an immutable
    project-scoped context entry with source fingerprint and content digest.
@@ -593,7 +642,7 @@ popup. Windows process-tree cancellation and cleanup require real platform tests
 Proposed structure, subject to repository inspection:
 
 ```text
-<verified-switchyard-project-root>/
+<verified-my-centcom-project-root>/
   project-description.txt
   milestones.txt
   ARCHITECTURE.md           (authoritative documents stay at the repository root,
@@ -668,6 +717,10 @@ See `ROADMAP.md` for milestones and their stop/advance criteria.
 | REQ-015 Optional native MCP | C10, C03 | M01, M12 (account gated) |
 | REQ-016 Quiet Windows and path hygiene | C06, C09 | M01, M08, M09, M14 |
 | REQ-017 Deterministic harness | C05, C08, C09 | M05, M11, M13, M15 |
+| REQ-018 Simplified task journey | C01/C11, C02, C03, C05 | SW-097 Step 3; M10/M15 trace |
+| REQ-019 Live backend activity | C02, C05, C06, C07, C09, C11 | SW-097 Step 3; M13/M14 trace |
+| REQ-020 Toggle/copy diagnostics | C01/C11, C02, C09 | SW-097 Step 3; M10/M15 trace |
+| REQ-021 Capture fidelity/disclosure | C01/C11, C02 | SW-097 Step 3; M10/M15 trace |
 
 ## Open risks and decisions
 
@@ -705,4 +758,110 @@ of a real Chrome user journey or of native ChatGPT MCP capability.
 - `software-component-decomposition-workflow-reviewed.txt` — development
   workflow and gate definitions (2026-10-12).
 - [my-dev-kit-orchestrator architecture](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ARCHITECTURE.md)
-  — structure and responsibility-boundary precedent, not Switchyard source.
+  — structure and responsibility-boundary precedent, not my-centcom source.
+
+## User-centered task UI and live backend observability (2026-11-10)
+
+Source: approved architecture addendum at 94e153f6 from
+`docs/sw097-ux-observability`, reconciled without replacing local contracts.
+
+Decision status (SW-098-R1): SW-097/R1 implementation is present inside the existing
+C01-C11 architecture; automated acceptance PASS (retained SW-098); physical
+capture/reload PASS — USER_ATTESTED. Strict isolation remains unqualified.
+Do NOT create a second daemon, event database, agent runtime, authorization
+system, independent dashboard, or provider-specific front-end journey.
+
+### Two levels of presentation, one task journey
+
+Normal C11 panel: project selector, installed-agent selector, editable verified
+task preview, Run task, one concise status/next-action region, contextual
+approval screens, and result with Insert Draft and Copy Result. Keep advanced
+operation scopes, technical IDs, daemon connection controls, process details
+and diagnostic filters behind an expandable Advanced/Diagnostics region.
+
+The backend owns orchestration. C02/C03/C05/C06/C07/C08/C09 must handle
+startup/session establishment, constrained tool invocation, durable state,
+scoped grant issuance and enforcement, Git evidence and result retrieval.
+User approval is still required for any distinct trust, APPLY and COMMIT
+boundary. Remembered UI settings never grant those permissions. Preserve
+non-submission of ChatGPT messages and honest TEST_BOUNDARY_UNVERIFIED output.
+
+### Existing owner responsibilities
+
+- C01/C11: capture/editor fidelity checks, simple task surface, user-clicked
+  approvals, reversible Show/Hide diagnostics, Copy diagnostics, live Activity
+  and detailed Console views, staleness/reconnect indicators.
+- C02: authenticated loopback event subscription and bounded catch-up query;
+  enforce principal, origin, project/run scopes, transport limits and
+  cancellation/disconnection semantics. Keep existing authenticated channels;
+  do not expose raw unauthenticated logs or a generic shell terminal.
+- C05: publish normalized run/lifecycle transitions and approval-wait states;
+  identify observed, reconstructed, terminal and UNKNOWN outcomes truthfully.
+- C06: publish process start/exit, selected agent/version, cancellation and
+  bounded sanitized stdout/stderr/diagnostics through existing supervision.
+  The real Windows daemon remains hidden/windowless; Chrome displays evidence,
+  not a newly opened OS console.
+- C07: publish bounded MCP repository operations and Git/apply/commit
+  verification milestones without exporting source contents or secrets.
+- C09: authoritative durable event/audit history, sequence and restart cursor
+  reconciliation. Use existing records/schemas where possible and append only
+  the smallest necessary contract fields, with migration and compatibility
+  review if required.
+- packages/contracts: typed event/result/health/diagnostic envelopes shared
+  across the existing owners. No ad hoc provider-specific UI wire protocol.
+
+### Event and console contract
+
+Every displayable event must be linkable to a source record and include or
+derive a sequence/cursor, timestamp, component, severity, event type, run or
+session correlation where appropriate, user-safe summary, and evidence status
+(OBSERVED, RECONSTRUCTED, STALE or UNKNOWN). Preserve ordering, deduplication,
+bounded buffering, searchable sanitized console/error events and replay across
+worker/panel/daemon reconnect. Prefer
+authenticated push updates plus cursor-based recovery over periodic polling.
+
+Expose daemon health, current task and agent state, CLI/tool activity,
+approved file/Git changes, elapsed duration, errors and recoveries.
+Never display internal model reasoning as if it were observable. Where process
+stream capture is unsupported, state that explicitly rather than inventing
+console output. Backend and frontend errors should be inspectable by the user
+without asking a coding agent to locate local report files.
+
+### Diagnostics interaction contract
+
+The same control must alternate "Show diagnostics" and "Hide diagnostics"
+and support unlimited reversible open/close cycles. A collapsed panel does not
+clear stored events, reset selection, lose the immutable result or interrupt
+a running operation. Keyboard activation and accessible expanded-state
+semantics are required.
+
+Inside the panel, "Copy diagnostics" creates a bounded, immutable-at-copy-time
+human-readable report with collection time, daemon connectivity/version,
+selected project/run identity, active CLI process state, recent C05/C06/C07
+events, redacted errors, and relevant stdout/stderr where authorized.
+A disconnected daemon may supply retained history labeled STALE. Copy
+success must be verified through the supported clipboard path; denial or
+failure is visible and no false success toast is shown.
+
+Security: redact by allowlist before the browser boundary, strip secrets,
+tokens, private/auth paths, unsupported request bodies, raw model/private
+content and unrelated project events. Apply authentication/scope controls,
+payload limits, backpressure and retention to both event stream and copy.
+Treat CLI output as untrusted text, not markup, instructions or executable UI.
+Provide diagnostics for refusal/error states without leaking protected values.
+
+### Capture fidelity, failure and acceptance
+
+C01 must compare the approved prompt preview with what is actually sent to
+the daemon. Cover leading spaces, literal backslashes, tab characters, code
+fences, multiline Unicode and length limits; allow edits and refuse/flag
+mismatches. Prior inserted-draft fidelity does not prove capture fidelity.
+
+Required vertical acceptance: signed-in real Chrome task invocation with one
+Run action, daemon/agent status shown while working, observable MCP/CLI/Git
+events, appropriate contextual approval, verified return, reversible
+diagnostics toggle, Copy diagnostics with safe output, reconnect recovery,
+and negative authorization/redaction/fidelity tests. Headless Chromium and
+scripted-provider evidence remain distinct from physical Chrome and real
+inference. Preserve existing C01-C11/K01-K12 authority and production TEST
+refusals; do not describe this addendum as a release gate PASS.

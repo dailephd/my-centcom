@@ -1,31 +1,53 @@
-# Switchyard — start here
+# my-centcom - start here
 
-**Document date:** 2026-11-05 (functional-first roadmap amendment; historical v0.2.0 status retained)
-**Purpose:** Entry point for a new ChatGPT acting as Switchyard's Global Planner.
-**Project state:** M00 (G0) PASS; M01 feasibility completed with explicit account/browser exclusions; M02 (G1) PASS; M03 (G2) PASS; M04 (G3) accepted PASS for the bounded fixture-based scope. The v0.2.0 walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver, headless-Chromium vertical tests) is implemented on `feature/v0.2.0`. It is not yet merged, tagged or released. Production persistence (SQLite), real CLI drivers, native MCP, artifact discovery and composer insertion are not implemented. Stage 5 readiness PASS_READY_FOR_RELEASE_PREP (SW-015). Corrections after the first Stage 5 audit (SW-013): daemon direct-entry detection fixed for paths with spaces, Zod 4.6.7, a 65536-byte request-body limit and new startup/HTTP boundary tests (123 unique tests).
-**Current baseline:** main contains the prior internal v0.1.0 contracts and M03 skeleton at `30e2b698`; private PR #1 proposes the verified v0.2.0 fixture-based engineering checkpoint from `release/v0.2.0` (head `bf082dc`). That PR is open and unmerged, and v0.2.0 is not a functional product release.
-**Next eligible task:** Reconcile private PR #1 integration under the existing Git governance process. Then use ROADMAP.md's **Functional-first delivery plan — current authority** to plan the first complete real ChatGPT → selected verified installed CLI agent → durable result → same-conversation draft journey (provisional v0.3.0). B01 verifies the real browser interfaces and both candidate agent protocols before the Global Planner chooses ONE initial adapter. No vendor-first assumption, second-agent prerequisite, or premature release is authorized.
-**Initial environment:** Windows, Chrome, installed Claude Code CLI and Codex CLI.
-**Repository identity:** my-centcom at `C:\Users\daile\Projects\my-centcom` (private GitHub `dailephd/my-centcom`, remote `https://github.com/dailephd/my-centcom.git`); PR #1's implementation/release branches are historical integration references, not a claim about the executing agent's current checkout.
+v0.3.0 - first MVP
+
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
+
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
+
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
+
+Repository: my-centcom; private origin https://github.com/dailephd/my-centcom.git.
+M00-M04 retain accepted planning/fixture scopes; v0.2.0 integration is historical.
+Release operations require a separate Global Planner authorization under Step 7;
+this document does not authorize push, PR, merge, tag or publication.
 
 ## Start-up reading order and authority
 
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001–REQ-017.
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-021 (original requirements plus SW-097 additions).
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.
 6. `switchyard-v3-first-task.txt` — **proposed initial coding-agent packet**: reconcile with the foregoing before dispatch; do not assume the proposed project path exists.
 
-The user’s subsequent explicit decisions supersede any document. A historical V3 architecture/implementation draft is not included in this handoff and must not override the current `ARCHITECTURE.md` and `ROADMAP.md`. The files here are plans, **not** evidence that anything was implemented or tested.
+The user’s subsequent explicit decisions supersede any document. A historical V3 architecture/implementation draft is not included in this handoff and must not override the current `ARCHITECTURE.md` and `ROADMAP.md`. Planning text alone is not implementation evidence; current source and retained validation/acceptance reports establish the bounded status above.
 
 If the contents conflict, identify the precise documents, requirement/section, and consequence. Do not quietly choose a convenient interpretation. Continue only with independent, safe investigative work until the conflict is resolved by the Global Planner and, when needed, the user.
 
 ## The product to build
 
-Switchyard is a **local-first plugin-based bridge** between the user's **existing ChatGPT Web account in Chrome** and **installed command-line tools**. Initial agent plugins are **Claude Code CLI** and **Codex CLI**. Future user-installed CLI tools must be registerable without modifying Switchyard Core.
+my-centcom is a **local-first plugin-based bridge** between the user's **existing ChatGPT Web account in Chrome** and **installed command-line tools**. Initial agent plugins are **Claude Code CLI** and **Codex CLI**. Future user-installed CLI tools must be registerable without modifying my-centcom Core.
 
 Key experiences:
 
@@ -39,13 +61,13 @@ The CLI executables are the actual execution backends. Do not replace them with 
 
 ## Two distinct ChatGPT integration lanes
 
-**Required for first usable product: Chrome-assisted transport.** A Manifest V3 Chrome extension can capture a user-selected ChatGPT message, send it to an authenticated loopback Switchyard daemon and prepare selected results for returning to the conversation. This is **user-mediated**; it does not make tools autonomously callable by ChatGPT's model.
+**Required for first usable product: Chrome-assisted transport.** A Manifest V3 Chrome extension can capture a user-selected ChatGPT message, send it to an authenticated loopback my-centcom daemon and prepare selected results for returning to the conversation. This is **user-mediated**; it does not make tools autonomously callable by ChatGPT's model.
 
 **Separate, account-gated capability: Native ChatGPT tools via MCP.** If the actual account and platform permit it, expose narrow project search/read tools and, where separately authorized, bounded CLI actions. Real-account read and action feasibility must be verified separately. The cloud-hosted model must not be assumed able to reach local `127.0.0.1` directly; a supported, authenticated remote connection is required. Native model-initiated access is an important user goal; its absence must be reported, not hidden behind browser-assisted wording.
 
 **Open product decision:** The current roadmap lists native MCP access as optional/account-gated (M12), but autonomous ChatGPT-initiated file retrieval is an important part of the original product objective. Before declaring a final product release complete, determine whether native access must be a release gate or a separately blocked/deferred feature. Do not redefine this silently. This decision does **not** block the safe M00/M01 feasibility investigations or the independently useful Chrome transport path.
 
-## Baseline technology decisions (proposed, not yet platform-tested)
+## Original baseline technology decisions (historical proposals; current source status above)
 
 - TypeScript, Node.js, Fastify for the local service.
 - Chrome Manifest V3 extension, with TypeScript; user-initiated dispatch.
@@ -65,7 +87,7 @@ Never claim PASS from unsupported evidence. Keep outputs within the verified pro
 
 ## Current next action
 
-M00–M04 are complete only for the documented planning/fixture scopes; full real-user functionality is not implemented. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Do not predetermine the first agent vendor: choose it from measured feasibility and safety evidence. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 remains a separate unmerged private integration review; this planning amendment does not alter it. The M00 section below is historical.
+M00–M04 are complete only for the documented planning/fixture scopes; current minimum real-user functionality and remaining gates are recorded above. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Codex is the evidence-selected first adapter; future agents must use the same measured feasibility and safety criteria. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 and PR #2 are historically merged; that integration does not authorize a tag, release, publication or visibility change. The M00 section below is historical.
 
 ## Historical record: M00 preflight (completed)
 
@@ -77,4 +99,4 @@ After G0 is backed by evidence, perform narrow M01 feasibility probes. Only then
 
 ## This archive's scope (original planning handoff, historical)
 
-This section describes the original planning handoff; the repository now also contains application source and tests as described in Project state. The original text follows. This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the Switchyard CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.
+This section describes the original planning handoff; the repository now also contains application source and tests as described in Project state. The original text follows. This handoff contains six source/planning files plus this entry point. It does **not** include application source, credentials, a cloned repository, or evidence that the my-centcom CLI integrations work. It is sufficient to resume **planning and safe preflight**, not to skip feasibility gates or claim implementation readiness.

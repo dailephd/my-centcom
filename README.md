@@ -1,104 +1,100 @@
-# Switchyard
+# my-centcom
 
-Switchyard is a planned Windows-first local bridge connecting an existing **ChatGPT Web** conversation in Google Chrome to locally installed command-line coding agents (including Claude Code CLI, Codex CLI, and custom CLI plugins).
+my-centcom is a Windows-first local bridge from an existing ChatGPT Web conversation in Chrome to installed CLI tools. v0.3.0 implements one selected Codex adapter through the shared registry and process host.
 
-> **Current Status: v0.2.0 internal fixture-based checkpoint; private integration PR #1 open, not merged or released**
-> - v0.1.0: Gates G0 and G1 completed (contracts baseline in `packages/contracts/`).
-> - v0.2.0 / M03: walking skeleton (Chrome MV3 extension, loopback Fastify daemon, in-memory coordinator, deterministic fake driver) verified; Gate G2 PASS.
-> - v0.2.0 / M04: critical connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope (K01, K02, K03, K05, K07, K08 and fixture evidence under K11, using a fake driver).
-> - Verified baseline (corrected candidate, SW-013 commits `6e8a39b` and `cf97d96`): 123 unique passing tests (100 node-runner tests, including the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips; build and typecheck exit 0; `npm audit` reported 0 vulnerabilities when observed. The earlier pre-correction baseline (`77dab0c`, SW-011) was 106 tests (83 node-runner + 23 contracts). v0.2.0 is an internal implementation candidate; its release branch is pushed for private PR #1, but it is not merged, tagged, published or released.
-> - Release history: the first Stage 5 readiness audit (SW-012) returned NEEDS_CORRECTION; SW-013 closed its findings in code, SW-014 reconciled the documents, and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP for candidate `7d1d5c4`. Release preparation (SW-016) is recorded in `CHANGELOG.md` and `docs/releases/v0.2.0.md`. This is a readiness record for an internal fixture-scope candidate, not a publication or production-readiness claim.
-> - Not verified or not implemented: native ChatGPT MCP (K04), durable SQLite run intent (K06), artifact discovery (K09), durable snapshots (K10), ChatGPT composer insertion (K12), real Codex/Claude Code execution, production pairing, OS-enforced sandboxing, and signed-in ChatGPT interaction.
-> - v0.3.0 and later (M05-M16) are not implemented.
+## v0.3.0
 
----
+v0.3.0 - first MVP
 
-## Delivery strategy and privacy
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
 
-my-centcom is built for a **multi-agent, extensible architecture** without making every future agent or component feature an early-release prerequisite. Its fixed component owners (C01–C11) and versioned plugin interfaces remain stable while development adds the smallest useful real end-to-end path first. The first production coding-agent adapter is **not predetermined**; it is chosen using verified interface, authentication, safety, and execution evidence. Additional agents, file search, report discovery, and tool registration expand the same existing pipeline rather than creating separate runtimes or browser workflows.
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
 
-**v0.1.0 and v0.2.0 are internal engineering checkpoints, not functional product releases.** The first functional MVP (provisional v0.3.0) must demonstrate real Chrome ChatGPT instruction selection → user-approved local execution through one verified installed agent → durable correlated result and Git evidence → user-approved final-text insertion into the same conversation. A fake-driver test does not fulfill that user journey. Details, ordered batches, security prerequisites, and later capability releases are in [ROADMAP.md](ROADMAP.md), under **Functional-first delivery plan — current authority**. The historical component-per-version plan is retained only for traceability.
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-**Repository visibility stays private until the MVP is accepted.** Even then, opening the repository or publishing any package requires separate explicit authorization and a historical sensitive-data review. The existing private [v0.2.0 integration PR #1](https://github.com/dailephd/my-centcom/pull/1) is a separate review; this delivery revision does not merge it or authorize a release.
+The repository stays private. Historical v0.1.0/v0.2.0 engineering checkpoints
+retain their original evidence. This document makes no publication-date claim.
 
-## Build and verification commands
+## Build and noninteractive checks
 
-Defined in the root `package.json` (workspaces: `packages/contracts`, `apps/daemon`, `apps/extension`; all four packages (root, contracts, daemon, extension) are marked `private` and nothing is published):
+All workspaces are private. Build before testing; use the existing project-local toolchain and Playwright Chromium under `.switchyard-dev/tools/browsers/`. Scripts do not install the browser. Set TEMP/TMP, npm cache and PLAYWRIGHT_BROWSERS_PATH to project-local locations for contained validation.
 
-| Command | Effect |
+| Command | Actual script/effect |
 | --- | --- |
-| `npm run build` | Builds all workspaces that define a build script. |
-| `npm run typecheck` | Typechecks all workspaces that define a typecheck script. |
-| `npm test` | Node test runner over `tests/contracts/*.test.mjs` and `tests/vertical/*.test.mjs`, then the contracts-package tests (123 unique tests at the corrected candidate: 100 + 23; the vertical tests are included). |
-| `npm run test:contracts` | Contracts-package tests plus `tests/contracts/*.test.mjs` (no browser). |
-| `npm run test:vertical` | The 22 headless-Chromium vertical tests only (a subset of `npm test`). |
+| `npm run build` | Build all workspace build scripts. |
+| `npm run typecheck` | Typecheck all workspace typecheck scripts. |
+| `npm test` | Node contracts/vertical tests with two concurrent files, then contracts-package tests; child processes retain normal CPU availability. |
+| `node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/vertical/*.test.mjs` | Same root regression cases with bounded concurrency; run the contracts workspace separately afterward. |
+| `npm test --workspace=packages/contracts` | Shared schema/contract tests. |
+| `npm run test:contracts` | Shared contracts plus root contract tests. |
+| `npm run test:vertical` | Existing vertical test glob; fixture/headless evidence, not physical acceptance. |
+| `npm run test:isolation` | Separate opt-in isolation qualification; excluded from default regression. Existing failures remain. |
 
-The vertical tests require a project-local Playwright Chromium (build 1194) under `.switchyard-dev/tools/browsers/` and a prior `npm run build`; neither is installed by these scripts. There is no documentation-check, lint or start script at v0.2.0 (documentation consistency is checked manually). The default daemon entry (`apps/daemon/dist/bootstrap/main.js`) starts the fixture daemon on loopback and is a development skeleton, not a usable product.
+There is no documentation-check or lint script. Documentation consistency uses source/script/schema comparisons and Git whitespace checks. Default regression uses reviewed engineering fixtures; it does not authorize production TEST or model-generated source execution. Real-CLI/model opt-in suites are outside the default root test glob.
 
-## Runtime, daemon entry and HTTP boundary (v0.2.0, as verified)
+Application metadata is 0.3.0 in the root, daemon and extension packages and secure
+MV3 manifest. The internal contracts package remains independently versioned at
+0.1.0; the M03 fixture manifest stays at its historical 0.2.0. Native host and
+backend diagnostics report 0.3.0; schema and protocol versions are independent.
+Zod remains exactly 4.6.7; dependency resolutions are preserved in both lockfiles.
 
-- **Runtime:** verified with Node.js v24.20.0 and npm 12.2.0 on Windows 11. No `engines` field is declared; the contracts-package tests execute `.ts` files directly (Node type stripping), and the installed `@types/node` is 22.x.
-- **Daemon entry:** `node apps/daemon/dist/bootstrap/main.js` starts the fixture daemon only when that file is the process entry script (canonical-path comparison, so directories containing spaces work). Importing the module, e.g. `startM03Daemon`, never starts a listener. `PORT` selects the port (default `0`, ephemeral); the actual `http://127.0.0.1:<port>` is printed. A startup failure (for example the port is in use) prints `[daemon] Startup failure` to stderr and exits nonzero. On Windows, forced termination does not run the SIGINT/SIGTERM handlers; the tests verify exit and listener release, not graceful shutdown.
-- **HTTP boundary:** the daemon binds only to `127.0.0.1`. Request bodies are limited to 65536 bytes (`M03_HTTP_BODY_LIMIT_BYTES`); a larger body gets HTTP 413 with a sanitized `ContractErrorV1` envelope (`INVALID_PAYLOAD`, `BODY_TOO_LARGE`, synthetic request ID `req.m03-unknown`) before authorization or the driver. Malformed JSON gets a sanitized HTTP 400 and does not stop the server. The fixture token, project/plugin/operation authorization and fail-closed Origin policy are unchanged.
-- **Dependencies:** Zod is pinned to exactly 4.6.7 in `packages/contracts`, `apps/daemon` and `apps/extension`. The root `package-lock.json` and the nested `packages/contracts/package-lock.json` both resolve Zod 4.6.7; `npm ls zod --all` shows one copy. GHSA-mrhx-c7xc-m3w5 (Zod below 4.6.6) does not affect this resolved tree, and `npm audit` reported 0 vulnerabilities when run; that is an observation at that time, not a permanent guarantee. The security tier remains path checks only; there is no operating-system-enforced sandboxing.
+## Installation and commands
 
-Release notes and change history: `CHANGELOG.md` and `docs/releases/v0.2.0.md` (including acknowledged limitations RISK-V020-01 to RISK-V020-03).
+The existing entry is `npm run centcom -- <command>` (`apps/daemon/dist/bootstrap/setup.js`). Installation changes require explicit user consent. Build from the source checkout; npm tarballs do not contain the runtime distribution. The default extension build is the historical fixture; setup builds the secure extension with its installation key.
 
-## Overview
+| Command | Behavior |
+| --- | --- |
+| `plan` | Read-only installation plan; default with no command. |
+| `install --create-scratch-project --dev-smoke-benign --register-native-host --consent` | Consented development setup with disposable project and benign reference operation; registers one HKCU native-host value. Load the unpacked extension once as instructed. Not genuine model acceptance. |
+| `install --approved-project-root <git-repo> --operation <plugin>/<operation>` | Register an approved project/operation; registration does not prove qualification or grant every effect. |
+| `update` | Re-pin an existing installation, preserving grants without widening them. |
+| `status` | Redacted installation/build inventory. |
+| `selftest` | Isolated benign native-host/workflow check; not signed-in Chrome, inference or security qualification. |
+| `confirm` | Attended TTY confirmation for a pending operation requiring it. |
+| `diagnose [<run-id>|<correlation-id>|latest]` | Redacted export to the existing local diagnostics directory; not raw logs. |
+| `stage-codex [--source <path>]` / `stage-ca` | Verify/stage reviewed Codex 0.167.0 tree / reviewed Node CA bundle; never a silent CLI upgrade. |
+| `stop` / `uninstall [--consent]` | Stop the daemon / revoke and remove the installation; consent controls native-host registry removal. |
 
-The following overview describes the **target design**. Only the items listed as implemented in Current Status above exist today, and only against fixtures and a fake driver.
+The selected Codex implementation uses finite `exec --json --ephemeral --sandbox read-only` with prompt input on stdin and structured output, not terminal scraping or a direct vendor API substitute. Reviewed model/catalog and local MCP configuration are pinned by the existing C06 adapter; model-visible tool filtering and the CLI sandbox flag are not proof of strict OS isolation. SW-092 genuine proposal evidence used gpt-6.1-sol with explicit trusted consent. Genuine model inference is separate from the default regression suite.
 
-Switchyard establishes a secure, local-first control plane between ChatGPT Web and installed developer tools on a Windows workstation:
+Normal flow: capture/select or explicitly paste task text, review/edit the preview, select project/agent, then Run. Bootstrap, reconnect and routine grant bookkeeping are automated. Trusted CLI, APPLY and COMMIT require distinct contextual approvals. Review immutable results, Copy Result or Insert Draft into the originating composer. Nonempty drafts, stale tabs, wrong digests and unsupported editors refuse safely. Rendered selections cannot recover Markdown source absent from the DOM; pasted text records disclosed line-ending normalization. No arbitrary rich-paste fidelity guarantee is made.
 
-- **Browser-Assisted Transport (Lane A — Primary):** A Chrome Manifest V3 extension captures user-selected assistant instructions from `chatgpt.com`, allows the user to review and confirm destination project and tool selection in a side panel, and dispatches an authenticated HTTP request over local loopback (`127.0.0.1`) to the Switchyard daemon.
-- **Local Fastify Daemon:** Manages per-project authorization grants, path containment checks, worktree locking, and child process lifecycle coordination.
-- **Installed CLI Drivers:** Supervised subprocess execution of real installed CLI tools (Claude Code CLI and Codex CLI) with structured event streaming and strict Windows console suppression (`VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0`). Direct vendor model APIs are not used as substitutes.
-- **Project Context & Git Observation:** Bounded file search, range reading, Git status and porcelain diff observation, and immutable planning context handoffs.
-- **Durable Audit & Cargo Return:** Single-writer SQLite run ledger, automatic candidate report discovery, content-addressed artifact snapshots, and user-previewable return cargo injection into the active ChatGPT composer.
-- **Native ChatGPT MCP Gateway (Lane B — Conditional):** A separate, account-gated remote MCP endpoint evaluated independently (M12) without replacing or blocking the Chrome-assisted workflow.
+Show/Hide diagnostics preserves task/result/history. Copy diagnostics produces a bounded sanitized snapshot, with connectivity and process evidence labeled separately; retained offline evidence is STALE. Clipboard failure is visible. The backend uses authenticated conditional status waits and bounded cursor catch-up rather than one-second full-state polling. Process exit 0 proves process completion, not implementation correctness. Applied/committed results remain NOT TESTED; local commit does not push.
 
----
+The default daemon entry `node apps/daemon/dist/bootstrap/main.js` starts the secure nonexecuting composition and requires an explicit verified project root. `npm run start:secure --workspace=apps/daemon` invokes it; `start:secure:operator` additionally requires a real attended TTY. The legacy fixture daemon is an explicit development path, not the default. Native bootstrap starts the installed daemon hidden on demand. Startup/cancel/recovery have automated coverage; this does not establish every physical Chrome restart journey.
 
-## Architectural Components
+## Components and deferred scope
 
-As defined in `ARCHITECTURE.md`, Switchyard decomposes into 11 logical components:
+| Owner | Current minimum implementation |
+| --- | --- |
+| C01/C11 | MV3 capture/worker/side panel, simplified task UI, diagnostics, approved return. |
+| C02 | Authenticated loopback and native bootstrap adapters. |
+| C03 | Project identity, scoped grants and revocable trusted consent. |
+| C04 | Verified capability registry; broad self-service onboarding deferred. |
+| C05 | Durable coordination, workflow and reviewed coding effects. |
+| C06 | Pinned Codex adapter/shared bounded host; strict isolation unqualified, TEST disabled. |
+| C07 | Run-scoped bounded project read/view, proposal validation and independent Git evidence. |
+| C08 | Immutable selected final text; general report discovery/multi-artifact shipment deferred. |
+| C09 | SQLite schema 13, durable history, protected captures and audit/telemetry. |
+| C10 | Optional native ChatGPT gateway deferred/account-gated. Codex-local stdio MCP is a separate implemented adapter in this owner directory. |
 
-| Component | Name | Path Ownership | Status |
-| --- | --- | --- | --- |
-| **C01** | Chrome Integration | `apps/extension/` | Implemented (M03 walking skeleton) |
-| **C02** | Transport Adapters (HTTP) | `apps/daemon/src/transports/http/` | Implemented (M03 walking skeleton) |
-| **C03** | Project Registry & Auth Policy | `apps/daemon/src/projects/`, `security/` | Implemented (M03 fixture stub) |
-| **C04** | Plugin Registry & Catalog | `apps/daemon/src/plugins/registry/` | Planned (M06) |
-| **C05** | Execution Coordinator | `apps/daemon/src/runs/` | Implemented (M03 in-memory coordinator) |
-| **C06** | CLI Execution Host & Drivers | `apps/daemon/src/plugins/drivers/`, `runtime/` | Implemented (M03 fake driver) |
-| **C07** | Project Context & Git Service | `apps/daemon/src/context/` | Planned (M07) |
-| **C08** | Artifact Registry & Shipment | `apps/daemon/src/artifacts/` | Planned (M07/M11) |
-| **C09** | Durable Storage & Audit (SQLite) | `apps/daemon/src/storage/` | Planned (M05) |
-| **C10** | Optional Native MCP Gateway | `apps/daemon/src/transports/mcp/` | Planned (M12 conditional) |
-| **C11** | Local Presentation (Side Panel) | `apps/extension/src/sidepanel/` | Planned (M10/M11) |
+Claude Code, general plugin onboarding, broad report discovery, attachments and native ChatGPT MCP remain later increments. Original REQ-001–017 and added REQ-018–021 are preserved, as are C01–C11, K01–K12 and M00–M16; minimum implemented slices do not pass every full milestone. The detailed connection and requirement evidence matrix is in the private local SW-098 report.
 
-Shared cross-component types, Zod schemas, and versioned contracts belong strictly to `packages/contracts/`.
-
----
-
-## Authoritative Documentation & Hierarchy
-
-The following documents govern the project in order of authority:
-
-1. `START_HERE.md` — Reading order and authority rules.
-2. `software-component-decomposition-workflow-reviewed.txt` — Process and decomposition authority.
-3. `project-description.txt` — Product requirements authority (`REQ-001`–`REQ-017`).
-4. `ARCHITECTURE.md` — Component boundaries (`C01`–`C11`) and critical connections (`K01`–`K12`).
-5. `ROADMAP.md` — Versioned delivery plan (`v0.1.0`–`v1.0.0`) and milestones (`M00`–`M16`).
-6. `manifest.txt` — Binding repository structure and path ownership contract.
-7. `milestones.txt` — Historical milestone catalog and traceability.
-
----
-
-## Coding-Agent Governance
-
-All automated and interactive coding agents working in this repository must consult:
-- `manifest.txt` before proposing or creating any files or directories.
-- `agents.txt` for general coding-agent instructions, governance, and silent execution rules.
-- `claude.txt` for Claude Code CLI operational constraints.
-- `AGENTS.md` and `CLAUDE.md` for concise agent adapter summaries.
+Authoritative reading order: [START_HERE.md](START_HERE.md). Product/architecture/delivery authority remains [project-description.txt](project-description.txt), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [manifest.txt](manifest.txt), [milestones.txt](milestones.txt), and the decomposition workflow. Coding agents also read AGENTS.md/agents.txt and CLAUDE.md/claude.txt. Historical release notes remain in [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md). Reports, caches and runtime evidence remain private, project-local and excluded from Git.

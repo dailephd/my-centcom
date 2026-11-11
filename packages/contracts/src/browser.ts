@@ -133,3 +133,32 @@ export const ComposerInsertionV1Schema = z.object({
   timestamp: z.string().datetime(),
 });
 export type ComposerInsertionV1 = z.infer<typeof ComposerInsertionV1Schema>;
+
+/**
+ * SW-058 (B05): immutable final-text return snapshot over the secure daemon. Additive; schema version 1. The text is the agent's REPORTED final
+ * message of one completed run, stored once (digest-bound, byte-capped) and handed back to the paired requester only. It is untrusted prose:
+ * provenance is RUN_FINAL_MESSAGE_AGENT_REPORTED, never verified output or source Markdown. The cap counts UTF-8 BYTES.
+ */
+export const RETURN_TEXT_MAX_UTF8_BYTES = 16384;
+
+export const PrepareReturnRequestV1Schema = z.strictObject({
+  schemaVersion: SchemaVersionV1Schema,
+});
+export type PrepareReturnRequestV1 = z.infer<typeof PrepareReturnRequestV1Schema>;
+
+const utf8Length = (s: string): number => new TextEncoder().encode(s).length;
+
+export const ReturnSnapshotResponseV1Schema = z
+  .strictObject({
+    schemaVersion: SchemaVersionV1Schema,
+    returnId: z.string().regex(/^ret\.[a-f0-9]{32}$/),
+    runId: RunIdSchema,
+    text: z.string().min(1),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    bytes: z.number().int().min(1).max(RETURN_TEXT_MAX_UTF8_BYTES),
+    provenance: z.literal('RUN_FINAL_MESSAGE_AGENT_REPORTED'),
+    createdAt: z.string().datetime(),
+    duplicate: z.boolean(),
+  })
+  .refine((v) => utf8Length(v.text) === v.bytes, { message: 'bytes must equal the UTF-8 length of text' });
+export type ReturnSnapshotResponseV1 = z.infer<typeof ReturnSnapshotResponseV1Schema>;

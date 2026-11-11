@@ -1,12 +1,16 @@
 {
   "name": "@my-centcom/daemon",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "./dist/bootstrap/main.js",
   "types": "./dist/bootstrap/main.d.ts",
   "scripts": {
     "build": "tsc --project tsconfig.json",
+    "build:supervisor": "node src/runtime/windows/buildSupervisor.mjs",
+    "build:supervisor:testhooks": "node src/runtime/windows/buildSupervisor.mjs --test-hooks",
+    "start:secure": "node dist/bootstrap/main.js",
+    "start:secure:operator": "node dist/bootstrap/main.js --operator-console",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {

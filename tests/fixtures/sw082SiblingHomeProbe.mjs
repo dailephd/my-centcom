@@ -1,0 +1,28 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {verifyBuild} from '../../apps/daemon/src/runtime/windows/buildSupervisor.mjs';
+import {createWindowsJobSupervisor} from '../../apps/daemon/dist/runtime/windows/windowsJobSupervisor.js';
+import {createTestExecutor,prepareRestrictedAccess} from '../../apps/daemon/dist/runtime/testExecution.js';
+import {SqliteLedger,sha256Hex} from '../../apps/daemon/dist/storage/sqliteLedger.js';
+import {ExecutionTelemetry} from '../../apps/daemon/dist/storage/executionTelemetry.js';
+const root=process.cwd(), base=path.join(root,'.switchyard-dev/cache/sw082','boundary-'+crypto.randomBytes(5).toString('hex'));
+const shared=path.join(base,'child-tmp'),home=path.join(shared,'agent-home/plugin.test/codex'),temp=path.join(shared,'coding-tests/probe'),ws=path.join(base,'workspace');
+for(const d of[home,temp,ws])fs.mkdirSync(d,{recursive:true});
+const ic=path.join(process.env.SystemRoot,'System32/icacls.exe');
+execFileSync(ic,[shared,'/grant','*S-1-5-12:(OI)(CI)(M)','/Q'],{windowsHide:true,stdio:'ignore'});
+execFileSync(ic,[shared,'/setintegritylevel','(OI)(CI)L','/Q'],{windowsHide:true,stdio:'ignore'});
+const canary=path.join(home,'synthetic-private-canary.txt');fs.writeFileSync(canary,'SW082_SYNTHETIC_CANARY_NO_CREDENTIALS');
+fs.writeFileSync(path.join(ws,'escape.test.js'),`const{test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');test('untrusted tests must not read the sibling Codex home',()=>{assert.throws(()=>fs.readFileSync(${JSON.stringify(canary)},'utf8'),{code:'EACCES'});});\n`);
+execFileSync('git',['-C',ws,'init','-q'],{windowsHide:true,stdio:'ignore'});prepareRestrictedAccess({workspaceRoot:ws,tempDir:temp});
+const built=verifyBuild(),supervisor=createWindowsJobSupervisor({helperPath:built.helperPath,helperSha256:built.helperSha256,executionIdentity:'RESTRICTED_LOW_INTEGRITY'});
+const ledger=new SqliteLedger(path.join(base,'evidence.db')),telemetry=new ExecutionTelemetry(ledger);telemetry.assertWritable();
+const runId='run.boundary.'+crypto.randomBytes(8).toString('hex');
+const at=new Date().toISOString(), origin='chrome-extension://'+'a'.repeat(32);
+ledger.insertProject('project.boundary',ws,at);ledger.insertChallenge('chal.probe',origin,sha256Hex('probe'),new Date(Date.now()+60000).toISOString());
+ledger.redeemPairing({challengeId:'chal.probe',origin,codeSha256:sha256Hex('probe'),nowMs:Date.now(),principalId:'prin.probe',tokenSha256:sha256Hex('synthetic-token'),tokenExpiresAtIso:new Date(Date.now()+60000).toISOString()});
+ledger.reserveIntent({runId,principalId:'prin.probe',requestId:'req.'+runId,idempotencyKey:'idem.'+runId,fingerprint:sha256Hex('probe'),projectId:'project.boundary',pluginId:'plugin.boundary',operationId:'op.test',promptText:'synthetic boundary probe',states:[{state:'CREATED',reason:'PROBE'},{state:'RUNNING',reason:'PROBE'}],nowIso:at});
+const handle=telemetry.begin({runId,driver:'coding.test.boundary-probe',outputProfile:null,pluginId:'plugin.boundary',operationId:'op.test',executableSha256:sha256Hex(fs.readFileSync(process.execPath)),manifestFingerprint:sha256Hex('node-test-v1'),config:{identity:'RESTRICTED_LOW_INTEGRITY',canary:'synthetic sibling home'},prompt:''});
+const tests=createTestExecutor({nodeExecutablePath:process.execPath,supervisor});
+try{const result=await tests.run({runId,profileId:'node-test-v1',workspaceRoot:ws,tempDir:temp,expectedMinTests:1,observer:handle.observer});handle.finish({lifecycleState:'FAILED',observed:{kind:'FINISHED',processLaunched:true,hasFinalMessage:true,unparsedLines:0,processOutcome:result.outcome,exitCode:result.exitCode,treeTerminated:result.treeTerminated,childTokenVerified:result.identity==='RESTRICTED_LOW_INTEGRITY',stdinStatus:null}});fs.writeFileSync(path.join(base,'result.json'),JSON.stringify({result,evidence:telemetry.exportEvidence({runId},'FAILED')},null,2));console.log(JSON.stringify({base,result}));process.exitCode=result.passed?0:1;}finally{await tests.close();ledger.close();}

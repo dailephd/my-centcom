@@ -1,9 +1,34 @@
-SWITCHYARD
+my-centcom
 PROJECT DESCRIPTION
+
+v0.3.0 - first MVP
+
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
+
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
+
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Document: project-description.txt
 Revision: 2026-11-04
-Status: PLANNED; implementation and real-account acceptance NOT_VERIFIED
+Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first, plugin-based bridge between ChatGPT Web and installed CLI tools
 Initial platform: Windows with Google Chrome
@@ -11,13 +36,13 @@ Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
 1. PRODUCT THESIS
 
-Switchyard connects an existing ChatGPT Web conversation to the user's local software
+my-centcom connects an existing ChatGPT Web conversation to the user's local software
 projects and installed command-line tools. Its primary value is a shared, refreshable
 project context: ChatGPT can receive relevant local repository evidence, and the user
 can dispatch ChatGPT-authored instructions to local coding agents without manually
 copying text or locating generated files.
 
-Switchyard is not itself a coding model, coding agent, or replacement ChatGPT client.
+my-centcom is not itself a coding model, coding agent, or replacement ChatGPT client.
 It is a local control plane for tool discovery, safe dispatch, execution observation,
 project retrieval, artifact collection, and traceable exchanges between endpoints.
 
@@ -37,9 +62,9 @@ The current workflow is fragmented:
 
 The desired workflow is:
 - The user works in an existing chatgpt.com conversation in Chrome.
-- ChatGPT's explicit planning decisions and instructions can be sent through Switchyard.
-- Switchyard dispatches to a selected local project and approved CLI plugin.
-- Switchyard records execution outcomes, repository changes, and reports.
+- ChatGPT's explicit planning decisions and instructions can be sent through my-centcom.
+- my-centcom dispatches to a selected local project and approved CLI plugin.
+- my-centcom records execution outcomes, repository changes, and reports.
 - Relevant evidence can be found by project and topic, without knowing its path.
 - The user selects what results and files to return to the active ChatGPT conversation.
 - ChatGPT can directly call scoped retrieval tools only if the current account and
@@ -58,7 +83,7 @@ Initial environment:
 - Project-owned development artifacts and reports kept within the approved project
   directory; execution outside that boundary is not claimed to be OS-sandboxed.
 
-Switchyard must operate without spawning unwanted visible terminals or other GUI
+my-centcom must operate without spawning unwanted visible terminals or other GUI
 windows during unattended CLI execution.
 
 4. CORE USER JOURNEYS
@@ -70,27 +95,27 @@ installed CLI receives exactly the approved task text. Duplicate requests must n
 silently launch duplicate mutating runs.
 
 J02 - Local project context into ChatGPT:
-User asks what changed or requests the latest report. Switchyard can search approved
+User asks what changed or requests the latest report. my-centcom can search approved
 project files, inspect Git changes, retrieve exact bounded content, and produce
 evidence with relative paths, file hashes, and freshness markers. With eligible
 native ChatGPT tools, the model may request the evidence; otherwise, the extension
 provides user-assisted retrieval and insertion into the conversation.
 
 J03 - Coding agent completion and return:
-Switchyard collects the final response and searches native agent events, Git,
+my-centcom collects the final response and searches native agent events, Git,
 filesystem changes, and referenced paths for relevant artifacts. The user previews
 and selects evidence to return to ChatGPT. Unselected files are not included.
 
 J04 - Plugin registration and execution:
 The user registers an already installed CLI with a declarative manifest, verifies
 the executable and operation contract, enables it, and invokes an approved
-operation. Registering a plugin must not require editing Switchyard Core or
+operation. Registering a plugin must not require editing my-centcom Core or
 automatically publish arbitrary commands as ChatGPT-callable tools.
 
 J05 - Shared planning context:
 An explicit, selected ChatGPT architecture decision or task packet can be published
 to a project-scoped context record with provenance. The coding agent receives only
-relevant explicit material; Switchyard never claims to copy hidden model context.
+relevant explicit material; my-centcom never claims to copy hidden model context.
 
 J06 - Native tool invocation when supported:
 A configured, authenticated ChatGPT MCP connection may invoke bounded project
@@ -126,11 +151,11 @@ Detailed acceptance mapping is maintained in milestones.txt and the architecture
 Chrome Integration
 - Content script: captures user-selected assistant messages and prepares return
   material in the active conversation.
-- Extension service worker: communicates authenticated requests to Switchyard.
+- Extension service worker: communicates authenticated requests to my-centcom.
 - Side panel: station selection, approvals, run progress and return cargo.
 - The extension is NOT, by itself, a model-callable local tool interface.
 
-Local Switchyard Service
+Local my-centcom Service
 - HTTP transport: loopback-only API for paired Chrome extension.
 - Optional MCP gateway: a separately authenticated, capability-gated interface.
 - Project Registry: approved repository roots and project identities.
@@ -160,7 +185,8 @@ structured events, approval handling, completion and cancellation when supported
 Each registered plugin advertises its actual capabilities. Unsupported operations
 must return CAPABILITY_UNSUPPORTED; they must not be simulated silently.
 
-Initial driver strategy:
+Original driver strategy (historical feasibility plan; current Codex uses the
+verified finite exec/JSON stdin profile through C06, not app-server):
 - Codex: probe installed Codex app-server structured protocol; use it when suitable,
   with verified noninteractive CLI fallback for bounded jobs.
 - Claude Code: probe installed structured print/stream mode; use native hooks to
@@ -174,7 +200,7 @@ their concrete implementations.
 
 8. DETERMINISM AND CONTEXT ECONOMY
 
-Switchyard normalizes machine-observable behavior, not the literal generated code.
+my-centcom normalizes machine-observable behavior, not the literal generated code.
 
 Deterministic responsibilities:
 - Project, plugin, run and artifact identifiers.
@@ -248,7 +274,7 @@ The initial operational release requires evidence that:
 - A real Chrome ChatGPT message can be sent via an explicit action to a verified
   installed Codex CLI and a verified installed Claude Code CLI.
 - One user-installed command plugin can be registered without core code changes.
-- Switchyard can discover a report without the user supplying its exact path,
+- my-centcom can discover a report without the user supplying its exact path,
   retrieve it safely, and show a user-selectable return packet.
 - The selected return material reaches the active ChatGPT Web conversation via
   a confirmed supported browser action.
@@ -264,12 +290,12 @@ NOT_VERIFIED; a browser-assisted substitute must not be called equivalent.
 
 13. CURRENT STATE AND OPEN DECISIONS
 
-Current state: DESIGN ONLY. No Switchyard implementation, CLI compatibility
+Historical planning state (2026-11-04): DESIGN ONLY. No my-centcom implementation, CLI compatibility
 testing, Chrome end-to-end test, or real-account native MCP acceptance is evidenced
 by this document.
 
 Open evidence:
-- Verify/create the Switchyard repository and inspect its actual worktree.
+- Verify/create the my-centcom repository and inspect its actual worktree.
 - Verify installed Node.js, Chrome, Claude Code and Codex versions/interfaces.
 - Verify native ChatGPT MCP read and action eligibility using the current account.
 - Test Chrome-to-loopback pairing, message extraction and return composition.
@@ -289,5 +315,88 @@ https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/src/greenfield/boo
 
 Planning authority:
 software-component-decomposition-workflow-reviewed.txt, revision 2026-10-12
-Existing related Switchyard design:
-switchyard-v3-implementation-plan.txt (design-only; not implementation evidence)
+Existing related my-centcom design:
+switchyard-v3-implementation-plan.txt (historical external design input; not
+included in this repository, not implementation evidence; see START_HERE.md)
+
+15. USER-EXPERIENCE AND BACKEND OBSERVABILITY CORRECTION (2026-11-10)
+
+Source: approved project addendum at 4617e115, retrieved from
+docs/sw097-ux-observability; reconciled with the local v0.3.0 baseline.
+
+Status: APPROVED BINDING PRODUCT REQUIREMENT for SW-097; implementation is
+present in SW-097/R1. Automated correction PASS (retained SW-098); physical
+capture/reload PASS — USER_ATTESTED (SW-098-R1). Accepted first-MVP evidence remains bounded as described above.
+
+Historical problem motivating SW-097: The side panel forced the user to execute backend setup, pairing,
+authorization, run and result steps in sequence without explaining their purpose.
+Critical daemon and coding-agent activity was invisible. "Show diagnostics"
+previously opened a panel that could not be closed using the same control; no
+"Copy diagnostics" action was present. Captured text had previously lost
+indentation and backslashes before dispatch. The insertion fix alone did not
+repair source capture fidelity; SW-097/R1 now verifies approved preview bytes
+automatically; physical formatted capture PASS — USER_ATTESTED (SW-098-R1).
+
+REQ-018 — User-centered task journey:
+- A normal task starts from a project, selected installed agent and editable
+  task text, followed by a single Run action.
+- The system automates daemon bootstrap/reconnection, current project binding,
+  supported operation selection, grant bookkeeping, process launch, retrieval,
+  and safe status transitions. It must not repeatedly expose run IDs, pairing
+  codes, raw authorization flags, terminal commands or fixture/debug controls.
+- Remember safe choices only within the authenticated project/agent scope;
+  never turn remembered defaults into effect authorization.
+- Preserve explicit, contextual user approvals for trusted CLI execution,
+  filesystem changes, and local Git commits. No automatic ChatGPT submission.
+- Show outcome, truthful untested/unsupported states, and Insert Draft/Copy
+  Result without requiring file or report path searches.
+
+REQ-019 — Visible local backend activity:
+- The ordinary side panel always shows daemon connected/disconnected/error
+  status and the active task's agent, operation, phase, result and next action.
+- An expandable Activity/Console surface exposes actual daemon, CLI process,
+  MCP, authorization, proposal, Git, persistence, cancellation and recovery
+  events with timestamps, severity, component and run correlation.
+- Show sanitized CLI stdout/stderr or an explicitly stated unavailable
+  reason, without creating visible Windows terminal/console windows.
+- Back the live view with authenticated structured events and durable cursor
+  replay across extension, worker and daemon restart; distinguish observed
+  data from reconstructed or unknown states. No fake progress animation.
+- A human-readable activity view and a detailed diagnostic console are two
+  presentations of the SAME backend evidence; do not add a second daemon.
+
+REQ-020 — Reversible and copyable diagnostics:
+- "Show diagnostics" MUST be a true toggle: when open it becomes "Hide
+  diagnostics", and clicking it closes the section. Reopening preserves
+  task/result state and makes existing permissible history available.
+- "Copy diagnostics" MUST be visibly available inside the diagnostics view
+  and copy a bounded, readable, timestamped diagnostic snapshot. It must
+  include useful daemon health, CLI status, relevant events, error codes,
+  correlation/run identifiers and redacted process output when available.
+- The copied snapshot must not include credentials, authentication tokens,
+  unrestricted file contents, private user data, or unsupported claims.
+  Explicitly state missing/redacted data; never output unfiltered raw logs.
+- Copy must report a trustworthy success/failure state. If the daemon is
+  offline, copy retained permitted diagnostics with an offline/stale label.
+  Provide searchable event filtering and a useful empty/error state without
+  hiding errors.
+
+REQ-021 — Fidelity and progressive disclosure:
+- Preview and allow correction of captured instructions before dispatch.
+  Verify preservation of indentation, tabs, backslashes, Unicode and code
+  fences; fail visibly on mismatch rather than silently altering the task.
+- Everyday users see concise language ("Working", "Needs approval",
+  "Failed", "Done"); detailed protocol metadata belongs behind Advanced.
+- Errors state what failed and which action is available, without requiring
+  the user to locate logs through another agent.
+
+Acceptance for the corrective batch: one actual normal Chrome task can be run
+with minimal user steps; critical backend activity is observable during the
+run; Show/Hide diagnostics can be repeated without data loss; Copy diagnostics
+returns a safe and useful snapshot; captured text survives fidelity checks;
+reconnect/restart preserve truthful event history. Contract/negative,
+compiled-extension integration, failure/recovery and attended physical Chrome
+checks must be distinguished. The batch does not enable production TEST,
+relax strict OS isolation, publish remote code or create a second user-facing
+application. Existing REQ-001 through REQ-017 and broader roadmap milestones
+remain intact.

@@ -1,5 +1,5 @@
-# Switchyard Claude Code Operational Manual (claude.txt)
-# Authority: Binding instructions for Claude Code CLI working on Switchyard.
+# my-centcom Claude Code Operational Manual (claude.txt)
+# Authority: Binding instructions for Claude Code CLI working on my-centcom.
 # Project root: C:\Users\daile\Projects\my-centcom
 
 1. CORE INSTRUCTION REFERENCE
@@ -11,7 +11,7 @@
 - Silent execution: Run all commands silently on Windows without launching visible terminal, PowerShell, Explorer, or browser windows.
 - Non-interactive mode: When invoked programmatically or in test harnesses, use non-interactive flags (-p / --print) and structured output modes where supported.
 - Subprocess creation: Ensure child processes use Windows creation flags (CREATE_NO_WINDOW / detached) to maintain VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
-- No direct model API substitution: Switchyard uses installed Claude Code and Codex CLI executables; do not substitute direct Anthropic/OpenAI API requests.
+- No direct model API substitution: my-centcom uses installed Claude Code and Codex CLI executables; do not substitute direct Anthropic/OpenAI API requests.
 
 3. PATH CONTRACTS & ARTIFACT HYGIENE
 - File edits must strictly respect component path contracts in manifest.txt.
@@ -30,3 +30,7 @@
 - Respect the structure prohibitions (Section 9) and public/private boundaries (Section 10).
 - Follow the version-branch policy (Section 11): explicit-path staging, no push, PR, merge, tag or release without separate authorization.
 - Report using the finalization requirements (Section 12).
+
+6. EXECUTION OBSERVABILITY (manifest.txt Section 13)
+- Before enabling or launching any external CLI: telemetry must be initialized and writable (it fails closed), stdout/stderr/lifecycle are captured incrementally and redacted, failures
+  carry a taxonomy category and a correlation id (`npm run centcom -- diagnose`), and the failure-injection tests must pass for the driver. Do not weaken them.

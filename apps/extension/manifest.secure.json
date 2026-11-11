@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "my-centcom Secure Control",
+  "version": "0.3.0",
+  "description": "my-centcom: select an instruction on the conversation page, click the toolbar icon, Run an approved local operation, then insert the result as an unsent draft. Never submits a message.",
+  "action": {
+    "default_title": "my-centcom: capture the selected text"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ]
+}

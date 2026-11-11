@@ -1,14 +1,22 @@
 # Roadmap
 
+> v0.3.0 - first MVP: one Codex adapter, Chrome-assisted dispatch, durable tasks,
+> reviewed proposal/apply/local-commit and immutable unsent result return. Trusted
+> CLI mode is explicitly consented and NOT_ISOLATED; strict OS isolation remains
+> unestablished and production TEST disabled/unqualified. Broader adapter, plugin,
+> artifact discovery and native ChatGPT MCP requirements remain future scope.
+> The original roadmap order and full-product gates below are preserved.
+> Release contract and limitations: docs/releases/v0.3.0.md.
+
 ## Scope and status
 
-This document is the ordered implementation roadmap for **Switchyard**, the
+This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integration review remains open).
+- **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integrated into private main via PR #1; not tagged or released).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Implementation status:** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, which is open and not merged; no tag, npm publication, public distribution, or GitHub Release has occurred. M05–M16 remain unimplemented.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -66,7 +74,27 @@ independent bounded task. M05–M11 can interleave small vertical integrations
 once their own prerequisites pass. M12 is **account-gated**, not a substitute
 for M10 or M11.
 
-## Milestone summary
+### Historical implementation/acceptance snapshot - SW-098
+
+Milestone status (SW-098; original goals and dependencies retained):
+M00-M04: accepted historical planning/fixture scopes retained.
+M05: durable/auth minimum implemented; full milestone acceptance not established.
+M06: registry/shared host minimum implemented; general onboarding breadth deferred.
+M07: bounded provenance/read/Git minimum implemented; full search/discovery deferred.
+M08: Codex real proposal accepted in explicitly trusted NOT_ISOLATED mode.
+M09: Claude Code later increment; no current real-driver acceptance claimed.
+M10/M11: physical proposal/apply/commit/unsent return accepted in bounded journeys;
+SW-097/R1 UI implemented; physical capture/reload PASS — USER_ATTESTED (SW-098-R1).
+M12: optional native ChatGPT gateway later/account-gated, NOT_VERIFIED.
+M13-M16: scoped composition/recovery/hardening exists; full G6/G7/G8 and release
+readiness are not established by those minimum slices.
+The bounded MVP accepts durable authorization, one pinned trusted Codex path,
+reviewed capture/application, immutable text return, and separately approved local
+commits and unsent insertion. Selected text/insertion retains SW-096 acceptance;
+formatted capture and reload retain PASS — USER_ATTESTED (SW-098-R1).
+Step 4 closure accepts those minimum slices; full-system gates remain separate.
+
+## Historical milestone summary - v0.2.0 baseline
 
 | Milestone | Goal | Dependency | Verification gate | Status |
 | --- | --- | --- | --- | --- |
@@ -74,7 +102,7 @@ for M10 or M11.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; not merged or released |
+| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; merged to private main via PR #1 (55520f5a); not tagged or released |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
@@ -98,7 +126,7 @@ composition, not real Chrome or account permissions.
 
 ### Governing engineering principle
 
-Design the stable architecture for the full product, implement **only the smallest real, useful, end-to-end capability**, and extend that architecture incrementally through existing component owners and adapter contracts. A supported backend is an example of a pluggable implementation, **not** a vendor that must be implemented first. Codex CLI and Claude Code CLI are target agents; the initial adapter is selected later using actual current-version interface, authentication, permission, output, and safety evidence. A provider choice must not change the generic workflow.
+Design the stable architecture for the full product, implement **only the smallest real, useful, end-to-end capability**, and extend that architecture incrementally through existing component owners and adapter contracts. A supported backend is an example of a pluggable implementation, **not** a vendor that must be implemented first. Codex CLI and Claude Code CLI are target agents; Codex is now the evidence-selected initial adapter using measured interface, authentication, permission, output and safety evidence. A provider choice must not change the generic workflow.
 
 Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implemented shared contracts, and the M03/M04 fixture-based regression evidence. Engineering milestones and **functional releases are distinct**. An engineering milestone can complete without generating a product release; a release must prove a complete, independently usable journey on real required interfaces. Never call a partial implementation of a milestone an entire milestone PASS.
 
@@ -107,16 +135,39 @@ Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implem
 ### Internal engineering history — not functional releases
 
 - **v0.1.0:** requirements, architecture and versioned shared-contract checkpoint (G0/G1).
-- **v0.2.0:** fixture-based Chromium/Fastify walking skeleton, connection and negative-path acceptance (G2/G3 within documented fixture scope). PR #1 proposes integrating that code into private main. It is **not** an MVP, public distribution, or working real-agent product. Preserve its commit and test evidence; this roadmap amendment neither merges PR #1 nor creates a tag or GitHub Release.
+- **v0.2.0:** fixture-based Chromium/Fastify walking skeleton, connection and negative-path acceptance (G2/G3 within documented fixture scope). PR #1 integrated that code into private main (55520f5a; PR #2 at 819285d8). It is **not** an MVP, public distribution, or working real-agent product. Preserve its commit and test evidence; no tag or GitHub Release has been created.
 - The older component-per-version schedule is retained below **only as superseded historical planning**. Its v0.3.0–v1.0.0 allocations are not current release obligations or the current implementation order.
 
-### First functional MVP — provisional v0.3.0
+### First functional MVP — v0.3.0
 
 **User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, explicitly pair the extension and daemon, register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
 
 **Required minimal real slices:** C01/C11 Chrome interaction and side panel; C02 paired loopback; C03 project identity and grants; C04 capability-aware registration of one selected agent; C05 generic coordinator; C06 shared safe process host and one real driver; C07 prompt provenance and basic Git observation; C08 immutable final-text snapshot and return selection; C09 minimum durable intent/event/outcome/recovery records. C10 remains independently account-gated. This does **not** require a second agent, a general marketplace, broad file/report search, multiple artifact shipment, attachments, advanced session management, or native ChatGPT MCP.
 
 **Security prerequisite:** Real execution requires actual principal/project authorization, verified CLI identity, constrained invocation, bounded output, and honest Windows process/file containment. shell=false, cwd, windowsHide, or Job Objects alone do **not** prove prevention of writes outside the project. Where the required containment cannot be demonstrated, unsafe mutating acceptance is blocked, not reported OS_ENFORCED. No test-only fixture token, fake driver, fixture DOM, or injected test origin may satisfy the real MVP journey.
+
+### v0.3.0 security allocation - Global Planner SW-098-R1
+
+The preceding security prerequisite remains binding. REQ-013 requires scoped
+least-privilege operations, validated arguments and per-project grants; it does
+not assert unconditional OS confinement. Project-description section 10 explicitly
+requires a separate tested design for any strict OS-enforcement claim.
+ARCHITECTURE's Safety prerequisite blocks unsafe mutation where intended write
+restriction is unproven; its Trust/process/filesystem boundaries require honest
+effective-tier reporting. These conditions remain in force.
+
+The accepted first-MVP CLI operating mode is explicitly consented trusted local
+inspection and proposal generation, NOT_ISOLATED, with normal OS file/network
+access possible. Logical operation bounds are not OS confinement. Applying and
+committing proposals are separate reviewed daemon transactions with independent
+grants; a proposal or trusted consent cannot authorize them. No unconfined
+model-generated-source execution or production TEST is accepted. Thus no binding
+unconditional security requirement prohibits this allocated operating mode; strict
+containment has not been satisfied or waived. Production TEST is not a minimal
+v0.3.0 deliverable, stays DISABLED/NOT_VERIFIED and requires its separate strict
+isolation qualification before any future enablement. Historical failures remain.
+Claude Code onboarding, broad custom CLI onboarding, general artifact discovery
+and native ChatGPT MCP remain preserved future requirements.
 
 ### MVP implementation batches — one version, not six releases
 
@@ -158,7 +209,7 @@ Do not assign later versions merely to fill a schedule. Each functional release 
 
 ### Privacy and integration
 
-Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 remains an open, independent private v0.2.0 code-integration review; this planning change does not merge, modify or bypass it.
+Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 is merged into private main; that merge does not authorize a tag, release, publication or visibility change.
 
 
 ## Historical component-per-version plan (superseded for scheduling; retained intact)
@@ -167,7 +218,7 @@ The following original release allocations record the earlier component-by-compo
 
 ## Versioned delivery plan — historical
 
-This section establishes the binding version mapping for Switchyard's milestones (M00–M16).
+This section establishes the binding version mapping for my-centcom's milestones (M00–M16).
 These are planned target delivery versions, not shipped releases. No publication, push, tag,
 or deployment is authorized without separate explicit authorization.
 
@@ -209,9 +260,9 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 - **Features out of scope:** Application source implementation, runtime daemon execution, browser extension UI, walking skeleton, mock/fake drivers.
 - **Major dependencies:** Installed development toolchain; `my-dev-kit-orchestrator` v1.7.0.
 - **Required implementation batches:**
-  - `B01 — Project foundation and requirements baseline, M00` (Completed; Gate G0 PASS substantiated).
-  - `B02 — Bounded external interface feasibility experiments, M01` (Feasibility closure and Chromium transport verification completed; Batch B02).
-  - `B03 — Architecture and cross-component contract freeze, M02` (Completed under SW-004 and audited/closed under SW-005; Gate G1 PASS).
+  - `B01 — Project foundation and requirements baseline, M00`.
+  - `B02 — Bounded external interface feasibility experiments, M01`.
+  - `B03 — Architecture and cross-component contract freeze, M02`.
 - **Acceptance gate:** Gate G0 (`REQUIREMENTS_BASELINED`) and Gate G1 (`CONTRACTS_FROZEN`).
 - **Expected verification evidence:** Project reports `SW-000-bootstrap.txt`, `SW-000-readiness.txt`, `SW-000B-g0-review.txt`, `SW-001-versioned-foundation.txt`, M01 probe logs/reports, contract package type definitions and test suite receipts.
 - **Relationship to previous and next versions:** Baseline foundation (no previous version); provides prerequisite contracts and platform feasibility evidence required for v0.2.0 walking skeleton.
@@ -319,7 +370,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 ### v0.7.0 — Required production composition
 
-- **Version goal:** Assemble all required Switchyard components (C01–C09, C11) into a fully integrated production composition without test stubs in the primary dispatch-to-return path.
+- **Version goal:** Assemble all required my-centcom components (C01–C09, C11) into a fully integrated production composition without test stubs in the primary dispatch-to-return path.
 - **Included milestones:** M13.
 - **Features in scope:**
   - Unified Fastify daemon bootstrap assembling all transports, services, and drivers.
@@ -337,7 +388,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 ### v0.8.0 — Real platform acceptance
 
-- **Version goal:** Validate Switchyard against actual Windows 11 host invariants, real Chrome browser updates, real installed CLI tools, and strict security containment policies.
+- **Version goal:** Validate my-centcom against actual Windows 11 host invariants, real Chrome browser updates, real installed CLI tools, and strict security containment policies.
 - **Included milestones:** M14.
 - **Features in scope:**
   - Long-running daemon stability on Windows.
@@ -402,7 +453,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 
 **Required work**
 
-1. Verify the intended Switchyard repository root, actual remote, branch,
+1. Verify the intended my-centcom repository root, actual remote, branch,
    HEAD, worktree changes and whether any code or tests already exist.
 2. Identify established owners and extension points; avoid parallel scaffolds.
 3. Verify supported commands for Node.js, package manager, Git, Chrome,
@@ -518,24 +569,25 @@ with no unexplained wiring bypass. This does not prove any real CLI behavior.
 **Gate G3 — CRITICAL_VERTICAL_CONNECTIONS_VERIFIED:** contract-positive and
 negative paths pass; error and cancellation semantics are demonstrated.
 
-**M04 progress (SW-007, observed evidence; not an acceptance decision)**
+**Historical M04 fixture status (v0.2.0)**
 
-- Verified with permanent tests: K01, K02, K03, K05, K07, K08 and the M03/M04 result projection K11 (fixture only).
-- Coordinator: synchronous in-memory idempotency reservation, FAILED/UNKNOWN/CANCELLED classification, in-memory test-scoped cancellation with race indicator.
-- HTTP: full error-status mapping, sanitized `INTERNAL_ERROR`, untrusted-Origin rejection, request correlation.
-- Extension: explicit preview before dispatch, SHA-256 selection fingerprint, probe-page-only sender validation, canonical loopback daemon URL, strict response correlation.
-- SW-008 corrections (observed evidence; not an acceptance decision): read-only `GET_CONTEXT` evidence request and selected return shape verified against a deterministic in-memory fixture source (no plugin driver, no run state, no real project file, no durable artifact service); a test-only "Prepare Return" produces `ReturnCargoV1` as prepared data only and performs no composer insertion or submission (K12 untouched).
-- SW-008: canceled pending dispatch verified through a test-scoped pre-launch hook (CREATED -> QUEUED -> CANCEL_REQUESTED -> CANCELLED, driver never invoked); confirmed cancellation now has its own `CANCELLED` error code (HTTP 409) instead of `NATIVE_CLI_FAILURE`; Origin policy is fail-closed (no configured exact origins rejects every present Origin).
-- Still not covered: a public cancellation workflow and production process-tree cancellation (M05/M06). Cancellation is exercised at the coordinator and HTTP-adapter level only.
-- SW-009 independent audit (observed evidence at that time; recommendation only, Global Planner owns acceptance): build, typecheck, `npm test` (78 node-runner + 23 contracts-package = 101 unique tests; the 22 vertical tests are part of the 78) and `npm run test:vertical` (22) were re-run with exit code 0 and 0 failures/skips. Recorded in `.switchyard-dev/reports/SW-009-*.txt`. SW-009 findings: (1) no test selected an unknown or unlisted artifact — **RESOLVED by SW-010** (see below); (2) Origin-gate rejections surface in the extension as `MALFORMED_RESPONSE` (HTTP 403 with a placeholder correlation id) — still open as a future UX correction; no v0.2.0 acceptance behavior depends on the label.
-- SW-010 gap closure (observed evidence; resolves the SW-009 artifact-selection finding): `tests/contracts/m04-evidence.test.mjs` S01–S05 exercise valid, unknown, excluded and forged artifact identities and tampered selected content (S02: daemon fails closed with `INTERNAL_ERROR` / `SELECTED_ARTIFACT_UNDECLARED` and no content; S03: excluded artifact absent from response and selection fails provenance; S04: forged id with a well-formed digest rejected, real id with forged digest rejected; S05: tampered content rejected and not returned). Browser tampering coverage was added to `tests/vertical/m04-evidence-browser.test.mjs` X5 (`forged-selection-id`, `excluded-selection-id` -> `SELECTION_PROVENANCE_INVALID`; Prepare Return yields `EVIDENCE_REQUIRED`, no cargo, no composer insertion). No production defect was found. Baseline after SW-010 and re-verified by SW-011 at `77dab0c`: `npm test` = 83 node-runner (including the 22 vertical) + 23 contracts-package = **106 unique tests, 0 failures, 0 skips**; `npm run test:vertical` = 22 (a subset, not additive).
-- SW-012 Stage 5 readiness audit (observed evidence; verdict NEEDS_CORRECTION; superseded by the SW-015 rerun for the corrected candidate): findings were (1) the default daemon entry silently did nothing under a path containing spaces, (2) `npm audit` high advisory GHSA-mrhx-c7xc-m3w5 against Zod 3.x, (3) no tests for oversized request bodies, loopback-only binding or malformed JSON.
-- SW-013 corrections (observed evidence; not a Stage 5 verdict): `apps/daemon/src/bootstrap/main.ts` now detects direct execution by comparing canonical filesystem paths; Zod pinned to 4.6.7 across the three workspaces (root and nested lockfiles aligned; only `z.record(z.unknown())` changed to `z.record(z.string(), z.unknown())`; schema version 1 unchanged); Fastify `bodyLimit` of 65536 bytes with HTTP 413 for larger bodies; new tests `tests/contracts/m04-windows-entry.test.mjs` (W01-W08, 5 test cases, real child processes including a project-local path with spaces) and `tests/contracts/m04-http-readiness.test.mjs` (H01-H12, real Fastify routing, loopback binding, 413, malformed JSON, no authorization or driver call after rejected input). Total 123 unique tests. Zod 4 compatibility is evidenced by the 23 contracts tests and the M03/M04 suites passing unchanged; no differential Zod 3 versus Zod 4 comparison was run.
-- SW-015 Stage 5 rerun (observed evidence): clean export of `7d1d5c4` in a directory containing spaces; `npm ci`, typecheck, build, `npm test` (123 unique: 100 node-runner including 22 Chromium + 23 contracts), `npm run test:vertical` (22) all exit 0 with 0 failures/skips; `npm audit` 0 vulnerabilities; Windows smoke tests passed; CI, CodeQL and lab validation NOT_APPLICABLE or not executed; Linux/macOS NOT_VERIFIED. Verdict PASS_READY_FOR_RELEASE_PREP (not publish-ready).
-- Acknowledged limitations of the internal fixture candidate (Global Planner, not production exceptions): RISK-V020-01 any local 127.0.0.1 port accepted as daemon destination; RISK-V020-02 hard-coded fixture test token; RISK-V020-03 response-size check after buffering. See `docs/releases/v0.2.0.md`.
-- Transient observation: vertical test B11 (concurrent identical dispatch) failed once on the first full run after the Zod migration and did not recur in the subsequent runs that included the vertical suite. The cause is not established and the history is retained; it is not an open defect without new evidence, but flake risk is to be re-checked during the next Stage 5 audit.
-- Gate G3 acceptance: accepted PASS by the Global Planner for the bounded fixture-based M04 scope (SW-010 record); it does not extend to K04, K06, K09, K10, K12, real CLI execution, production pairing, OS-enforced sandboxing, process-tree cancellation or signed-in ChatGPT behavior.
-- Still unimplemented: K04 (native MCP), K06 (durable SQLite run-intent reservation), K09 (artifact discovery), K10 (durable snapshots), K12 (composer insertion). Fixture tests do not establish ChatGPT Web DOM compatibility.
+- Gate G3 was accepted by the Global Planner for the bounded fixture-based
+  K01/K02/K03/K05/K07/K08 and result-projection K11 paths. Preview, correlation,
+  read-only fixture evidence and pre-launch cancellation were verified; they
+  did not establish production pairing, durable services or real CLI execution.
+- The corrected historical candidate `7d1d5c4` passed 123 unique automated
+  cases with no failures or skips, Windows smokes and a zero-vulnerability
+  dependency audit. Hosted CI and Linux/macOS were not qualified by that record.
+- Its acknowledged fixture limitations remain RISK-V020-01 (local-port
+  destination breadth), RISK-V020-02 (fixture token) and RISK-V020-03 (response
+  size checked after buffering); see `docs/releases/v0.2.0.md`.
+- Native MCP, durable intent/artifact services, composer insertion, real-agent
+  and signed-in ChatGPT behavior were outside this historical acceptance.
+  The current v0.3.0 minimum scope is stated at the top of this roadmap.
+- Detailed audit/correction receipts remain in unchanged historical changelog entries,
+  historical SW-007 through SW-015 reports and Git history. A transient
+  concurrency failure without an established cause remains historical risk;
+  the roadmap records goals and high-level status rather than task execution.
 
 ## M05 — Durable local service and authorization
 
@@ -562,7 +614,7 @@ behavior tests **and** exchange real committed records along a bounded run.
 
 ## M06 — General CLI plugin registry and command execution
 
-**Goal:** allow a trusted user-installed CLI without editing Switchyard Core.
+**Goal:** allow a trusted user-installed CLI without editing my-centcom Core.
 
 **Required work**
 
@@ -623,7 +675,7 @@ retrieved, identified and kept distinct from guessed agent prose.
    cancellation, native IDs, error classification and run correlation.
 4. Add capability-based fallback for bounded noninteractive executions where
    verified; do not scrape the interactive rendered console for final truth.
-5. Associate actual changed files and reports with the Switchyard run.
+5. Associate actual changed files and reports with the my-centcom run.
 
 **Tests:** real Codex disposable-project task; exact prompt, one captured
 final answer, script-created report, canceled run, invalid/fragmented event,
@@ -773,7 +825,7 @@ satisfy real platform acceptance.
 2. Equivalent real Claude Code CLI journey.
 3. Find the latest relevant report by project/topic without giving an exact
    file path; retrieve exact content and freshness evidence.
-4. Register a trusted non-agent CLI plugin without modifying Switchyard Core,
+4. Register a trusted non-agent CLI plugin without modifying my-centcom Core,
    authorize it and collect its normalized output.
 5. Publish a selected ChatGPT planning decision to project context and verify
    a later agent task references the correct version.
@@ -850,13 +902,13 @@ silently inventing new requirements.
 
 **Task ID:** `SW-000-PREFLIGHT-V3`.
 
-- **Goal:** read-only baseline of the actual intended Switchyard repository,
+- **Goal:** read-only baseline of the actual intended my-centcom repository,
   Git identity, existing owners, installed CLI versions, available structured
   interfaces, and missing ChatGPT account/platform evidence.
 - **Repository:** discovery target; the previously proposed
   `C:\Users\daile\Projects\switchyard` is not verified to exist.
 - **Allowed changes:** only a preflight evidence report inside the confirmed
-  Switchyard project once its location is verified.
+  my-centcom project once its location is verified.
 - **Forbidden:** initializing unknown repositories, editing source, changing
   global Claude/Codex settings, browser/registry installs, package installs,
   reading credentials, unrelated project changes, commits, pushes and releases.
@@ -876,7 +928,7 @@ independently when authorized, but unavailable native MCP tools must not be
 replaced with unauthorized automation or described as working.
 
 `my-dev-kit-orchestrator` is a structural precedent for versioned roadmap and
-project-document organization. This file does not claim that Switchyard is
+project-document organization. This file does not claim that my-centcom is
 implemented within that repository or inherits its release status.
 
 ### References
@@ -888,3 +940,69 @@ implemented within that repository or inherits its release status.
   and evidence model.
 - [my-dev-kit-orchestrator roadmap](https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/docs/ROADMAP.md)
   — documentation structure precedent.
+
+## v0.3.0 user-experience correction — SW-097, Step 3 (2026-11-10)
+
+Source: approved roadmap addendum at 7cb1dfac from
+`docs/sw097-ux-observability`, adapted to local implementation evidence.
+
+Global Planner decision: preserve the current v0.3.0 functional-first B01-B06
+scope and C01-C11/K01-K12 boundaries. The local SW-095 reconciliation and
+SW-096 acceptance evidence record the bounded proposal/apply/commit/return
+journey and live composer insertion. Source is present locally; user attestation
+and instrumented receipts retain their distinct evidence limits. These earlier
+acceptances do not implement or accept SW-097.
+
+Historical problem motivating SW-097 (subsequently implemented; physical acceptance still bounded): The user's attended acceptance exposed a material operating gap: too many
+ordered internal actions appear as ordinary UI steps, the daemon is opaque,
+"Show diagnostics" cannot toggle closed, and there is no "Copy diagnostics"
+control. Earlier capture can alter indentation or backslashes. These are
+product usability/observability correctness issues, not reasons to weaken
+authorization or claim production TEST readiness.
+
+**One cohesive Step 3 correction batch (SW-097), not separate mini-releases:**
+
+1. Back-end evidence: reuse existing C05/C06/C07/C09 events and C02
+   authenticated connection to expose daemon health, active CLI, progress,
+   tool calls, errors, process stream diagnostics and durable cursor replay.
+   Use authenticated push updates and bounded catch-up, not continuous
+   polling or an unauthenticated/raw command console.
+2. Front-end simplification: C01/C11 normal view offers project, agent,
+   editable task and one Run task button. Internal bootstrap, operation
+   selection, grant plumbing, evidence retrieval and recovery are automated
+   whenever safe. Ask only for real trust, APPLY and COMMIT approvals.
+   Keep protocol/diagnostic controls in Advanced.
+3. Diagnostics usability fixes: "Show diagnostics" changes to "Hide
+   diagnostics" when expanded and can close/reopen repeatedly without
+   losing the task, result or event history. Provide a separate, readily
+   visible "Copy diagnostics" action that copies safely redacted useful
+   daemon/CLI/MCP/Git/status/error evidence, including honest offline state
+   and clipboard failure feedback.
+4. Capture fidelity: verify editable source preview and exact bounded
+   dispatch bytes for whitespace, tabs, backslashes, code fences and Unicode.
+   Reject or explain mismatch; do not confuse successful Insert Draft with
+   accurate original capture.
+5. Integrated acceptance: tests across daemon, actual compiled extension,
+   cursor replay, duplicate/restart, changing task and browser tab, refusal,
+   privacy/redaction, UI toggling and diagnostic copy. Attended physical
+   Chrome acceptance must demonstrate both minimal-click normal workflow and
+   inspectable live backend evidence. Distinguish user attestation from
+   instrumented observation.
+
+**Batch acceptance:** an ordinary user can run a task without acting as
+the daemon operator; see exactly what is working and why it is waiting;
+toggle diagnostics on and off; copy a safe diagnostic snapshot without
+searching local files; approve real consequences contextually; return the
+result without re-pairing or manual Git commands. No false progress, no
+auto-submit, no raw secrets, no unreviewed operation grants, no TEST bypass.
+
+**Workflow discipline:** implementation, completeness review, readiness, release preparation and publication remain separate authorized stages. Historical transition criteria follow.
+On SW-097 accepted evidence, resume Step 4 of
+the Planner-designated version implementation workflow (external process
+reference, not a repository file): hardened documentation update
+AND implementation-completeness inspection/audit together, using the actual
+local version branch. Only Step 4 PASS permits the distinct Step 5
+pre-release readiness workflow. This document is a planning amendment, not
+an implementation completion claim or authorization to push, merge, release
+or deploy. Claude Code, broad plugin onboarding and optional native ChatGPT
+MCP are not newly introduced first-MVP prerequisites.

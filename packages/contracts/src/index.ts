@@ -13,3 +13,8 @@ export * from './lifecycle.js';
 export * from './browser.js';
 export * from './context.js';
 export * from './artifacts.js';
+export * from './secure.js';
+export * from './diagnostics.js';
+export * from './automation.js';
+export * from './executionDiagnostics.js';
+export * from './projectRead.js';

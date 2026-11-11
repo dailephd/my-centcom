@@ -1,9 +1,54 @@
-SWITCHYARD
+my-centcom
 MILESTONES AND EXECUTION ROADMAP
+
+v0.3.0 - first MVP
+
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
+
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
+
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
+
+Current milestone/batch status (SW-098; does not reorganize the roadmap):
+M00-M04: accepted historical planning/fixture scopes retained.
+M05: durable/auth minimum implemented; full milestone acceptance not established.
+M06: registry/shared host minimum implemented; general onboarding breadth deferred.
+M07: bounded provenance/read/Git minimum implemented; full search/discovery deferred.
+M08: Codex real proposal accepted in explicitly trusted NOT_ISOLATED mode.
+M09: Claude Code later increment; no current real-driver acceptance claimed.
+M10/M11: physical proposal/apply/commit/unsent return accepted in bounded journeys;
+SW-097/R1 UI implemented; physical capture/reload PASS — USER_ATTESTED (SW-098-R1).
+M12: optional native ChatGPT gateway later/account-gated, NOT_VERIFIED.
+M13-M16: scoped composition/recovery/hardening exists; full G6/G7/G8 and release
+readiness are not established by those minimum slices.
+B01: historical feasibility findings retained; limited trusted mode disposition recorded in SW-098-R1.
+B02: minimum trust/durability implemented and tested.
+B03: one pinned Codex trusted path accepted; strict isolation remains unqualified.
+B04: implemented; physical formatted capture PASS — USER_ATTESTED (SW-098-R1).
+B05: selected immutable text and physical user-approved insertion accepted SW-096.
+B06: bounded MVP evidence accepted for Step 4 closure under SW-098-R1;
+Full-system gates are not established by minimum implementation slices.
 
 Document: milestones.txt
 Revision: 2026-11-04
-Status: PLANNED; no implementation milestone is verified complete
+Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->
                 real components in dependency order -> system and user acceptance
@@ -58,7 +103,7 @@ Status: NOT_STARTED.
 Gate: G0 REQUIREMENTS_BASELINED.
 
 Actions:
-- Verify the intended Switchyard repository root, remote, branch, HEAD, worktree
+- Verify the intended my-centcom repository root, remote, branch, HEAD, worktree
   condition and whether any implementation already exists.
 - Inspect actual supported Windows, Chrome, Node.js, Claude and Codex versions.
 - Confirm project roots and local artifact hygiene policy.
@@ -67,7 +112,7 @@ Actions:
 - Identify existing codeowners and canonical types before proposing new modules.
 
 Outputs:
-- Read-only preflight evidence report inside the verified Switchyard project.
+- Read-only preflight evidence report inside the verified my-centcom project.
 - Requirements-to-acceptance matrix, known risk register, actual tool inventory.
 - Corrected implementation starting point: reuse existing verified code if present.
 
@@ -263,7 +308,7 @@ Implement:
 - Prompt dispatch, turn/session correlation, native event normalization.
 - Approval request routing, cancellation, errors and resumability only where
   actually supported; never depend on rendered terminal scraping.
-- Associate returned results and produced files with Switchyard run identity.
+- Associate returned results and produced files with my-centcom run identity.
 
 Required tests:
 - Real Codex CLI executes safe work inside a disposable project-local fixture.
@@ -463,7 +508,7 @@ count as model-initiated local execution.
 
 Task ID: SW-000-PREFLIGHT-V3
 Type: read-only preflight.
-Allowed actions: inspect verified Switchyard repository and installed tool
+Allowed actions: inspect verified my-centcom repository and installed tool
 versions/help; document actual current state and risks.
 Not authorized: install packages, alter CLI settings, edit source, initialize an
 unverified repo, change browser registry/permissions, push, merge or release.
@@ -477,7 +522,7 @@ provides the bounded preflight template; it is not proof that it ran.
 22. SOURCES AND PLAN RELATIONSHIP
 
 This roadmap adapts my-dev-kit-orchestrator's docs/ROADMAP.md and the greenfield
-documentation generator's roadmap structure to ordered Switchyard milestones.
+documentation generator's roadmap structure to ordered my-centcom milestones.
 The repository does not contain this exact filename.
 
 Reference:
@@ -486,5 +531,5 @@ https://github.com/dailephd/my-dev-kit-orchestrator/blob/main/src/greenfield/boo
 
 Gates and execution discipline:
 software-component-decomposition-workflow-reviewed.txt, revision 2026-10-12
-Detailed Switchyard component/connection contract draft:
+Detailed my-centcom component/connection contract draft:
 switchyard-v3-implementation-plan.txt

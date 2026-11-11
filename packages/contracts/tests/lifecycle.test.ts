@@ -85,6 +85,41 @@ describe('Contracts Run Lifecycle Transition Suite', () => {
     );
   });
 
+  it('SW-032: WAITING_AGENT_APPROVAL -> UNKNOWN is the only added edge; all prior edges are unchanged', () => {
+    assert.equal(isValidLifecycleTransition('WAITING_AGENT_APPROVAL', 'UNKNOWN'), true);
+    const expected: Record<string, string[]> = {
+      CREATED: ['AWAITING_USER_APPROVAL', 'QUEUED', 'CANCELLED'],
+      AWAITING_USER_APPROVAL: ['QUEUED', 'CANCELLED', 'FAILED'],
+      QUEUED: ['STARTING', 'CANCEL_REQUESTED', 'CANCELLED'],
+      STARTING: ['RUNNING', 'CANCEL_REQUESTED', 'FAILED', 'UNKNOWN'],
+      RUNNING: ['WAITING_AGENT_APPROVAL', 'CANCEL_REQUESTED', 'COMPLETED', 'FAILED', 'UNKNOWN'],
+      WAITING_AGENT_APPROVAL: ['RUNNING', 'CANCEL_REQUESTED', 'CANCELLED', 'FAILED', 'UNKNOWN'],
+      CANCEL_REQUESTED: ['CANCELLED', 'COMPLETED', 'FAILED', 'UNKNOWN'],
+      COMPLETED: [],
+      FAILED: [],
+      CANCELLED: [],
+      UNKNOWN: [],
+    };
+    assert.equal(Object.keys(VALID_LIFECYCLE_TRANSITIONS).length, 11);
+    for (const [from, tos] of Object.entries(expected)) {
+      assert.deepEqual(
+        [...VALID_LIFECYCLE_TRANSITIONS[from as RunLifecycleState]].sort(),
+        [...tos].sort(),
+        from
+      );
+    }
+    // Restart recovery never reaches a runnable or successful state from an uncertain one.
+    for (const from of ['STARTING', 'RUNNING', 'WAITING_AGENT_APPROVAL', 'CANCEL_REQUESTED'] as const) {
+      assert.equal(isValidLifecycleTransition(from, 'QUEUED'), false);
+      assert.equal(isValidLifecycleTransition(from, 'UNKNOWN'), true);
+    }
+    // Terminal states stay immutable.
+    for (const t of ['COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'] as const) {
+      assert.equal(isTerminalLifecycleState(t), true);
+      assert.equal(isValidLifecycleTransition(t, 'UNKNOWN'), false);
+    }
+  });
+
   it('9. UNKNOWN outcomes cannot be interpreted as successful completion', () => {
     const unknownState: RunLifecycleState = 'UNKNOWN';
     const completedState: RunLifecycleState = 'COMPLETED';

@@ -1,0 +1,345 @@
+name: Release CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/v0.3.0, release/v0.3.0]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-release:
+    name: Windows portable validation (native acceptance separate)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh -NoProfile -NonInteractive -File {0}
+    env:
+      TEMP: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/tmp
+      TMP: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/tmp
+      npm_config_cache: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/npm-cache
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.switchyard-dev/tools/browsers
+      DOTNET_CLI_HOME: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/dotnet
+      APPDATA: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/appdata
+      LOCALAPPDATA: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/localappdata
+      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/node-tools
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Identity and contained directories
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force $env:TEMP, $env:DOTNET_CLI_HOME, $env:RUNNER_TOOL_CACHE, .switchyard-dev/cache/release-ci/evidence | Out-Null
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate identity unavailable' }
+          $expected = $env:GITHUB_SHA
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $event = Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+            $expected = $event.pull_request.head.sha
+            if ($event.pull_request.base.ref -ne 'main') { throw 'Unexpected PR base' }
+          }
+          if ($head -ne $expected) { throw 'Candidate identity mismatch' }
+          "HEAD=$head; EXPECTED=$expected; EVENT_SHA=$env:GITHUB_SHA; EVENT=$env:GITHUB_EVENT_NAME; REF=$env:GITHUB_REF; OS=$([Environment]::OSVersion.Version)" | Tee-Object .switchyard-dev/cache/release-ci/evidence/identity.log
+          if (git status --porcelain) { throw 'Checkout is not clean' }
+      - name: Set up pinned application Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      # SW087 archive provenance, not npm resolution: preserve the source-pinned
+      # complete SDK tree. Never invoke its install scripts or real-model tests.
+      - name: Provision pinned Windows test prerequisites
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fetch-Verified($url, $file, $sha) {
+            Invoke-WebRequest -Uri $url -OutFile $file
+            if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant() -ne $sha) { throw "Archive integrity failed: $url" }
+          }
+          $downloads = '.switchyard-dev/cache/release-ci/downloads'
+          $tools = '.switchyard-dev/tools/sw087'
+          New-Item -ItemType Directory -Force $downloads, "$tools/sdk", "$tools/sdk/package/node_modules" | Out-Null
+          Fetch-Verified 'https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip' "$downloads/node.zip" '158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541'
+          Expand-Archive -LiteralPath "$downloads/node.zip" -DestinationPath $tools
+          Fetch-Verified 'https://registry.npmjs.org/@microsoft/mxc-sdk/-/mxc-sdk-1.0.1.tgz' "$downloads/package-0.tgz" '416d9607c9d4652395d95c3d9c5f5605f1f2f845da1a63228bee41b7392cef49'
+          New-Item -ItemType Directory -Force "$tools/sdk" | Out-Null
+          tar -xzf "$downloads/package-0.tgz" -C "$tools/sdk"
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/koffi/-/koffi-3.2.1.tgz' "$downloads/package-1.tgz" '9da0daf695cfdabcdcb36f3e4d1e26456522d6c4efb53f114f83474cd5d35373'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/koffi" | Out-Null
+          tar -xzf "$downloads/package-1.tgz" -C "$tools/sdk/package/node_modules/koffi" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.2.1.tgz' "$downloads/package-2.tgz" '53254aaefc38c53013793d915f557883412d297112898cac29f0cf81089cdd27'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/@koromix/koffi-win32-x64" | Out-Null
+          tar -xzf "$downloads/package-2.tgz" -C "$tools/sdk/package/node_modules/@koromix/koffi-win32-x64" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/semver/-/semver-7.7.4.tgz' "$downloads/package-3.tgz" '09267ad08cfe300e6790c9b8dc3db079103b4700cc465a67779b15662fe9418c'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/semver" | Out-Null
+          tar -xzf "$downloads/package-3.tgz" -C "$tools/sdk/package/node_modules/semver" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/node-pty/-/node-pty-1.1.0.tgz' "$downloads/package-4.tgz" 'c7517f19083ddcb05f276904680eb2b11a6b5ecab778b8e4e5685a6d645b3f60'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/node-pty" | Out-Null
+          tar -xzf "$downloads/package-4.tgz" -C "$tools/sdk/package/node_modules/node-pty" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/node-addon-api/-/node-addon-api-7.1.0.tgz' "$downloads/package-5.tgz" '8e621f150678b183225c394c0faca7338396eb4fa620b447b88995f8990af522'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/node-addon-api" | Out-Null
+          tar -xzf "$downloads/package-5.tgz" -C "$tools/sdk/package/node_modules/node-addon-api" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1194/chromium-win64.zip' "$downloads/chromium.zip" 'bc65aed7bded748e267bd4d5d21f19459fa6e47464370a923fb6d87ebb22d7fb'
+          Expand-Archive -LiteralPath "$downloads/chromium.zip" -DestinationPath "$env:PLAYWRIGHT_BROWSERS_PATH/chromium-1194"
+          # M03 uses the existing project-local driver paired with Chromium1194.
+          # Root application dependency versions and lockfiles remain unchanged.
+          Fetch-Verified 'https://registry.npmjs.org/playwright/-/playwright-1.56.1.tgz' "$downloads/playwright-1.56.1.tgz" '44a9a01530963e82abd651b8b546897d0e594ca1801d72e5bbddfd7d35509c62'
+          Fetch-Verified 'https://registry.npmjs.org/playwright-core/-/playwright-core-1.56.1.tgz' "$downloads/playwright-core-1.56.1.tgz" 'fa648e5442796d4160c68dcfc3914ed5224f147852264993e6376e29f0228238'
+          foreach ($package in @('playwright', 'playwright-core')) {
+            $destination = ".switchyard-dev/tools/playwright/node_modules/$package"
+            New-Item -ItemType Directory -Force $destination | Out-Null
+            tar -xzf "$downloads/$package-1.56.1.tgz" -C $destination --strip-components=1
+            if ($LASTEXITCODE -ne 0) { throw 'Matched browser driver extraction failed' }
+          }
+          $matchedDriver = Get-Content -Raw -LiteralPath '.switchyard-dev/tools/playwright/node_modules/playwright/package.json' | ConvertFrom-Json
+          $matchedCore = Get-Content -Raw -LiteralPath '.switchyard-dev/tools/playwright/node_modules/playwright-core/package.json' | ConvertFrom-Json
+          $matchedBrowsers = Get-Content -Raw -LiteralPath '.switchyard-dev/tools/playwright/node_modules/playwright-core/browsers.json' | ConvertFrom-Json
+          $matchedChromium = $matchedBrowsers.browsers | Where-Object { $_.name -eq 'chromium' }
+          if ($matchedDriver.version -ne '1.56.1' -or $matchedCore.version -ne '1.56.1' -or $matchedChromium.revision -ne '1194') { throw 'M03 browser pair provisioning mismatch' }
+          # SW053's non-inference integrity/refusal tests inspect this exact
+          # public binary. Empty task-local account state; opt-in CLI runs stay off.
+          Fetch-Verified 'https://registry.npmjs.org/@openai/codex/-/codex-0.167.0-win32-x64.tgz' "$downloads/codex.tgz" '075304c882f6618eb73037bdd1164f942516f214108540bdbb9130eff4ab1e08'
+          New-Item -ItemType Directory -Force "$downloads/codex", $env:LOCALAPPDATA | Out-Null
+          tar -xzf "$downloads/codex.tgz" -C "$downloads/codex"
+          if ($LASTEXITCODE -ne 0) { throw 'Codex archive extraction failed' }
+          $codexSource = "$downloads/codex/package/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+          if ((Get-FileHash -Algorithm SHA256 $codexSource).Hash.ToLowerInvariant() -ne 'edfdd48f8b458af0906e507b4cb05217b326c3d6e515e9f024e05e3b8d650f70') { throw 'Codex executable integrity failed' }
+          $codexBin = "$env:APPDATA/npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin"
+          New-Item -ItemType Directory -Force $codexBin | Out-Null
+          Copy-Item -LiteralPath $codexSource -Destination "$codexBin/codex.exe"
+          # Existing tests deliberately require task-ownership markers and log
+          # parents. Provision empty fixture roots, never historical evidence.
+          foreach ($n in 31..64) {
+            $id = 'sw{0:d3}' -f $n
+            $dir = ".switchyard-dev/cache/$id"
+            New-Item -ItemType Directory -Force "$dir/logs" | Out-Null
+            Set-Content -LiteralPath "$dir/.$id-owner" -Value 'release-ci disposable fixtures'
+          }
+          New-Item -ItemType Directory -Force .switchyard-dev/cache/sw033-b02, .switchyard-dev/cache/sw088 | Out-Null
+          Set-Content .switchyard-dev/cache/sw033-b02/.sw033-owner 'release-ci disposable fixtures'
+          foreach ($id in 'sw038', 'sw040') {
+            New-Item -ItemType Directory -Force ".switchyard-data/$id" | Out-Null
+            Set-Content -LiteralPath ".switchyard-data/$id/.$id-owner" -Value 'release-ci disposable fixtures'
+          }
+      - name: Clean dependency installation
+        run: |
+          npm ci 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/npm-ci.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck
+        run: |
+          # Consumers resolve contracts through its declared dist exports. A
+          # fresh checkout must build that dependency before --noEmit checks.
+          npm run build --workspace=packages/contracts 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/contracts-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run typecheck 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/typecheck.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build
+        run: |
+          npm run build 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --input-type=module -e "import {verifyMxcRuntime} from './apps/daemon/dist/runtime/mxcIntegrity.js'; import fs from 'node:fs'; console.log(verifyMxcRuntime(fs.realpathSync.native('.')));"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Read-only capability probes plus disposable ACL targets: preserve the
+          # actual host refusal without weakening the canonical security gates.
+          @'
+          import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
+          import {execFileSync} from 'node:child_process'; import {pathToFileURL} from 'node:url';
+          const root=fs.realpathSync.native('.'), base=path.join(root,'.switchyard-dev/cache/release-ci/host-probe');
+          fs.mkdirSync(base,{recursive:true});
+          const source=fs.readFileSync(path.join(root,'apps/daemon/src/bootstrap/privateDataRoot.ts'),'utf8');
+          const begin=source.indexOf('const PS_SCRIPT = `')+'const PS_SCRIPT = `'.length;
+          const script=Function('return `'+source.slice(begin,source.indexOf('`;',begin))+'`;')();
+          const ps=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');
+          const observations=[];
+          for(const nativeModules of [false,true]) {
+            const dir=path.join(base,nativeModules?'native-modules':'inherited-modules'); fs.mkdirSync(dir);
+            const env={...process.env,MC_OP:'init',MC_PATH:dir,MC_PATHS:dir};
+            if(nativeModules) env.PSModulePath=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/Modules');
+            try {
+              const output=execFileSync(ps,['-NoProfile','-NonInteractive','-Command',script],{env,windowsHide:true,shell:false,encoding:'utf8',timeout:30000,maxBuffer:65536});
+              observations.push({nativeModules,output:JSON.parse(output.trim())});
+            } catch(e) {observations.push({nativeModules,code:e.code,status:e.status,signal:e.signal,error:String(e.stderr??e.message).slice(0,5000)});}
+          }
+          const {verifyMxcRuntime}=await import(pathToFileURL(path.join(root,'apps/daemon/dist/runtime/mxcIntegrity.js')));
+          const {TEST_PROFILES}=await import(pathToFileURL(path.join(root,'apps/daemon/dist/runtime/testProfiles.js')));
+          const runtime=verifyMxcRuntime(root),sdk=await import(pathToFileURL(runtime.sdk));
+          const ws=path.join(base,'workspace'),temp=path.join(base,'temp'); fs.mkdirSync(ws); fs.mkdirSync(temp); fs.mkdirSync(path.join(ws,'.git'));
+          const profile=TEST_PROFILES['node-test-v1'];
+          const request={command:`"${runtime.node}" ${profile.args.join(' ')}`,containment:{type:'processcontainer',config:{capabilities:[]}},filesystem:{readonlyPaths:[runtime.node,ws],readwritePaths:[temp],deniedPaths:[path.join(ws,'.git')],clearPolicyOnExit:true},network:{egress:{default:'deny'},ingress:{default:'deny',hostLoopback:'deny'}},ui:{disable:false,clipboard:'none',allowInputInjection:false},workingDirectory:ws,timeoutMs:profile.timeoutMs,environment:{SystemRoot:process.env.SystemRoot,LOCALAPPDATA:temp,TEMP:temp,TMP:temp,CENTCOM_TEST_OUTPUT:temp},inheritDefaultEnvironment:false};
+          const probe=sdk.probe(request);
+          const platformScript=String.raw`$ErrorActionPreference='Stop';$u=[System.Security.Principal.WindowsIdentity]::GetCurrent();$p=New-Object System.Security.Principal.WindowsPrincipal($u);[pscustomobject]@{edition=$PSVersionTable.PSEdition;version=$PSVersionTable.PSVersion.ToString();sid=$u.User.Value;administrator=$p.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator);modulePath=$env:PSModulePath;aclModule=(Get-Command Get-Acl).Source;cimModule=(Get-Command Get-CimInstance).Source;volume=([System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($env:TEMP))).DriveFormat}|ConvertTo-Json -Compress`;
+          const platform=JSON.parse(execFileSync(ps,['-NoProfile','-NonInteractive','-Command',platformScript],{env:{...process.env,PSModulePath:path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/Modules')},windowsHide:true,shell:false,encoding:'utf8',timeout:30000,maxBuffer:65536}));
+          console.log(JSON.stringify({os:os.release(),node:process.version,modulePath:process.env.PSModulePath,platform,acl:observations,mxc:probe,error:probe.error?{name:probe.error.name,message:probe.error.message,code:probe.error.code}:null},null,2));
+          '@ | Set-Content -Encoding utf8 .switchyard-dev/cache/release-ci/host-capability-probe.mjs
+          & .switchyard-dev/tools/sw087/node-v24.21.0-win-x64/node.exe .switchyard-dev/cache/release-ci/host-capability-probe.mjs 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/host-prerequisites.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Portable hosted regression and explicit native coverage
+        run: |
+          @'
+          import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto'; import {spawnSync} from 'node:child_process';
+          // Whole-file ownership includes dynamic cases/setup hooks. Hash pins force an
+          // explicit coverage review for every added/changed case, not just new files.
+          const inventory = [
+            ["packages/contracts/tests/compatibility.test.ts","PORTABLE_HOSTED","3c1aa252f75826b342ee3a0eab87b11855c7ea4aa34a3b18b3d256dfaeea391a","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["packages/contracts/tests/lifecycle.test.ts","PORTABLE_HOSTED","e14971c8918b88df8d3e45c16413148f2ca47c055a4cd57234e4c13dfd98f904","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["packages/contracts/tests/schemas.test.ts","PORTABLE_HOSTED","09c9aba30dea2473f3b8dc790a0b668dba22eb4ad63a9ac9b0caa9ef7cbb3103","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-approval-cancel.test.mjs","PORTABLE_HOSTED","31041d94427958ba02e9ad9347cdccf9d5c78aef9805903674476d6b5cfbe1c0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-control-boundary.test.mjs","PORTABLE_HOSTED","b2bcfe1c5faac743dc9f61d86074741a6fe917f85ce505dc042a6d0656cb3af5","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-ledger.test.mjs","PORTABLE_HOSTED","c10ebc5fbecde88031528bf91a3f52b10e9901088a10905b2f25716589834c04","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-multiwriter.test.mjs","PORTABLE_HOSTED","149a67db067ce7c7af31d999c73ab8146fcd327b8a5ec3925eedc823a8e5d2af","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-operation-catalog.test.mjs","PORTABLE_HOSTED","1530f3769a1c51c1f22e1f39dedd02119646537e1f6705506063d80019f155dc","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-operator-console.test.mjs","PORTABLE_HOSTED","51ec38b7be309ff2cae4e930f480f8db218f7a32c4e4ee8844cc4d2eb0ee58e6","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-paired-intent.test.mjs","PORTABLE_HOSTED","745f62f8c8dbe9b98aa9cd435e4f242e6c5083db18b50d32f154d5b44a2749a9","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-private-data-root.test.mjs","NATIVE_REQUIRED","a80ba44c3b64cd01613e1a416fa94354983ddacd8d2fc4d023da8f6676147351","native exact DACL/SID/SQLite ACL readback"],
+            ["tests/contracts/b02-production-data-root-boundary.test.mjs","PORTABLE_HOSTED","034a420be0007032cf522769d5e0e2093917c28b9473ae9312fb3268d21308cf","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-secure-startup.test.mjs","PORTABLE_HOSTED","e45da05f08aa2ff1c0141ab861e1a5a3bcc1c6f45c836c8ded4cc43721cd4d30","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-status-post.test.mjs","PORTABLE_HOSTED","de6048cfeca7b4e05c651410268aaf0d756cc401fee93553acfcf20802c29ffa","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b03-capability-registry.test.mjs","PORTABLE_HOSTED","1502f5c2118b54ded4a8de9e2f4fe9d4cd9a45fb18c40320f6e7d69405c1b9fd","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b03-installed-cli-qualification.test.mjs","NATIVE_REQUIRED","50bb09f6d185667a9e8fc525aba1dcf0381495abd0cc37daec807703c743609d","native executable integrity and restricted process host; optional CLI cases retain their own gates"],
+            ["tests/contracts/b03-process-host.test.mjs","NATIVE_REQUIRED","329e3e9193ae64f46d246c614162907be1a769ccb7fb9d822e6fc02b445b7b7c","native process/token lifecycle and executable identity"],
+            ["tests/contracts/b03-restricted-identity.test.mjs","NATIVE_REQUIRED","ca3f95ac06d28c1bc6f9e7f955cb7d1ebf1bf997fe562b6627ada04f1a17333c","native restricted token and denial assertions"],
+            ["tests/contracts/b03-run-execution.test.mjs","NATIVE_REQUIRED","a0d725b3696115cc7ba518fc12ef57baa88b1e80a3495f84788c6459a87ccb2b","native supervised execution and cancellation"],
+            ["tests/contracts/b03-stdin-transport.test.mjs","NATIVE_REQUIRED","7ec8b0edb9fcad9ce7c0429e6bb8f6916a731bdc71d5834c3e4b011abf82fd7c","native supervised process/stdin/descendant lifecycle"],
+            ["tests/contracts/b03-trusted-runtime-env.test.mjs","NATIVE_REQUIRED","ee5c7707eaa628128444974cd39056838f141276ffb96ad041c09b29190bb194","native supervised child environment"],
+            ["tests/contracts/b03-windows-supervisor.test.mjs","NATIVE_REQUIRED","7cd211ac5a6df1dd8b30e2ba2b8d567689fbaee7933dabe04fc444449e0d21c0","native Win32 suspended launch and Job containment"],
+            ["tests/contracts/b04-http-execution-vertical.test.mjs","NATIVE_REQUIRED","1240b8e8768cc2a4953c0def4140eabb09824d43fa10cc73610d44565c1a0c72","native supervised HTTP execution integration"],
+            ["tests/contracts/b04-secure-departure.test.mjs","PORTABLE_HOSTED","62cef475f4c3366754996cefbd343cdb5730bdaddfe6477e4d1eb1af4b8affed","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b05-selected-return.test.mjs","PORTABLE_HOSTED","a1d0dbbf410b0b70204370fbde96d4bbdbcecd498194e39affcccbed610b4c45","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b06-provisioned-execution.test.mjs","NATIVE_REQUIRED","b36e4c84c9bc22a494b7be99664c110c387d3a986bba37063cb653df5762ce96","native token/ACL provisioning and Job execution"],
+            ["tests/contracts/b07-observability.test.mjs","PORTABLE_HOSTED","b324c5650c3a54465d2e1ed620268214cb4ce3f19505c1a46b7ad13763353922","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b08-integrated-automation.test.mjs","NATIVE_REQUIRED","1bfeb07fc43036fba744f52654245729fd414e0ac98786aef8ff7e630997f823","native DPAPI/Job/installation integration"],
+            ["tests/contracts/b08-setup-install.test.mjs","NATIVE_REQUIRED","69d173060d499419f7f597afad15582dc2a61f821b444f6824ceffd053d7d360","native installation/host lifecycle and Windows integration"],
+            ["tests/contracts/m03-http.test.mjs","PORTABLE_HOSTED","db5035ab31bad7bc863a03089abb227446ef64bce6e643d8db6d04838876da24","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/m04-coordinator.test.mjs","PORTABLE_HOSTED","fe73e2e180ebc62e343506db81ae7a69a360d6656736a52e433643cb325b872d","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/m04-evidence.test.mjs","PORTABLE_HOSTED","921d793a94376d41e05c67c06b2d02085771e6f4c1cb0847e3704d3b6d023cbf","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/m04-http-readiness.test.mjs","PORTABLE_HOSTED","477777cb489978ffaf1d5b15fb31af00c9a07410132b2e7bad3e156267f799b6","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/m04-http.test.mjs","PORTABLE_HOSTED","cf55fb1aaeb9416ea56fa94d83bf65f5c7b0f8e7afb8a963ec9372fb91fcab2a","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/m04-windows-entry.test.mjs","PORTABLE_HOSTED","bade78c2535d5eee517bfe2f229d7b672ff593d6f5f9e5874ed4cabc581512b9","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw067-agent-staging.test.mjs","PORTABLE_HOSTED","4f89fb94b6b6066d37fc3d4638f31400915165e4725989acfc2331edf4c44cd7","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw068-execution-observability.test.mjs","NATIVE_REQUIRED","6335ff3512c1a977fb9e4fd9ed17e88a267c4579e95ccfcab662e6531930a37b","native supervised failure-injection process evidence"],
+            ["tests/contracts/sw069-ca-bundle.test.mjs","PORTABLE_HOSTED","ec6453c7b409acc972cffc9221c508187822d9f458990287c83e48ba8ac0a092","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw071-task-verdict-and-acceptance-evidence.test.mjs","PORTABLE_HOSTED","8e0448a95224d657137c282d8327deee807eb8bf9eb04cf30b678afd4386e420","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw072-codex-exec-policy.test.mjs","PORTABLE_HOSTED","97c3c39c569c98ee10c973492d1c421d1516d53a090c5841eab00b2bdcbbcee0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw073-nested-sandbox-compat.test.mjs","PORTABLE_HOSTED","b7a68f1ccbfb4851813ca23dc69df432741e70d8f1f6bec862a51dd4fb4c6687","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw074-capability-issuer.test.mjs","PORTABLE_HOSTED","61ada867301077985f020558de494deef638b943e1ed6cc1cfb2205af0fbdbe0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw074-mcp-evidence-verdict.test.mjs","PORTABLE_HOSTED","30c0dd1862b5eae3e6696773bed46ae932c9a844506bc11482d28873c62e8d76","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw074-project-read-mcp.test.mjs","PORTABLE_HOSTED","a17ff5eaaf8d669989714397f49a972b94ca21d09ef388c4e9b5bfad00464a31","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw075-revocation-and-gates.test.mjs","PORTABLE_HOSTED","b7ecfe78c63eebea22634f385d6cb3dc271f1ee7989b92e2d95bc3935fd6b063","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw077-model-compatibility.test.mjs","PORTABLE_HOSTED","da96ed06f72443282f39266afa917353d3416a08e3df767afe17700ccf8ab7a7","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw077-project-view.test.mjs","PORTABLE_HOSTED","0ddad11cdf5f92c39b7c8222b00314a1feb4580777ca43ab4d38f2287131a71f","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw078-authorization.test.mjs","PORTABLE_HOSTED","0c893b49441b5084822340b253de8eadc2d7b8f0fe39f839ee9e5d4243ba1161","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw079-authorization.test.mjs","PORTABLE_HOSTED","a88d81caac8821253a42d2c5812a9d60ac872646b9c14e7ac04157b921f79a3e","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw080-apply-and-evidence.test.mjs","NATIVE_REQUIRED","325f9cda0496173fb9e63a9bd574ddfda66e71234184bb62b870f2d6cde8aef4","native Windows sharing denial and atomic durability; colocated portable journal cases qualified together"],
+            ["tests/contracts/sw080-change-proposal.test.mjs","PORTABLE_HOSTED","265a5593ef97173b73125be5445c4bd06ff45c83251df01d728964a5d55dd720","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw080-coding-authority.test.mjs","PORTABLE_HOSTED","3f0b537e24da9e12fd7664e8fb0c32670bd939414845a1abeb770ef6959b4dfc","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw080-propose-tool.test.mjs","PORTABLE_HOSTED","9c98e88bdd56e47c917ebf2e0f4e38b02096d7a24d3474e394bbeaac102835ba","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw080-real-codex-replay.test.mjs","PORTABLE_HOSTED","1681d01b94ec51c76b2ee05622e39153807c93e3457d731d2b8d6195e284eca9","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw082-coding-transport.test.mjs","PORTABLE_HOSTED","7e88e48a11cc1e140f33217c861197febe11c0073ff1fba0c62491ca27e0fce5","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw088-mxc-adapter.test.mjs","NATIVE_REQUIRED","90177a98f6bfe4cb6bfabeaaaf05f25610abecbbcaee84527c45c006827f5ca8","BaseContainer API and exact no-fallback MXC policy plus outer Job; colocated refusal cases retained"],
+            ["tests/contracts/sw088-proposal-only.test.mjs","PORTABLE_HOSTED","05f78e9907a02606ae5725307d2efd2e7353792b90bb43b5ee49387352f5efd9","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw090-model-execution.test.mjs","PORTABLE_HOSTED","48cd861d55aa8664ecf6f72c0526848356d6a26b0085d62e5c864cc09b96ec85","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw091-trusted-consent.test.mjs","PORTABLE_HOSTED","732173e794a05beaf59b22d6b9e9a9404917ebcc71e5706786bc3f26ca6ef77d","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw093-reviewed-apply.test.mjs","PORTABLE_HOSTED","79d017d54e24c0d61d5df8075eb49933e91f1a89b04af2a912d0d1422cd6da65","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw094-commit-transaction.test.mjs","PORTABLE_HOSTED","bd083c3b0f97015d4500a9aeaca986c7e8d3d1581110426f2d8ff7a954458dd1","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw094-plumbing.test.mjs","PORTABLE_HOSTED","5580a352f3efcd2562a13875322d2a85684b57c4d74d292e4bb305c25aaf4230","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw097-r1-status-watch.test.mjs","PORTABLE_HOSTED","9e070745246e9545e55fda5fbbdf6b9c0e0c879805909db14feb2065322f59e3","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw097-task-activity.test.mjs","PORTABLE_HOSTED","122861a7ea4eb8b164b92dea19f5ec02d5c495a0e52a8065388a9f57a772b618","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/b04-secure-browser.test.mjs","NATIVE_REQUIRED","39a5e6be3752c8330043bd70e391bbe276fd9ca34e21bda1eccb7ae8f2abe4d9","native supervised browser/daemon execution, cancellation and process-window census"],
+            ["tests/vertical/m03-browser.test.mjs","PORTABLE_HOSTED","ec44c6feeb3312fe81009dae3757faee85aae0fc54d2a8e7d7ceffa27d1401eb","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/m04-browser.test.mjs","PORTABLE_HOSTED","db4935b75a4e4e060666b0f473cd8a16d8fa9e5b8839d00fbbfbd7e2ca27a560","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/m04-evidence-browser.test.mjs","PORTABLE_HOSTED","9d5ccb158a8f14f1afd2f7ea13f1d87637b791c6c8aae9c891a3df5ff84f15f2","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/sw061-prosemirror-composer.test.mjs","PORTABLE_HOSTED","7bded5171f31804b67669e762124f1c5ef7fa9efd019397d6fcc9d76dbc3cf41","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/sw064-prosemirror-real-editor.test.mjs","PORTABLE_HOSTED","2a7db316c8d01d498c0a92d992e1eab80803482c917ae01470f23d091e48fb34","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/sw093-reviewed-apply.test.mjs","NATIVE_REQUIRED","441f56e4673393b85f7d106c8c1c09e1038a0461d69dd38c9e0f5276140cfe69","native installed-composition browser/daemon/ACL/process crash recovery"],
+            ["tests/vertical/sw094-commit.test.mjs","NATIVE_REQUIRED","ae81bca4433805c21fb9b216bc94d1c99b2bfc8f6ac21dc64b714466ec8f2bd6","native installed-composition browser/apply/commit/crash recovery"],
+            ["tests/vertical/sw096-composer.test.mjs","PORTABLE_HOSTED","c5c432a36b1216b90a0e92c333105a464f0547049c91c8460646931190c3479c","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+          ];
+          const dirs=['tests/contracts','tests/vertical','packages/contracts/tests'];
+          const actual=dirs.flatMap(d=>fs.readdirSync(d).filter(f=>/\.test\.(mjs|ts)$/.test(f)).map(f=>d+'/'+f)).sort();
+          assert.deepEqual(actual,inventory.map(r=>r[0]).sort(),'Unclassified or missing canonical test entrypoint');
+          assert.equal(new Set(inventory.map(r=>r[0])).size,inventory.length,'Duplicate inventory ownership');
+          for(const [file,,digest] of inventory) assert.equal(createHash('sha256').update(fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n')).digest('hex'),digest,'Changed unclassified cases/setup: '+file);
+          // Fixture data and imported setup can register dynamic cases too. Pin every
+          // test input, including real-cli declarations, so new fixture-driven cases
+          // require classification review rather than silently entering either lane.
+          const inputs=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Linked test input');const p=d+'/'+e.name;if(e.isDirectory())walk(p);else inputs.push(p);}};
+          walk('tests');walk('packages/contracts/tests');inputs.sort();
+          const inputTree=inputs.map(p=>p+'\0'+createHash('sha256').update(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')).digest('hex')+'\n').join('');
+          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'b80d017afe8c0fa6dec10c3013fd703512a9145eceabf59d3f800f987b6a43cf','Unclassified test fixture/setup input');
+          const native=inventory.filter(r=>r[1]==='NATIVE_REQUIRED');
+          const evidence='.switchyard-dev/cache/release-ci/evidence';fs.mkdirSync(evidence,{recursive:true});
+          const identity=spawnSync('git',['rev-parse','HEAD'],{windowsHide:true,shell:false,encoding:'utf8'});assert.equal(identity.status,0);const commit=identity.stdout.trim();assert.match(commit,/^[0-9a-f]{40}$/);
+          fs.writeFileSync(evidence+'/coverage-inventory.json',JSON.stringify({commit,eventSha:process.env.GITHUB_SHA??null,inventory,nativeQualification:{status:'NOT_RUN_UNSUPPORTED_HOST',mandatory:true,files:native.map(r=>r[0]),basis:'Independent exact-SHA compatible-host canonical qualification required before merge and tag; hosted PASS is not native qualification.'}},null,2));
+          console.log('NATIVE_WINDOWS_QUALIFICATION: NOT_RUN_UNSUPPORTED_HOST; mandatory independent exact-SHA gate, never an optional skip.');
+          if(process.argv.includes('--inventory-only')) process.exit(0);
+          // These native-owned files also run on hosted Windows: ordinary NTFS ACLs and
+          // sharing-denial APIs are available there. This overlap verifies the actual
+          // portability repair and C05 regression, but is not counted twice in coverage.
+          const hostedNativeOverlap=['tests/contracts/b02-private-data-root.test.mjs','tests/contracts/sw080-apply-and-evidence.test.mjs'];
+          fs.writeFileSync(evidence+'/hosted-native-overlap.json',JSON.stringify({files:hostedNativeOverlap,basis:'Available unprivileged NTFS APIs; repeated independent native qualification still mandatory; canonical inventory counted once.'},null,2));
+          const files=inventory.filter(r=>(r[1]==='PORTABLE_HOSTED'||hostedNativeOverlap.includes(r[0]))&&r[0].startsWith('tests/')).map(r=>r[0]);
+          const env={...process.env,PSModulePath:path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/Modules')};
+          const run=(exe,args)=>{const result=spawnSync(exe,args,{env,windowsHide:true,shell:false,stdio:'inherit'});if(result.error)throw result.error;if(result.status!==0)process.exit(result.status??1);};
+          run(process.execPath,['--test','--test-concurrency=2','--test-reporter=spec','--test-reporter=junit','--test-reporter-destination=stdout','--test-reporter-destination='+evidence+'/portable-root.xml',...files]);
+          // Same canonical shared-workspace phase; a root failure cannot be hidden.
+          run(process.execPath,[path.join(path.dirname(process.execPath),'node_modules/npm/bin/npm-cli.js'),'test','--workspace=packages/contracts']);
+          '@ | Set-Content -Encoding utf8 .switchyard-dev/cache/release-ci/portable-ci.mjs
+          node .switchyard-dev/cache/release-ci/portable-ci.mjs 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/portable-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Dependency, version and distribution hygiene
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ls --all --json > .switchyard-dev/cache/release-ci/evidence/dependency-tree.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm audit --json > .switchyard-dev/cache/release-ci/evidence/audit.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm pack --dry-run --json --ignore-scripts --workspaces --include-workspace-root > .switchyard-dev/cache/release-ci/evidence/pack.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          const fs = require('node:fs'), assert = require('node:assert/strict');
+          const read = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
+          for (const p of ['package.json','apps/daemon/package.json','apps/extension/package.json']) {
+            const m = read(p); assert.equal(m.version,'0.3.0'); assert.equal(m.private,true);
+          }
+          assert.equal(read('packages/contracts/package.json').version,'0.1.0');
+          assert.equal(read('packages/contracts/package.json').private,true);
+          const lock = read('package-lock.json'); assert.equal(lock.version,'0.3.0');
+          for (const p of ['', 'apps/daemon', 'apps/extension']) assert.equal(lock.packages[p].version,'0.3.0');
+          const packs = read('.switchyard-dev/cache/release-ci/evidence/pack.json');
+          for (const pack of packs) for (const f of pack.files) {
+            assert(!/(^|\/)(\.switchyard-dev|\.switchyard-data|node_modules|\.git|\.env)(\/|$)|\.(sqlite|db|tgz|log)$/.test(f.path), 'Private/generated package entry: '+f.path);
+          }
+          const files = require('node:child_process').execFileSync('git',['ls-files'],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);
+          assert(!files.some(p => /^(\.switchyard-dev|\.switchyard-data|node_modules)\//.test(p)));
+          assert(files.includes('apps/daemon/src/bootstrap/setup.ts'));
+          // The secure manifest is source-owned here; dist/manifest.json is the
+          // historical fixture build, not the installed production extension.
+          assert(files.includes('apps/extension/manifest.secure.json'));
+          assert.equal(read('apps/extension/manifest.secure.json').version,'0.3.0');
+          console.log('Private source-built distribution inventory and versions PASS; npm publication NOT_AUTHORIZED.');
+          '@ | node
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (git status --porcelain) { throw 'Validation changed source worktree' }
+      - name: Retain selected validation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .switchyard-dev/cache/release-ci/evidence/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

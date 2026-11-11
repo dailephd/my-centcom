@@ -1,6 +1,99 @@
 # Changelog
 
-All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Versions are internal milestones; no version has been published to an npm registry.
+All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
+
+## [0.3.0] - 2026-11-11 (First MVP)
+
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
+
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
+
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
+
+### Fixed
+
+Reviewed-apply journals flush exclusive temporary writes before atomic replacement,
+retain safe filesystem failure evidence, and report unverified rollback durability
+as unresolved. Repeated requests cannot repeat an approved application.
+Windows private-data initialization uses the native PowerShell modules and resolves
+ACL trustees to their actual SIDs while retaining the exact user/SYSTEM policy.
+
+### Acceptance scope
+
+Real installed Codex proposal, reviewed apply/local commit and unsent composer
+insertion retain their scoped SW-092/093/094/096 evidence. Formatted capture and
+panel/worker reload are PASS - USER_ATTESTED (SW-098-R1), without independent
+instrumentation. Automated fixtures and headless browser tests do not establish
+additional real-model or physical acceptance.
+
+### Earlier v0.3.0 engineering history (original evidence scopes retained)
+
+### Added (SW-069 restricted Codex TLS connectivity; verified without any model call)
+- Cause of the SW-067 failure confirmed and fixed: under the restricted Windows identity Codex's HTTPS client could not validate certificates through the Windows verifier. The Codex profile now passes `CODEX_CA_CERTIFICATE` = an immutable, SHA-256-pinned PEM of the 118 Mozilla roots bundled in the verified Node.js v24.20.0 release (`npm run centcom -- stage-ca`); the host re-hashes it before every run and fails closed if it is missing, modified, malformed or unreadable. No inherited CA/proxy/TLS override reaches the child. Codex ADDS these roots to its existing trust (measured); the bundle is not exclusive trust and not an endpoint restriction.
+- Proven as the restricted identity with Codex's own non-model `doctor`: HTTPS reachable and Responses WebSocket handshake HTTP 101 with certificate verification on; without the bundle the failure reproduces; untrusted CA, expired, wrong-host and incomplete-chain certificates are still refused with the bundle configured.
+- Host: optional pinned-file environment values (`trustedEnvironment.files`: name -> { path, sha256 }), re-verified per run.
+
+### Added (SW-068 execution observability and failure forensics; offline verification only, no model call)
+- Mandatory execution evidence for every external CLI: a durable header is written before the process exists (fail closed otherwise), then lifecycle stages, bounded redacted stdout/stderr lines, parser problems and exit facts are committed incrementally (ledger schema 8), so crashes and restarts keep what was recorded. Redacted export: `npm run centcom -- diagnose`.
+- Generic failure taxonomy (14 categories, each with an observed/inferred/not-determined basis) at the process-host and provider-adapter boundary; Codex wording lives in one additive PROVIDER_RULES entry. The side panel shows the category and the correlation id.
+- Acceptance gate: provisioning and launch refuse when telemetry is unavailable. A 46-test failure-injection suite (real restricted-identity processes, crash by SIGKILL, secrets deliberately embedded) proves each failure leaves useful, secret-free evidence.
+- manifest.txt Section 13, agents.txt Section 11 and claude.txt Section 6 make observability a binding precondition for any real-CLI work.
+
+### Added (SW-067 real Codex 0.167.0 activation; engineering ready, the one authorized model run FAILED and is not accepted)
+- Codex 0.167.0 is a reviewed WHOLE-TREE build (6 files from the official @openai/codex@0.167.0-win32-x64 package), staged by `npm run centcom -- stage-codex` into an immutable, digest-checked, read-and-execute-only directory for the restricted identity, and re-verified at provisioning, at start and before every launch. A different Codex version is refused, not accepted as equivalent.
+- The Codex profile requires the staged build and keeps the sign-in in the isolated CODEX_HOME as a file (`-c cli_auth_credentials_store=file`).
+- Restricted-identity boundary probe: user profile, real Codex credentials and the private data root denied; repository and staged tree read-only; only TEMP and the isolated home writable. No OS network restriction exists (DNS/TLS to the model host succeed).
+- Failed runs now keep a bounded, masked diagnostic message per error frame and a masked stderr tail (previously only frame type names, which made the first real failure undiagnosable).
+- Opt-in acceptance under tests/real-cli (SW067_MODEL=1 spends the single authorized model run; a marker file refuses a second).
+
+### Added / Fixed (SW-066 raw content fidelity and Codex readiness; automated verification only, real model run NOT performed)
+- Content provenance is now explicit and durable: a pasted capture records how many CRLF/CR line breaks the panel turned into LF (`lineEndingsNormalized`, sealed with the capture and shown in the panel; refused for a rendered selection, which is never rewritten). A rendered-selection capture states a source limitation in the panel: Markdown markers such as code fences are not in a selection and are never added back. No `PASTED_MARKDOWN` fidelity exists on purpose: nothing can verify that pasted text is Markdown, so the honest value stays `PASTED_PLAIN_TEXT`.
+- Fidelity regression with pinned digests computed outside the product (literal fences, `~~~`, tabs, indentation, runs of blank lines, Unicode, trailing spaces, two trailing LF): paste -> validation -> sealed persistence -> prompt snapshot -> CLI stdin byte count -> actual CLI stdout bytes -> final message -> immutable snapshot -> Copy Result, plus the same fixture through real Chromium's clipboard (LF -> CRLF measured and the only change). Negatives: wrong digest or size, residual CR, forged normalization, unknown fidelity, unknown/smuggled/unauthorized return, stale document, duplicate Run/paste.
+- C06 decoder: the final message also accepts the `message`/`assistant`/`content[]` item shape observed from earlier real Codex runs (parts concatenated, nothing added); anything it does not understand is never promoted to a final message. `parseCodexExecJsonl` is exported for pure tests.
+- Fixed: SqliteLedger set `busy_timeout` after the WAL journal-mode switch, so concurrent first opens could fail at once with "database is locked" (intermittent b02-multiwriter failure). The timeout is now set first.
+- Codex readiness: installed build 0.167.0 (sha256 edfdd48f...) is recorded as a CANDIDATE with a Valid vendor Authenticode signature check; real runs stay gated until a pin decision. See the SW-066 report.
+
+### Added / Fixed (SW-065 reliable input and return; automated real-Chromium verification, real ChatGPT and OS-clipboard acceptance pending)
+- **Copy Result** next to Insert Draft: one click writes the exact immutable result (re-fetched and digest-checked by the worker first) to the clipboard and shows a `COPIED_TO_CLIPBOARD` receipt; it never claims insertion or submission and does not change the return state. It is available whenever a result is held, including at once after a failed Insert Draft (the result is kept; nothing is re-run). A refused write copies nothing and says so; "Select result text" is a no-permission manual fallback.
+- **Paste copied text**: an explicit paste box. Only what the user pastes (Ctrl+V) is used, plain-text flavor only, CRLF/CR normalized to LF and disclosed; HTML is never parsed. The capture is bound to the granted conversation tab like a selection capture and carries `fidelity: PASTED_PLAIN_TEXT` end to end (sealed in the daemon). No clipboard permission was added; the extension never reads the clipboard by itself.
+- `UNEXPECTED_REPLY`: the panel's status line had no case for the SW-062 replies (`RUN_STARTED`, `REBOUND`, `DEFAULT_SAVED`, `DISMISSED`), so a successful Run printed `UNEXPECTED_REPLY`. Every reply type is named now; an unknown one names its type.
+- Failure detail preservation: an Insert Draft failure (code, Detail, correlation id) stays in the workflow view until the next success (it was erased by the panel's next refresh); the restore verdict is ordered first; the failure note limit is 200 characters (a 120-character limit silently dropped the whole note when the rollback was NOT verified).
+- Build identity: the secure build stamps `version_name "<version> build <source digest>"`; `centcom status` reports `extensionBuild CURRENT|STALE_RUN_UPDATE` and `selftest` fails `EXTENSION_STALE`. Measured cause of the failed SW-064 acceptance: the installed extension predated the SW-064 build.
+
+### Fixed (SW-064 ProseMirror draft persistence; automated verification only, real ChatGPT acceptance pending)
+- Live failure `READBACK_MISMATCH / DRAFT_RESTORED` on the real ChatGPT composer: the adapter replaced the editor's paragraphs with foreign DOM nodes and rolled back when the editor did not hold them. The composer is now edited through the browser's native editing commands (focus, caret, `insertText` per line, `insertParagraph` between lines), so the editor's own input handling takes the change into its document state.
+- Success now requires the exact text in every block, the exact block shape, the editor's empty marker cleared AND that state held across repeated reads for a 600 ms stable window; an editor that reverts or normalizes asynchronously is caught. Rollback uses the same native path (select-all + delete) and re-checks that the empty state stays back.
+- Failures carry a privacy-preserving `diag` (stage, byte lengths, short checksums, first mismatch offset, character categories) in the panel's Detail line; no text is ever included.
+- Tests: a real ProseMirror editor (dev-only `prosemirror-*` packages, EditorState-backed) with reject / late-revert / trim / NBSP modes; the b05 static pin now allows exactly `insertText`, `insertParagraph` and `delete` and exactly two `el.focus()` calls.
+
+### Fixed (SW-063 native lifecycle; automated verification only, live Chrome acceptance pending)
+- The daemon started by the native host no longer inherits the host's inheritable handles (Chrome's pipe ends): it is launched through a short-lived `Start-Process` intermediary instead of a direct detached Node spawn. Measured defect: while the daemon lived, the browser's pipes stayed open and Playwright `close()` never resolved.
+- A start lock left by a killed host (dead owner pid) is taken over immediately instead of blocking the next connect for the full start timeout.
+- The opt-in real-Chromium native probe now also proves: host killed on sight (idle, mid-run, after completion, cold start), worker restarts, Chromium quitting, a stale start lock and a daemon crash mid-run (UNKNOWN, no relaunch, no orphan child).
+
+### Added (SW-062 integrated automation and recovery; automated verification only, live Chrome acceptance pending)
+- One user-invoked setup entrypoint (`npm run centcom -- plan|install|update|status|selftest|confirm|stop|uninstall`); the per-user HKCU native-host registration is applied only with explicit `--register-native-host --consent`.
+- Chrome native messaging bootstrap host (`com.my_centcom.bridge`, exactly one allowed extension origin): silently (re-)establishes a short-lived loopback session for a revocable installation; starts the pinned, digest-verified daemon on demand, hidden.
+- Ledger schema 7 (additive): installations, RUN_CLICK consent mode on grants (verified read only, enforced by trigger), DPAPI/AES-GCM-sealed capture snapshots, return targets and an append-only return state machine, workflow preferences.
+- Durable capture → run → return workflow with idempotent one-click Run, bounded long-poll status push, automatic digest-checked return preview, explicit Insert Draft, RETURN_STALE and explicit rebind without re-running.
+- One-click side panel (single primary action per phase); the earlier manual controls remain as a recovery section.
 
 ## [0.2.0] - Internal walking skeleton (release candidate; date not assigned)
 

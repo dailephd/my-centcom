@@ -1,14 +1,16 @@
-# Switchyard Repository Manifest
+# my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-05 (v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
+# Revision: 2026-11-09 (SW-077 model compatibility and run-scoped project view, Section 13 item 12; SW-075 MCP-only tool surface and revocation, Section 13 item 11; SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
 1. REPOSITORY METADATA & PRINCIPLES
 ======================================================================
 
-Project Name: Switchyard
-Status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (pushed for private PR #1, open and not merged, tagged, or released); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 proposes private integration. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. v0.3.0 and later are not implemented.
+Project Name: my-centcom
+Legacy Paths: the physical ignored directories .switchyard-dev/ and .switchyard-data/ and the historical file switchyard-v3-first-task.txt keep their names as compatibility paths; "Switchyard" was the earlier project codename.
+Current version: v0.3.0 first MVP; private source-built Windows application and secure unpacked Chrome extension. Bounded trusted CLI is NOT_ISOLATED; strict OS isolation unestablished; production TEST DISABLED/NOT_VERIFIED. Full-product requirements remain future scope; see docs/releases/v0.3.0.md and ARCHITECTURE.md/ROADMAP.md.
+Historical status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (PR #2 merged into it at 819285d8; PR #1 merged into private main at 55520f5a; not tagged, published or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 integrated it into private main. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. This describes the historical v0.2.0 baseline only; current v0.3.0 minimum slices are implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
   1. software-component-decomposition-workflow-reviewed.txt (Process authority)
@@ -32,40 +34,44 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements (REQ-001–REQ-017)
+project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-021)
 ARCHITECTURE.md                                         Authoritative Document  Logical components (C01–C11) & connections (K01–K12)
 ROADMAP.md                                              Authoritative Document  Milestones (M00–M16) & version delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
 CHANGELOG.md                                            Release Documentation   Version history of implemented, verified behavior (SW-016)
+.github/workflows/release-ci.yml                         Release Infrastructure Windows portable PR/main/candidate CI, exhaustive test inventory and separate mandatory exact-SHA native qualification; no deployment/publication (SW-101-R3)
+docs/releases/v0.3.0.md                                 Release Documentation   First-MVP contract, installation/distribution and limitations (SW-100)
 docs/releases/v0.2.0.md                                 Release Documentation   v0.2.0 release notes, limitations and distribution policy (SW-016; docs/releases/ holds version release notes only)
 README.md                                               Public Documentation    Project overview, current status and verified build/test commands
 .gitignore                                              Git Configuration       Tracking policy and local artifact exclusions
 AGENTS.md                                               Agent Instructions      Adapter to agents.txt
 CLAUDE.md                                               Agent Instructions      Adapter to claude.txt
-agents.txt                                              Agent Manual            Comprehensive Switchyard coding-agent rules
+agents.txt                                              Agent Manual            Comprehensive my-centcom coding-agent rules
 claude.txt                                              Agent Manual            Claude Code CLI operational manual
 
 ======================================================================
 3. BINDING COMPONENT PATH OWNERSHIP
 ======================================================================
 
+Current status describes minimum implemented slices, not full milestone PASS. C10 gateway remains deferred; local Codex stdio adapter exists in the same directory.
+
 Component ID  Component Name                    Approved Future Path                                Status
 ------------------------------------------------------------------------------------------------------------------------------------
-C01           Chrome Integration (MV3)          apps/extension/                                     IMPLEMENTED (M03 walking skeleton)
-C02           Transport Adapters (HTTP Loopback)apps/daemon/src/transports/http/                    IMPLEMENTED (M03 walking skeleton)
-C03           Project Registry & Auth Policy    apps/daemon/src/projects/                           IMPLEMENTED (M03 fixture stub)
+C01           Chrome Integration (MV3)          apps/extension/                                     IMPLEMENTED (v0.3.0 minimum slice; full acceptance separate)
+C02           Transport Adapters (HTTP Loopback)apps/daemon/src/transports/http/                    IMPLEMENTED (v0.3.0 minimum slice; full acceptance separate)
+C03           Project Registry & Auth Policy    apps/daemon/src/projects/                           IMPLEMENTED (project identity, scoped grants, trusted consent)
                                                 security/
-C04           Plugin Registry & Capabilities    apps/daemon/src/plugins/registry/                   PLANNED (M06)
-C05           Execution Coordinator & Lifecycle apps/daemon/src/runs/                               IMPLEMENTED (M03 in-memory coordinator)
-C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    IMPLEMENTED (M03 fake driver)
+C04           Plugin Registry & Capabilities    apps/daemon/src/plugins/registry/                   IMPLEMENTED (minimum registry; general onboarding deferred)
+C05           Execution Coordinator & Lifecycle apps/daemon/src/runs/                               IMPLEMENTED (durable workflow/coordinator minimum)
+C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    IMPLEMENTED (pinned Codex/shared host; strict isolation unqualified)
                                                 apps/daemon/src/runtime/
-C07           Project Context & Git Service     apps/daemon/src/context/                            PLANNED (M07)
-C08           Artifact Registry & Shipment      apps/daemon/src/artifacts/                          PLANNED (M07/M11)
-C09           Durable Storage & Audit (SQLite)  apps/daemon/src/storage/                            PLANNED (M05)
+C07           Project Context & Git Service     apps/daemon/src/context/                            IMPLEMENTED (bounded read/view/Git; broader retrieval deferred)
+C08           Artifact Registry & Shipment      apps/daemon/src/artifacts/                          IMPLEMENTED (immutable text; report discovery deferred)
+C09           Durable Storage & Audit (SQLite)  apps/daemon/src/storage/                            IMPLEMENTED (SQLite schema 13, audit/recovery)
 C10           Optional Native MCP Gateway       apps/daemon/src/transports/mcp/                     PLANNED (M12 conditional)
-C11           Local Presentation (Side Panel)   apps/extension/src/sidepanel/                       PLANNED (M10/M11)
+C11           Local Presentation (Side Panel)   apps/extension/src/sidepanel/                       IMPLEMENTED (simplified side panel, diagnostics, return)
                                                 (No separate dashboard application)
 Shared Types  Shared Contracts & Schemas        packages/contracts/                                 IMPLEMENTED (M02)
 
@@ -73,7 +79,7 @@ Note: packages/contracts/ is the single authoritative owner of cross-component s
 versioned payload types, event models, and plugin manifest interfaces.
 
 ======================================================================
-4. APPROVED SOURCE LAYOUT (M02/M03 IMPLEMENTED & FUTURE PLANNED)
+4. APPROVED SOURCE LAYOUT (HISTORICAL M02/M03 LABELS PLUS ACCEPTED INCREMENTS)
 ======================================================================
 
 [IMPLEMENTED - M03] apps/daemon/
@@ -82,12 +88,65 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/daemon/src/projects/              - Fixture authorization stub, issued-invocation registry (C03)
   apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, idempotency reservation, failure classification, test-scoped cancel (C05)
   apps/daemon/src/plugins/drivers/       - Deterministic fake agent plugin driver (C06)
-  [PLANNED] apps/daemon/src/plugins/registry/ - Plugin manifest validation, capability catalog (C04 / M06)
-  [PLANNED] apps/daemon/src/runtime/          - Child process host, Windows execution flags (C06 / M06)
-  [PLANNED] apps/daemon/src/context/          - Project file search, range reader, Git status (C07 / M07)
-  [PLANNED] apps/daemon/src/artifacts/        - Report discovery, return cargo assembly (C08 / M07/M11)
-  [PLANNED] apps/daemon/src/storage/          - SQLite schema, single-writer ledger (C09 / M05)
+  [IMPLEMENTED MINIMUM] apps/daemon/src/plugins/registry/ - Plugin manifest validation, capability catalog (C04 / M06)
+  [IMPLEMENTED MINIMUM] apps/daemon/src/runtime/          - Child process host, Windows execution flags (C06 / M06)
+  [IMPLEMENTED MINIMUM; FULL RETRIEVAL DEFERRED] apps/daemon/src/context/          - Project file search, range reader, Git status (C07 / M07)
+  [IMPLEMENTED TEXT RETURN; DISCOVERY DEFERRED] apps/daemon/src/artifacts/        - Report discovery, return cargo assembly (C08 / M07/M11)
+  [IMPLEMENTED] apps/daemon/src/storage/          - SQLite schema, single-writer ledger (C09 / M05)
   [PLANNED] apps/daemon/src/transports/mcp/   - Optional remote MCP protocol gateway (C10 / M12)
+
+[IMPLEMENTED - SW-062 integrated automation; existing owners only, plus the one authorized C02 platform/bootstrap adapter]
+  apps/daemon/src/transports/native/nativeHost.ts - C02 Chrome native messaging bootstrap host (PING/CONNECT only; pinned config; no shell, no file access)
+  apps/daemon/src/bootstrap/installLayout.ts      - Installation layout, pinned host config (HMAC), tree digests, extension id derivation (setup + host)
+  apps/daemon/src/bootstrap/setup.ts              - The single user-invoked setup entrypoint (npm run centcom -- plan|install|update|status|selftest|confirm|stop|uninstall)
+  apps/daemon/src/runs/workflowService.ts         - C05 durable capture -> run -> return workflow (drives the existing coordinator; not a second coordinator)
+  apps/daemon/src/storage/protectedSecrets.ts     - C09 at-rest protection: Windows DPAPI (CurrentUser) + AES-256-GCM sealing of captures/targets
+  apps/daemon/src/transports/http/workflowRoutes.ts - C02 workflow and no-Origin bootstrap routes (registered by secureRoutes.ts)
+  apps/daemon/src/runtime/benign/referenceEcho.mjs - C06 benign DEV_SMOKE reference script (no model, no network) for the self-test and smoke setup
+  packages/contracts/src/automation.ts            - Shared native/bootstrap/workflow schemas
+  tests/contracts/b08-integrated-automation.test.mjs, tests/contracts/b08-setup-install.test.mjs, tests/vertical/b08-workflow.probe.mjs
+  [SW-064, existing owners] apps/extension/src/content/secureInsert.ts (native-editing insertion + diag), apps/extension/src/background/secureWorker.ts (diag in the failure note);
+    tests/fixtures/pmRealEditor.mjs and tests/vertical/sw064-prosemirror-real-editor.test.mjs (real ProseMirror EditorState fixture); dev-only packages prosemirror-{model,state,view,transform,schema-basic,keymap,commands}.
+  [SW-065, existing owners only; no new files or directories] Copy Result + explicit paste input: C11 apps/extension/src/sidepanel/{main.ts,index.html} (the ONLY clipboard
+    write site; paste read only from the paste box's own event), C01 secureWorker.ts (COPY_RETURN, CAPTURE_PASTED; never touches the clipboard), shared
+    packages/contracts/src/{automation.ts (CAPTURE_FIDELITIES), diagnostics.ts}, C05 workflowService.ts (sealed fidelity), apps/extension/scripts/build.mjs +
+    bootstrap installLayout.ts/setup.ts (build identity, status/selftest staleness). No manifest permission added.
+  [SW-066, existing owners only; no new files or directories] Content fidelity + Codex readiness: shared packages/contracts/src/automation.ts (lineEndingsNormalized), C05 workflowService.ts + C02 workflowRoutes.ts
+    (sealed/returned count), C01 secureWorker.ts (CAPTURE_PASTED carries the count), C11 sidepanel/main.ts (durable disclosure, rendered-selection source limitation), C06 finiteCliDriver.ts
+    (assistant-message decoding, exported parser), C09 sqliteLedger.ts (busy_timeout before WAL); tests: b02-control-boundary, b03-installed-cli-qualification, b03-stdin-transport,
+    b05-selected-return, b08-integrated-automation, vertical/b08-workflow.probe. No permission, profile or registry change.
+  [SW-067, C06 owner directory apps/daemon/src/runtime/] trustedAgentStaging.ts (reviewed whole-tree agent builds, staging, verification), provisionedExecution.ts (staged profiles), bootstrap/setup.ts
+    (stage-codex), finiteCliDriver.ts (bounded masked failure diagnostics); tests/real-cli/ (opt-in real-CLI acceptance, outside the npm test globs), tests/fixtures/sw067BoundaryProbe.mjs,
+    tests/contracts/sw067-agent-staging.test.mjs. Local state: .switchyard-data/agents/ (staged trees), .switchyard-data/child-tmp/agent-home/<plugin>/ (isolated CLI homes).
+  [SW-068, existing owner directories; new files only inside them] Execution observability (Section 13): packages/contracts/src/executionDiagnostics.ts (taxonomy, export schema), C06
+    runtime/{evidenceRedaction.ts, executionDiagnostics.ts} (generic redaction + classifier + PROVIDER_RULES), boundedProcessHost.ts (trusted incremental observer), plugins/drivers/finiteCliDriver.ts
+    (observer attachment, output profile), C05 runs/runExecutor.ts (evidence before launch, fail closed), C09 storage/{executionTelemetry.ts, sqliteLedger.ts (schema 8 execution_evidence*)},
+    C09/C02 bootstrap (secureMain wiring, `diagnose` command), C01/C11 (category + correlation id in the panel); tests/contracts/sw068-execution-observability.test.mjs and
+    tests/fixtures/sw068FailureCli.mjs (failure-injection harness). Local state: .switchyard-data/diagnostics/ (redacted exports).
+  [SW-069, C06 owner directory apps/daemon/src/runtime/] trustedCaBundle.ts (reviewed Mozilla root bundle of a verified Node release, generation, verification, immutable staging), boundedProcessHost.ts
+    (pinned-file trusted environment values: `files`), provisionedExecution.ts (caBundle on the Codex profile; DEV_SMOKE profile reference-script-agent-env), bootstrap/setup.ts (`stage-ca`);
+    tests/contracts/sw069-ca-bundle.test.mjs, tests/fixtures/sw069ProbeCli.mjs, tests/real-cli/sw069-codex-tls.test.mjs (opt-in, non-model). Local state: .switchyard-data/agents/ca-<id>/ca-bundle.pem.
+  [SW-074, existing owner directories; new files only inside them; the Planner's SW-074 task is the path authorization for the one new file in the MCP transport directory] Secure read-only project MCP:
+    packages/contracts/src/projectRead.ts (schemas, limits, audit record; the single schema authority), C07 apps/daemon/src/context/{projectReadService.ts (provider-neutral bounded reader + per-request capability
+    check + hash-chained audit, node built-ins only), projectReadIssuer.ts (the only writer of run-scoped capabilities; C03 authorizeLaunch at issue and at every sweep)}, C10-directory
+    apps/daemon/src/transports/mcp/localProjectReadServer.ts (LOCAL stdio adapter over the C07 service; NOT the optional ChatGPT-facing gateway and not a place for one; opens no port),
+    C06 apps/daemon/src/plugins/drivers/codexMcpConfig.ts (the ONLY Codex-specific MCP wording) + finiteCliDriver.ts (runEnvironment: per-run trusted capability, fail closed) + runtime/{provisionedExecution.ts
+    (profile projectReadMcp, DEV profile codex-exec-mock-provider-mcp-stdin, issuer sweep, MCP evidence), trustedAgentStaging.ts (stageProjectReadAdapter: digest-named, read+execute-only staged copy)},
+    runtime/executionDiagnostics.ts (assessTaskVerdict mcp input); tests: tests/contracts/sw074-{project-read-mcp,capability-issuer,mcp-evidence-verdict}.test.mjs, tests/real-cli/sw074-codex-mcp.test.mjs (opt-in,
+    scripted non-model endpoint, outside the npm test globs), tests/fixtures/{sw074MockResponsesServer,sw074McpProbe}.mjs, sw071AcceptanceRecorder.mjs (mcpModelRunGate). Local state:
+    .switchyard-data/mcp-adapter/<digest>/ (staged adapter), .switchyard-data/mcp-grants/ (capability descriptors, read-only for the agent identity), .switchyard-data/child-tmp/mcp-audit/ (audit chains).
+  [SW-075, existing owner directories; no new directory] MCP-only tool surface, revocation correctness and capability-specific readiness: C06 codexMcpConfig.ts (codexMcpOnlyToolSurfaceArgs), runtime/trustedAgentStaging.ts
+    (stageMcpOnlyModelCatalog, deriveMcpOnlyCatalog, MCP_ONLY_CATALOG), runtime/provisionedExecution.ts (catalogue in the pinned closure), C07 context/{projectReadService.ts (post-read re-authorization), projectReadIssuer.ts
+    (orphan purge, PROJECT_READ_SWEEP_INTERVAL_MS)}; tests: tests/contracts/sw075-revocation-and-gates.test.mjs, tests/real-cli/sw075-codex-mcp-only.test.mjs (opt-in, scripted non-model endpoint), tests/fixtures/
+    {sw071AcceptanceRecorder.mjs (capabilityRunGate, buildCapabilityReadiness, assessDisposableAcceptanceScope), sw074MockResponsesServer.mjs (custom/raw/tool_search calls, toolInventory), sw074McpProbe.mjs (direct reach map)},
+    tests/vertical/b03-restricted-identity.probe.mjs (reviewed staged Codex identity). Local state: .switchyard-data/mcp-adapter/catalog-<digest>/models.json (staged catalogue), .switchyard-data/mcp-adapter/.catalog-home/.
+  [SW-077, existing owner directories; no new directory] Model compatibility and run-scoped project view: C06 plugins/drivers/codexModelCompatibility.ts (the model registry), codexMcpConfig.ts, finiteCliDriver.ts
+    (runEnvironment.workingDirectory), runtime/{provisionedExecution.ts, trustedAgentStaging.ts (MCP_ONLY_CATALOGS)}, bootstrap/setup.ts (createScratchProject opts), C07 context/{projectViewService.ts, projectReadIssuer.ts (viewsRoot)};
+    tests: tests/contracts/sw077-{project-view,model-compatibility}.test.mjs, tests/real-cli/sw077-codex-view-and-surface.test.mjs, tests/fixtures/{sw077AcceptanceVerdict,sw071AcceptanceRecorder,sw074MockResponsesServer}.mjs.
+    Local state: .switchyard-data/project-views/<view>/ (+ .manifests/), .switchyard-data/mcp-adapter/catalog-<digest>/.
+  Local (untracked) state created by setup: .switchyard-data/private/{install,native-host,keys,run}/, .switchyard-data/centcom-extension/,
+  .switchyard-data/{benign,scratch-project,selftest,child-tmp}/. The only OS change outside the project root is the consented HKCU value
+  HKCU\Software\Google\Chrome\NativeMessagingHosts\com.my_centcom.bridge.
 
 [IMPLEMENTED - M03] apps/extension/
   apps/extension/manifest.m03.json       - Development Manifest V3 configuration (C01)
@@ -95,7 +154,7 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/extension/src/background/         - Service worker, loopback HTTP client, request correlation (C01)
   apps/extension/src/probe/              - Explicit preview-then-dispatch probe test page (C01)
   apps/extension/scripts/build.mjs       - Project-local extension bundling
-  [PLANNED] apps/extension/src/sidepanel/ - Chrome side panel UI, departure approvals (C11 / M10/M11)
+  [IMPLEMENTED] apps/extension/src/sidepanel/ - Chrome side panel UI, departure approvals (C11 / M10/M11)
 
 [IMPLEMENTED] packages/contracts/        - Cross-component types, Zod schemas, event definitions, plugin specs (M02)
   packages/contracts/package.json
@@ -129,10 +188,10 @@ versioned payload types, event models, and plugin manifest interfaces.
   tests/contracts/m04-windows-entry.test.mjs - M04 daemon entry-point tests: import safety, direct and spaced-path execution, startup failure (SW-013)
   tests/fixtures/                        - Fixture page, static server, M04 controlled test driver, M04 fake evidence source
 
-[PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4) (further suites PLANNED)
-[PLANNED] tests/vertical/                - Vertical slice connection tests K01–K12 (G3/G5)
+[IMPLEMENTED; FURTHER SUITES PLANNED] tests/contracts/               - Component boundary contract tests (G1/G4) (further suites PLANNED)
+[IMPLEMENTED; FULL PHYSICAL ACCEPTANCE SEPARATE] tests/vertical/                - Vertical slice connection tests K01–K12 (G3/G5)
 [PLANNED] tests/security/                - Path traversal, token replay, process escape tests
-[PLANNED] tests/real-cli/                - Real installed Codex CLI and Claude Code CLI tests (G7)
+[IMPLEMENTED OPT-IN HARNESSES; ACCEPTANCE CAPABILITY-SPECIFIC] tests/real-cli/                - Real installed Codex CLI and Claude Code CLI tests (G7)
 [PLANNED] tests/chrome/                  - Chrome MV3 extension automated integration tests
 
 ======================================================================
@@ -282,3 +341,61 @@ Each coding-agent task report must state:
 
 A clean worktree is not sufficient finalization evidence by itself. A deferred capability must be reported
 as NOT_VERIFIED or NOT_IMPLEMENTED; fixture tests never establish real-adapter capabilities.
+
+======================================================================
+13. EXECUTION OBSERVABILITY (MANDATORY BEFORE ANY EXTERNAL EXECUTION; SW-068)
+======================================================================
+
+No operation that starts an external CLI (Codex, Claude Code, or any custom driver) may be enabled, provisioned or launched unless ALL of the following hold. This is an
+acceptance gate, not a recommendation; a change that weakens it is rejected.
+
+  1. Telemetry first: a durable execution-evidence record (storage/executionTelemetry.ts, ledger tables execution_evidence*) is written BEFORE the process exists. If the
+     store cannot be written, the operation is NOT launched and NOT provisioned (fail closed: reason TELEMETRY_UNAVAILABLE).
+  2. Incremental: lifecycle stages, bounded stdout and stderr LINES (in arrival order), parser problems, exit/signal/timeout/kill facts and the last confirmed stage are each
+     committed as they happen, so a crash, kill, timeout or daemon restart never erases what was already recorded.
+  3. Generic taxonomy: every failed or unexplained execution gets ONE classification from the shared set (packages/contracts executionDiagnostics.ts) with its basis
+     (OBSERVED_ERROR_TEXT, OBSERVED_HOST_FACT, INFERRED, NOT_DETERMINED). A known exit code without a known reason is PROCESS_EXIT_FAILURE / NOT_DETERMINED, never a diagnosis.
+     Provider wording lives only in PROVIDER_RULES (runtime/executionDiagnostics.ts); the coordinator, ledger schema and Chrome workflow do not change per provider.
+  4. Privacy: only redacted, bounded text is stored (runtime/evidenceRedaction.ts): no credentials, no prompt text, no model output text, no raw stream. Retention is
+     EVIDENCE_LIMITS.retentionDays (30) enforced at daemon start. The shareable export is `npm run centcom -- diagnose [<run-id>|<corr.id>|latest]`
+     -> .switchyard-data/diagnostics/<correlation-id>.json (the single predictable location). The application shows category + correlation id directly.
+  5. Proof: the failure-injection harness (tests/contracts/sw068-execution-observability.test.mjs and tests/fixtures/sw068FailureCli.mjs) must cover the new driver or
+     output profile - launch failure, invalid executable, stdin failure, structured error, stderr-only error, authentication, TLS, provider rejection, rate limit, sandbox,
+     invalid JSON, abrupt exit, timeout, cancellation, crash, truncation, malformed bytes, embedded secrets - and pass. A new output profile MUST add its PROVIDER_RULES entry
+     (even if empty) so the pin test in that file passes.
+  6. A model-backed or otherwise irreversible real-CLI run is never the way to find out whether logging works; the injection harness is.
+  7. Task verdict (SW-071): "process exited 0" is never "task succeeded". Acceptance reports four SEPARATE dimensions (process, model, tool, answer; contracts TaskVerdictSchema,
+     assessTaskVerdict and PROVIDER_TOOL_RULES in runtime/executionDiagnostics.ts, where provider tool wording lives). A refused tool call can never be reported as repository
+     inspection; repositoryInspection is PROVEN only for a completed tool call AND an answer matching ground truth computed independently of the model.
+  8. Acceptance evidence retention (SW-071): an acceptance run runs every independent check even when one fails, writes its verdict before the final assertion, and keeps its
+     redacted evidence and the scratch (ledger, immutable result, repository) of any run that reached the model. Cleanup is a deliberate, confirmed operation that refuses during
+     acceptance and cannot target evidence (tests/fixtures/sw071AcceptanceRecorder.mjs); only evidence older than EVIDENCE_LIMITS.retentionDays may be purged.
+ 10. Project-read MCP (SW-074): the agent reads the repository only through the three reviewed read-only tools of the run-scoped adapter (Codex shell stays refused). Authorization is enforced per request inside
+     the C07 service against a daemon-issued capability (digest pinned at start, re-read every call; revoked by removal; expiry inside), never by the agent's approval mode. Every tool decision is a
+     content-free, hash-chained audit record written BEFORE any content is returned and ingested into execution evidence (MCP_PROJECT_READ / MCP_TOOL_CALL notes). Repository inspection by a model is PROVEN only
+     when assessProjectReadAudit returns TOOL_PROVEN against ground truth the model never saw (assessTaskVerdict mcp input); a correct answer alone, a token present in the prompt, or a refused call never is.
+     A model-backed run through this path requires mcpModelRunGate (recorded scripted-runtime readiness). Real-model use of the tool is NOT_VERIFIED until observed.
+ 11. MCP-only tool surface (SW-075): the model-visible Codex tool set of the MCP profile is pinned by codexMcpConfig.ts codexMcpOnlyToolSurfaceArgs (reviewed model slug gpt-5.5, hosted web_search off, one `features` table switching
+     off shell/unified exec/view_image/goals/multi-agent/image generation/apps/plugins/browser/computer use/tool suggest/skill search/code mode/memories/sleep/hooks, project documents off, skill instructions off) plus the
+     staged digest-pinned MCP-only model catalogue (trustedAgentStaging.ts stageMcpOnlyModelCatalog: the pinned Codex's own entry with apply_patch removed, because apply_patch verification opens its target and is a guess-oracle
+     over every readable file). These are MODEL-VISIBLE restrictions only; they do not revoke any operating-system permission. The restricted identity still reads the whole approved project directly (measured:
+     tests/real-cli/sw075-codex-mcp-only.test.mjs RESTRICTED REACH), so the MCP policy is API-enforced, not exclusive. A model-backed acceptance therefore uses only a disposable, secret-free repository
+     (sw071AcceptanceRecorder.mjs assessDisposableAcceptanceScope) and no result may be cited as MCP-exclusive access for a real project. Readiness is per capability (capabilityRunGate / buildCapabilityReadiness):
+     SHELL_INSPECTION stays BLOCKED, MCP_READ_ONLY_INSPECTION is VERIFIED only from observed evidence, MODEL_MCP_EXECUTION stays NOT_VERIFIED and needs a fresh user authorization per single invocation.
+     Revocation (SW-075): authorization is re-checked after the read and before anything is returned (an in-flight revocation yields no content); descriptors of a previous daemon incarnation are purged at issuer start;
+     ledger revocation reaches a running adapter within PROJECT_READ_SWEEP_INTERVAL_MS (1 s) plus one sweep.
+ 12. Model compatibility and run-scoped project view (SW-077): the Codex model of the MCP-only profile comes ONLY from the reviewed registry codexModelCompatibility.ts (exactly one SELECTED record; gpt-5.5 is UNSUPPORTED for
+     ChatGPT authentication; a catalogue or backend listing is never recorded as an entitlement; no automatic fallback). A code-mode model is selectable only with a digest-pinned, field-diffed catalogue override
+     (trustedAgentStaging.ts MCP_ONLY_CATALOGS). Model-visible tool filtering is NOT the security boundary: for the MCP profile the agent working directory and reader root are a RUN-SCOPED PROJECT VIEW
+     (C07 context/projectViewService.ts; created by the capability issuer, removed on release/revocation/expiry/daemon start): a private policy-filtered copy (no credentials, Git internals, links, hard-link aliases,
+     nested repositories), manifest with per-file SHA-256 OUTSIDE the view, empty `.git` root marker for the process host, integrity re-verified at release and recorded as a PROJECT_VIEW evidence note. The original
+     project ACL is never touched by the daemon; the agent identity must hold no grant on it (acceptance scope refuses a repository that does). LIMIT (measured): the agent identity can read and write its own isolated
+     Codex home (its sign-in); no model-visible tool reaches it, but ANY exec-capable tool would, so a configuration that offers one is not acceptable (fail closed). Provider rejections are classified PROVIDER_REJECTION and
+     judged by the shared evaluator tests/fixtures/sw077AcceptanceVerdict.mjs; a refused model is never retried or substituted.
+     SW-078: every approved model invocation has its OWN immutable authorization record and exclusive-create consumption marker (.switchyard-data/model-authorizations/, tests/fixtures/sw078Authorization.mjs);
+     the legacy SW-070/SW-076 counters are history and are never reset. Measured with the real model (gpt-6.1-sol accepted by the provider): with supports_search_tool=true the lite wire format sends a tool_search call that
+     Codex 0.167.0 cannot route, so the reviewed catalogue override also disables search and the MCP tools are offered directly. SW-079: ONE real gpt-6.1-sol invocation (authorization SW-079-8e4743ea) called the directly offered namespaced MCP tool read_project_text; the hash-chained audit, answer and Git evidence verified (PASS_REAL_CODEX_DIRECT_MCP_ACCEPTANCE).
+     The opt-in harness is run with SW079_MODEL=1 SW079_AUTHORIZATION_ID=<id>; every further model run still needs its own new authorization.
+ 13. Bounded coding operations (SW-080, backend/test scope only): C03 projects/codingAuthority.ts defines separate project/run/operation/effect/scope/expiry-bound INSPECT, PROPOSE, APPLY, TEST, GIT_READ and COMMIT grants; C07 context/changeProposal.ts validates canonical bounded file operations and preimages, proposalRecorder.ts records through an exclusive-create MCP tool, gitEvidence.ts owns independent Git observations and explicit-path commits; C05 runs/changeApplier.ts applies only in a disposable clone with a durable recovery journal, codingWorkflowService.ts composes proposal ingest, approval, apply, tests, Git verification, separately-authorized commit and immutable Copy Result text; C06 runtime/testExecution.ts exposes only fixed, digest-pinned node-test-v1 under the restricted Windows identity with a dedicated TEMP; C09 storage/sqliteLedger.ts schema 9 owns durable grants, immutable proposals/results and hash-chained coding events. Provider-specific wording is limited to the Codex MCP adapter. Historical SW-080 boundary: not then integrated with secure daemon HTTP routes or the Chrome side panel. SW-082/088/091-094 subsequently integrated reviewed proposal/apply/commit through existing owners; production TEST remains disabled. The scripted integration harness proves backend behavior, not a real Codex proposal call or real-model coding capability. Do not treat this as ready for real-model use.
+  9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
+     SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.

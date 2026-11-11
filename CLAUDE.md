@@ -1,11 +1,11 @@
-# Switchyard Claude Code Instructions (CLAUDE.md)
+# my-centcom Claude Code Instructions (CLAUDE.md)
 
 This repository follows a strict architecture and governance model directed by the Global Planner.
 
 ## Mandatory Manuals
-When using Claude Code CLI on Switchyard, read and adhere to:
+When using Claude Code CLI on my-centcom, read and adhere to:
 1. `claude.txt` — Claude Code CLI operational manual.
-2. `agents.txt` — Full Switchyard coding-agent rules and governance model.
+2. `agents.txt` — Full my-centcom coding-agent rules and governance model.
 3. `manifest.txt` — Binding structural manifest and component path contracts.
 
 ## Essential Constraints
