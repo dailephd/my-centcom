@@ -76,7 +76,7 @@ for M10 or M11.
 
 ### Historical implementation/acceptance snapshot - SW-098
 
-Current milestone/batch status (SW-098; does not reorganize the roadmap):
+Milestone status (SW-098; original goals and dependencies retained):
 M00-M04: accepted historical planning/fixture scopes retained.
 M05: durable/auth minimum implemented; full milestone acceptance not established.
 M06: registry/shared host minimum implemented; general onboarding breadth deferred.
@@ -88,13 +88,11 @@ SW-097/R1 UI implemented; physical capture/reload PASS — USER_ATTESTED (SW-098
 M12: optional native ChatGPT gateway later/account-gated, NOT_VERIFIED.
 M13-M16: scoped composition/recovery/hardening exists; full G6/G7/G8 and release
 readiness are not established by those minimum slices.
-B01: historical feasibility findings retained; limited trusted mode disposition recorded in SW-098-R1.
-B02: minimum trust/durability implemented and tested.
-B03: one pinned Codex trusted path accepted; strict isolation remains unqualified.
-B04: implemented; physical formatted capture PASS — USER_ATTESTED (SW-098-R1).
-B05: selected immutable text and physical user-approved insertion accepted SW-096.
-B06: bounded MVP evidence accepted for Step 4 closure under SW-098-R1;
-Full-system gates are not established by the minimum slices.
+The bounded MVP accepts durable authorization, one pinned trusted Codex path,
+reviewed capture/application, immutable text return, and separately approved local
+commits and unsent insertion. Selected text/insertion retains SW-096 acceptance;
+formatted capture and reload retain PASS — USER_ATTESTED (SW-098-R1).
+Step 4 closure accepts those minimum slices; full-system gates remain separate.
 
 ## Historical milestone summary - v0.2.0 baseline
 
@@ -262,9 +260,9 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 - **Features out of scope:** Application source implementation, runtime daemon execution, browser extension UI, walking skeleton, mock/fake drivers.
 - **Major dependencies:** Installed development toolchain; `my-dev-kit-orchestrator` v1.7.0.
 - **Required implementation batches:**
-  - `B01 — Project foundation and requirements baseline, M00` (Completed; Gate G0 PASS substantiated).
-  - `B02 — Bounded external interface feasibility experiments, M01` (Feasibility closure and Chromium transport verification completed; Batch B02).
-  - `B03 — Architecture and cross-component contract freeze, M02` (Completed under SW-004 and audited/closed under SW-005; Gate G1 PASS).
+  - `B01 — Project foundation and requirements baseline, M00`.
+  - `B02 — Bounded external interface feasibility experiments, M01`.
+  - `B03 — Architecture and cross-component contract freeze, M02`.
 - **Acceptance gate:** Gate G0 (`REQUIREMENTS_BASELINED`) and Gate G1 (`CONTRACTS_FROZEN`).
 - **Expected verification evidence:** Project reports `SW-000-bootstrap.txt`, `SW-000-readiness.txt`, `SW-000B-g0-review.txt`, `SW-001-versioned-foundation.txt`, M01 probe logs/reports, contract package type definitions and test suite receipts.
 - **Relationship to previous and next versions:** Baseline foundation (no previous version); provides prerequisite contracts and platform feasibility evidence required for v0.2.0 walking skeleton.
@@ -571,24 +569,25 @@ with no unexplained wiring bypass. This does not prove any real CLI behavior.
 **Gate G3 — CRITICAL_VERTICAL_CONNECTIONS_VERIFIED:** contract-positive and
 negative paths pass; error and cancellation semantics are demonstrated.
 
-**M04 progress (SW-007, observed evidence; not an acceptance decision)**
+**Historical M04 fixture status (v0.2.0)**
 
-- Verified with permanent tests: K01, K02, K03, K05, K07, K08 and the M03/M04 result projection K11 (fixture only).
-- Coordinator: synchronous in-memory idempotency reservation, FAILED/UNKNOWN/CANCELLED classification, in-memory test-scoped cancellation with race indicator.
-- HTTP: full error-status mapping, sanitized `INTERNAL_ERROR`, untrusted-Origin rejection, request correlation.
-- Extension: explicit preview before dispatch, SHA-256 selection fingerprint, probe-page-only sender validation, canonical loopback daemon URL, strict response correlation.
-- SW-008 corrections (observed evidence; not an acceptance decision): read-only `GET_CONTEXT` evidence request and selected return shape verified against a deterministic in-memory fixture source (no plugin driver, no run state, no real project file, no durable artifact service); a test-only "Prepare Return" produces `ReturnCargoV1` as prepared data only and performs no composer insertion or submission (K12 untouched).
-- SW-008: canceled pending dispatch verified through a test-scoped pre-launch hook (CREATED -> QUEUED -> CANCEL_REQUESTED -> CANCELLED, driver never invoked); confirmed cancellation now has its own `CANCELLED` error code (HTTP 409) instead of `NATIVE_CLI_FAILURE`; Origin policy is fail-closed (no configured exact origins rejects every present Origin).
-- Still not covered: a public cancellation workflow and production process-tree cancellation (M05/M06). Cancellation is exercised at the coordinator and HTTP-adapter level only.
-- SW-009 independent audit (observed evidence at that time; recommendation only, Global Planner owns acceptance): build, typecheck, `npm test` (78 node-runner + 23 contracts-package = 101 unique tests; the 22 vertical tests are part of the 78) and `npm run test:vertical` (22) were re-run with exit code 0 and 0 failures/skips. Recorded in `.switchyard-dev/reports/SW-009-*.txt`. SW-009 findings: (1) no test selected an unknown or unlisted artifact — **RESOLVED by SW-010** (see below); (2) Origin-gate rejections surface in the extension as `MALFORMED_RESPONSE` (HTTP 403 with a placeholder correlation id) — still open as a future UX correction; no v0.2.0 acceptance behavior depends on the label.
-- SW-010 gap closure (observed evidence; resolves the SW-009 artifact-selection finding): `tests/contracts/m04-evidence.test.mjs` S01–S05 exercise valid, unknown, excluded and forged artifact identities and tampered selected content (S02: daemon fails closed with `INTERNAL_ERROR` / `SELECTED_ARTIFACT_UNDECLARED` and no content; S03: excluded artifact absent from response and selection fails provenance; S04: forged id with a well-formed digest rejected, real id with forged digest rejected; S05: tampered content rejected and not returned). Browser tampering coverage was added to `tests/vertical/m04-evidence-browser.test.mjs` X5 (`forged-selection-id`, `excluded-selection-id` -> `SELECTION_PROVENANCE_INVALID`; Prepare Return yields `EVIDENCE_REQUIRED`, no cargo, no composer insertion). No production defect was found. Baseline after SW-010 and re-verified by SW-011 at `77dab0c`: `npm test` = 83 node-runner (including the 22 vertical) + 23 contracts-package = **106 unique tests, 0 failures, 0 skips**; `npm run test:vertical` = 22 (a subset, not additive).
-- SW-012 Stage 5 readiness audit (observed evidence; verdict NEEDS_CORRECTION; superseded by the SW-015 rerun for the corrected candidate): findings were (1) the default daemon entry silently did nothing under a path containing spaces, (2) `npm audit` high advisory GHSA-mrhx-c7xc-m3w5 against Zod 3.x, (3) no tests for oversized request bodies, loopback-only binding or malformed JSON.
-- SW-013 corrections (observed evidence; not a Stage 5 verdict): `apps/daemon/src/bootstrap/main.ts` now detects direct execution by comparing canonical filesystem paths; Zod pinned to 4.6.7 across the three workspaces (root and nested lockfiles aligned; only `z.record(z.unknown())` changed to `z.record(z.string(), z.unknown())`; schema version 1 unchanged); Fastify `bodyLimit` of 65536 bytes with HTTP 413 for larger bodies; new tests `tests/contracts/m04-windows-entry.test.mjs` (W01-W08, 5 test cases, real child processes including a project-local path with spaces) and `tests/contracts/m04-http-readiness.test.mjs` (H01-H12, real Fastify routing, loopback binding, 413, malformed JSON, no authorization or driver call after rejected input). Total 123 unique tests. Zod 4 compatibility is evidenced by the 23 contracts tests and the M03/M04 suites passing unchanged; no differential Zod 3 versus Zod 4 comparison was run.
-- SW-015 Stage 5 rerun (observed evidence): clean export of `7d1d5c4` in a directory containing spaces; `npm ci`, typecheck, build, `npm test` (123 unique: 100 node-runner including 22 Chromium + 23 contracts), `npm run test:vertical` (22) all exit 0 with 0 failures/skips; `npm audit` 0 vulnerabilities; Windows smoke tests passed; CI, CodeQL and lab validation NOT_APPLICABLE or not executed; Linux/macOS NOT_VERIFIED. Verdict PASS_READY_FOR_RELEASE_PREP (not publish-ready).
-- Acknowledged limitations of the internal fixture candidate (Global Planner, not production exceptions): RISK-V020-01 any local 127.0.0.1 port accepted as daemon destination; RISK-V020-02 hard-coded fixture test token; RISK-V020-03 response-size check after buffering. See `docs/releases/v0.2.0.md`.
-- Transient observation: vertical test B11 (concurrent identical dispatch) failed once on the first full run after the Zod migration and did not recur in the subsequent runs that included the vertical suite. The cause is not established and the history is retained; it is not an open defect without new evidence, but flake risk is to be re-checked during the next Stage 5 audit.
-- Gate G3 acceptance: accepted PASS by the Global Planner for the bounded fixture-based M04 scope (SW-010 record); it does not extend to K04, K06, K09, K10, K12, real CLI execution, production pairing, OS-enforced sandboxing, process-tree cancellation or signed-in ChatGPT behavior.
-- Still unimplemented: K04 (native MCP), K06 (durable SQLite run-intent reservation), K09 (artifact discovery), K10 (durable snapshots), K12 (composer insertion). Fixture tests do not establish ChatGPT Web DOM compatibility.
+- Gate G3 was accepted by the Global Planner for the bounded fixture-based
+  K01/K02/K03/K05/K07/K08 and result-projection K11 paths. Preview, correlation,
+  read-only fixture evidence and pre-launch cancellation were verified; they
+  did not establish production pairing, durable services or real CLI execution.
+- The corrected historical candidate `7d1d5c4` passed 123 unique automated
+  cases with no failures or skips, Windows smokes and a zero-vulnerability
+  dependency audit. Hosted CI and Linux/macOS were not qualified by that record.
+- Its acknowledged fixture limitations remain RISK-V020-01 (local-port
+  destination breadth), RISK-V020-02 (fixture token) and RISK-V020-03 (response
+  size checked after buffering); see `docs/releases/v0.2.0.md`.
+- Native MCP, durable intent/artifact services, composer insertion, real-agent
+  and signed-in ChatGPT behavior were outside this historical acceptance.
+  The current v0.3.0 minimum scope is stated at the top of this roadmap.
+- Detailed audit/correction receipts remain in unchanged historical changelog entries,
+  historical SW-007 through SW-015 reports and Git history. A transient
+  concurrency failure without an established cause remains historical risk;
+  the roadmap records goals and high-level status rather than task execution.
 
 ## M05 — Durable local service and authorization
 

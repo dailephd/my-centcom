@@ -2,7 +2,7 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
 
-## [0.3.0] - First MVP
+## [0.3.0] - 2026-11-11 (First MVP)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -27,13 +27,21 @@ an unpacked secure Chrome extension. All npm packages remain private; npm
 publication and a downloadable installer archive are not configured channels.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
+### Fixed
+
+Reviewed-apply journals flush exclusive temporary writes before atomic replacement,
+retain safe filesystem failure evidence, and report unverified rollback durability
+as unresolved. Repeated requests cannot repeat an approved application.
+Windows private-data initialization uses the native PowerShell modules and resolves
+ACL trustees to their actual SIDs while retaining the exact user/SYSTEM policy.
+
 ### Acceptance scope
 
 Real installed Codex proposal, reviewed apply/local commit and unsent composer
 insertion retain their scoped SW-092/093/094/096 evidence. Formatted capture and
 panel/worker reload are PASS - USER_ATTESTED (SW-098-R1), without independent
 instrumentation. Automated fixtures and headless browser tests do not establish
-additional real-model or physical acceptance. No publication date is assigned.
+additional real-model or physical acceptance.
 
 ### Earlier v0.3.0 engineering history (original evidence scopes retained)
 
