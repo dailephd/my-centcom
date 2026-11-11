@@ -295,11 +295,30 @@ test('the bounded line splitter discards an oversized line without buffering it 
 });
 
 test('capability lifecycle: expired, revoked (deleted), replaced, forged and mismatched capabilities never serve content', async () => {
-  // expired
-  const e = cap({}, 1500); const se = startServer(e); await se.init();
-  assert.ok(body(await se.tool('read_project_text', { path: 'inventory.txt' })).text.includes(TOKEN));
-  await new Promise((r) => setTimeout(r, 1800));
-  assertDenied(await se.tool('read_project_text', { path: 'inventory.txt' }), 'CAPABILITY_EXPIRED'); se.child.kill();
+  // Child startup has no 1.5s scheduling guarantee. Exercise the unchanged
+  // per-request expiry policy and real MCP adapter through the existing trusted
+  // clock seam, including its exact boundary; never extend a grant for the test.
+  const e = cap({}, 1500); let now = Date.parse(e.body.issuedAt);
+  const service = svcMod.createProjectReadService({ capabilityPath: e.path, auditPath: join(AUDIT, `${e.id}.audit.jsonl`), now: () => now });
+  assert.ok(service.ok);
+  const replies = []; const adapter = mcpMod.createMcpAdapter(service.value, (message) => replies.push(message));
+  let requestId = 1;
+  const read = () => { adapter.handleLine(JSON.stringify({ jsonrpc: '2.0', id: requestId++, method: 'tools/call', params: { name: 'read_project_text', arguments: { path: 'inventory.txt' } } })); return replies.pop(); };
+  try {
+    adapter.handleLine(JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18' } }));
+    assert.ok(replies.pop().result);
+    assert.ok(body(read()).text.includes(TOKEN));
+    now = Date.parse(e.body.expiresAt) - 1; assert.ok(body(read()).text.includes(TOKEN));
+    now += 1; assertDenied(read(), 'CAPABILITY_EXPIRED');
+    now += 1; assertDenied(read(), 'CAPABILITY_EXPIRED');
+  } finally { adapter.close(); }
+  // The actual stdio entrypoint still uses its real clock. Protocol startup may
+  // complete, but an already expired descriptor must never authorize content.
+  const past = Date.now() - 60_000;
+  const expired = startServer(cap({ issuedAt: new Date(past).toISOString(), expiresAt: new Date(past + 1500).toISOString() }));
+  await expired.init();
+  assertDenied(await expired.tool('read_project_text', { path: 'inventory.txt' }), 'CAPABILITY_EXPIRED');
+  expired.child.kill();
   // revoked while the server is running: the descriptor is removed
   const r = cap(); const sr = startServer(r); await sr.init();
   assert.ok(body(await sr.tool('get_project_file_metadata', { path: 'inventory.txt' })).sha256);

@@ -220,7 +220,7 @@ jobs:
             ["tests/contracts/sw073-nested-sandbox-compat.test.mjs","PORTABLE_HOSTED","b7a68f1ccbfb4851813ca23dc69df432741e70d8f1f6bec862a51dd4fb4c6687","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw074-capability-issuer.test.mjs","PORTABLE_HOSTED","61ada867301077985f020558de494deef638b943e1ed6cc1cfb2205af0fbdbe0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw074-mcp-evidence-verdict.test.mjs","PORTABLE_HOSTED","30c0dd1862b5eae3e6696773bed46ae932c9a844506bc11482d28873c62e8d76","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/sw074-project-read-mcp.test.mjs","PORTABLE_HOSTED","74d9def9755886149e3f6011fdd7787fc8dc83d6eebd686441a4c9d3eebb11df","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw074-project-read-mcp.test.mjs","PORTABLE_HOSTED","a17ff5eaaf8d669989714397f49a972b94ca21d09ef388c4e9b5bfad00464a31","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw075-revocation-and-gates.test.mjs","PORTABLE_HOSTED","b7ecfe78c63eebea22634f385d6cb3dc271f1ee7989b92e2d95bc3935fd6b063","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw077-model-compatibility.test.mjs","PORTABLE_HOSTED","da96ed06f72443282f39266afa917353d3416a08e3df767afe17700ccf8ab7a7","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw077-project-view.test.mjs","PORTABLE_HOSTED","0ddad11cdf5f92c39b7c8222b00314a1feb4580777ca43ab4d38f2287131a71f","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
@@ -262,7 +262,7 @@ jobs:
           const inputs=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Linked test input');const p=d+'/'+e.name;if(e.isDirectory())walk(p);else inputs.push(p);}};
           walk('tests');walk('packages/contracts/tests');inputs.sort();
           const inputTree=inputs.map(p=>p+'\0'+createHash('sha256').update(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')).digest('hex')+'\n').join('');
-          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'b4868fa0add49b6ac5805a0f4b8d23cd0f02d76b27cafb0dfaea72497baa6886','Unclassified test fixture/setup input');
+          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'d766e62d8931b83f53137662f95d6ee36e5fbe287032fac71f1117dbac8bd438','Unclassified test fixture/setup input');
           const native=inventory.filter(r=>r[1]==='NATIVE_REQUIRED');
           const evidence='.switchyard-dev/cache/release-ci/evidence';fs.mkdirSync(evidence,{recursive:true});
           const identity=spawnSync('git',['rev-parse','HEAD'],{windowsHide:true,shell:false,encoding:'utf8'});assert.equal(identity.status,0);const commit=identity.stdout.trim();assert.match(commit,/^[0-9a-f]{40}$/);
