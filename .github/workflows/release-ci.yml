@@ -115,6 +115,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Typecheck
         run: |
+          # Consumers resolve contracts through its declared dist exports. A
+          # fresh checkout must build that dependency before --noEmit checks.
+          npm run build --workspace=packages/contracts 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/contracts-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run typecheck 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/typecheck.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build
