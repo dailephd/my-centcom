@@ -1,29 +1,35 @@
 # Roadmap
 
-> Current v0.3.0 status (2026-11-10, SW-097-DOC): This reconciliation preserves
-> all original requirements and historical milestone records. Earlier design-only,
-> unimplemented and NOT_STARTED statements describe their recorded baselines;
-> they are not the current local implementation state. Local feature/v0.3.0 at
-> c4a0f3d includes durable authenticated workflow, selected Codex integration,
-> trusted CLI consent, reviewed apply/local commit and immutable return. SW-095
-> records the bounded implementation and unresolved gate distinctions; SW-096
-> records PASS_SW096_LIVE_COMPOSER_INSERTION, including user confirmation and an
-> independently verified retained-draft receipt. That proves stored-result return,
-> not fidelity of the earlier source capture. Evidence remains in
-> .switchyard-dev/reports/SW-095-v030-version-scope-reconciliation.txt and
-> .switchyard-dev/reports/SW-096-composer-insertion-acceptance.txt (ignored local
-> evidence, not distributed documents).
+> Current v0.3.0 reconciliation (2026-11-10, SW-098): source baseline
+> 25f06625cc18f4c7063eedb3052eec2d2c65a285 on feature/v0.3.0 implements the
+> minimum durable authenticated Chrome/Codex workflow, explicit trusted CLI consent,
+> reviewed proposal/application/local commit and immutable selected text return.
+> SW-092/093/094 retain physical proposal/apply/commit acceptance; SW-096 retains
+> physical user-approved composer insertion, never automatic message submission.
+> SW-097/R1 implements simplified task UI, backend activity, Show/Hide and Copy
+> diagnostics, exact editable-preview dispatch, conditional status watch and recovery.
+> R1 recorded 976 unique automated passes including compiled acceptance, 4 existing
+> skips. Physical code-format capture and worker-reload/history acceptance remain
+> NOT_VERIFIED; complete physical action count is also NOT_VERIFIED. Automation
+> does not close these mandatory correction-batch acceptance obligations.
+> No additional interactive checks are authorized by SW-098.
 >
-> Trusted local CLI consent explicitly accepts normal OS file/network access;
-> it is not verified strict OS isolation or permission to execute generated code.
-> Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED); historical failed
-> qualification and unresolved security obligations remain intact. No version or
-> release gate is waived. Full M05-M16 acceptance is not established by minimum
-> implemented slices. The functional-first B01-B06 scope remains authoritative.
-> SW-097 is a binding targeted v0.3.0 Step 3 correction, NOT_IMPLEMENTED and
-> NOT_ACCEPTED by this documentation task. After implementation acceptance,
-> resume Step 4 documentation update and implementation-completeness audit
-> together; no pre-release readiness is initiated here.
+> Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED). Strict model
+> isolation remains unavailable (MODEL_BOUNDARY_UNVERIFIED); trusted CLI consent
+> permits normal OS file/network access and is NOT_ISOLATED, never strict isolation.
+> Historical isolation failures and shell-profile evidence are retained; absence of
+> historical outside-root writes is NOT_VERIFIED without a baseline. Version-wide
+> disposition of trusted mode versus the containment prerequisite and production
+> TEST remains a Global Planner decision; no requirement or security gate is waived.
+> Step 4 verdict: BLOCKED; Step 5 eligibility: NO. Required physical evidence and
+> version/security disposition cannot be closed under this task's authorization.
+> Original REQ-001-017, added REQ-018-021, C01-C11, K01-K12 and M00-M16 remain intact.
+> Only functional-first minimum slices are implemented/accepted; full Claude Code,
+> general plugin onboarding, broad report discovery and optional native ChatGPT MCP
+> remain later scope. Codex-local stdio MCP is distinct from native ChatGPT MCP.
+> Historical planning/fixture-only inventories below are dated history, not current
+> implementation status. Detailed private evidence and the audit matrix remain in
+> .switchyard-dev/reports/SW-098-v030-step4-completeness.txt.
 
 ## Scope and status
 
@@ -33,7 +39,7 @@ Chrome and installed CLI programs, including Claude Code and Codex.
 
 - **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integrated into private main via PR #1; not tagged or released).
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. M05–M16 remain unimplemented.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -91,6 +97,28 @@ independent bounded task. M05–M11 can interleave small vertical integrations
 once their own prerequisites pass. M12 is **account-gated**, not a substitute
 for M10 or M11.
 
+### Current implementation/acceptance snapshot - SW-098
+
+Current milestone/batch status (SW-098; does not reorganize the roadmap):
+M00-M04: accepted historical planning/fixture scopes retained.
+M05: durable/auth minimum implemented; full milestone acceptance not established.
+M06: registry/shared host minimum implemented; general onboarding breadth deferred.
+M07: bounded provenance/read/Git minimum implemented; full search/discovery deferred.
+M08: Codex real proposal accepted in explicitly trusted NOT_ISOLATED mode.
+M09: Claude Code later increment; no current real-driver acceptance claimed.
+M10/M11: physical proposal/apply/commit/unsent return accepted in bounded journeys;
+SW-097/R1 UI implemented, mandatory physical capture/reload still NOT_VERIFIED.
+M12: optional native ChatGPT gateway later/account-gated, NOT_VERIFIED.
+M13-M16: scoped composition/recovery/hardening exists; full G6/G7/G8 and release
+readiness are not established by those minimum slices.
+B01: historical feasibility findings retained, containment disposition unresolved.
+B02: minimum trust/durability implemented and tested.
+B03: one pinned Codex trusted path accepted; strict isolation remains unqualified.
+B04: implemented; physical formatted capture acceptance NOT_VERIFIED.
+B05: selected immutable text and physical user-approved insertion accepted SW-096.
+B06: BLOCKED by outstanding physical correction acceptance and version/security
+disposition. Step 4 documentation work does not grant Step 5 eligibility.
+
 ## Historical milestone summary - v0.2.0 baseline
 
 | Milestone | Goal | Dependency | Verification gate | Status |
@@ -123,7 +151,7 @@ composition, not real Chrome or account permissions.
 
 ### Governing engineering principle
 
-Design the stable architecture for the full product, implement **only the smallest real, useful, end-to-end capability**, and extend that architecture incrementally through existing component owners and adapter contracts. A supported backend is an example of a pluggable implementation, **not** a vendor that must be implemented first. Codex CLI and Claude Code CLI are target agents; the initial adapter is selected later using actual current-version interface, authentication, permission, output, and safety evidence. A provider choice must not change the generic workflow.
+Design the stable architecture for the full product, implement **only the smallest real, useful, end-to-end capability**, and extend that architecture incrementally through existing component owners and adapter contracts. A supported backend is an example of a pluggable implementation, **not** a vendor that must be implemented first. Codex CLI and Claude Code CLI are target agents; Codex is now the evidence-selected initial adapter using measured interface, authentication, permission, output and safety evidence. A provider choice must not change the generic workflow.
 
 Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implemented shared contracts, and the M03/M04 fixture-based regression evidence. Engineering milestones and **functional releases are distinct**. An engineering milestone can complete without generating a product release; a release must prove a complete, independently usable journey on real required interfaces. Never call a partial implementation of a milestone an entire milestone PASS.
 
@@ -926,7 +954,7 @@ journey and live composer insertion. Source is present locally; user attestation
 and instrumented receipts retain their distinct evidence limits. These earlier
 acceptances do not implement or accept SW-097.
 
-The user's attended acceptance exposed a material operating gap: too many
+Historical problem motivating SW-097 (subsequently implemented; physical acceptance still bounded): The user's attended acceptance exposed a material operating gap: too many
 ordered internal actions appear as ordinary UI steps, the daemon is opaque,
 "Show diagnostics" cannot toggle closed, and there is no "Copy diagnostics"
 control. Earlier capture can alter indentation or backslashes. These are
@@ -969,7 +997,7 @@ searching local files; approve real consequences contextually; return the
 result without re-pairing or manual Git commands. No false progress, no
 auto-submit, no raw secrets, no unreviewed operation grants, no TEST bypass.
 
-**Workflow transition:** This correction remains in version Step 3.
+**Workflow transition (SW-098):** SW-097/R1 is implemented with automated-only acceptance. Mandatory physical capture/reload evidence remains NOT_VERIFIED. Step 4 returns BLOCKED; no Step 5 transition is permitted. The original transition rule follows.
 On SW-097 accepted evidence, resume Step 4 of
 the Planner-designated version implementation workflow (external process
 reference, not a repository file): hardened documentation update

@@ -1,29 +1,61 @@
 # Architecture
 
-> Current v0.3.0 status (2026-11-10, SW-097-DOC): This reconciliation preserves
-> all original requirements and historical milestone records. Earlier design-only,
-> unimplemented and NOT_STARTED statements describe their recorded baselines;
-> they are not the current local implementation state. Local feature/v0.3.0 at
-> c4a0f3d includes durable authenticated workflow, selected Codex integration,
-> trusted CLI consent, reviewed apply/local commit and immutable return. SW-095
-> records the bounded implementation and unresolved gate distinctions; SW-096
-> records PASS_SW096_LIVE_COMPOSER_INSERTION, including user confirmation and an
-> independently verified retained-draft receipt. That proves stored-result return,
-> not fidelity of the earlier source capture. Evidence remains in
-> .switchyard-dev/reports/SW-095-v030-version-scope-reconciliation.txt and
-> .switchyard-dev/reports/SW-096-composer-insertion-acceptance.txt (ignored local
-> evidence, not distributed documents).
+> Current v0.3.0 reconciliation (2026-11-10, SW-098): source baseline
+> 25f06625cc18f4c7063eedb3052eec2d2c65a285 on feature/v0.3.0 implements the
+> minimum durable authenticated Chrome/Codex workflow, explicit trusted CLI consent,
+> reviewed proposal/application/local commit and immutable selected text return.
+> SW-092/093/094 retain physical proposal/apply/commit acceptance; SW-096 retains
+> physical user-approved composer insertion, never automatic message submission.
+> SW-097/R1 implements simplified task UI, backend activity, Show/Hide and Copy
+> diagnostics, exact editable-preview dispatch, conditional status watch and recovery.
+> R1 recorded 976 unique automated passes including compiled acceptance, 4 existing
+> skips. Physical code-format capture and worker-reload/history acceptance remain
+> NOT_VERIFIED; complete physical action count is also NOT_VERIFIED. Automation
+> does not close these mandatory correction-batch acceptance obligations.
+> No additional interactive checks are authorized by SW-098.
 >
-> Trusted local CLI consent explicitly accepts normal OS file/network access;
-> it is not verified strict OS isolation or permission to execute generated code.
-> Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED); historical failed
-> qualification and unresolved security obligations remain intact. No version or
-> release gate is waived. Full M05-M16 acceptance is not established by minimum
-> implemented slices. The functional-first B01-B06 scope remains authoritative.
-> SW-097 is a binding targeted v0.3.0 Step 3 correction, NOT_IMPLEMENTED and
-> NOT_ACCEPTED by this documentation task. After implementation acceptance,
-> resume Step 4 documentation update and implementation-completeness audit
-> together; no pre-release readiness is initiated here.
+> Production TEST remains disabled (TEST_BOUNDARY_UNVERIFIED). Strict model
+> isolation remains unavailable (MODEL_BOUNDARY_UNVERIFIED); trusted CLI consent
+> permits normal OS file/network access and is NOT_ISOLATED, never strict isolation.
+> Historical isolation failures and shell-profile evidence are retained; absence of
+> historical outside-root writes is NOT_VERIFIED without a baseline. Version-wide
+> disposition of trusted mode versus the containment prerequisite and production
+> TEST remains a Global Planner decision; no requirement or security gate is waived.
+> Step 4 verdict: BLOCKED; Step 5 eligibility: NO. Required physical evidence and
+> version/security disposition cannot be closed under this task's authorization.
+> Original REQ-001-017, added REQ-018-021, C01-C11, K01-K12 and M00-M16 remain intact.
+> Only functional-first minimum slices are implemented/accepted; full Claude Code,
+> general plugin onboarding, broad report discovery and optional native ChatGPT MCP
+> remain later scope. Codex-local stdio MCP is distinct from native ChatGPT MCP.
+> Historical planning/fixture-only inventories below are dated history, not current
+> implementation status. Detailed private evidence and the audit matrix remain in
+> .switchyard-dev/reports/SW-098-v030-step4-completeness.txt.
+
+## Current minimum implementation map - SW-098
+
+This table records source ownership without changing any component or connection contract. PASS evidence is scoped; full-product acceptance remains separate.
+
+| Owners | Current source and limitation |
+| --- | --- |
+| C01/C11 | `secureWorker.ts` (captureInPage/capture/capturePasted), `secureInsert.ts`, sidepanel `main.ts`/`index.html`: capture/edit/Run, contextual approval, diagnostics and unsent return. Physical formatted capture/reload incomplete. |
+| C02/C03 | `secureRoutes.ts`, `workflowRoutes.ts`, `nativeHost.ts`, `pairedAuthority.ts`, `codingAuthority.ts`, `trustedCliConsent.ts`: authenticated bootstrap and independently scoped effects. |
+| C04/C05/C06 | `verifiedCapabilityRegistry.ts`, `runExecutor.ts`, `durableIntentCoordinator.ts`, `workflowService.ts`, `codingWorkflowService.ts`, `finiteCliDriver.ts`, `provisionedExecution.ts`, `boundedProcessHost.ts`: one pinned Codex adapter and durable execution. Strict isolation/production TEST unqualified. |
+| C07/C08/C09 | `projectReadService.ts`, `projectViewService.ts`, `changeProposal.ts`, `gitEvidence.ts`, `returnSnapshots.ts`, `sqliteLedger.ts` (schema 13): bounded reads, reviewed data changes, independent Git and immutable text. Broad discovery/attachments deferred. |
+| C10 | `localProjectReadServer.ts` is Codex-local stdio transport; optional ChatGPT-facing remote gateway remains deferred/account-gated. |
+
+| Connection | Current minimum evidence and remaining scope |
+| --- | --- |
+| K01 | Source preview/capture implemented and automated; physical formatted-source fidelity NOT_VERIFIED. |
+| K02/K03 | Sender/tab-bound worker and authenticated loopback; contract/vertical plus retained physical workflow evidence. |
+| K04 | Native ChatGPT MCP OUT_OF_SCOPE for first MVP, NOT_VERIFIED. Local Codex MCP does not close K04. |
+| K05/K06 | Scoped authorization before durable reservation/effects, deduplication and recovery; automated and retained real-run records. |
+| K07/K08 | Pinned Codex structured invocation/events with durable redacted evidence; real proposal acceptance SW-092, trusted NOT_ISOLATED. |
+| K09 | Proposal/Git provenance and final-text result discovery only; general report discovery deferred. |
+| K10 | Immutable durable final-text snapshots and coding results; multi-artifact breadth deferred. |
+| K11 | Approved bounded read/selected text return, hashes and scope checks; broad search/shipment deferred. |
+| K12 | User-approved unsent composer insertion physically accepted SW-096; SW-097-R1 source capture is a separate unverified physical boundary. |
+
+Production TEST refusal is implemented at authorization and execution; it is not successful qualification. Strict model mode returns MODEL_BOUNDARY_UNVERIFIED, independently of the TEST gate. Trusted consent is scoped/revocable and does not prove OS isolation. Proposal, applied and committed immutable results remain distinct and untested. Historical SW-080/backend-only and v0.2.0 tables below describe those earlier boundaries.
 
 ## Purpose and planning status
 
@@ -35,7 +67,7 @@ of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Everything else in this document remains a planned target (M05+). v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
@@ -741,9 +773,9 @@ of a real Chrome user journey or of native ChatGPT MCP capability.
 Source: approved architecture addendum at 94e153f6 from
 `docs/sw097-ux-observability`, reconciled without replacing local contracts.
 
-Decision status: approved binding SW-097 architecture correction; implementation
-and acceptance of this correction remain pending. Deliver inside the existing
-C01-C11 architecture.
+Decision status (SW-098): SW-097/R1 implementation is present inside the existing
+C01-C11 architecture; automated acceptance passed, while required physical
+capture/reload acceptance remains NOT_VERIFIED. No version gate is waived.
 Do NOT create a second daemon, event database, agent runtime, authorization
 system, independent dashboard, or provider-specific front-end journey.
 

@@ -4,6 +4,12 @@ All notable changes to my-centcom (Switchyard) are recorded here. Entries descri
 
 ## [Unreleased] - feature/v0.3.0
 
+### Current reconciliation (SW-098, 2026-11-10)
+- Durable authenticated Chrome/Codex workflow, scoped trusted consent, reviewed proposal/apply/local commit and immutable selected return are implemented. Physical proposal/apply/commit acceptance remains in SW-092-094; SW-096 verifies user-approved unsent composer insertion. No generated-source execution or test success is implied.
+- SW-097/R1 implements simplified task/Run UI, authenticated backend activity, reversible diagnostics, sanitized Copy diagnostics, exact editable-preview dispatch, conditional status watch and reconnect/replay. R1 recorded 976 unique automated passes and 4 existing skips; physical formatted capture and worker-reload/history acceptance remain NOT_VERIFIED.
+- Production TEST remains disabled; strict isolation is unqualified and trusted CLI is explicitly NOT_ISOLATED. Historical isolation failures and shell-profile evidence remain intact.
+- Documentation separates implemented minimum slices, historical plans, deferred breadth and runtime acceptance. Step 4 is BLOCKED by outstanding acceptance/version-security decisions; Step 5 is not eligible. No release/version bump/publication is authorized. Older entries retain their original evidence dates and limitations.
+
 ### Added (SW-069 restricted Codex TLS connectivity; verified without any model call)
 - Cause of the SW-067 failure confirmed and fixed: under the restricted Windows identity Codex's HTTPS client could not validate certificates through the Windows verifier. The Codex profile now passes `CODEX_CA_CERTIFICATE` = an immutable, SHA-256-pinned PEM of the 118 Mozilla roots bundled in the verified Node.js v24.20.0 release (`npm run centcom -- stage-ca`); the host re-hashes it before every run and fails closed if it is missing, modified, malformed or unreadable. No inherited CA/proxy/TLS override reaches the child. Codex ADDS these roots to its existing trust (measured); the bundle is not exclusive trust and not an endpoint restriction.
 - Proven as the restricted identity with Codex's own non-model `doctor`: HTTPS reachable and Responses WebSocket handshake HTTP 101 with certificate verification on; without the bundle the failure reproduces; untrusted CA, expired, wrong-host and incomplete-chain certificates are still refused with the bundle configured.
