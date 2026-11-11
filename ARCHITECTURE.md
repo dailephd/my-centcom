@@ -1,39 +1,29 @@
 # Architecture
 
-> Current v0.3.0 Step 4 closure (2026-11-11, SW-098-R1): PASS.
-> STEP4_COMPLETE
-> STEP5_ELIGIBLE
-> Source baseline remains 25f06625cc18f4c7063eedb3052eec2d2c65a285 (SW-097-R1).
-> SW-098 retained 976 unique automated passes and 4 existing skips; reused, not rerun.
-> SW-092/093/094 physical coding journeys and SW-096 unsent composer insertion
-> remain accepted only within their recorded scopes. SW-097/R1 implements task UI,
-> backend activity, reversible diagnostics, exact preview dispatch and recovery.
-> Physical formatted instruction capture: PASS — USER_ATTESTED.
-> Physical panel/worker reload and retained history: PASS — USER_ATTESTED.
-> Both results come from the user's explicit SW-098-R1 confirmation; no new
-> independently instrumented physical evidence, screenshots or measurements collected.
-> Total user-action count remains an unmeasured usability metric; no numerical
-> acceptance threshold is specified, so it is not a failed functional check.
+> v0.3.0 - first MVP
 >
-> Global Planner version disposition: first MVP accepts explicitly consented trusted
-> local CLI inspection and proposal generation as a limited NOT_ISOLATED mode.
-> Normal OS file/network access remains possible. APPLY and COMMIT are separate
-> reviewed transactions with independent grants; trusted consent grants neither.
-> Production TEST is outside the minimal v0.3.0 deliverable list, remains DISABLED
-> and NOT_VERIFIED. Strict isolation qualification is mandatory before future TEST
-> enablement; its failed/unverified security evidence is preserved, never PASS.
-> Strict model isolation remains unavailable (MODEL_BOUNDARY_UNVERIFIED).
-> Historical shell-profile evidence and the unverified absence of historical
-> outside-root writes remain unchanged; no retrospective proof or cleanup claimed.
-> Original REQ-001-021, C01-C11, K01-K12 and M00-M16 remain intact. Claude Code,
-> broad custom CLI onboarding, general artifact discovery and native ChatGPT MCP
-> remain future requirements, outside mandatory first-MVP scope.
-> All first-MVP required component slices exist per the reused SW-098 matrix.
-> No functional source changes since that verified automated baseline.
-> Next workflow: standardized Step 5 pre-release readiness audit. This status
-> establishes eligibility only; no release readiness or full G6/G7/G8 claim.
-> Private closure: .switchyard-dev/reports/SW-098-R1-step4-closure.txt.
-> Original evidence: .switchyard-dev/reports/SW-098-v030-step4-completeness.txt.
+> Chrome connects to the installed local daemon and the real installed Codex CLI.
+> The accepted scope includes authenticated durable tasks, project-scoped source
+> inspection and proposals, separately approved patch application and local commits,
+> independent Git verification, immutable results, and user-approved unsent composer
+> insertion. The simplified task interface includes live backend activity, reversible
+> Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+> cancellation, authorization, replay and recovery safeguards.
+>
+> Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+> normal OS file/network access remains possible; strict OS isolation is not established.
+> Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+> qualification. Local Git verification does not prove runtime correctness of
+> model-generated changes; applied/committed results remain NOT TESTED.
+> Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+> discovery, attachments and optional native ChatGPT MCP are future scope.
+> REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+> minimum implemented slices do not establish every eventual requirement or gate.
+>
+> Distribution is private source plus source-built local Windows installation and
+> an unpacked secure Chrome extension. All npm packages remain private; npm
+> publication and a downloadable installer archive are not configured channels.
+> See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 ## Current minimum implementation map - SW-098
 
@@ -41,7 +31,7 @@ This table records source ownership without changing any component or connection
 
 | Owners | Current source and limitation |
 | --- | --- |
-| C01/C11 | `secureWorker.ts` (captureInPage/capture/capturePasted), `secureInsert.ts`, sidepanel `main.ts`/`index.html`: capture/edit/Run, contextual approval, diagnostics and unsent return. Physical formatted capture/reload incomplete. |
+| C01/C11 | `secureWorker.ts` (captureInPage/capture/capturePasted), `secureInsert.ts`, sidepanel `main.ts`/`index.html`: capture/edit/Run, contextual approval, diagnostics and unsent return. Physical formatted capture/reload PASS - USER_ATTESTED (SW-098-R1); no new independent instrumentation. |
 | C02/C03 | `secureRoutes.ts`, `workflowRoutes.ts`, `nativeHost.ts`, `pairedAuthority.ts`, `codingAuthority.ts`, `trustedCliConsent.ts`: authenticated bootstrap and independently scoped effects. |
 | C04/C05/C06 | `verifiedCapabilityRegistry.ts`, `runExecutor.ts`, `durableIntentCoordinator.ts`, `workflowService.ts`, `codingWorkflowService.ts`, `finiteCliDriver.ts`, `provisionedExecution.ts`, `boundedProcessHost.ts`: one pinned Codex adapter and durable execution. Strict isolation/production TEST unqualified. |
 | C07/C08/C09 | `projectReadService.ts`, `projectViewService.ts`, `changeProposal.ts`, `gitEvidence.ts`, `returnSnapshots.ts`, `sqliteLedger.ts` (schema 13): bounded reads, reviewed data changes, independent Git and immutable text. Broad discovery/attachments deferred. |
@@ -57,7 +47,7 @@ This table records source ownership without changing any component or connection
 | K09 | Proposal/Git provenance and final-text result discovery only; general report discovery deferred. |
 | K10 | Immutable durable final-text snapshots and coding results; multi-artifact breadth deferred. |
 | K11 | Approved bounded read/selected text return, hashes and scope checks; broad search/shipment deferred. |
-| K12 | User-approved unsent composer insertion physically accepted SW-096; SW-097-R1 source capture is a separate unverified physical boundary. |
+| K12 | User-approved unsent composer insertion physically accepted SW-096; formatted source capture is separately user-attested in SW-098-R1. |
 
 Production TEST refusal is implemented at authorization and execution; it is not successful qualification. Strict model mode returns MODEL_BOUNDARY_UNVERIFIED, independently of the TEST gate. Trusted consent is scoped/revocable and does not prove OS isolation. Proposal, applied and committed immutable results remain distinct and untested. Historical SW-080/backend-only and v0.2.0 tables below describe those earlier boundaries.
 
@@ -78,11 +68,9 @@ of results, and an auditable history of work across agents.
   `software-component-decomposition-workflow-reviewed.txt` (2026-10-12).
 - **Execution schedule:** `ROADMAP.md` is the milestone and evidence record.
 
-This is a planned target architecture, not a description of a complete,
-functioning product. Only the parts listed under "Implemented v0.2.0 status"
-exist as running code, and only against fixtures and a fake driver. Any
-implementation must inspect the existing repository and reuse verified owners
-rather than create a parallel implementation.
+The original target architecture below retains its full-product scope. Current
+v0.3.0 minimum implementations are mapped above; the v0.2.0 section records only
+the historical fixture baseline. Reuse existing owners for future implementation.
 
 ## Implemented v0.2.0 status
 

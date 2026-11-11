@@ -1,40 +1,30 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current v0.3.0 Step 4 closure (2026-11-11, SW-098-R1): PASS.
-STEP4_COMPLETE
-STEP5_ELIGIBLE
-Source baseline remains 25f06625cc18f4c7063eedb3052eec2d2c65a285 (SW-097-R1).
-SW-098 retained 976 unique automated passes and 4 existing skips; reused, not rerun.
-SW-092/093/094 physical coding journeys and SW-096 unsent composer insertion
-remain accepted only within their recorded scopes. SW-097/R1 implements task UI,
-backend activity, reversible diagnostics, exact preview dispatch and recovery.
-Physical formatted instruction capture: PASS — USER_ATTESTED.
-Physical panel/worker reload and retained history: PASS — USER_ATTESTED.
-Both results come from the user's explicit SW-098-R1 confirmation; no new
-independently instrumented physical evidence, screenshots or measurements collected.
-Total user-action count remains an unmeasured usability metric; no numerical
-acceptance threshold is specified, so it is not a failed functional check.
+v0.3.0 - first MVP
 
-Global Planner version disposition: first MVP accepts explicitly consented trusted
-local CLI inspection and proposal generation as a limited NOT_ISOLATED mode.
-Normal OS file/network access remains possible. APPLY and COMMIT are separate
-reviewed transactions with independent grants; trusted consent grants neither.
-Production TEST is outside the minimal v0.3.0 deliverable list, remains DISABLED
-and NOT_VERIFIED. Strict isolation qualification is mandatory before future TEST
-enablement; its failed/unverified security evidence is preserved, never PASS.
-Strict model isolation remains unavailable (MODEL_BOUNDARY_UNVERIFIED).
-Historical shell-profile evidence and the unverified absence of historical
-outside-root writes remain unchanged; no retrospective proof or cleanup claimed.
-Original REQ-001-021, C01-C11, K01-K12 and M00-M16 remain intact. Claude Code,
-broad custom CLI onboarding, general artifact discovery and native ChatGPT MCP
-remain future requirements, outside mandatory first-MVP scope.
-All first-MVP required component slices exist per the reused SW-098 matrix.
-No functional source changes since that verified automated baseline.
-Next workflow: standardized Step 5 pre-release readiness audit. This status
-establishes eligibility only; no release readiness or full G6/G7/G8 claim.
-Private closure: .switchyard-dev/reports/SW-098-R1-step4-closure.txt.
-Original evidence: .switchyard-dev/reports/SW-098-v030-step4-completeness.txt.
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
+
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
+
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Document: project-description.txt
 Revision: 2026-11-04
@@ -336,7 +326,7 @@ docs/sw097-ux-observability; reconciled with the local v0.3.0 baseline.
 
 Status: APPROVED BINDING PRODUCT REQUIREMENT for SW-097; implementation is
 present in SW-097/R1. Automated correction PASS (retained SW-098); physical
-capture/reload PASS — USER_ATTESTED (SW-098-R1). Step 4 PASS; Step 5 eligible.
+capture/reload PASS — USER_ATTESTED (SW-098-R1). Accepted first-MVP evidence remains bounded as described above.
 
 Historical problem motivating SW-097: The side panel forced the user to execute backend setup, pairing,
 authorization, run and result steps in sequence without explaining their purpose.

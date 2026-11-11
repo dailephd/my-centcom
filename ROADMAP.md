@@ -1,39 +1,12 @@
 # Roadmap
 
-> Current v0.3.0 Step 4 closure (2026-11-11, SW-098-R1): PASS.
-> STEP4_COMPLETE
-> STEP5_ELIGIBLE
-> Source baseline remains 25f06625cc18f4c7063eedb3052eec2d2c65a285 (SW-097-R1).
-> SW-098 retained 976 unique automated passes and 4 existing skips; reused, not rerun.
-> SW-092/093/094 physical coding journeys and SW-096 unsent composer insertion
-> remain accepted only within their recorded scopes. SW-097/R1 implements task UI,
-> backend activity, reversible diagnostics, exact preview dispatch and recovery.
-> Physical formatted instruction capture: PASS — USER_ATTESTED.
-> Physical panel/worker reload and retained history: PASS — USER_ATTESTED.
-> Both results come from the user's explicit SW-098-R1 confirmation; no new
-> independently instrumented physical evidence, screenshots or measurements collected.
-> Total user-action count remains an unmeasured usability metric; no numerical
-> acceptance threshold is specified, so it is not a failed functional check.
->
-> Global Planner version disposition: first MVP accepts explicitly consented trusted
-> local CLI inspection and proposal generation as a limited NOT_ISOLATED mode.
-> Normal OS file/network access remains possible. APPLY and COMMIT are separate
-> reviewed transactions with independent grants; trusted consent grants neither.
-> Production TEST is outside the minimal v0.3.0 deliverable list, remains DISABLED
-> and NOT_VERIFIED. Strict isolation qualification is mandatory before future TEST
-> enablement; its failed/unverified security evidence is preserved, never PASS.
-> Strict model isolation remains unavailable (MODEL_BOUNDARY_UNVERIFIED).
-> Historical shell-profile evidence and the unverified absence of historical
-> outside-root writes remain unchanged; no retrospective proof or cleanup claimed.
-> Original REQ-001-021, C01-C11, K01-K12 and M00-M16 remain intact. Claude Code,
-> broad custom CLI onboarding, general artifact discovery and native ChatGPT MCP
-> remain future requirements, outside mandatory first-MVP scope.
-> All first-MVP required component slices exist per the reused SW-098 matrix.
-> No functional source changes since that verified automated baseline.
-> Next workflow: standardized Step 5 pre-release readiness audit. This status
-> establishes eligibility only; no release readiness or full G6/G7/G8 claim.
-> Private closure: .switchyard-dev/reports/SW-098-R1-step4-closure.txt.
-> Original evidence: .switchyard-dev/reports/SW-098-v030-step4-completeness.txt.
+> v0.3.0 - first MVP: one Codex adapter, Chrome-assisted dispatch, durable tasks,
+> reviewed proposal/apply/local-commit and immutable unsent result return. Trusted
+> CLI mode is explicitly consented and NOT_ISOLATED; strict OS isolation remains
+> unestablished and production TEST disabled/unqualified. Broader adapter, plugin,
+> artifact discovery and native ChatGPT MCP requirements remain future scope.
+> The original roadmap order and full-product gates below are preserved.
+> Release contract and limitations: docs/releases/v0.3.0.md.
 
 ## Scope and status
 
@@ -101,7 +74,7 @@ independent bounded task. M05–M11 can interleave small vertical integrations
 once their own prerequisites pass. M12 is **account-gated**, not a substitute
 for M10 or M11.
 
-### Current implementation/acceptance snapshot - SW-098
+### Historical implementation/acceptance snapshot - SW-098
 
 Current milestone/batch status (SW-098; does not reorganize the roadmap):
 M00-M04: accepted historical planning/fixture scopes retained.
@@ -121,7 +94,7 @@ B03: one pinned Codex trusted path accepted; strict isolation remains unqualifie
 B04: implemented; physical formatted capture PASS — USER_ATTESTED (SW-098-R1).
 B05: selected immutable text and physical user-approved insertion accepted SW-096.
 B06: bounded MVP evidence accepted for Step 4 closure under SW-098-R1;
-Step 5 eligible. Full-system gates and release readiness are not asserted.
+Full-system gates are not established by the minimum slices.
 
 ## Historical milestone summary - v0.2.0 baseline
 
@@ -167,7 +140,7 @@ Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implem
 - **v0.2.0:** fixture-based Chromium/Fastify walking skeleton, connection and negative-path acceptance (G2/G3 within documented fixture scope). PR #1 integrated that code into private main (55520f5a; PR #2 at 819285d8). It is **not** an MVP, public distribution, or working real-agent product. Preserve its commit and test evidence; no tag or GitHub Release has been created.
 - The older component-per-version schedule is retained below **only as superseded historical planning**. Its v0.3.0–v1.0.0 allocations are not current release obligations or the current implementation order.
 
-### First functional MVP — provisional v0.3.0
+### First functional MVP — v0.3.0
 
 **User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, explicitly pair the extension and daemon, register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
 
@@ -1024,7 +997,7 @@ searching local files; approve real consequences contextually; return the
 result without re-pairing or manual Git commands. No false progress, no
 auto-submit, no raw secrets, no unreviewed operation grants, no TEST bypass.
 
-**Workflow transition (SW-098-R1):** Retained automated evidence and explicit user-attested physical capture/reload PASS close SW-097 acceptance. Version scope/security disposition is recorded above and below. Step 4 PASS: STEP4_COMPLETE; STEP5_ELIGIBLE. Next is the standardized Step 5 pre-release readiness audit. The original transition rule follows.
+**Workflow discipline:** implementation, completeness review, readiness, release preparation and publication remain separate authorized stages. Historical transition criteria follow.
 On SW-097 accepted evidence, resume Step 4 of
 the Planner-designated version implementation workflow (external process
 reference, not a repository file): hardened documentation update

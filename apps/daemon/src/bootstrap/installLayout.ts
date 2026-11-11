@@ -13,7 +13,7 @@ import { z } from 'zod';
  *   <root>\.switchyard-data\centcom-extension\            the installed (pinned-key) extension build that the user loads once
  */
 
-export const HOST_VERSION = '0.3.0-sw062';
+export const HOST_VERSION = '0.3.0';
 export const INSTALL_DIR = 'install';
 export const HOST_CONFIG_FILE = 'host-config.json';
 export const NATIVE_HOST_DIR = 'native-host';

@@ -1,17 +1,41 @@
 # Changelog
 
-All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Versions are internal milestones; no version has been published to an npm registry.
+All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
 
-## [Unreleased] - feature/v0.3.0
+## [0.3.0] - First MVP
 
-### Step 4 closure (SW-098-R1, 2026-11-11)
+Chrome connects to the installed local daemon and the real installed Codex CLI.
+The accepted scope includes authenticated durable tasks, project-scoped source
+inspection and proposals, separately approved patch application and local commits,
+independent Git verification, immutable results, and user-approved unsent composer
+insertion. The simplified task interface includes live backend activity, reversible
+Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
+cancellation, authorization, replay and recovery safeguards.
 
-- Step 4 PASS: STEP4_COMPLETE; STEP5_ELIGIBLE. Next is the standardized Step 5 pre-release readiness audit; release readiness is not asserted.
-- Physical formatted capture and panel/worker reload with retained history: PASS — USER_ATTESTED, from explicit user confirmation. No new independently instrumented physical evidence. Prior coding journeys retain their recorded scopes; 976 automated passes and 4 skips are reused from SW-098.
-- Total user-action count remains an unmeasured usability metric without a numerical acceptance threshold.
-- Planner accepts bounded inspection/proposal generation through explicitly consented trusted local CLI, NOT_ISOLATED. APPLY and COMMIT remain separate reviewed transactions with independent grants.
-- Production TEST is outside minimal v0.3.0 deliverables, remains DISABLED/NOT_VERIFIED and requires separate strict isolation qualification before enablement. Historical failures and shell-profile evidence remain unchanged.
-- Original requirements and deferred Claude Code, broad custom CLI onboarding, artifact discovery and native ChatGPT MCP scope are preserved. Documentation/status changes only; SW-098 report retained.
+Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
+normal OS file/network access remains possible; strict OS isolation is not established.
+Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
+qualification. Local Git verification does not prove runtime correctness of
+model-generated changes; applied/committed results remain NOT TESTED.
+Additional coding-agent adapters, broad plugin onboarding, advanced artifact
+discovery, attachments and optional native ChatGPT MCP are future scope.
+REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+minimum implemented slices do not establish every eventual requirement or gate.
+
+Distribution is private source plus source-built local Windows installation and
+an unpacked secure Chrome extension. All npm packages remain private; npm
+publication and a downloadable installer archive are not configured channels.
+See docs/releases/v0.3.0.md for the supported contract and evidence limits.
+
+### Acceptance scope
+
+Real installed Codex proposal, reviewed apply/local commit and unsent composer
+insertion retain their scoped SW-092/093/094/096 evidence. Formatted capture and
+panel/worker reload are PASS - USER_ATTESTED (SW-098-R1), without independent
+instrumentation. Automated fixtures and headless browser tests do not establish
+additional real-model or physical acceptance. No publication date is assigned.
+
+### Earlier v0.3.0 engineering history (original evidence scopes retained)
 
 ### Added (SW-069 restricted Codex TLS connectivity; verified without any model call)
 - Cause of the SW-067 failure confirmed and fixed: under the restricted Windows identity Codex's HTTPS client could not validate certificates through the Windows verifier. The Codex profile now passes `CODEX_CA_CERTIFICATE` = an immutable, SHA-256-pinned PEM of the 118 Mozilla roots bundled in the verified Node.js v24.20.0 release (`npm run centcom -- stage-ca`); the host re-hashes it before every run and fails closed if it is missing, modified, malformed or unreadable. No inherited CA/proxy/TLS override reaches the child. Codex ADDS these roots to its existing trust (measured); the bundle is not exclusive trust and not an endpoint restriction.

@@ -272,13 +272,13 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: {
         if (!h.authenticate(req,reply)) return reply;
         const revision=workflow.revision(p.principalId);
         if (revision!==body.data.sinceRevision || Date.now()>=deadline || reply.raw.destroyed) {
-          return noStore(reply).send({schemaVersion:1,revision,changed:revision!==body.data.sinceRevision,observedAt:new Date().toISOString(),daemonVersion:'0.3.0-sw097-r1'});
+          return noStore(reply).send({schemaVersion:1,revision,changed:revision!==body.data.sinceRevision,observedAt:new Date().toISOString(),daemonVersion:'0.3.0'});
         }
         await sleep(120);
       }
     }
     const current=workflow.current(p.principalId);
-    return noStore(reply).code(200).send(WorkflowCurrentResponseV1Schema.parse({...current,revision:workflow.revision(p.principalId,current),observedAt:new Date().toISOString(),daemonVersion:'0.3.0-sw097-r1'}));
+    return noStore(reply).code(200).send(WorkflowCurrentResponseV1Schema.parse({...current,revision:workflow.revision(p.principalId,current),observedAt:new Date().toISOString(),daemonVersion:'0.3.0'}));
   });
 
   app.post('/v1/workflow/preference', async (req, reply) => {
