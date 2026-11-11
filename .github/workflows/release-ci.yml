@@ -1,0 +1,159 @@
+name: Release CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/v0.3.0, release/v0.3.0]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-release:
+    name: Windows canonical validation
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh -NoProfile -NonInteractive -File {0}
+    env:
+      TEMP: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/tmp
+      TMP: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/tmp
+      npm_config_cache: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/npm-cache
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.switchyard-dev/tools/browsers
+      DOTNET_CLI_HOME: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/dotnet
+      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/node-tools
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Identity and contained directories
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force $env:TEMP, $env:DOTNET_CLI_HOME, $env:RUNNER_TOOL_CACHE, .switchyard-dev/cache/release-ci/evidence | Out-Null
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Candidate identity mismatch' }
+          "HEAD=$head; EVENT=$env:GITHUB_EVENT_NAME; REF=$env:GITHUB_REF; OS=$([Environment]::OSVersion.Version)" | Tee-Object .switchyard-dev/cache/release-ci/evidence/identity.log
+          if (git status --porcelain) { throw 'Checkout is not clean' }
+      - name: Set up pinned application Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      # SW087 archive provenance, not npm resolution: preserve the source-pinned
+      # complete SDK tree. Never invoke its install scripts or real-model tests.
+      - name: Provision pinned Windows test prerequisites
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fetch-Verified($url, $file, $sha) {
+            Invoke-WebRequest -Uri $url -OutFile $file
+            if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant() -ne $sha) { throw "Archive integrity failed: $url" }
+          }
+          $downloads = '.switchyard-dev/cache/release-ci/downloads'
+          $tools = '.switchyard-dev/tools/sw087'
+          New-Item -ItemType Directory -Force $downloads, "$tools/sdk", "$tools/sdk/package/node_modules" | Out-Null
+          Fetch-Verified 'https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip' "$downloads/node.zip" '158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541'
+          Expand-Archive -LiteralPath "$downloads/node.zip" -DestinationPath $tools
+          Fetch-Verified 'https://registry.npmjs.org/@microsoft/mxc-sdk/-/mxc-sdk-1.0.1.tgz' "$downloads/package-0.tgz" '416d9607c9d4652395d95c3d9c5f5605f1f2f845da1a63228bee41b7392cef49'
+          New-Item -ItemType Directory -Force "$tools/sdk" | Out-Null
+          tar -xzf "$downloads/package-0.tgz" -C "$tools/sdk"
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/koffi/-/koffi-3.2.1.tgz' "$downloads/package-1.tgz" '9da0daf695cfdabcdcb36f3e4d1e26456522d6c4efb53f114f83474cd5d35373'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/koffi" | Out-Null
+          tar -xzf "$downloads/package-1.tgz" -C "$tools/sdk/package/node_modules/koffi" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.2.1.tgz' "$downloads/package-2.tgz" '53254aaefc38c53013793d915f557883412d297112898cac29f0cf81089cdd27'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/@koromix/koffi-win32-x64" | Out-Null
+          tar -xzf "$downloads/package-2.tgz" -C "$tools/sdk/package/node_modules/@koromix/koffi-win32-x64" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/semver/-/semver-7.7.4.tgz' "$downloads/package-3.tgz" '09267ad08cfe300e6790c9b8dc3db079103b4700cc465a67779b15662fe9418c'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/semver" | Out-Null
+          tar -xzf "$downloads/package-3.tgz" -C "$tools/sdk/package/node_modules/semver" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/node-pty/-/node-pty-1.1.0.tgz' "$downloads/package-4.tgz" 'c7517f19083ddcb05f276904680eb2b11a6b5ecab778b8e4e5685a6d645b3f60'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/node-pty" | Out-Null
+          tar -xzf "$downloads/package-4.tgz" -C "$tools/sdk/package/node_modules/node-pty" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://registry.npmjs.org/node-addon-api/-/node-addon-api-7.1.0.tgz' "$downloads/package-5.tgz" '8e621f150678b183225c394c0faca7338396eb4fa620b447b88995f8990af522'
+          New-Item -ItemType Directory -Force "$tools/sdk/package/node_modules/node-addon-api" | Out-Null
+          tar -xzf "$downloads/package-5.tgz" -C "$tools/sdk/package/node_modules/node-addon-api" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          Fetch-Verified 'https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1194/chromium-win64.zip' "$downloads/chromium.zip" 'bc65aed7bded748e267bd4d5d21f19459fa6e47464370a923fb6d87ebb22d7fb'
+          Expand-Archive -LiteralPath "$downloads/chromium.zip" -DestinationPath "$env:PLAYWRIGHT_BROWSERS_PATH/chromium-1194"
+          # Existing tests deliberately require task-ownership markers and log
+          # parents. Provision empty fixture roots, never historical evidence.
+          foreach ($n in 31..64) {
+            $id = 'sw{0:d3}' -f $n
+            $dir = ".switchyard-dev/cache/$id"
+            New-Item -ItemType Directory -Force "$dir/logs" | Out-Null
+            Set-Content -LiteralPath "$dir/.$id-owner" -Value 'release-ci disposable fixtures'
+          }
+          New-Item -ItemType Directory -Force .switchyard-dev/cache/sw033-b02, .switchyard-dev/cache/sw088 | Out-Null
+          Set-Content .switchyard-dev/cache/sw033-b02/.sw033-owner 'release-ci disposable fixtures'
+          foreach ($id in 'sw038', 'sw040') {
+            New-Item -ItemType Directory -Force ".switchyard-data/$id" | Out-Null
+            Set-Content -LiteralPath ".switchyard-data/$id/.$id-owner" -Value 'release-ci disposable fixtures'
+          }
+      - name: Clean dependency installation
+        run: |
+          npm ci 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/npm-ci.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Typecheck
+        run: |
+          npm run typecheck 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/typecheck.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build
+        run: |
+          npm run build 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --input-type=module -e "import {verifyMxcRuntime} from './apps/daemon/dist/runtime/mxcIntegrity.js'; import fs from 'node:fs'; console.log(verifyMxcRuntime(fs.realpathSync.native('.')));"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Canonical full regression and native security gates
+        run: |
+          # No opt-in model/inference/isolation qualification flags are set.
+          npm test 2>&1 | Tee-Object .switchyard-dev/cache/release-ci/evidence/npm-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Dependency, version and distribution hygiene
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ls --all --json > .switchyard-dev/cache/release-ci/evidence/dependency-tree.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm audit --json > .switchyard-dev/cache/release-ci/evidence/audit.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm pack --dry-run --json --ignore-scripts --workspaces --include-workspace-root > .switchyard-dev/cache/release-ci/evidence/pack.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          const fs = require('node:fs'), assert = require('node:assert/strict');
+          const read = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
+          for (const p of ['package.json','apps/daemon/package.json','apps/extension/package.json']) {
+            const m = read(p); assert.equal(m.version,'0.3.0'); assert.equal(m.private,true);
+          }
+          assert.equal(read('packages/contracts/package.json').version,'0.1.0');
+          assert.equal(read('packages/contracts/package.json').private,true);
+          const lock = read('package-lock.json'); assert.equal(lock.version,'0.3.0');
+          for (const p of ['', 'apps/daemon', 'apps/extension']) assert.equal(lock.packages[p].version,'0.3.0');
+          const packs = read('.switchyard-dev/cache/release-ci/evidence/pack.json');
+          for (const pack of packs) for (const f of pack.files) {
+            assert(!/(^|\/)(\.switchyard-dev|\.switchyard-data|node_modules|\.git|\.env)(\/|$)|\.(sqlite|db|tgz|log)$/.test(f.path), 'Private/generated package entry: '+f.path);
+          }
+          const files = require('node:child_process').execFileSync('git',['ls-files'],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);
+          assert(!files.some(p => /^(\.switchyard-dev|\.switchyard-data|node_modules)\//.test(p)));
+          assert(files.includes('apps/daemon/src/bootstrap/setup.ts'));
+          assert(files.some(p => p.endsWith('manifest.json') && p.startsWith('apps/extension/')));
+          console.log('Private source-built distribution inventory and versions PASS; npm publication NOT_AUTHORIZED.');
+          '@ | node
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (git status --porcelain) { throw 'Validation changed source worktree' }
+      - name: Retain selected validation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .switchyard-dev/cache/release-ci/evidence/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

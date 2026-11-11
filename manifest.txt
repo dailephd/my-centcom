@@ -41,6 +41,7 @@ milestones.txt                                          Authoritative Document  
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
 CHANGELOG.md                                            Release Documentation   Version history of implemented, verified behavior (SW-016)
+.github/workflows/release-ci.yml                         Release Infrastructure Windows canonical PR/main/candidate CI; root release governance; no deployment/publication (SW-101-R1)
 docs/releases/v0.3.0.md                                 Release Documentation   First-MVP contract, installation/distribution and limitations (SW-100)
 docs/releases/v0.2.0.md                                 Release Documentation   v0.2.0 release notes, limitations and distribution policy (SW-016; docs/releases/ holds version release notes only)
 README.md                                               Public Documentation    Project overview, current status and verified build/test commands
