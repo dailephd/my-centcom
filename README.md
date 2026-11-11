@@ -4,13 +4,40 @@ my-centcom is a Windows-first local bridge from an existing ChatGPT Web conversa
 
 ## Current implementation and acceptance
 
-Source baseline: `25f06625cc18f4c7063eedb3052eec2d2c65a285` (SW-097-R1). SW-098 documentation/completeness verdict: **BLOCKED**; **not eligible for Step 5**. This is no release or publication claim.
+Current v0.3.0 Step 4 closure (2026-11-11, SW-098-R1): PASS.
+STEP4_COMPLETE
+STEP5_ELIGIBLE
+Source baseline remains 25f06625cc18f4c7063eedb3052eec2d2c65a285 (SW-097-R1).
+SW-098 retained 976 unique automated passes and 4 existing skips; reused, not rerun.
+SW-092/093/094 physical coding journeys and SW-096 unsent composer insertion
+remain accepted only within their recorded scopes. SW-097/R1 implements task UI,
+backend activity, reversible diagnostics, exact preview dispatch and recovery.
+Physical formatted instruction capture: PASS — USER_ATTESTED.
+Physical panel/worker reload and retained history: PASS — USER_ATTESTED.
+Both results come from the user's explicit SW-098-R1 confirmation; no new
+independently instrumented physical evidence, screenshots or measurements collected.
+Total user-action count remains an unmeasured usability metric; no numerical
+acceptance threshold is specified, so it is not a failed functional check.
 
-- Implemented: authenticated native bootstrap/loopback transport, project grants, durable SQLite intent/events/recovery, pinned Codex CLI, editable prompt preview, proposal review, separately approved application/local commit, immutable results, Copy Result and user-approved Insert Draft. Insert Draft never submits a ChatGPT message.
-- SW-092/093/094 retain physical proposal/apply/commit acceptance; SW-096 retains physical same-conversation insertion acceptance. SW-097/R1 adds simplified project/agent/task/Run UI, backend activity, reversible Show/Hide diagnostics, Copy diagnostics, compact conditional notifications and reconnect replay.
-- R1 recorded 976 unique passing automated cases including compiled acceptance, with 4 existing opt-in skips. Physical code-format capture and worker-reload/history checks remain **NOT_VERIFIED**, as does the complete physical action count. Automated acceptance does not replace them. No further interactive checks are authorized in SW-098.
-- Production TEST is **disabled** (`TEST_BOUNDARY_UNVERIFIED`). Strict model execution is unavailable (`MODEL_BOUNDARY_UNVERIFIED`). Explicit trusted CLI consent permits normal OS file/network access and is **NOT_ISOLATED**. It does not qualify strict isolation or authorize generated-source execution.
-- Global Planner disposition of trusted mode versus the version containment prerequisite and production TEST scope remains unresolved. Historical isolation failures are retained. The shell-profile incident's historical absence of outside-root writes remains unverified without a baseline; no external cleanup is authorized.
+Global Planner version disposition: first MVP accepts explicitly consented trusted
+local CLI inspection and proposal generation as a limited NOT_ISOLATED mode.
+Normal OS file/network access remains possible. APPLY and COMMIT are separate
+reviewed transactions with independent grants; trusted consent grants neither.
+Production TEST is outside the minimal v0.3.0 deliverable list, remains DISABLED
+and NOT_VERIFIED. Strict isolation qualification is mandatory before future TEST
+enablement; its failed/unverified security evidence is preserved, never PASS.
+Strict model isolation remains unavailable (MODEL_BOUNDARY_UNVERIFIED).
+Historical shell-profile evidence and the unverified absence of historical
+outside-root writes remain unchanged; no retrospective proof or cleanup claimed.
+Original REQ-001-021, C01-C11, K01-K12 and M00-M16 remain intact. Claude Code,
+broad custom CLI onboarding, general artifact discovery and native ChatGPT MCP
+remain future requirements, outside mandatory first-MVP scope.
+All first-MVP required component slices exist per the reused SW-098 matrix.
+No functional source changes since that verified automated baseline.
+Next workflow: standardized Step 5 pre-release readiness audit. This status
+establishes eligibility only; no release readiness or full G6/G7/G8 claim.
+Private closure: .switchyard-dev/reports/SW-098-R1-step4-closure.txt.
+Original evidence: .switchyard-dev/reports/SW-098-v030-step4-completeness.txt.
 
 The repository stays private. No push, PR, merge, tag, release, publication or visibility change follows from this audit. v0.1.0/v0.2.0 remain historical engineering checkpoints; PR #1 integrated v0.2.0 into private main at 55520f5a, without publication.
 
