@@ -302,7 +302,10 @@ jobs:
           const files = require('node:child_process').execFileSync('git',['ls-files'],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);
           assert(!files.some(p => /^(\.switchyard-dev|\.switchyard-data|node_modules)\//.test(p)));
           assert(files.includes('apps/daemon/src/bootstrap/setup.ts'));
-          assert(files.some(p => p.endsWith('manifest.json') && p.startsWith('apps/extension/')));
+          // The secure manifest is source-owned here; dist/manifest.json is the
+          // historical fixture build, not the installed production extension.
+          assert(files.includes('apps/extension/manifest.secure.json'));
+          assert.equal(read('apps/extension/manifest.secure.json').version,'0.3.0');
           console.log('Private source-built distribution inventory and versions PASS; npm publication NOT_AUTHORIZED.');
           '@ | node
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
