@@ -74,11 +74,50 @@ describe('SW-038 assertOrInitializePrivateDataRoot', () => {
     const target = join(base, 'insecure');
     mkdirSync(target);
     writeFileSync(join(target, 'keep.txt'), 'user data');
+    // Deliberately insecure disposable fixture; never depend on an ambient
+    // developer-machine group or modify the shared parent ACL.
+    execFileSync('icacls', [target, '/grant', '*S-1-5-32-545:(OI)(CI)(R)'], { windowsHide: true, shell: false, encoding: 'utf8', timeout: 20000 });
     const before = dirAcl(target);
-    assert.match(before, /CodexSandboxUsers/, 'precondition: the ordinary inherited ACL still grants the sandbox group');
+    assert.match(before, /BUILTIN\\Users/, 'precondition: explicit broad read grant on this disposable target');
     assert.equal(code(() => assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot: target })), 'PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
     assert.equal(dirAcl(target), before, 'ACL not rewritten');
     assert.deepEqual(readdirSync(target), ['keep.txt']);
+  });
+
+  it('loads the fixed Windows PowerShell modules despite an incompatible inherited module path', () => {
+    const saved = process.env.PSModulePath;
+    process.env.PSModulePath = join(base, 'missing-parent-modules');
+    try {
+      const target = join(base, 'native-modules');
+      assert.equal(assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot: target }).verified, true);
+      writeFileSync(join(target, 'data'), 'private');
+      verifyPrivateDataFiles(target);
+    } finally {
+      if (saved === undefined) delete process.env.PSModulePath; else process.env.PSModulePath = saved;
+    }
+  });
+
+  it('resolves the native LA trustee to its actual SID without allowing another administrator', () => {
+    const target = join(base, 'administrator-alias');
+    mkdirSync(target);
+    const source = readFileSync(join(ROOT, 'apps/daemon/src/bootstrap/privateDataRoot.ts'), 'utf8');
+    const start = source.indexOf('const PS_SCRIPT = `') + 'const PS_SCRIPT = `'.length;
+    const script = Function('return `' + source.slice(start, source.indexOf('`;', start)) + '`;')();
+    const ps = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+    const env = { ...process.env, PSModulePath: join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/Modules'), MC_PATH: target, MC_PATHS: target, MC_OP: 'read' };
+    // The OS resolves LA in this machine's security descriptor. No account,
+    // token, global ACL or user-profile substitution is performed.
+    execFileSync(ps, ['-NoProfile', '-NonInteractive', '-Command', "$s='D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;LA)'; $d=New-Object System.Security.AccessControl.RawSecurityDescriptor($s); $u=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; if($d.DiscretionaryAcl[1].SecurityIdentifier.Value -ne $u){$s+='(A;OICI;FA;;;'+$u+')'}; $a=Get-Acl -LiteralPath $env:MC_PATH; $a.SetSecurityDescriptorSddlForm($s); Set-Acl -LiteralPath $env:MC_PATH -AclObject $a"], { env, windowsHide: true, shell: false, encoding: 'utf8', timeout: 30000 });
+    const snapshot = JSON.parse(execFileSync(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { env, windowsHide: true, shell: false, encoding: 'utf8', timeout: 30000 }));
+    const item = Array.isArray(snapshot.items) ? snapshot.items[0] : snapshot.items;
+    assert.doesNotMatch(item.sddl, /;;;LA\)/);
+    const admin = /;;;(S-1-5-21(?:-\d+)+-500)\)/.exec(item.sddl)?.[1];
+    assert.ok(admin, item.sddl);
+    if (snapshot.user === admin) {
+      assert.equal(assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot: target }).verified, true);
+    } else {
+      assert.equal(code(() => assertOrInitializePrivateDataRoot({ projectRoot: ROOT, dataRoot: target })), 'PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
+    }
   });
 
   it('rejects paths outside the allowed subtree, links, junctions, missing parents and non-directories', () => {

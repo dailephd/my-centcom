@@ -86,7 +86,23 @@ if ($env:MC_OP -eq 'init') {
 }
 $items = @()
 foreach ($p in ($env:MC_PATHS -split '\\|')) {
-  if ($p.Length -gt 0) { $items += [pscustomobject]@{ path = $p; sddl = (Get-Acl -LiteralPath $p).Sddl } }
+  if ($p.Length -gt 0) {
+    $acl = Get-Acl -LiteralPath $p
+    $raw = New-Object System.Security.AccessControl.RawSecurityDescriptor($acl.GetSecurityDescriptorBinaryForm(), 0)
+    $index = 0
+    # SDDL can abbreviate the local administrator as LA. Preserve each native
+    # ACE's flags/rights/type, but compare its actual SID, never an alias allowlist.
+    $sddl = [regex]::Replace($acl.Sddl, '\\(([^()]*)\\)', {
+      param($match)
+      $fields = $match.Groups[1].Value.Split(';')
+      if ($fields.Length -ne 6 -or $index -ge $raw.DiscretionaryAcl.Count) { throw 'ACL_FORMAT' }
+      $fields[5] = $raw.DiscretionaryAcl[$index].SecurityIdentifier.Value
+      $script:index++
+      '(' + ($fields -join ';') + ')'
+    })
+    if ($index -ne $raw.DiscretionaryAcl.Count) { throw 'ACL_FORMAT' }
+    $items += [pscustomobject]@{ path = $p; sddl = $sddl }
+  }
 }
 [pscustomobject]@{ user = $user; items = $items } | ConvertTo-Json -Compress -Depth 4
 `;
@@ -98,7 +114,9 @@ function powershell(op: 'init' | 'read', paths: readonly string[]): AclSnapshot 
   let out: string;
   try {
     out = execFileSync(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', PS_SCRIPT], {
-      env: { ...process.env, MC_OP: op, MC_PATH: paths[0], MC_PATHS: paths.join('|') },
+      // Windows PowerShell 5.1 must load its own in-box modules, even when the
+      // parent is PowerShell 7. Do not search inherited/user module locations.
+      env: { ...process.env, PSModulePath: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'Modules'), MC_OP: op, MC_PATH: paths[0], MC_PATHS: paths.join('|') },
       windowsHide: true,
       shell: false,
       timeout: 30_000,
