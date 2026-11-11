@@ -256,6 +256,13 @@ jobs:
           assert.deepEqual(actual,inventory.map(r=>r[0]).sort(),'Unclassified or missing canonical test entrypoint');
           assert.equal(new Set(inventory.map(r=>r[0])).size,inventory.length,'Duplicate inventory ownership');
           for(const [file,,digest] of inventory) assert.equal(createHash('sha256').update(fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n')).digest('hex'),digest,'Changed unclassified cases/setup: '+file);
+          // Fixture data and imported setup can register dynamic cases too. Pin every
+          // test input, including real-cli declarations, so new fixture-driven cases
+          // require classification review rather than silently entering either lane.
+          const inputs=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Linked test input');const p=d+'/'+e.name;if(e.isDirectory())walk(p);else inputs.push(p);}};
+          walk('tests');walk('packages/contracts/tests');inputs.sort();
+          const inputTree=inputs.map(p=>p+'\0'+createHash('sha256').update(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')).digest('hex')+'\n').join('');
+          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'b4868fa0add49b6ac5805a0f4b8d23cd0f02d76b27cafb0dfaea72497baa6886','Unclassified test fixture/setup input');
           const native=inventory.filter(r=>r[1]==='NATIVE_REQUIRED');
           const evidence='.switchyard-dev/cache/release-ci/evidence';fs.mkdirSync(evidence,{recursive:true});
           const identity=spawnSync('git',['rev-parse','HEAD'],{windowsHide:true,shell:false,encoding:'utf8'});assert.equal(identity.status,0);const commit=identity.stdout.trim();assert.match(commit,/^[0-9a-f]{40}$/);
