@@ -242,7 +242,7 @@ jobs:
             ["tests/contracts/sw097-r1-status-watch.test.mjs","PORTABLE_HOSTED","9e070745246e9545e55fda5fbbdf6b9c0e0c879805909db14feb2065322f59e3","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw097-task-activity.test.mjs","PORTABLE_HOSTED","122861a7ea4eb8b164b92dea19f5ec02d5c495a0e52a8065388a9f57a772b618","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/vertical/b04-secure-browser.test.mjs","NATIVE_REQUIRED","39a5e6be3752c8330043bd70e391bbe276fd9ca34e21bda1eccb7ae8f2abe4d9","native supervised browser/daemon execution, cancellation and process-window census"],
-            ["tests/vertical/m03-browser.test.mjs","PORTABLE_HOSTED","3b25fa0c43607106492cee5efe989c0d5237e7c9fb594213d06c97a1806a53a9","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/m03-browser.test.mjs","PORTABLE_HOSTED","b2d0a0d159c99a7905ccf5807289aadda4f432daf59103b4bf5d7a43a046359a","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/vertical/m04-browser.test.mjs","PORTABLE_HOSTED","db4935b75a4e4e060666b0f473cd8a16d8fa9e5b8839d00fbbfbd7e2ca27a560","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/vertical/m04-evidence-browser.test.mjs","PORTABLE_HOSTED","9d5ccb158a8f14f1afd2f7ea13f1d87637b791c6c8aae9c891a3df5ff84f15f2","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/vertical/sw061-prosemirror-composer.test.mjs","PORTABLE_HOSTED","7bded5171f31804b67669e762124f1c5ef7fa9efd019397d6fcc9d76dbc3cf41","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
@@ -262,7 +262,7 @@ jobs:
           const inputs=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Linked test input');const p=d+'/'+e.name;if(e.isDirectory())walk(p);else inputs.push(p);}};
           walk('tests');walk('packages/contracts/tests');inputs.sort();
           const inputTree=inputs.map(p=>p+'\0'+createHash('sha256').update(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')).digest('hex')+'\n').join('');
-          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'d766e62d8931b83f53137662f95d6ee36e5fbe287032fac71f1117dbac8bd438','Unclassified test fixture/setup input');
+          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'1f4526e449f7489deece3b61724084135ae0b6d74d491833be5a6b896689bd38','Unclassified test fixture/setup input');
           const native=inventory.filter(r=>r[1]==='NATIVE_REQUIRED');
           const evidence='.switchyard-dev/cache/release-ci/evidence';fs.mkdirSync(evidence,{recursive:true});
           const identity=spawnSync('git',['rev-parse','HEAD'],{windowsHide:true,shell:false,encoding:'utf8'});assert.equal(identity.status,0);const commit=identity.stdout.trim();assert.match(commit,/^[0-9a-f]{40}$/);

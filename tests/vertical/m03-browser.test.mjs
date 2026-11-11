@@ -146,7 +146,36 @@ describe('M03 Headless Chromium Vertical Slice Suite', () => {
     // 7. Locate extension service worker
     let sw = context.serviceWorkers()[0];
     if (!sw) {
-      sw = await context.waitForEvent('serviceworker', { timeout: 15000 });
+      try {
+        sw = await context.waitForEvent('serviceworker', { timeout: 15000 });
+      } catch (error) {
+        // Preserve the original failure. Native registration state distinguishes a
+        // missing extension from a registered but inactive or unobserved worker.
+        const diagnostic = { workers: context.serviceWorkers().map(worker => worker.url()), registrations: [], versions: [], errors: [] };
+        let session;
+        let guard;
+        try {
+          await Promise.race([
+            (async () => {
+              const page = context.pages()[0] ?? await context.newPage();
+              session = await context.newCDPSession(page);
+              session.on('ServiceWorker.workerRegistrationUpdated', event => diagnostic.registrations.push(...event.registrations));
+              session.on('ServiceWorker.workerVersionUpdated', event => diagnostic.versions.push(...event.versions));
+              session.on('ServiceWorker.workerErrorReported', event => diagnostic.errors.push(event.errorMessage));
+              await session.send('ServiceWorker.enable');
+              await new Promise(resolve => setTimeout(resolve, 100));
+            })(),
+            new Promise((_, reject) => { guard = setTimeout(() => reject(new Error('diagnostic deadline')), 2000); }),
+          ]);
+        } catch (diagnosticError) {
+          diagnostic.captureError = diagnosticError.message;
+        } finally {
+          clearTimeout(guard);
+          if (session) await session.detach().catch(() => {});
+        }
+        console.error('M03_WORKER_STARTUP_DIAGNOSTIC', JSON.stringify(diagnostic));
+        throw error;
+      }
     }
     const swUrl = sw.url();
     extensionId = swUrl.split('/')[2];
