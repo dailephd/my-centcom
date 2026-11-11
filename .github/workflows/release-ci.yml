@@ -23,6 +23,8 @@ jobs:
       npm_config_cache: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/npm-cache
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.switchyard-dev/tools/browsers
       DOTNET_CLI_HOME: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/dotnet
+      APPDATA: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/appdata
+      LOCALAPPDATA: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/localappdata
       RUNNER_TOOL_CACHE: ${{ github.workspace }}/.switchyard-dev/cache/release-ci/node-tools
     steps:
       - name: Checkout exact candidate
@@ -82,6 +84,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
           Fetch-Verified 'https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1194/chromium-win64.zip' "$downloads/chromium.zip" 'bc65aed7bded748e267bd4d5d21f19459fa6e47464370a923fb6d87ebb22d7fb'
           Expand-Archive -LiteralPath "$downloads/chromium.zip" -DestinationPath "$env:PLAYWRIGHT_BROWSERS_PATH/chromium-1194"
+          # SW053's non-inference integrity/refusal tests inspect this exact
+          # public binary. Empty task-local account state; opt-in CLI runs stay off.
+          Fetch-Verified 'https://registry.npmjs.org/@openai/codex/-/codex-0.167.0-win32-x64.tgz' "$downloads/codex.tgz" '075304c882f6618eb73037bdd1164f942516f214108540bdbb9130eff4ab1e08'
+          New-Item -ItemType Directory -Force "$downloads/codex", $env:LOCALAPPDATA | Out-Null
+          tar -xzf "$downloads/codex.tgz" -C "$downloads/codex"
+          if ($LASTEXITCODE -ne 0) { throw 'Codex archive extraction failed' }
+          $codexSource = "$downloads/codex/package/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+          if ((Get-FileHash -Algorithm SHA256 $codexSource).Hash.ToLowerInvariant() -ne 'edfdd48f8b458af0906e507b4cb05217b326c3d6e515e9f024e05e3b8d650f70') { throw 'Codex executable integrity failed' }
+          $codexBin = "$env:APPDATA/npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin"
+          New-Item -ItemType Directory -Force $codexBin | Out-Null
+          Copy-Item -LiteralPath $codexSource -Destination "$codexBin/codex.exe"
           # Existing tests deliberately require task-ownership markers and log
           # parents. Provision empty fixture roots, never historical evidence.
           foreach ($n in 31..64) {
