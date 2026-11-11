@@ -6,7 +6,7 @@ import type { CodingAuthority, CodingDenied } from '../projects/codingAuthority.
 import { revalidateStored, hydrateStored, type CpProposal } from '../context/changeProposal.js';
 import type { GitEvidence, GitEvidenceService } from '../context/gitEvidence.js';
 import { assessProjectReadAudit, walkProjectPath, readProjectFileWhole, PR_LIMITS } from '../context/projectReadService.js';
-import { applyProposal, recoverJournal, type ApplyFaults } from './changeApplier.js';
+import { applyProposal, recoverJournal, persistenceFailure, type ApplyFaults } from './changeApplier.js';
 import { prepareRestrictedAccess, type TestExecutor } from '../runtime/testExecution.js';
 import type { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import { assertValidLifecycleTransition } from '@my-centcom/contracts';
@@ -458,7 +458,7 @@ export class CodingWorkflowService {
     this.ev(p, 'APPLY', 'REVIEWED_APPLY_STARTED', 'ALLOWED', { root, baseHead: p.baseHead, digest: p.digest, reviewKey: approval.reviewKey, applyGrant: apply.grantId, gitGrant: git.grantId });
     try {
       const written = applyProposal({ workspaceRoot: root, journalDir: journal, proposalId: p.proposalId, proposalDigest: p.digest, proposal: rv.proposal, ...(i.faults ? { faults: i.faults } : {}) });
-      if (!written.ok) { this.ev(p, 'APPLY', 'REVIEWED_APPLY_FAILED', 'DENIED', { state: written.state, code: written.code }); return finish({ ok: false, code: written.code, state: written.state }); }
+      if (!written.ok) { this.ev(p, 'APPLY', 'REVIEWED_APPLY_FAILED', 'DENIED', { state: written.state, code: written.code, ...(written.ioFailure ? { ioFailure: JSON.stringify(written.ioFailure) } : {}), ...(written.rollbackIoFailure ? { rollbackIoFailure: JSON.stringify(written.rollbackIoFailure) } : {}) }); return finish({ ok: false, code: written.code, state: written.state }); }
       const afterAuth = this.d.authority.authorize({ ...common, operation: 'GIT_READ' });
       if (!afterAuth.ok) return finish({ ok: false, code: afterAuth.code, state: 'APPLIED_GIT_UNVERIFIED' });
       const observed = this.d.git.observe(root, p.baseHead, rv.proposal);
@@ -472,7 +472,7 @@ export class CodingWorkflowService {
       return finish({ ok: true, state: 'APPLIED_NOT_TESTED', result: inserted });
     } catch (e) {
       // A crash or storage failure must leave the durable reservation unresolved, never redispatch it.
-      this.ev(p, 'APPLY', 'REVIEWED_APPLY_UNCERTAIN', 'DENIED', {});
+      this.ev(p, 'APPLY', 'REVIEWED_APPLY_UNCERTAIN', 'DENIED', { ...(persistenceFailure(e) ? { ioFailure: JSON.stringify(persistenceFailure(e)) } : {}) });
       throw e;
     }
   }

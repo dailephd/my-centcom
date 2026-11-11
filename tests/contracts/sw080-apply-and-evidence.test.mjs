@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { validateProposal } from '../../apps/daemon/dist/context/changeProposal.js';
 import { createGitEvidence } from '../../apps/daemon/dist/context/gitEvidence.js';
 import { applyProposal, recoverJournal, SimulatedCrash, __journalFileForTests } from '../../apps/daemon/dist/runs/changeApplier.js';
@@ -149,6 +150,100 @@ describe('SW-080 trusted apply + independent Git evidence', () => {
     const s = scene(); s.apply();
     for (const bad of [[], ['--all'], ['../x'], ['a\\b'], ['x\u0000y']]) assert.equal(EV.commit({ root: s.root, baseHead: s.head, paths: bad, message: 'm' }).ok, false, JSON.stringify(bad));
     assert.equal(EV.commit({ root: s.root, baseHead: 'f'.repeat(40), paths: ['src/mul.js'], message: 'm' }).code, 'HEAD_CHANGED');
+  });
+});
+
+describe('SW-101-R2 atomic journal durability', () => {
+  for (const stage of ['OPEN', 'WRITE', 'FLUSH', 'CLOSE', 'REPLACE']) it(`failed journal ${stage} after mutation rolls back, preserves errno and never reports apply success`, () => {
+    const s = scene(); let write = 0;
+    const r = s.apply({ before: (at) => {
+      if (at === 'JOURNAL_OPEN') write++;
+      if (write === 4 && at === 'JOURNAL_' + stage) throw Object.assign(new Error('injected I/O failure'), { code: 'EIO', syscall: stage.toLowerCase() });
+    } });
+    assert.equal(r.ok, false); assert.equal(r.state, 'ROLLED_BACK');
+    assert.equal(r.ioFailure.stage, stage); assert.equal(r.ioFailure.code, 'EIO');
+    assert.match(r.ioFailure.targetSha256, /^[a-f0-9]{64}$/);
+    assert.equal(JSON.stringify(r.ioFailure).includes(s.d), false, 'no raw private path in evidence');
+    cleanAndOriginal(s); assert.equal(recoverJournal({ workspaceRoot: s.root, journalDir: s.journal }).state, 'ROLLED_BACK');
+    assert.equal(s.apply().code, 'JOURNAL_EXISTS');
+  });
+
+  it('exclusive temp creation never overwrites or removes an unexpected existing temp', () => {
+    const s = scene(); let temp;
+    assert.throws(() => s.apply({ before: (at, _i, ctx) => {
+      if (at === 'JOURNAL_OPEN') { temp = ctx.tempFile; fs.writeFileSync(temp, 'owned by another writer', { flag: 'wx' }); }
+    } }), /ATOMIC_OPEN_EEXIST/);
+    assert.equal(fs.readFileSync(temp, 'utf8'), 'owned by another writer'); cleanAndOriginal(s);
+    assert.equal(s.apply().code, 'JOURNAL_EXISTS');
+    assert.equal(recoverJournal({ workspaceRoot: s.root, journalDir: s.journal }).state, 'ROLLBACK_INCOMPLETE');
+  });
+
+  it('a flushed but not replaced initial journal remains unresolved after restart, never guessed APPLIED', () => {
+    const s = scene();
+    assert.throws(() => s.apply({ before: at => { if (at === 'JOURNAL_REPLACE') throw new SimulatedCrash('before first replacement'); } }), SimulatedCrash);
+    cleanAndOriginal(s); assert.equal(recoverJournal({ workspaceRoot: s.root, journalDir: s.journal }).state, 'ROLLBACK_INCOMPLETE');
+    assert.equal(s.apply().code, 'JOURNAL_EXISTS');
+  });
+
+  it('a failed rollback journal persistence is explicitly unresolved even when source bytes were restored', () => {
+    const s = scene(); let rollback = false;
+    const r = s.apply({ before: at => {
+      if (at === 'AFTER_OP') { rollback = true; throw new Error('controlled operation failure'); }
+      if (rollback && at === 'JOURNAL_REPLACE') throw Object.assign(new Error('persistent denial'), { code: 'EIO', syscall: 'rename' });
+    } });
+    assert.equal(r.ok, false); assert.equal(r.state, 'ROLLBACK_INCOMPLETE');
+    assert.ok(r.unrestored.includes('journal durability unverified')); assert.equal(r.rollbackIoFailure.stage, 'REPLACE');
+    cleanAndOriginal(s); assert.equal(JSON.parse(fs.readFileSync(__journalFileForTests(s.journal), 'utf8')).state, 'APPLYING');
+    assert.equal(recoverJournal({ workspaceRoot: s.root, journalDir: s.journal }).state, 'ROLLED_BACK');
+    assert.equal(s.apply().code, 'JOURNAL_EXISTS');
+  });
+
+  // A real Windows FileStream permits read/write but denies delete sharing.
+  // The holder releases only after a replacement attempt has actually failed.
+  for (const permanent of [false, true]) it(`real Windows journal handle ${permanent ? 'persistent denial stays unresolved' : 'transient denial preserves the atomic target and completes'}`, async () => {
+    const s = scene(), ready = path.join(s.d, 'holder-ready'), release = path.join(s.d, 'holder-release');
+    let child, attempts = 0, armed = false;
+    const script = `$h=[IO.File]::Open($env:JOURNAL,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite);try{[IO.File]::WriteAllText($env:READY,'held');$end=[DateTime]::UtcNow.AddSeconds(15);while(-not [IO.File]::Exists($env:RELEASE) -and [DateTime]::UtcNow -lt $end){[Threading.Thread]::Sleep(2)}}finally{$h.Dispose()}`;
+    try {
+      const r = s.apply({ before: at => {
+        if (at === 'AFTER_START' && !armed) {
+          armed = true;
+          child = spawn(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, shell: false, stdio: 'ignore', env: { ...process.env, JOURNAL: __journalFileForTests(s.journal), READY: ready, RELEASE: release } });
+          const end = Date.now() + 10000;
+          while (!fs.existsSync(ready) && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+          assert.equal(fs.existsSync(ready), true, 'native holder acquired the journal');
+        }
+        if (armed && at === 'JOURNAL_REPLACE') { attempts++; if (!permanent && attempts === 2) fs.writeFileSync(release, 'release'); }
+      } });
+      assert.ok(attempts >= 2, 'real denied replacement was retried, not a solitary uncontended success');
+      if (permanent) {
+        assert.equal(r.ok, false); assert.equal(r.ioFailure.syscall, 'rename'); assert.equal(r.ioFailure.code, 'EPERM');
+        assert.equal(r.state, 'ROLLBACK_INCOMPLETE'); cleanAndOriginal(s);
+      } else { assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(JSON.parse(fs.readFileSync(__journalFileForTests(s.journal), 'utf8')).state, 'APPLIED'); }
+    } finally { fs.writeFileSync(release, 'release'); if (child && child.exitCode === null) await new Promise(resolve => child.once('exit', resolve)); }
+    if (permanent) assert.equal(recoverJournal({ workspaceRoot: s.root, journalDir: s.journal }).state, 'ROLLED_BACK');
+  });
+
+  it('two real processes cannot overwrite the same create-only journal reservation', async () => {
+    const s = scene(), journal = path.join(s.d, 'contended-journal'), barrier = path.join(s.d, 'go');
+    const normalized = validateProposal({ summary: 'one create', operations: [{ op: 'create', path: 'unique.js', content: 'only once\n' }] }, { root: s.root });
+    assert.equal(normalized.ok, true); const request = path.join(s.d, 'request.json');
+    fs.writeFileSync(request, JSON.stringify({ workspaceRoot: s.root, journalDir: journal, proposalId: 'prop.CONCURRENT', proposalDigest: normalized.digest, proposal: normalized.proposal }));
+    const moduleUrl = pathToFileURL(path.resolve('apps/daemon/dist/runs/changeApplier.js')).href;
+    const source = `import fs from 'node:fs';import{applyProposal}from ${JSON.stringify(moduleUrl)};const[i,ready,go,out]=process.argv.slice(1);fs.writeFileSync(ready,'ready');const end=Date.now()+10000;while(!fs.existsSync(go)&&Date.now()<end)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2);const r=applyProposal(JSON.parse(fs.readFileSync(i)));fs.writeFileSync(out,JSON.stringify(r));`;
+    const jobs = ['a', 'b'].map(id => {
+      const ready = path.join(s.d, id + '.ready'), out = path.join(s.d, id + '.json');
+      const p = spawn(process.execPath, ['--input-type=module', '-e', source, request, ready, barrier, out], { windowsHide: true, shell: false, stdio: 'ignore' });
+      return { ready, out, done: new Promise(resolve => p.once('exit', resolve)) };
+    });
+    const end = Date.now() + 10000;
+    while (!jobs.every(j => fs.existsSync(j.ready)) && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(jobs.every(j => fs.existsSync(j.ready)), true); fs.writeFileSync(barrier, 'go');
+    assert.deepEqual(await Promise.all(jobs.map(j => j.done)), [0, 0]);
+    const results = jobs.map(j => JSON.parse(fs.readFileSync(j.out)));
+    assert.equal(results.filter(r => r.ok).length, 1); assert.equal(results.find(r => !r.ok).code, 'JOURNAL_EXISTS');
+    assert.equal(fs.readFileSync(path.join(s.root, 'unique.js'), 'utf8'), 'only once\n');
+    assert.equal(JSON.parse(fs.readFileSync(__journalFileForTests(journal), 'utf8')).state, 'APPLIED');
   });
 });
 
