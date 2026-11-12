@@ -1,6 +1,6 @@
 # my-centcom - start here
 
-v0.3.0 - first MVP
+v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -75,7 +75,7 @@ The CLI executables are the actual execution backends. Do not replace them with 
 - Versioned plugin manifests, validated arguments, and a common plugin driver interface.
 - Native structured Codex interfaces and Claude CLI structured output/hooks where supported; no visual-terminal scraping as the primary semantic evidence source.
 - Loopback HTTP for the initial browser bridge; an MCP gateway is a separate integration.
-- Exact executable versions, permissions, command support, process behavior, path containment and browser integration are **NOT_VERIFIED** until real probes run.
+- New executable versions, permissions, command support, process behavior, path containment and browser integrations are **NOT_VERIFIED** until their own real probes run. Current Codex and Chrome claims are limited to the published v0.3.0 evidence.
 
 ## Planner and coding-agent responsibilities
 
@@ -87,7 +87,7 @@ Never claim PASS from unsupported evidence. Keep outputs within the verified pro
 
 ## Current next action
 
-M00–M04 are complete only for the documented planning/fixture scopes; current minimum real-user functionality and remaining gates are recorded above. The current binding **functional-first roadmap** in ROADMAP.md preserves C01–C11, K01–K12, M00–M16 and their full final acceptance responsibilities while grouping minimal real component slices into a complete user-visible MVP. Codex is the evidence-selected first adapter; future agents must use the same measured feasibility and safety criteria. Keep the repository **private through MVP acceptance**, with any later visibility change separately authorized. Follow manifest.txt Sections 6–12 for intake, ownership, output and Git rules. PR #1 and PR #2 are historically merged; that integration does not authorize a tag, release, publication or visibility change. The M00 section below is historical.
+v0.3.0 has been published as the first functional MVP on 2026-11-12. The **next planned v0.4.0** increment is a real Claude Code CLI adapter using the existing Codex-proven registry, execution, authorization and Chrome return path, not a parallel product. Begin with actual installed-CLI version/auth/structured-protocol/permission feasibility, then implement, regress and accept a real Claude end-to-end journey. See ROADMAP.md 'Active version boundary' for scope and release gates. M00–M04 remain historical planning/fixture acceptance; the full M00–M16 and G6/G7/G8 obligations are not implicitly complete. The repository remains private; this task does not authorize new tags, publication, deployment or visibility changes. Follow manifest.txt Sections 6–12. The M00 section below is historical.
 
 ## Historical record: M00 preflight (completed)
 
