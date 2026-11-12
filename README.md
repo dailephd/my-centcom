@@ -22,7 +22,7 @@ qualification. Local Git verification does not prove runtime correctness of
 model-generated changes; applied/committed results remain NOT TESTED.
 Additional coding-agent adapters, broad plugin onboarding, advanced artifact
 discovery, attachments and optional native ChatGPT MCP are future scope.
-REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
 Distribution is private source plus source-built local Windows installation and
@@ -101,7 +101,7 @@ The default daemon entry `node apps/daemon/dist/bootstrap/main.js` starts the se
 | C07 | Run-scoped bounded project read/view, proposal validation and independent Git evidence. |
 | C08 | Immutable selected final text; general report discovery/multi-artifact shipment deferred. |
 | C09 | SQLite schema 13, durable history, protected captures and audit/telemetry. |
-| C10 | Optional native ChatGPT gateway deferred/account-gated. Codex-local stdio MCP is a separate implemented adapter in this owner directory. |
+| C10 | ChatGPT-facing remote gateway NOT implemented in v0.3.0; bounded real-account MCP access is required for planned v0.4.0 and remains eligibility-gated. Codex-local stdio MCP is a separate implemented adapter. |
 
 The planned v0.4.0 changes include existing-CLI onboarding and a real
 ChatGPT-facing MCP connection, which are NOT implemented in v0.3.0.

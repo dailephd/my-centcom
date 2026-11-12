@@ -8,9 +8,9 @@
 - Execution mode (Mode A greenfield, Mode B feature, Mode C repair, or direct implementation) is selected exclusively by the Global Planner.
 
 2. PROJECT IDENTITY & SCOPE
-- my-centcom is a Windows-first local bridge connecting an existing ChatGPT Web conversation in Chrome to locally installed CLI tools (Claude Code CLI, Codex CLI, and custom plugins).
+- my-centcom is a Windows-first local command center and secure bridge for existing ChatGPT Web conversations and installed CLI tools. v0.3.0 ships the Chrome-assisted Codex journey; planned v0.4.0 requires a real-account-gated gateway and internal registration of existing finite CLIs without repackaging. Claude Code is a later driver.
 - Primary components: Fastify background daemon (loopback HTTP on 127.0.0.1), Chrome Manifest V3 extension, SQLite durable metadata, versioned tool plugin drivers, bounded project file retrieval, and durable run evidence.
-- Native ChatGPT MCP tool access (M12) is a separate, account-gated capability; it must never be treated as a replacement for the Chrome-assisted dispatch/return workflow.
+- Native ChatGPT MCP tool access (C10/M12) is independently account-gated; a bounded real-account interface is mandatory for the planned v0.4.0 direct-tool release, while the full M12 milestone remains a separate capability. Browser-assisted dispatch/return stays the accepted v0.3.0 fallback and is not equivalent to native tool access.
 - Do not substitute direct vendor model API clients for installed CLI tools.
 
 3. MANIFEST & PATH OWNERSHIP
@@ -56,7 +56,7 @@
 - Any background or child process execution must use appropriate Windows creation flags (e.g. CREATE_NO_WINDOW / detached execution) to ensure VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
 
 7. TEST & VERIFICATION DISCIPLINE
-- Every requirement (REQ-001–REQ-017) has an explicit verification milestone and component owner.
+- Requirements REQ-001–REQ-026 must have explicit owning components and verification milestones. REQ-022–REQ-026 are planned for v0.4.0, not shipped in v0.3.0.
 - Cross-component behavior must be validated through real production composition paths; use controlled test doubles only at declared component boundaries during unit/contract verification.
 - Never report unperformed verification as PASS. Use PASS, BLOCKED, or NOT_VERIFIED strictly based on recorded commands and observed evidence.
 - If a platform capability (e.g. ChatGPT account MCP support or Windows Job Object containment) is unverified, record it truthfully as NOT_VERIFIED.

@@ -18,7 +18,7 @@ qualification. Local Git verification does not prove runtime correctness of
 model-generated changes; applied/committed results remain NOT TESTED.
 Additional coding-agent adapters, broad plugin onboarding, advanced artifact
 discovery, attachments and optional native ChatGPT MCP are future scope.
-REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
 Distribution is private source plus source-built local Windows installation and
@@ -27,7 +27,7 @@ publication and a downloadable installer archive are not configured channels.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Document: project-description.txt
-Revision: 2026-11-04
+Revision: 2026-11-12 (planned v0.4.0 amendment; original 2026-11-04 catalog retained)
 Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first, plugin-based bridge between ChatGPT Web and installed CLI tools

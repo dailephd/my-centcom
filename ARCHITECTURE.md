@@ -17,7 +17,7 @@
 > model-generated changes; applied/committed results remain NOT TESTED.
 > Additional coding-agent adapters, broad plugin onboarding, advanced artifact
 > discovery, attachments and optional native ChatGPT MCP are future scope.
-> REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+> REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 > minimum implemented slices do not establish every eventual requirement or gate.
 >
 > Distribution is private source plus source-built local Windows installation and
@@ -35,7 +35,7 @@ This table records source ownership without changing any component or connection
 | C02/C03 | `secureRoutes.ts`, `workflowRoutes.ts`, `nativeHost.ts`, `pairedAuthority.ts`, `codingAuthority.ts`, `trustedCliConsent.ts`: authenticated bootstrap and independently scoped effects. |
 | C04/C05/C06 | `verifiedCapabilityRegistry.ts`, `runExecutor.ts`, `durableIntentCoordinator.ts`, `workflowService.ts`, `codingWorkflowService.ts`, `finiteCliDriver.ts`, `provisionedExecution.ts`, `boundedProcessHost.ts`: one pinned Codex adapter and durable execution. Strict isolation/production TEST unqualified. |
 | C07/C08/C09 | `projectReadService.ts`, `projectViewService.ts`, `changeProposal.ts`, `gitEvidence.ts`, `returnSnapshots.ts`, `sqliteLedger.ts` (schema 13): bounded reads, reviewed data changes, independent Git and immutable text. Broad discovery/attachments deferred. |
-| C10 | `localProjectReadServer.ts` is Codex-local stdio transport; optional ChatGPT-facing remote gateway remains deferred/account-gated. |
+| C10 | `localProjectReadServer.ts` is implemented Codex-local stdio transport. The ChatGPT-facing remote gateway is NOT implemented in v0.3.0; its bounded real-account interface is a required, account-gated v0.4.0 release gate. |
 
 | Connection | Current minimum evidence and remaining scope |
 | --- | --- |
@@ -847,6 +847,11 @@ See `ROADMAP.md` for milestones and their stop/advance criteria.
 | REQ-019 Live backend activity | C02, C05, C06, C07, C09, C11 | SW-097 Step 3; M13/M14 trace |
 | REQ-020 Toggle/copy diagnostics | C01/C11, C02, C09 | SW-097 Step 3; M10/M15 trace |
 | REQ-021 Capture fidelity/disclosure | C01/C11, C02 | SW-097 Step 3; M10/M15 trace |
+| REQ-022 Existing CLI discovery/internal registration (planned) | C03, C04, C06 | v0.4.0 Batches 2/4; M06/M15 |
+| REQ-023 Version-matched docs and finite command contracts (planned) | C04, C06, C07 | v0.4.0 Batches 2/3; M06/M07 |
+| REQ-024 Real ChatGPT Web gateway/READ and ACTION qualification (planned) | C10, C02, C03, C05, C09 | v0.4.0 Batches 1/3/5; M01/M12/M14 |
+| REQ-025 Same-conversation my-dev-kit local retrieval (planned) | C03, C04, C05, C06, C07, C08, C10 | v0.4.0 Batches 3/5; M06/M07/M12/M15 |
+| REQ-026 Connected Tools/Activity/Permissions and second CLI (planned) | C01, C03, C04, C06, C09, C11 | v0.4.0 Batches 2/4/5; M06/M10/M15 |
 
 ## Open risks and decisions
 
