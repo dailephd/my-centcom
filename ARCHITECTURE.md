@@ -226,15 +226,117 @@ remain independently unqualified.
 
 ## Next functional extension — v0.4.0 (planned, not implemented)
 
-Add a real Claude Code CLI driver and verified capability entry behind C04/C06
-while reusing C03 authorization, C05/C09 durable workflow, C07 Git/provenance,
-C08 immutable results and C01/C11 Chrome selection and unsent return. Model and
-provider details stay inside the adapter; a second coordinator, transport,
-storage schema or side-panel application is not permitted merely to add a
-provider. Probe actual Claude version, structured output, auth, permissions
-and cancellation before treating operations as supported. Real acceptance
-must be version-scoped and must not imply OS confinement or production TEST
-qualification. The published v0.3.0 Codex path remains the regression baseline.
+**Decision:** my-centcom is a command center for existing installed local
+programs. ChatGPT Web is the conversation/controller, while my-centcom is
+the single authenticated gateway, registered-tool catalog, local execution
+authority, run ledger and evidence provider. Ordinary compatible CLIs
+(including my-dev-kit and a second finite CLI) are NOT repackaged as
+separate plugin projects and need no new package-side centcom-plugin.json,
+SKILL.md or wrapper. Preserve existing C01-C11/K01-K12 ownership and the
+published v0.3.0 Codex/browser behavior. Claude Code is deferred.
+
+### v0.4.0 connections and owners
+
+- **K04 / C10**: one separately authenticated ChatGPT-facing remote MCP
+  gateway with a small stable schema set: catalog, read_documentation,
+  run_read, run_action, get_run, read_result and cancel_run. Names are
+  proposed; contracts must be frozen/validated in packages/contracts before
+  implementation. A dynamic installed-tool catalog is DATA, not an
+  automatically generated set of model-callable arbitrary commands.
+  A connection to local loopback directly is not assumed. A supported
+  tunnel/relay transport and its Windows lifecycle, identity, audit and
+  account entitlements are feasibility gates, not declared implementations.
+  Distinguish real-account READ capability from ACTION capability and
+  ChatGPT confirmation semantics; a protocol fixture does not pass K04.
+- **C02/C03**: authenticate the originating connection/principal, bind every
+  operation to an explicit approved project/operation/grant/epoch/expiry,
+  separately authorize index-artifact writes versus source reading,
+  network and mutation. Revocation must terminate future use and
+  forbid cross-project, cross-tool or cross-principal grant reuse.
+- **C04**: discover selected already-installed executable and interpreter
+  entry points, inspect safe version/help surfaces, find version-matching
+  documentation, and build an INTERNAL candidate registration compatible
+  with existing PluginManifestV1 and capability registry. Explicit approval,
+  executable/entrypoint identity pinning, input/output/effect review and
+  qualification gate enablement. Documentation never authorizes a tool or
+  changes existing permissions. No unreviewed arbitrary shell-string executor.
+- **C07**: read indexed-version-matched README/COMMANDS.md/WORKFLOWS.md
+  excerpts and approved project evidence with confidentiality filtering.
+  Recheck source/index freshness, path identity and digest. Remote main
+  documentation must not silently override the installed CLI version.
+- **C06**: one provider-neutral finite-command adapter in existing
+  apps/daemon/src/plugins/drivers/ plus existing supervised
+  apps/daemon/src/runtime/. Parse validated structured parameters to fixed
+  argv and pinned entrypoints; do not turn the existing Codex-only
+  JSONL decoder into a generic undocumented decoder. No arbitrary shell,
+  interpreter -e, ambient environment or silent package-manager download.
+  Existing NOT_ISOLATED limits remain; process policy cannot guarantee
+  OS filesystem/network confinement by itself.
+- **C05/C09**: existing durable run/idempotency/writer locks, events,
+  cancellation, UNKNOWN on uncertain side effects and restart recovery.
+  A refresh-index action cannot blindly execute twice after timeout.
+- **C08**: immutable bounded result pages and selected artifacts with
+  actual source path/line range/digest, project/index/CLI versions,
+  warnings, omission and disclosure markers. Exit 0 is not evidence
+  that a user's objective was fulfilled. Return approved local-only
+  evidence to the same ChatGPT conversation through the model tool result.
+- **C01/C11**: retain one Chrome side panel, adding Connection, Projects,
+  Connected Tools, Activity and Permissions; expose explanatory
+  grants, enable/disable, progress, cancellation and diagnostic copy.
+  Hide transport/grant internals by default. Browser capture/paste/insert
+  stays as an explicitly labeled fallback, never mistaken for native
+  model-initiated MCP. Do not create a second dashboard.
+
+### Command discovery contract and safety invariant
+
+Discovery sources are installed executable identity and safe `--version`
+/`--help`, plus available local README/COMMANDS.md/WORKFLOWS.md and
+schema documentation. Read only the relevant parts of each; fetch remote
+documentation by a matching release/commit when necessary, not by
+assuming a moving branch describes the installed binary. Executing
+even `--help` can run code and requires a selected/approved probe policy.
+
+The internal registration stores reviewed finite operations with typed
+arguments, supported output schema or bounded text contract, allowed
+root/output locations, resource caps, effect class, identity fingerprint,
+availability and grants. Registration, verified, enabled and authorized
+remain separate states. A model may request registered IDs and typed
+arguments only. The daemon rechecks executable identity, argv safety,
+project/output scope, approvals, and authorization immediately before
+execution. Tool descriptions and stdout are untrusted input: they
+cannot broaden the accepted policy.
+
+Proposed stable ChatGPT-facing contracts:
+- `catalog(project_id?)`: only approved tools/operations and state;
+- `read_documentation(tool_id, section?, cursor?)`: bounded matching docs;
+- `run_read(tool_id, project_id, operation_id, arguments, request_id)`:
+  allowed source-read-only operation;
+- `run_action(tool_id, project_id, operation_id, arguments, request_id)`:
+  scoped side effects and action approvals;
+- `get_run(run_id, cursor?)`: own status and events;
+- `read_result(run_id, artifact_id?, cursor?)`: authorized result pages;
+- `cancel_run(run_id)`: own cancellable run only.
+All identifiers and parameters are validated schemas; no arbitrary
+`shell`, `command`, `cwd`, executable path, environment or scripting
+argument supplied from a web request. Index writing is an action even
+though my-dev-kit never edits target source. No gateway operation
+implicitly grants APPLY, COMMIT, production TEST or source mutation.
+
+### Required real acceptance
+
+In the user's actual ChatGPT Web conversation, invoke the gateway to
+inspect a registered local-only my-centcom fixture through the existing
+my-dev-kit binary; qualify the installed version, approved index
+location, index freshness and command surface. Invoke bounded graph
+`search -> lookup -> slice -> source` (or documented context operation)
+and return exact local file/line/hash evidence without a coding agent,
+manual terminal, manual report upload or repackaging. Prove another
+existing compatible finite CLI can be enrolled and invoked through
+the same policy/driver using registration data without core changes.
+Probe action eligibility distinctly from read-only tool calls. If
+ChatGPT account/remote transport is unavailable, mark the direct
+journey BLOCKED; fallback Chrome insertion is not equivalent.
+Preserve all v0.3.0 regression and security limits.
 
 ## Incremental functional delivery — architecture unchanged
 
@@ -307,6 +409,9 @@ Each component owns its data and policy rather than duplicating neighbors.
 ### C04 — Plugin registry and capability catalog
 
 - **Proposed owner:** `apps/daemon/src/plugins/registry/`.
+- **v0.4.0 addition (planned):** existing-tool discovery, documentation-bound
+  internal registration and no-core-change onboarding of finite CLI commands;
+  the external tool is not required to ship my-centcom-specific files.
 - **Owns:** validated manifest lifecycle, installed executable identity,
   verify/enable/disable, capabilities and reviewed operation definitions.
 - **Does not own:** executing a plugin, granting project permission, publishing
@@ -342,6 +447,9 @@ Each component owns its data and policy rather than duplicating neighbors.
 ### C06 — CLI execution host and drivers
 
 - **Proposed owner:** `apps/daemon/src/plugins/drivers/` and `runtime/`.
+- **v0.4.0 addition (planned):** generic finite-command driver for reviewed
+  installed tools; distinct from Codex JSONL model protocol and from an
+  unbounded shell or interpreter command.
 - **Owns:** verified executable invocation, structured event transport, input
   and cancellation drivers, native-session correlation and bounded outputs.
 - **Does not own:** policy, project selection, final validation verdicts.
@@ -412,7 +520,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Tests:** crash at each persistence boundary, duplicate events, restart,
   missing blob, migration rollback and UNKNOWN process state.
 
-### C10 — Optional native MCP gateway
+### C10 — ChatGPT-facing MCP gateway (account-gated; required for planned v0.4.0 direct journey)
 
 - **Proposed owner:** `apps/daemon/src/transports/mcp/`.
 - **Owns:** stable reviewed tool schemas, remote tool responses, principal
@@ -426,11 +534,14 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Security:** explicit static tool list, distinct grants and principal;
   never expose `execute_any_shell_command` or unreviewed plugin operations.
 - **Tests:** real-account read and action probes independently; protocol
-  fixtures alone do not establish ChatGPT account capability.
+  fixtures alone do not establish ChatGPT account capability. Planned
+  v0.4.0 direct-journey acceptance requires this connection; when unsupported
+  mark BLOCKED, never silently promote browser insertion to model access.
 
 ### C11 — Local presentation
 
-- **Proposed owner:** Chrome side panel first; optional `apps/dashboard/` later.
+- **Proposed owner:** existing Chrome side panel; do not build a second
+  dashboard for v0.4.0.
 - **Owns:** departures, approvals, arrivals, progress, plugin status and
   artifact previews; displays process outcome separately from validation.
 - **Does not own:** durable truth, file policy, run transitions, CLI semantics.
