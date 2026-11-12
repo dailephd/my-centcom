@@ -1,7 +1,7 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
-v0.3.0 - first MVP
+v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -26,16 +26,18 @@ an unpacked secure Chrome extension. All npm packages remain private; npm
 publication and a downloadable installer archive are not configured channels.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-Current milestone/batch status (SW-098; does not reorganize the roadmap):
+Current minimum-slice milestone/batch status (SW-098 and SW-098-R1; the published v0.3.0 scope; does not reorganize the roadmap):
 M00-M04: accepted historical planning/fixture scopes retained.
 M05: durable/auth minimum implemented; full milestone acceptance not established.
 M06: registry/shared host minimum implemented; general onboarding breadth deferred.
 M07: bounded provenance/read/Git minimum implemented; full search/discovery deferred.
 M08: Codex real proposal accepted in explicitly trusted NOT_ISOLATED mode.
-M09: Claude Code later increment; no current real-driver acceptance claimed.
+M09: Claude Code deferred beyond planned v0.4.0; no real-driver acceptance claimed.
 M10/M11: physical proposal/apply/commit/unsent return accepted in bounded journeys;
 SW-097/R1 UI implemented; physical capture/reload PASS — USER_ATTESTED (SW-098-R1).
-M12: optional native ChatGPT gateway later/account-gated, NOT_VERIFIED.
+M12: full native gateway remains account-gated/NOT_VERIFIED; the bounded
+C10 real ChatGPT Web connection is a required release gate for the planned
+v0.4.0 direct-tool journey, not implemented by v0.3.0.
 M13-M16: scoped composition/recovery/hardening exists; full G6/G7/G8 and release
 readiness are not established by those minimum slices.
 B01: historical feasibility findings retained; limited trusted mode disposition recorded in SW-098-R1.
@@ -45,6 +47,33 @@ B04: implemented; physical formatted capture PASS — USER_ATTESTED (SW-098-R1).
 B05: selected immutable text and physical user-approved insertion accepted SW-096.
 B06: bounded MVP evidence accepted for Step 4 closure under SW-098-R1;
 Full-system gates are not established by minimum implementation slices.
+
+Planned v0.4.0 milestone allocation (2026-11-12; no implementation PASS):
+- M01/M12 bounded requalification: real ChatGPT account, remote MCP/tunnel,
+  READ versus ACTION eligibility; unsupported actual capabilities BLOCK
+  the direct native user-journey release gate.
+- M06/C04: discover an existing installed CLI, version-match its documentation,
+  build a reviewed internal operation record, and register without changing
+  the installed package or my-centcom Core for each new tool.
+- M05/C03/C05/C09: approved project, tool identity, effects, disclosure grants,
+  durability, cancellation, uncertain-run recovery, no duplicated actions.
+- M07/C07: bounded documentation and project evidence, hashes and freshness;
+  my-dev-kit index/refreshed graph retrieval at approved generated paths.
+- M08/C06: retain existing Codex acceptance and regressions; add a distinct
+  generic finite-command runner, not another coding-agent driver.
+- M10/M11/C01/C08/C11: one simple Connected Tools/Activity/Permissions UI,
+  stable result/metadata returns to the same ChatGPT Web conversation;
+  browser-mediated Capture/Insert remains fallback only.
+- M13-M16: version-scoped composition/security/real-account and user-journey
+  acceptance; full-system gates G6/G7/G8 remain independently unproven
+  where eventual requirements exceed the released slice.
+- Test a real local-only my-dev-kit answer without copying/pasting reports,
+  and a second existing CLI enrolled via configuration/policy rather than
+  new core code. No external tool-specific plugin package or SKILL.md.
+- Follow version-implementation steps: 1 scope, 2 batches, 3 separate
+  implementation reports, 4 documentation/completeness, 5 readiness,
+  6 release prep, 7 separately authorized publication, 8 next version.
+- Any source code or operational capability described here is planned only.
 
 Document: milestones.txt
 Revision: 2026-11-04
@@ -60,8 +89,9 @@ gate. Do not skip an unmet gate or turn a controlled fixture result into a
 claim of real Chrome, real account, or real installed CLI success.
 
 States: NOT_STARTED, IN_PROGRESS, PASS, NEEDS_CORRECTION, BLOCKED, NOT_VERIFIED.
-All milestones below are NOT_STARTED unless stated otherwise in a later
-evidence-backed milestone report. Documents alone are not runtime PASS evidence.
+The per-milestone NOT_STARTED values in the original 2026-11-04 catalog below
+are historical planning defaults. The evidence-backed current minimum-slice
+status above takes precedence; it does not confer full milestone PASS.
 
 The ChatGPT Global Planner owns product decisions, component ownership, cross-
 boundary contracts, execution order, acceptance criteria and correction routing.

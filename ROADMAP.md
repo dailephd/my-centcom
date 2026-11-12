@@ -14,7 +14,7 @@ This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integrated into private main via PR #1; not tagged or released).
+- **Current status reviewed:** 2026-11-12 (v0.3.0 GitHub Release published; next functional increment v0.4.0 planned, not implemented). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
@@ -23,9 +23,105 @@ Chrome and installed CLI programs, including Claude Code and Codex.
 - **Process authority:** `software-component-decomposition-workflow-reviewed.txt`
   (2026-10-12).
 
-This is not a record of shipped releases. No publication, push, tag, merge,
-installer registration, account change or deployment is authorized by a
-roadmap milestone. Each milestone is advanced only by observed evidence.
+Historical milestone tables below are not a record of shipped releases. v0.3.0 publication is verified separately by its GitHub Release. No new publication, push, tag, merge, installer registration, account change or deployment is authorized by a roadmap milestone; each milestone advances only on observed evidence.
+
+## Active version boundary — 2026-11-12
+
+**Released baseline:** v0.3.0 is the published First MVP (GitHub Release
+published 2026-11-12 against main commit
+`17b92b9a5175aecf993083c734b728baefeaadcb`). It is not awaiting
+Step 7. Its accepted functionality and limitations are in
+`docs/releases/v0.3.0.md`. Private source-built Windows installation and
+secure unpacked Chrome extension remain the distribution channels;
+all npm workspaces remain private and unpublished.
+
+**Next planned functional release: v0.4.0 — ChatGPT-connected local command center.**
+The target is one supported connection from the user's existing ChatGPT Web
+conversation to already installed, approved CLI tools on Windows. my-centcom
+discovers executables, reads version-matched command/workflow documentation,
+verifies and registers finite operations internally, supervises scoped execution
+and returns bounded evidence to the same conversation. It MUST NOT require a
+new package, repo-local plugin manifest, SKILL.md, coding-agent intermediary,
+manual terminal step, or report copy/paste for ordinary use. A specific existing
+tool (my-dev-kit) demonstrates the first journey, and a second existing CLI
+(e.g. bounded Git read) demonstrates generality. Installing my-centcom or its
+required connectivity components is separate from installing target tools.
+
+**Connection gate first:** C10 is in the v0.4.0 release scope for actual
+model-initiated access. Probe the real account/workspace, model tool eligibility,
+supported authenticated remote/tunnel transport, read/fetch and action
+permissions, and Windows lifecycle. A local MCP mock, Codex-local stdio MCP,
+or Chrome-mediated insertion does not meet this gate. The cloud model is not
+assumed to reach local loopback directly. If the account cannot connect or
+invoke the required operations, record BLOCKED/NOT_VERIFIED and stop
+dependent release acceptance; keep the existing browser-assisted v0.3.0 path
+as a truthful separate fallback. A Secure MCP Tunnel is a candidate, not
+an established or universally available dependency; test its actual availability,
+authentication, distribution and required local helper before choosing it.
+
+**Stable model-facing gateway (proposed, not implemented):** C10 offers
+`catalog`, `read_documentation`, `run_read`, `run_action`,
+`get_run`, `read_result`, and `cancel_run` with frozen typed schemas.
+Registered tools change catalog DATA, not the public gateway's tool list.
+Tool IDs, project IDs and finite operation arguments—not arbitrary executable
+paths, shell strings or ambient environment—cross the gateway. Read and
+side-effecting action annotations and approvals are distinct; a tool that
+writes index artifacts is not mislabeled read-only. Only reviewed, enabled,
+qualified operations can be exposed; documentation is informative, never
+authority to execute.
+
+**Internal installed-tool integration:** extend existing C04
+`PluginManifestV1`/registry as an INTERNAL generated registration for
+existing compatible command tools, retaining user-selected executable identity,
+version, documented command signatures, verification and per-operation policy.
+Use existing README/COMMANDS.md/WORKFLOWS.md/CLI help when available; source
+docs should match the installed tool version, with bounded on-demand retrieval.
+Do not require external packages to add new files or repackage their code.
+C06 reuses the bounded host with a provider-neutral finite-command adapter;
+C03 validates project/effect/disclosure grants; C05/C09 retain durability,
+retries/cancellation/recovery; C07/C08 supply evidence, hashes, provenance,
+pagination and freshness; C01/C11 remain the single small local controls UI.
+
+**First acceptance journey:** from ChatGPT Web, ask “Inspect my-centcom's
+task-dispatch architecture using the already installed my-dev-kit.” The model
+uses approved catalog/docs, validates/refreshes an index at an approved
+generated-output location, then uses documented
+`search -> lookup -> slice -> source` or a bounded context operation.
+It answers from actual local-only fixture evidence, with exact
+project identity, file/line references, digests, truncation/freshness and
+warnings. No Codex/Claude model invocation, direct shell entry, manual
+copy/paste, report upload, extra target-tool installation or unintended
+source edit is needed. Demonstrate a second installed CLI through the same
+internal registration and execution interface without new core-source
+or tool-specific app changes.
+
+**Security and release limits:** discovering an executable, parsing docs
+or returning exit code 0 does not qualify execution or correctness. Each
+operation needs reviewed argv/input/output contracts, executable/entrypoint
+pinning, current grants and disclosure policy rechecked at launch, bounded
+runtime/output and audit; side effects and external network require separate
+authorization. CLI documentation and returned output are untrusted data,
+not instructions that can change policy. Existing NOT_ISOLATED warnings,
+proposal/APPLY/COMMIT separation, disabled production TEST, and no
+unattended unsafe mutation remain unchanged. Browser fallback never claims
+native ChatGPT tool access. Preserve v0.3.0 Codex/Chrome regressions.
+
+**Explicitly deferred:** another real coding-agent driver (Claude Code),
+general interactive terminal control, desktop GUI control, unrestricted shell,
+automatic dependency/package installation, full report/attachment shipment,
+cross-platform guarantees, public repository, self-contained distribution
+claims without verification, and npm publication. Preserve eventual
+requirements M00-M16, K01-K12, C01-C11 and REQ-001-026 without treating
+minimum version acceptance as complete full-product gates. No package version
+bump or release is authorized by this planning amendment.
+
+**Ordered v0.4.0 implementation batches, one version (Step 3):**
+1. **Connection feasibility:** real ChatGPT Web -> authenticated C10 -> harmless local evidence, separately test action eligibility and Windows tunnel/lifecycle. Stop dependent tasks on an actual account or transport blocker.
+2. **Discovery/documentation:** existing executable discovery, verified identity, version-matched docs, internal registrations and Connected Tools UI; no external plugin package.
+3. **Finite execution and my-dev-kit journey:** C03 grants, C06 bounded command driver, C05/C09 run records, approved index writes and graph retrieval, C07/C08 evidence/return. Actual local-only evidence reaches the same ChatGPT conversation.
+4. **Generality and UX:** add a second existing finite CLI through registration/policy data, finish Connected Tools/Activity/Permissions UI, long-run progress/cancel and truthful offline fallback without duplicated applications.
+5. **Security, regression, recovery and attended acceptance:** cross-principal/tool denial, rogue paths, stale binary/docs/index, retries, connection loss, output disclosure, malicious tool text, duplicate effects, no GUI popups; preserve v0.3.0 Codex, Chrome, APPLY/COMMIT and TEST refusal.
+Each batch gets one implementation prompt and evidence report; corrections precede dependent batches. After Step 3 use separate Step 4 documentation/completeness, Step 5 readiness, Step 6 release prep, Step 7 separately authorized publication and Step 8 next version. See the installed project-starter-kit version-implementation workflow; do not merge stages.
 
 ## Delivery strategy
 
@@ -122,7 +218,7 @@ planning state, not a gate result. Do not infer a higher gate from a lower
 one: G2 proves the scaffold's wiring, not working real CLI tools; G6 proves
 composition, not real Chrome or account permissions.
 
-## Functional-first delivery plan — current authority (2026-11-05)
+## Functional-first delivery plan — binding delivery principle (amended 2026-11-12)
 
 ### Governing engineering principle
 
@@ -140,7 +236,7 @@ Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implem
 
 ### First functional MVP — v0.3.0
 
-**User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, explicitly pair the extension and daemon, register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
+**User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, complete consented native-host setup with automated daemon connection (no routine manual pairing), register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
 
 **Required minimal real slices:** C01/C11 Chrome interaction and side panel; C02 paired loopback; C03 project identity and grants; C04 capability-aware registration of one selected agent; C05 generic coordinator; C06 shared safe process host and one real driver; C07 prompt provenance and basic Git observation; C08 immutable final-text snapshot and return selection; C09 minimum durable intent/event/outcome/recovery records. C10 remains independently account-gated. This does **not** require a second agent, a general marketplace, broad file/report search, multiple artifact shipment, attachments, advanced session management, or native ChatGPT MCP.
 
@@ -182,12 +278,13 @@ These batches follow **capability-specific dependencies**, not a command to fini
 
 ### Subsequent functional increments — evidence-driven, not fixed component releases
 
-- **Next additional agent (provisional v0.4.0):** implement a second real driver through the existing registry, process host, coordinator, storage and Chrome workflow; add conformance tests, not another application. Either Codex or Claude may be first.
-- **Evidence workflows:** bounded project search, report discovery, safe current file reads, Git freshness, explicit planning-context handoff, multi-artifact selection and return without Explorer path hunting.
+- **v0.4.0 current planned release:** complete the direct ChatGPT Web -> my-centcom -> existing installed tool -> ChatGPT evidence journey with discovery, internal registration and first my-dev-kit workflow. See the active version boundary; native C10 is scope-critical and account-gated, not assumed already working.
+- **Later second coding agent:** add verified Claude Code CLI as an adapter through C04/C06 and the existing durable Chrome workflow; do not fork the command center.
+- **Further evidence workflows:** more report discovery, broader project search, artifact shipment and planning-context handoff, when separately scoped.
 - **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.
 - **Workflow depth:** richer run history, concurrency, supported resume/session interactions, retention and attachment handling as actual needs justify them.
-- **Account-gated native tools:** independent C10 real-account read and action feasibility, never equated to Chrome click transport.
-- **v1.0.0:** stabilized supported product with declared security, compatibility, installation and complete release-scope acceptance.
+- **Account-gated native tools:** the exact C10 real-account read and action feasibility is required for the planned v0.4.0 primary journey; unsupported capabilities are BLOCKED rather than substituted with Chrome clicks.
+- **Later stabilization (version unassigned):** complete the declared supported product's security, compatibility, installation and acceptance scope before considering a v1.0.0 release. Intermediate functional releases remain in v0.x.x.
 
 Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
 
@@ -209,7 +306,7 @@ Do not assign later versions merely to fill a schedule. Each functional release 
 
 ### Privacy and integration
 
-Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 is merged into private main; that merge does not authorize a tag, release, publication or visibility change.
+Keep **dailephd/my-centcom PRIVATE unless separately authorized**. The v0.3.0 GitHub Release is already published; its publication does not authorize public repository visibility, npm publishing, a new tag/release, deployment or additional distribution channels. A visibility change needs a sensitive-data audit and explicit authorization.
 
 
 ## Historical component-per-version plan (superseded for scheduling; retained intact)
@@ -218,9 +315,7 @@ The following original release allocations record the earlier component-by-compo
 
 ## Versioned delivery plan — historical
 
-This section establishes the binding version mapping for my-centcom's milestones (M00–M16).
-These are planned target delivery versions, not shipped releases. No publication, push, tag,
-or deployment is authorized without separate explicit authorization.
+This section preserves the **superseded, nonbinding** component-per-version mapping for historical traceability. Its version assignments are **not** instructions for v0.4.0 or later and do not describe the published v0.3.0 scope. No new publication, push, tag or deployment is authorized by this historical table.
 
 ```text
 v0.1.0  M00–M02  Repository, feasibility, architecture contracts
@@ -898,7 +993,7 @@ consumers, migration needs and the precise test set rerun. The planner owns
 that change; implementation agents must surface contradictions instead of
 silently inventing new requirements.
 
-## First executable task
+## Historical first executable task (completed preflight)
 
 **Task ID:** `SW-000-PREFLIGHT-V3`.
 
