@@ -33,8 +33,12 @@ See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 The repository stays private. Historical v0.1.0/v0.2.0 engineering checkpoints
 retain their original evidence. v0.3.0 is published as a private-source GitHub
 Release; this does not imply npm publication, release assets or a public repo.
-The next planned v0.4.0 increment adds a verified Claude Code CLI adapter
-through the existing workflow; it is not yet implemented (see ROADMAP.md).
+The next planned v0.4.0 increment connects ChatGPT Web directly to already
+installed, approved local CLI tools through a single my-centcom gateway. It
+adds internal tool discovery, bounded documentation and execution, my-dev-kit
+as the first real use case, and a second CLI to demonstrate generality.
+The current release does NOT yet provide this experience. Claude Code
+remains a future adapter. See ROADMAP.md for the full staged plan.
 
 ## Build and noninteractive checks
 
@@ -99,6 +103,11 @@ The default daemon entry `node apps/daemon/dist/bootstrap/main.js` starts the se
 | C09 | SQLite schema 13, durable history, protected captures and audit/telemetry. |
 | C10 | Optional native ChatGPT gateway deferred/account-gated. Codex-local stdio MCP is a separate implemented adapter in this owner directory. |
 
-Claude Code, general plugin onboarding, broad report discovery, attachments and native ChatGPT MCP remain later increments. Original REQ-001–017 and added REQ-018–021 are preserved, as are C01–C11, K01–K12 and M00–M16; minimum implemented slices do not pass every full milestone. The detailed connection and requirement evidence matrix is in the private local SW-098 report.
+The planned v0.4.0 changes include existing-CLI onboarding and a real
+ChatGPT-facing MCP connection, which are NOT implemented in v0.3.0.
+Claude Code, general report discovery, attachments and additional adapters
+remain later increments. Original REQ-001–017 and added REQ-018–026 remain
+the target requirements; minimum implemented slices do not pass every
+full milestone. C01–C11, K01–K12 and M00–M16 are retained. The detailed connection and requirement evidence matrix is in the private local SW-098 report.
 
 Authoritative reading order: [START_HERE.md](START_HERE.md). Product/architecture/delivery authority remains [project-description.txt](project-description.txt), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [manifest.txt](manifest.txt), [milestones.txt](milestones.txt), and the decomposition workflow. Coding agents also read AGENTS.md/agents.txt and CLAUDE.md/claude.txt. Release notes: [v0.3.0](docs/releases/v0.3.0.md) and the historical [v0.2.0](docs/releases/v0.2.0.md). Reports, caches and runtime evidence remain private, project-local and excluded from Git.
