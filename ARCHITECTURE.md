@@ -218,8 +218,23 @@ replace the connection contracts below.
 | ADR-011 | User-approved browser dispatch and return; independent MCP grants | Installing a tool must never confer broad command execution authority. |
 | ADR-012 | No Next.js, Electron, Vercel, Docker, or vector DB in the initial critical path | Local daemon and browser integration suffice for first use. |
 
-The production source layout, exact Node.js version, Chrome integration limits,
-Codex/Claude CLI features, and remote MCP path remain subject to M00/M01 evidence.
+Historical initial design note: source layout, Node.js version, Chrome behavior,
+Codex/Claude CLI features and remote MCP path were M00/M01 feasibility questions.
+Published v0.3.0 source and evidence supersede those initial unknowns only for
+the specific capabilities actually verified; Claude and native ChatGPT MCP
+remain independently unqualified.
+
+## Next functional extension — v0.4.0 (planned, not implemented)
+
+Add a real Claude Code CLI driver and verified capability entry behind C04/C06
+while reusing C03 authorization, C05/C09 durable workflow, C07 Git/provenance,
+C08 immutable results and C01/C11 Chrome selection and unsent return. Model and
+provider details stay inside the adapter; a second coordinator, transport,
+storage schema or side-panel application is not permitted merely to add a
+provider. Probe actual Claude version, structured output, auth, permissions
+and cancellation before treating operations as supported. Real acceptance
+must be version-scoped and must not imply OS confinement or production TEST
+qualification. The published v0.3.0 Codex path remains the regression baseline.
 
 ## Incremental functional delivery — architecture unchanged
 
@@ -227,7 +242,7 @@ Codex/Claude CLI features, and remote MCP path remain subject to M00/M01 evidenc
 
 **Provider-neutral execution seam.** C04 advertises verified, enabled plugins, operations, and capabilities; C06 owns agent-specific command-line arguments, structured event decoding, native session mapping, and permissions. C05 consumes generic project/plugin/operation/run identities and PluginDriver/AgentDriver interfaces. C09 stores generic identities and events, not provider-specific run tables. C01/C11 display choices and controls from supported capabilities, not vendor-specific branches. First production agent selection is based on observed interface/authorization/safety behavior; neither Codex nor Claude Code is privileged by this architecture. Adding another conforming agent should ordinarily add only its driver, registry entry/capability proof, and tests, with no parallel coordinator, store, transport, or UI journey.
 
-**Minimum real functional path:** a selected instruction in actual signed-in ChatGPT Web → approved extension selection and real pairing → C02/C03 authorization → C05/C09 durable intent and run record → C04/C06 one real verified installed agent → C07 minimum project/Git observations → C08/C09 final-response snapshot → C01/C11 user-approved draft in the original composer. Initial C07 need not support general repository search; initial C08 need not discover arbitrary reports or attach files. These are later additive capabilities in their existing owners.
+**Minimum real functional path:** a selected instruction in actual signed-in ChatGPT Web → approved extension selection and automated native-host connection → C02/C03 authorization → C05/C09 durable intent and run record → C04/C06 one real verified installed agent → C07 minimum project/Git observations → C08/C09 final-response snapshot → C01/C11 user-approved draft in the original composer. Initial C07 need not support general repository search; initial C08 need not discover arbitrary reports or attach files. These are later additive capabilities in their existing owners.
 
 **Safety prerequisite:** test-only tokens, injected Origin allowlists, fake drivers, fixture-page DOM, volatile run state, or in-memory artifacts cannot satisfy the real MVP. Before any real mutating run, verify grants, real agent identity, bounded execution and the effective Windows process/write-containment tier; cwd, shell=false, windowsHide, or Job Objects alone are not filesystem write confinement. If the intended write restriction is unproven, do not claim OS_ENFORCED or pass unsafe mutating acceptance.
 
@@ -235,7 +250,7 @@ Codex/Claude CLI features, and remote MCP path remain subject to M00/M01 evidenc
 
 ## Runtime components and owners
 
-The following are logical owners; paths are **proposed**, not existing files.
+The following are logical owners; some text retains the original proposed layout. Check the actual existing source tree and binding manifest before adding any owner or path.
 Each component owns its data and policy rather than duplicating neighbors.
 
 ### C01 — Chrome integration
