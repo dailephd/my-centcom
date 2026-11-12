@@ -1,7 +1,7 @@
 my-centcom
 PROJECT DESCRIPTION
 
-v0.3.0 - first MVP
+v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -270,7 +270,7 @@ through an explicit evidence-backed architecture correction.
 
 12. PRODUCT-LEVEL ACCEPTANCE
 
-The initial operational release requires evidence that:
+The eventual **full-product** acceptance requires evidence that (these are not all gates for the published v0.3.0 minimum release):
 - A real Chrome ChatGPT message can be sent via an explicit action to a verified
   installed Codex CLI and a verified installed Claude Code CLI.
 - One user-installed command plugin can be registered without core code changes.
@@ -288,11 +288,17 @@ Native ChatGPT model-initiated local file lookup and dispatch are separate
 account-gated acceptance claims. If unsupported, they remain BLOCKED or
 NOT_VERIFIED; a browser-assisted substitute must not be called equivalent.
 
+v0.3.0 accepted one real Codex adapter and selected text return, not both agents,
+general plugin onboarding or automatic report discovery. The next planned
+v0.4.0 increment targets Claude Code CLI via the existing agent-neutral path;
+this does not waive the eventual full-product requirements above.
+
 13. CURRENT STATE AND OPEN DECISIONS
 
-Historical planning state (2026-11-04): DESIGN ONLY. No my-centcom implementation, CLI compatibility
-testing, Chrome end-to-end test, or real-account native MCP acceptance is evidenced
-by this document.
+Historical planning state (2026-11-04): DESIGN ONLY. That planning baseline alone
+did not evidence an implementation, CLI compatibility, Chrome end-to-end test or
+real-account native MCP acceptance; newer bounded v0.3.0 evidence is summarized
+at the top of this document and in docs/releases/v0.3.0.md.
 
 Open evidence:
 - Verify/create the my-centcom repository and inspect its actual worktree.
