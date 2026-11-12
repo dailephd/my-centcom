@@ -65,7 +65,14 @@ The CLI executables are the actual execution backends. Do not replace them with 
 
 **Separate, account-gated capability: Native ChatGPT tools via MCP.** If the actual account and platform permit it, expose narrow project search/read tools and, where separately authorized, bounded CLI actions. Real-account read and action feasibility must be verified separately. The cloud-hosted model must not be assumed able to reach local `127.0.0.1` directly; a supported, authenticated remote connection is required. Native model-initiated access is an important user goal; its absence must be reported, not hidden behind browser-assisted wording.
 
-**Open product decision:** The current roadmap lists native MCP access as optional/account-gated (M12), but autonomous ChatGPT-initiated file retrieval is an important part of the original product objective. Before declaring a final product release complete, determine whether native access must be a release gate or a separately blocked/deferred feature. Do not redefine this silently. This decision does **not** block the safe M00/M01 feasibility investigations or the independently useful Chrome transport path.
+**v0.4.0 product decision (2026-11-12):** Direct native ChatGPT Web MCP
+access is the principal gate for the planned v0.4.0 local-command-center
+journey, subject to actual account and secure remote transport feasibility.
+An unsupported account or blocked action capability is BLOCKED, not
+replaced by user-mediated Chrome insertion and called PASS. Chrome-assisted
+dispatch remains the independently accepted v0.3.0 fallback. The full
+M12 scope remains separately account-gated; this version proves only
+its specified interface and operations.
 
 ## Original baseline technology decisions (historical proposals; current source status above)
 
@@ -87,7 +94,22 @@ Never claim PASS from unsupported evidence. Keep outputs within the verified pro
 
 ## Current next action
 
-v0.3.0 has been published as the first functional MVP on 2026-11-12. The **next planned v0.4.0** increment is a real Claude Code CLI adapter using the existing Codex-proven registry, execution, authorization and Chrome return path, not a parallel product. Begin with actual installed-CLI version/auth/structured-protocol/permission feasibility, then implement, regress and accept a real Claude end-to-end journey. See ROADMAP.md 'Active version boundary' for scope and release gates. M00–M04 remain historical planning/fixture acceptance; the full M00–M16 and G6/G7/G8 obligations are not implicitly complete. The repository remains private; this task does not authorize new tags, publication, deployment or visibility changes. Follow manifest.txt Sections 6–12. The M00 section below is historical.
+v0.3.0 was published as the first functional MVP on 2026-11-12.
+The **next planned v0.4.0** delivers a direct ChatGPT Web connection
+to already installed Windows CLIs, internal documentation-driven
+registration and finite command invocation, my-dev-kit graph retrieval,
+and a simple Connected Tools/Activity/Permissions UI. It does NOT make
+the user package tools as separate plugins. First verify actual ChatGPT
+account/read/action/remote transport feasibility before enabling dependent
+work; do not infer access from a local MCP test. The final real acceptance
+is a same-conversation local-only my-dev-kit answer without an intermediary
+coding agent, terminal, or manual report transfer, plus a second CLI
+registered without core changes. The published v0.3.0 Codex and Chrome
+journeys remain regression obligations, with strict isolation unqualified
+and production TEST disabled. Claude Code support is later. See ROADMAP.md
+'Active version boundary'. This task does not authorize a new release or
+visibility change. Follow manifest.txt Sections 6–12. The M00
+section below is historical.
 
 ## Historical record: M00 preflight (completed)
 
