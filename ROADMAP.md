@@ -154,7 +154,7 @@ flowchart TD
     M09 -. selected adapter option .-> M10
     M07 --> M11[M11 Artifact discovery and return]
     M10 --> M11
-    M05 --> M12[M12 Native gateway: bounded v0.4.0 required; full M12 gated]
+    M05 --> M12[M12 Native ChatGPT gateway]
     M07 --> M12
     M11 --> M13[M13 Required composition gate G6]
     M12 -. only if native tools are required and supported .-> M13
