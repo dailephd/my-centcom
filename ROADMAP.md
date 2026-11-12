@@ -35,38 +35,93 @@ Step 7. Its accepted functionality and limitations are in
 secure unpacked Chrome extension remain the distribution channels;
 all npm workspaces remain private and unpublished.
 
-**Next planned functional release: v0.4.0 — second real agent.**
-Implement the real installed Claude Code CLI through the existing
-C04 registry/C06 adapter and shared C05/C09 durable execution,
-C03 authorization, C07 project/Git evidence, C08 return snapshots
-and C01/C11 Chrome workflow. The user must be able to select Codex or
-Claude and complete the same truthful inspect/propose, separately reviewed
-APPLY/COMMIT, and unsent result-return journey when the selected agent's
-verified capabilities allow it. Do not fork the coordinator, persistence,
-transport, trust boundary or user-facing workflow. Probe and pin actual
-Claude version, authentication, structured output, capability and permission
-behavior before implementation; fail closed for unsupported behavior.
+**Next planned functional release: v0.4.0 — ChatGPT-connected local command center.**
+The target is one supported connection from the user's existing ChatGPT Web
+conversation to already installed, approved CLI tools on Windows. my-centcom
+discovers executables, reads version-matched command/workflow documentation,
+verifies and registers finite operations internally, supervises scoped execution
+and returns bounded evidence to the same conversation. It MUST NOT require a
+new package, repo-local plugin manifest, SKILL.md, coding-agent intermediary,
+manual terminal step, or report copy/paste for ordinary use. A specific existing
+tool (my-dev-kit) demonstrates the first journey, and a second existing CLI
+(e.g. bounded Git read) demonstrates generality. Installing my-centcom or its
+required connectivity components is separate from installing target tools.
 
-**v0.4.0 acceptance:** automated adapter/contract/conformance and negative
-tests; existing Codex and Chrome regressions; a separately authorized
-attended real installed Claude → approved project → durable task → correlated
-result/Git evidence → immutable snapshot → same-conversation unsent draft
-journey, with recovery/cancel/consent tests. Distinguish fixture tests,
-real CLI tests and user-attested/browser evidence. Version-scoped acceptance
-is not full M09/M13–M16 or G6/G7/G8 acceptance.
+**Connection gate first:** C10 is in the v0.4.0 release scope for actual
+model-initiated access. Probe the real account/workspace, model tool eligibility,
+supported authenticated remote/tunnel transport, read/fetch and action
+permissions, and Windows lifecycle. A local MCP mock, Codex-local stdio MCP,
+or Chrome-mediated insertion does not meet this gate. The cloud model is not
+assumed to reach local loopback directly. If the account cannot connect or
+invoke the required operations, record BLOCKED/NOT_VERIFIED and stop
+dependent release acceptance; keep the existing browser-assisted v0.3.0 path
+as a truthful separate fallback. A Secure MCP Tunnel is a candidate, not
+an established or universally available dependency; test its actual availability,
+authentication, distribution and required local helper before choosing it.
 
-**Security:** trusted CLI inspection/proposals require explicit, revocable
-consent and are NOT_ISOLATED; normal OS file/network access remains possible.
-Reviewing and applying/committing patches are separate daemon-authorized
-transactions. Production TEST remains DISABLED/NOT_VERIFIED until separately
-qualified strict isolation. No model-generated source execution or
-unattended mutation is introduced by this version.
+**Stable model-facing gateway (proposed, not implemented):** C10 offers
+`catalog`, `read_documentation`, `run_read`, `run_action`,
+`get_run`, `read_result`, and `cancel_run` with frozen typed schemas.
+Registered tools change catalog DATA, not the public gateway's tool list.
+Tool IDs, project IDs and finite operation arguments—not arbitrary executable
+paths, shell strings or ambient environment—cross the gateway. Read and
+side-effecting action annotations and approvals are distinct; a tool that
+writes index artifacts is not mislabeled read-only. Only reviewed, enabled,
+qualified operations can be exposed; documentation is informative, never
+authority to execute.
 
-**Not v0.4.0 gates:** general user-installed CLI onboarding, broad project
-or report search, attachment/multi-artifact shipment, optional ChatGPT-native
-MCP, self-contained installers or npm publication. Preserve those requirements
-for later evidence-driven increments. Do not bump package versions, create
-tags or publish merely because this planning section exists.
+**Internal installed-tool integration:** extend existing C04
+`PluginManifestV1`/registry as an INTERNAL generated registration for
+existing compatible command tools, retaining user-selected executable identity,
+version, documented command signatures, verification and per-operation policy.
+Use existing README/COMMANDS.md/WORKFLOWS.md/CLI help when available; source
+docs should match the installed tool version, with bounded on-demand retrieval.
+Do not require external packages to add new files or repackage their code.
+C06 reuses the bounded host with a provider-neutral finite-command adapter;
+C03 validates project/effect/disclosure grants; C05/C09 retain durability,
+retries/cancellation/recovery; C07/C08 supply evidence, hashes, provenance,
+pagination and freshness; C01/C11 remain the single small local controls UI.
+
+**First acceptance journey:** from ChatGPT Web, ask “Inspect my-centcom's
+task-dispatch architecture using the already installed my-dev-kit.” The model
+uses approved catalog/docs, validates/refreshes an index at an approved
+generated-output location, then uses documented
+`search -> lookup -> slice -> source` or a bounded context operation.
+It answers from actual local-only fixture evidence, with exact
+project identity, file/line references, digests, truncation/freshness and
+warnings. No Codex/Claude model invocation, direct shell entry, manual
+copy/paste, report upload, extra target-tool installation or unintended
+source edit is needed. Demonstrate a second installed CLI through the same
+internal registration and execution interface without new core-source
+or tool-specific app changes.
+
+**Security and release limits:** discovering an executable, parsing docs
+or returning exit code 0 does not qualify execution or correctness. Each
+operation needs reviewed argv/input/output contracts, executable/entrypoint
+pinning, current grants and disclosure policy rechecked at launch, bounded
+runtime/output and audit; side effects and external network require separate
+authorization. CLI documentation and returned output are untrusted data,
+not instructions that can change policy. Existing NOT_ISOLATED warnings,
+proposal/APPLY/COMMIT separation, disabled production TEST, and no
+unattended unsafe mutation remain unchanged. Browser fallback never claims
+native ChatGPT tool access. Preserve v0.3.0 Codex/Chrome regressions.
+
+**Explicitly deferred:** another real coding-agent driver (Claude Code),
+general interactive terminal control, desktop GUI control, unrestricted shell,
+automatic dependency/package installation, full report/attachment shipment,
+cross-platform guarantees, public repository, self-contained distribution
+claims without verification, and npm publication. Preserve eventual
+requirements M00-M16, K01-K12, C01-C11 and REQ-001-026 without treating
+minimum version acceptance as complete full-product gates. No package version
+bump or release is authorized by this planning amendment.
+
+**Ordered v0.4.0 implementation batches, one version (Step 3):**
+1. **Connection feasibility:** real ChatGPT Web -> authenticated C10 -> harmless local evidence, separately test action eligibility and Windows tunnel/lifecycle. Stop dependent tasks on an actual account or transport blocker.
+2. **Discovery/documentation:** existing executable discovery, verified identity, version-matched docs, internal registrations and Connected Tools UI; no external plugin package.
+3. **Finite execution and my-dev-kit journey:** C03 grants, C06 bounded command driver, C05/C09 run records, approved index writes and graph retrieval, C07/C08 evidence/return. Actual local-only evidence reaches the same ChatGPT conversation.
+4. **Generality and UX:** add a second existing finite CLI through registration/policy data, finish Connected Tools/Activity/Permissions UI, long-run progress/cancel and truthful offline fallback without duplicated applications.
+5. **Security, regression, recovery and attended acceptance:** cross-principal/tool denial, rogue paths, stale binary/docs/index, retries, connection loss, output disclosure, malicious tool text, duplicate effects, no GUI popups; preserve v0.3.0 Codex, Chrome, APPLY/COMMIT and TEST refusal.
+Each batch gets one implementation prompt and evidence report; corrections precede dependent batches. After Step 3 use separate Step 4 documentation/completeness, Step 5 readiness, Step 6 release prep, Step 7 separately authorized publication and Step 8 next version. See the installed project-starter-kit version-implementation workflow; do not merge stages.
 
 ## Delivery strategy
 
@@ -223,11 +278,12 @@ These batches follow **capability-specific dependencies**, not a command to fini
 
 ### Subsequent functional increments — evidence-driven, not fixed component releases
 
-- **v0.4.0 next planned release:** add verified Claude Code CLI via the existing registry, process host, coordinator, storage and Chrome workflow. Codex is the accepted first adapter in published v0.3.0. Add adapter conformance and real-journey evidence; do not create another application. See the active version boundary above.
-- **Evidence workflows:** bounded project search, report discovery, safe current file reads, Git freshness, explicit planning-context handoff, multi-artifact selection and return without Explorer path hunting.
+- **v0.4.0 current planned release:** complete the direct ChatGPT Web -> my-centcom -> existing installed tool -> ChatGPT evidence journey with discovery, internal registration and first my-dev-kit workflow. See the active version boundary; native C10 is scope-critical and account-gated, not assumed already working.
+- **Later second coding agent:** add verified Claude Code CLI as an adapter through C04/C06 and the existing durable Chrome workflow; do not fork the command center.
+- **Further evidence workflows:** more report discovery, broader project search, artifact shipment and planning-context handoff, when separately scoped.
 - **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.
 - **Workflow depth:** richer run history, concurrency, supported resume/session interactions, retention and attachment handling as actual needs justify them.
-- **Account-gated native tools:** independent C10 real-account read and action feasibility, never equated to Chrome click transport.
+- **Account-gated native tools:** the exact C10 real-account read and action feasibility is required for the planned v0.4.0 primary journey; unsupported capabilities are BLOCKED rather than substituted with Chrome clicks.
 - **Later stabilization (version unassigned):** complete the declared supported product's security, compatibility, installation and acceptance scope before considering a v1.0.0 release. Intermediate functional releases remain in v0.x.x.
 
 Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
