@@ -18,7 +18,7 @@ qualification. Local Git verification does not prove runtime correctness of
 model-generated changes; applied/committed results remain NOT TESTED.
 Additional coding-agent adapters, broad plugin onboarding, advanced artifact
 discovery, attachments and optional native ChatGPT MCP are future scope.
-REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
 Distribution is private source plus source-built local Windows installation and
@@ -76,7 +76,7 @@ Planned v0.4.0 milestone allocation (2026-11-12; no implementation PASS):
 - Any source code or operational capability described here is planned only.
 
 Document: milestones.txt
-Revision: 2026-11-04
+Revision: 2026-11-12 (planned v0.4.0 amendment; original 2026-11-04 catalog retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->
@@ -116,7 +116,7 @@ M08 Real Codex CLI integration                -> G4/G5
 M09 Real Claude Code CLI integration          -> G4/G5
 M10 Production Chrome workflow                -> G4/G5
 M11 Artifact/return shipment integration      -> G4/G5
-M12 Optional native ChatGPT MCP integration   -> separate account gate
+M12 Full native MCP is optional; bounded C10 gateway is a planned v0.4.0 release gate
 M13 Full required-system composition          -> G6
 M14 Windows/Chrome/platform acceptance        -> G7
 M15 End-to-end user journeys                   -> G8
@@ -374,6 +374,9 @@ PASS when:
 13. M10 - PRODUCTION CHROME USER WORKFLOW
 
 Depends on: M05, M06, M08 and M09; reuse skeleton from M03.
+Historical full-product prerequisite above: the functional-first v0.3.0 slice requires
+only one verified agent (M08 OR M09). The planned v0.4.0 C10 finite-command
+journey does not require implementing Claude Code or a second coding agent.
 Status: NOT_STARTED.
 Gate: G4/G5.
 
@@ -397,6 +400,9 @@ PASS when:
 14. M11 - ARTIFACT RESOLUTION AND RETURN SHIPMENTS
 
 Depends on: M07, M08, M09, M10.
+Historical full-product prerequisite above: v0.3.0's selected immutable text
+return needs one real agent's final output; planned v0.4.0 gateway results
+use C08/C10 without needing the other coding agent or broad attachments.
 Status: NOT_STARTED.
 Gate: G4/G5.
 
@@ -424,6 +430,10 @@ PASS when:
 Depends on: M05, M07 and M01 real-account capability evidence.
 Status: NOT_STARTED / ACCOUNT-GATED.
 Gate: separate real-account read and action acceptance; G4/G5 if eligible.
+The bounded C10 ChatGPT-facing gateway is REQUIRED for the planned v0.4.0
+direct-tool release, subject to real eligibility; its absence BLOCKS that
+release rather than counting the Chrome fallback as equivalent. Full M12
+remains independently optional/account-gated for eventual product breadth.
 
 Implement when supported:
 - Reviewed static tool definitions for bounded project status/search/read and
