@@ -17,7 +17,7 @@ qualification. Local Git verification does not prove runtime correctness of
 model-generated changes; applied/committed results remain NOT TESTED.
 Additional coding-agent adapters, broad plugin onboarding, advanced artifact
 discovery, attachments and optional native ChatGPT MCP are future scope.
-REQ-001-021 and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
+REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
 Distribution is private source plus source-built local Windows installation and
@@ -47,7 +47,7 @@ If the contents conflict, identify the precise documents, requirement/section, a
 
 ## The product to build
 
-my-centcom is a **local-first plugin-based bridge** between the user's **existing ChatGPT Web account in Chrome** and **installed command-line tools**. Initial agent plugins are **Claude Code CLI** and **Codex CLI**. Future user-installed CLI tools must be registerable without modifying my-centcom Core.
+my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; planned v0.4.0 adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
 
 Key experiences:
 
