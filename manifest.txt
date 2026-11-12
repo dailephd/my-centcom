@@ -34,7 +34,7 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-021)
+project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-026; REQ-022-026 planned)
 ARCHITECTURE.md                                         Authoritative Document  Logical components (C01–C11) & connections (K01–K12)
 ROADMAP.md                                              Authoritative Document  Milestones (M00–M16) & version delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
