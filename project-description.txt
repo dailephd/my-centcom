@@ -34,6 +34,47 @@ Product class: Local-first, plugin-based bridge between ChatGPT Web and installe
 Initial platform: Windows with Google Chrome
 Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
+0. PLANNED V0.4.0 PRODUCT OUTCOME (2026-11-12; NOT IMPLEMENTED)
+
+my-centcom is a central command service for existing installed local software,
+not only a browser-to-coding-agent relay. ChatGPT Web is the conversational
+control surface; my-centcom owns local tool discovery, permission policy,
+execution, progress and evidence. A compatible installed CLI does not need a
+new package, a repository-maintained centcom manifest or a SKILL.md.
+The source package and installed executable remain unchanged.
+
+First user journey:
+- User connects the existing ChatGPT account to my-centcom once using a
+  supported, authenticated remote MCP connection, if real account/workspace
+  and Windows transport capability are verified. Browser-extension dispatch
+  remains a separately truthful manual fallback, never labeled direct tools.
+- User grants a specific approved local project and reviewed tool operations.
+- User asks ChatGPT Web: "Use my-dev-kit to inspect my-centcom's task dispatch."
+- ChatGPT retrieves a bounded installed-tool catalog and appropriate documentation
+  (CLI help, matching README, COMMANDS.md and WORKFLOWS.md where present).
+- my-centcom invokes the already installed my-dev-kit via reviewed argument
+  templates. It maintains an index only within approved generated-output
+  locations and executes graph-guided bounded retrieval.
+- The same conversation receives actual local-only evidence with paths, hashes,
+  warnings and freshness; no intermediate coding agent, manual terminal,
+  report hunting, copying, or target-tool installation is necessary.
+- A second installed compatible finite CLI must join by registration and
+  policy data rather than modifications to the core executable architecture.
+
+Discovery and documentation do NOT authorize execution. Active executable
+verification, operation qualification, scoped effects, explicit action grants,
+output disclosure, and rechecks at launch remain mandatory. No generic shell
+access, arbitrary script execution, silent installation, or unreviewed network
+access is allowed. Index creation/refresh writes artifacts and is an ACTION,
+even if target source is unchanged; source lookup can be READ. The model must
+not be allowed to change those classifications through prompt text.
+
+The ChatGPT-native MCP account/tool/transport capability is a v0.4.0 release
+prerequisite, not an already accepted feature. If unavailable, the direct
+journey is BLOCKED; preserve the Chrome fallback honestly without claiming
+equivalent release acceptance. Existing NOT_ISOLATED trusted CLI limits,
+separately reviewed APPLY/COMMIT, and disabled production TEST remain.
+
 1. PRODUCT THESIS
 
 my-centcom connects an existing ChatGPT Web conversation to the user's local software
@@ -107,9 +148,12 @@ filesystem changes, and referenced paths for relevant artifacts. The user previe
 and selects evidence to return to ChatGPT. Unselected files are not included.
 
 J04 - Plugin registration and execution:
-The user registers an already installed CLI with a declarative manifest, verifies
-the executable and operation contract, enables it, and invokes an approved
-operation. Registering a plugin must not require editing my-centcom Core or
+The user selects an already installed CLI; my-centcom verifies its identity,
+reads installed-version help/documentation, and internally derives a candidate
+manifest/operation record for review. The package does not need to carry or
+maintain a my-centcom-specific manifest or separate plugin wrapper. The user
+reviews and enables only qualified finite operations and authorizes a project.
+Adding a compatible tool must not require editing my-centcom Core or
 automatically publish arbitrary commands as ChatGPT-callable tools.
 
 J05 - Shared planning context:
@@ -118,10 +162,13 @@ to a project-scoped context record with provenance. The coding agent receives on
 relevant explicit material; my-centcom never claims to copy hidden model context.
 
 J06 - Native tool invocation when supported:
-A configured, authenticated ChatGPT MCP connection may invoke bounded project
-search/read tools and, where account and workspace permissions allow, approved CLI
-actions. MCP feasibility must be independently proved with the real account.
-Browser clicks are not mislabeled as native model-initiated tool calls.
+The planned v0.4.0 primary journey uses a configured, authenticated ChatGPT
+MCP connection to catalog and call reviewed existing-CLI operations on an
+approved project. A stable small gateway tool list is separate from dynamic
+catalog entries; no arbitrary executable or shell command is exposed. Real
+account/workspace/tool action and supported remote/tunnel transport capability
+must be independently proved before the version can be accepted. Browser
+clicks are not mislabeled as native model-initiated tool calls.
 
 5. REQUIRED CAPABILITIES
 
@@ -142,6 +189,22 @@ REQ-014 Browser-to-local transport that does not expose unrestricted shell acces
 REQ-015 Optional native ChatGPT retrieval/actions gated by real-account capability.
 REQ-016 Quiet Windows operation and project-local output hygiene.
 REQ-017 Deterministic validation and packaging around nondeterministic agent code.
+
+Added planned v0.4.0 requirements (not implemented or v0.3.0 release claims):
+REQ-022 Discover and register existing compatible installed CLIs without
+        installing/repackaging the target tool or requiring files added to it.
+REQ-023 Provide version-associated bounded CLI/help/documentation discovery
+        and reviewed finite command input/output/effect contracts.
+REQ-024 Qualify one authenticated ChatGPT Web-facing connection and expose
+        an invariant limited catalog/documentation/run/status/result/cancel
+        gateway; read/action permissions are independently tested.
+REQ-025 Allow a ChatGPT-initiated local my-dev-kit index/retrieval workflow
+        with real local-only evidence returned to the same conversation and
+        no mandatory prompt/report shuttling; fail honestly if account-gated.
+REQ-026 Expose Connected Tools, Activity and Permissions with standing
+        project-scoped grants, honest side-effect approvals, bounded
+        diagnostics and revocation; register a second existing CLI to prove
+        generality without core-source changes.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
@@ -288,10 +351,12 @@ Native ChatGPT model-initiated local file lookup and dispatch are separate
 account-gated acceptance claims. If unsupported, they remain BLOCKED or
 NOT_VERIFIED; a browser-assisted substitute must not be called equivalent.
 
-v0.3.0 accepted one real Codex adapter and selected text return, not both agents,
-general plugin onboarding or automatic report discovery. The next planned
-v0.4.0 increment targets Claude Code CLI via the existing agent-neutral path;
-this does not waive the eventual full-product requirements above.
+v0.3.0 accepted one real Codex adapter and selected text return, not both
+agents, general plugin onboarding or automatic report discovery. The planned
+v0.4.0 increment instead targets existing-CLI discovery, a real ChatGPT-facing
+gateway, bounded my-dev-kit retrieval and simplified command-center UI. Claude
+Code integration remains a separate later increment. This amendment does not
+waive the full-product requirements above.
 
 13. CURRENT STATE AND OPEN DECISIONS
 
