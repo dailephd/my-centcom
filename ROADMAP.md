@@ -154,7 +154,7 @@ flowchart TD
     M09 -. selected adapter option .-> M10
     M07 --> M11[M11 Artifact discovery and return]
     M10 --> M11
-    M05 --> M12[M12 Optional MCP gateway]
+    M05 --> M12[M12 Native gateway: bounded v0.4.0 required; full M12 gated]
     M07 --> M12
     M11 --> M13[M13 Required composition gate G6]
     M12 -. only if native tools are required and supported .-> M13
@@ -299,7 +299,7 @@ Do not assign later versions merely to fill a schedule. Each functional release 
 | M08, M09 | Distinct target driver responsibilities. Implement **whichever selected adapter first**, and the other in a later functional increment. Neither vendor is architecturally privileged. |
 | M10 | Real Chrome dispatch uses **one verified installed agent** for first MVP, then adds agents through the same capability-driven workflow. |
 | M11 | Final-text immutable snapshot and user-approved text return for MVP; generalized discovery and attachments later. |
-| M12 | Independent optional/account-gated MCP integration. |
+| M12 | Full M12 remains separately optional/account-gated; the bounded real ChatGPT-facing C10 connection is mandatory for the planned v0.4.0 release and BLOCKED if unsupported. |
 | M13–M16 | Keep complete-system obligations and gates; additionally use explicitly scoped acceptance for each functional release. Scoped PASS never silently becomes global G6/G7/G8 PASS. |
 
 **Dependency amendment (supersedes older graph and summary where inconsistent):** The first actual M10 user journey requires the **selected, verified one of M08 or M09**, not completion of **both** M08 and M09. The first M11 text return requires real final output and an immutable snapshot, not completion of all future search/report capabilities. Preserve M08/M09 as separate engineering milestones and preserve final full-product acceptance criteria; only the early-release dependency edges change. Adding a second conforming driver should principally add its driver, capability registration and tests; it must not fork the transport, generic run model, persistent schema or user journey. If it does, adjudicate the broken boundary before implementing a parallel path.
