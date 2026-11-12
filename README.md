@@ -4,7 +4,8 @@ my-centcom is a Windows-first local bridge from an existing ChatGPT Web conversa
 
 ## v0.3.0
 
-v0.3.0 - first MVP
+v0.3.0 - first MVP, GitHub Release published 2026-11-12 from main commit
+`17b92b9a5175aecf993083c734b728baefeaadcb`.
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -30,7 +31,10 @@ publication and a downloadable installer archive are not configured channels.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 The repository stays private. Historical v0.1.0/v0.2.0 engineering checkpoints
-retain their original evidence. This document makes no publication-date claim.
+retain their original evidence. v0.3.0 is published as a private-source GitHub
+Release; this does not imply npm publication, release assets or a public repo.
+The next planned v0.4.0 increment adds a verified Claude Code CLI adapter
+through the existing workflow; it is not yet implemented (see ROADMAP.md).
 
 ## Build and noninteractive checks
 
@@ -97,4 +101,4 @@ The default daemon entry `node apps/daemon/dist/bootstrap/main.js` starts the se
 
 Claude Code, general plugin onboarding, broad report discovery, attachments and native ChatGPT MCP remain later increments. Original REQ-001–017 and added REQ-018–021 are preserved, as are C01–C11, K01–K12 and M00–M16; minimum implemented slices do not pass every full milestone. The detailed connection and requirement evidence matrix is in the private local SW-098 report.
 
-Authoritative reading order: [START_HERE.md](START_HERE.md). Product/architecture/delivery authority remains [project-description.txt](project-description.txt), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [manifest.txt](manifest.txt), [milestones.txt](milestones.txt), and the decomposition workflow. Coding agents also read AGENTS.md/agents.txt and CLAUDE.md/claude.txt. Historical release notes remain in [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md). Reports, caches and runtime evidence remain private, project-local and excluded from Git.
+Authoritative reading order: [START_HERE.md](START_HERE.md). Product/architecture/delivery authority remains [project-description.txt](project-description.txt), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [manifest.txt](manifest.txt), [milestones.txt](milestones.txt), and the decomposition workflow. Coding agents also read AGENTS.md/agents.txt and CLAUDE.md/claude.txt. Release notes: [v0.3.0](docs/releases/v0.3.0.md) and the historical [v0.2.0](docs/releases/v0.2.0.md). Reports, caches and runtime evidence remain private, project-local and excluded from Git.
