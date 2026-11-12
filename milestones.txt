@@ -1,7 +1,7 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
-v0.3.0 - first MVP
+v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -26,13 +26,13 @@ an unpacked secure Chrome extension. All npm packages remain private; npm
 publication and a downloadable installer archive are not configured channels.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-Current milestone/batch status (SW-098; does not reorganize the roadmap):
+Current minimum-slice milestone/batch status (SW-098 and SW-098-R1; the published v0.3.0 scope; does not reorganize the roadmap):
 M00-M04: accepted historical planning/fixture scopes retained.
 M05: durable/auth minimum implemented; full milestone acceptance not established.
 M06: registry/shared host minimum implemented; general onboarding breadth deferred.
 M07: bounded provenance/read/Git minimum implemented; full search/discovery deferred.
 M08: Codex real proposal accepted in explicitly trusted NOT_ISOLATED mode.
-M09: Claude Code later increment; no current real-driver acceptance claimed.
+M09: Claude Code targeted for planned v0.4.0; no real-driver acceptance yet claimed.
 M10/M11: physical proposal/apply/commit/unsent return accepted in bounded journeys;
 SW-097/R1 UI implemented; physical capture/reload PASS — USER_ATTESTED (SW-098-R1).
 M12: optional native ChatGPT gateway later/account-gated, NOT_VERIFIED.
@@ -60,8 +60,9 @@ gate. Do not skip an unmet gate or turn a controlled fixture result into a
 claim of real Chrome, real account, or real installed CLI success.
 
 States: NOT_STARTED, IN_PROGRESS, PASS, NEEDS_CORRECTION, BLOCKED, NOT_VERIFIED.
-All milestones below are NOT_STARTED unless stated otherwise in a later
-evidence-backed milestone report. Documents alone are not runtime PASS evidence.
+The per-milestone NOT_STARTED values in the original 2026-11-04 catalog below
+are historical planning defaults. The evidence-backed current minimum-slice
+status above takes precedence; it does not confer full milestone PASS.
 
 The ChatGPT Global Planner owns product decisions, component ownership, cross-
 boundary contracts, execution order, acceptance criteria and correction routing.
