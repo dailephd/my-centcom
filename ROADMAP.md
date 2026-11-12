@@ -14,7 +14,7 @@ This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Revision:** 2026-11-05 (functional-first delivery amendment; v0.2.0 integrated into private main via PR #1; not tagged or released).
+- **Current status reviewed:** 2026-11-12 (v0.3.0 GitHub Release published; next functional increment v0.4.0 planned, not implemented). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
@@ -23,9 +23,50 @@ Chrome and installed CLI programs, including Claude Code and Codex.
 - **Process authority:** `software-component-decomposition-workflow-reviewed.txt`
   (2026-10-12).
 
-This is not a record of shipped releases. No publication, push, tag, merge,
-installer registration, account change or deployment is authorized by a
-roadmap milestone. Each milestone is advanced only by observed evidence.
+Historical milestone tables below are not a record of shipped releases. v0.3.0 publication is verified separately by its GitHub Release. No new publication, push, tag, merge, installer registration, account change or deployment is authorized by a roadmap milestone; each milestone advances only on observed evidence.
+
+## Active version boundary — 2026-11-12
+
+**Released baseline:** v0.3.0 is the published First MVP (GitHub Release
+published 2026-11-12 against main commit
+`17b92b9a5175aecf993083c734b728baefeaadcb`). It is not awaiting
+Step 7. Its accepted functionality and limitations are in
+`docs/releases/v0.3.0.md`. Private source-built Windows installation and
+secure unpacked Chrome extension remain the distribution channels;
+all npm workspaces remain private and unpublished.
+
+**Next planned functional release: v0.4.0 — second real agent.**
+Implement the real installed Claude Code CLI through the existing
+C04 registry/C06 adapter and shared C05/C09 durable execution,
+C03 authorization, C07 project/Git evidence, C08 return snapshots
+and C01/C11 Chrome workflow. The user must be able to select Codex or
+Claude and complete the same truthful inspect/propose, separately reviewed
+APPLY/COMMIT, and unsent result-return journey when the selected agent's
+verified capabilities allow it. Do not fork the coordinator, persistence,
+transport, trust boundary or user-facing workflow. Probe and pin actual
+Claude version, authentication, structured output, capability and permission
+behavior before implementation; fail closed for unsupported behavior.
+
+**v0.4.0 acceptance:** automated adapter/contract/conformance and negative
+tests; existing Codex and Chrome regressions; a separately authorized
+attended real installed Claude → approved project → durable task → correlated
+result/Git evidence → immutable snapshot → same-conversation unsent draft
+journey, with recovery/cancel/consent tests. Distinguish fixture tests,
+real CLI tests and user-attested/browser evidence. Version-scoped acceptance
+is not full M09/M13–M16 or G6/G7/G8 acceptance.
+
+**Security:** trusted CLI inspection/proposals require explicit, revocable
+consent and are NOT_ISOLATED; normal OS file/network access remains possible.
+Reviewing and applying/committing patches are separate daemon-authorized
+transactions. Production TEST remains DISABLED/NOT_VERIFIED until separately
+qualified strict isolation. No model-generated source execution or
+unattended mutation is introduced by this version.
+
+**Not v0.4.0 gates:** general user-installed CLI onboarding, broad project
+or report search, attachment/multi-artifact shipment, optional ChatGPT-native
+MCP, self-contained installers or npm publication. Preserve those requirements
+for later evidence-driven increments. Do not bump package versions, create
+tags or publish merely because this planning section exists.
 
 ## Delivery strategy
 
@@ -122,7 +163,7 @@ planning state, not a gate result. Do not infer a higher gate from a lower
 one: G2 proves the scaffold's wiring, not working real CLI tools; G6 proves
 composition, not real Chrome or account permissions.
 
-## Functional-first delivery plan — current authority (2026-11-05)
+## Functional-first delivery plan — binding delivery principle (amended 2026-11-12)
 
 ### Governing engineering principle
 
@@ -140,7 +181,7 @@ Preserve REQ-001–REQ-017, C01–C11, K01–K12, M00–M16, G0–G8, the implem
 
 ### First functional MVP — v0.3.0
 
-**User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, explicitly pair the extension and daemon, register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
+**User-visible acceptance:** On Windows, a user in an existing signed-in ChatGPT Web conversation in real Chrome can install and start the ordinary local application, complete consented native-host setup with automated daemon connection (no routine manual pairing), register an approved Git project, select and preview an exact assistant instruction including code fences, select **one actually verified installed coding-agent adapter**, approve dispatch, observe honest status/errors/cancellation, and return the chosen real final response as text to the originating composer for user submission. A real bounded task in a disposable approved project must yield correlated prompt, run, outcome and actual Git observations. Restart preserves durable history; an uncertain mutation remains UNKNOWN and never silently relaunches. Permission denial, spoofing, stale tab/selection, duplicate dispatch, oversize input, and unsafe path must fail closed.
 
 **Required minimal real slices:** C01/C11 Chrome interaction and side panel; C02 paired loopback; C03 project identity and grants; C04 capability-aware registration of one selected agent; C05 generic coordinator; C06 shared safe process host and one real driver; C07 prompt provenance and basic Git observation; C08 immutable final-text snapshot and return selection; C09 minimum durable intent/event/outcome/recovery records. C10 remains independently account-gated. This does **not** require a second agent, a general marketplace, broad file/report search, multiple artifact shipment, attachments, advanced session management, or native ChatGPT MCP.
 
@@ -182,12 +223,12 @@ These batches follow **capability-specific dependencies**, not a command to fini
 
 ### Subsequent functional increments — evidence-driven, not fixed component releases
 
-- **Next additional agent (provisional v0.4.0):** implement a second real driver through the existing registry, process host, coordinator, storage and Chrome workflow; add conformance tests, not another application. Either Codex or Claude may be first.
+- **v0.4.0 next planned release:** add verified Claude Code CLI via the existing registry, process host, coordinator, storage and Chrome workflow. Codex is the accepted first adapter in published v0.3.0. Add adapter conformance and real-journey evidence; do not create another application. See the active version boundary above.
 - **Evidence workflows:** bounded project search, report discovery, safe current file reads, Git freshness, explicit planning-context handoff, multi-artifact selection and return without Explorer path hunting.
 - **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.
 - **Workflow depth:** richer run history, concurrency, supported resume/session interactions, retention and attachment handling as actual needs justify them.
 - **Account-gated native tools:** independent C10 real-account read and action feasibility, never equated to Chrome click transport.
-- **v1.0.0:** stabilized supported product with declared security, compatibility, installation and complete release-scope acceptance.
+- **Later stabilization (version unassigned):** complete the declared supported product's security, compatibility, installation and acceptance scope before considering a v1.0.0 release. Intermediate functional releases remain in v0.x.x.
 
 Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
 
@@ -209,7 +250,7 @@ Do not assign later versions merely to fill a schedule. Each functional release 
 
 ### Privacy and integration
 
-Keep **dailephd/my-centcom PRIVATE through the MVP**. MVP acceptance does not automatically authorize changing visibility, npm publishing, deployment, tagging or a GitHub Release. Public visibility requires a separate historical sensitive-data audit and explicit authorization. PR #1 is merged into private main; that merge does not authorize a tag, release, publication or visibility change.
+Keep **dailephd/my-centcom PRIVATE unless separately authorized**. The v0.3.0 GitHub Release is already published; its publication does not authorize public repository visibility, npm publishing, a new tag/release, deployment or additional distribution channels. A visibility change needs a sensitive-data audit and explicit authorization.
 
 
 ## Historical component-per-version plan (superseded for scheduling; retained intact)
@@ -218,9 +259,7 @@ The following original release allocations record the earlier component-by-compo
 
 ## Versioned delivery plan — historical
 
-This section establishes the binding version mapping for my-centcom's milestones (M00–M16).
-These are planned target delivery versions, not shipped releases. No publication, push, tag,
-or deployment is authorized without separate explicit authorization.
+This section preserves the **superseded, nonbinding** component-per-version mapping for historical traceability. Its version assignments are **not** instructions for v0.4.0 or later and do not describe the published v0.3.0 scope. No new publication, push, tag or deployment is authorized by this historical table.
 
 ```text
 v0.1.0  M00–M02  Repository, feasibility, architecture contracts
@@ -898,7 +937,7 @@ consumers, migration needs and the precise test set rerun. The planner owns
 that change; implementation agents must surface contradictions instead of
 silently inventing new requirements.
 
-## First executable task
+## Historical first executable task (completed preflight)
 
 **Task ID:** `SW-000-PREFLIGHT-V3`.
 
