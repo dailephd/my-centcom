@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-09 (SW-077 model compatibility and run-scoped project view, Section 13 item 12; SW-075 MCP-only tool surface and revocation, Section 13 item 11; SW-074 secure project-read MCP, Section 13 item 10; SW-071 Section 13 items 7-9; v0.2.0 / M04 connection verification; SW-009 operational governance rules, Sections 6-12; SW-011 Stage 4 status reconciliation; SW-014 post-correction reconciliation; SW-016 release preparation)
+# Revision: 2026-11-12 (documentation consistency and published v0.3.0 / planned v0.4.0 status; prior structural revisions and acceptance evidence retained below)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -9,7 +9,7 @@
 
 Project Name: my-centcom
 Legacy Paths: the physical ignored directories .switchyard-dev/ and .switchyard-data/ and the historical file switchyard-v3-first-task.txt keep their names as compatibility paths; "Switchyard" was the earlier project codename.
-Current version: v0.3.0 first MVP; private source-built Windows application and secure unpacked Chrome extension. Bounded trusted CLI is NOT_ISOLATED; strict OS isolation unestablished; production TEST DISABLED/NOT_VERIFIED. Full-product requirements remain future scope; see docs/releases/v0.3.0.md and ARCHITECTURE.md/ROADMAP.md.
+Current released version: v0.3.0 first MVP (GitHub Release published 2026-11-12, main 17b92b9a5175aecf993083c734b728baefeaadcb); next planned version v0.4.0 (Claude Code adapter, not yet implemented); private source-built Windows application and secure unpacked Chrome extension. Bounded trusted CLI is NOT_ISOLATED; strict OS isolation unestablished; production TEST DISABLED/NOT_VERIFIED. Full-product requirements remain future scope; see docs/releases/v0.3.0.md and ARCHITECTURE.md/ROADMAP.md.
 Historical status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (PR #2 merged into it at 819285d8; PR #1 merged into private main at 55520f5a; not tagged, published or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 integrated it into private main. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. This describes the historical v0.2.0 baseline only; current v0.3.0 minimum slices are implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
@@ -41,7 +41,7 @@ milestones.txt                                          Authoritative Document  
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
 CHANGELOG.md                                            Release Documentation   Version history of implemented, verified behavior (SW-016)
-.github/workflows/release-ci.yml                         Release Infrastructure Windows portable PR/main/candidate CI, exhaustive test inventory and separate mandatory exact-SHA native qualification; no deployment/publication (SW-101-R3)
+.github/workflows/release-ci.yml                         Release Infrastructure Windows portable PR/main/v0.3.0-candidate CI, exhaustive test inventory and separate mandatory exact-SHA native qualification; no deployment/publication (SW-101-R3). Extend trigger scope for the next release branch during v0.4.0 implementation.
 docs/releases/v0.3.0.md                                 Release Documentation   First-MVP contract, installation/distribution and limitations (SW-100)
 docs/releases/v0.2.0.md                                 Release Documentation   v0.2.0 release notes, limitations and distribution policy (SW-016; docs/releases/ holds version release notes only)
 README.md                                               Public Documentation    Project overview, current status and verified build/test commands
