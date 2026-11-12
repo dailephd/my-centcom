@@ -2,7 +2,11 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
 
-## [0.3.0] - 2026-11-11 (First MVP)
+## [0.3.0] - 2026-11-12 (First MVP; GitHub Release published)
+
+Implementation/release preparation evidence was finalized on 2026-11-11;
+GitHub published the v0.3.0 Release on 2026-11-12. The source remains private;
+no npm package or downloadable installer asset was published.
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
