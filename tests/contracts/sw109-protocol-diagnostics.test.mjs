@@ -16,6 +16,26 @@ test('MCP discovery advertises object output roots and preserves every strict su
   assert.ok(schema.anyOf.every(branch=>branch.type==='object'&&branch.additionalProperties===false));
  }
 });
+
+test('extensible client capabilities permit discovery without enabling client-requested server features',async()=>{
+ const principal={principalId:'remote.fixture',epoch:0,expiresAt:Date.now()+60000};
+ const app=createDaemonApp({mode:'gateway',dependencies:{authority:{async authenticateRemote(){return principal;}},ledger:{}}});
+ const headers={authorization:'Bearer TEST_ONLY_SECRET','content-type':'application/json',accept:'application/json, text/event-stream'};
+ const post=(method,params,extra={})=>app.inject({method:'POST',url:'/mcp',headers:{...headers,...extra},payload:{jsonrpc:'2.0',...(method.startsWith('notifications/')?{}:{id:1}),method,params}});
+ const init=capabilities=>post('initialize',{protocolVersion:'2025-11-25',clientInfo:{name:'fixture',version:'1'},capabilities});
+ try{
+  const r=await init({experimental:{fixture:{}},tasks:{list:{},cancel:{}},sampling:{context:{},tools:{}},'example.test/client':{feature:{enabled:true}}});
+  assert.equal(r.statusCode,200,r.body);
+  assert.deepEqual(r.json().result.capabilities,{tools:{listChanged:false}});
+  const session={'mcp-session-id':r.headers['mcp-session-id'],'mcp-protocol-version':r.json().result.protocolVersion};
+  assert.equal((await post('notifications/initialized',undefined,session)).statusCode,202);
+  const list=await post('tools/list',{},session);assert.equal(list.statusCode,200);assert.equal(list.json().result.tools.length,7);
+  assert.equal((await post('tasks/list',{},session)).json().error.code,-32601);
+  for(const capabilities of [{unknown:true},{unknown:[]},{sampling:{tools:true}},{roots:{listChanged:'yes'}},Object.fromEntries(Array.from({length:33},(_,i)=>['c'+i,{}]))]){
+   assert.equal((await init(capabilities)).statusCode,400);
+  }
+ }finally{await app.close();}
+});
 test('protocol refusal diagnostics expose only fixed paths, methods, status and header-presence flags',async()=>{
  const events=[],diag={info:(...v)=>events.push(v),warn:(...v)=>events.push(v)};
  const principal={principalId:'remote.fixture',issuer:'https://issuer.example.test',subject:'PRIVATE_SUBJECT',audience:'https://resource.example.test',expiresAt:Date.now()+60000,epoch:0,revocationChecked:true,scopes:['centcom:catalog']};

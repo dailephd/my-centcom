@@ -20,7 +20,15 @@ export interface GatewayDependencies {
   diag?: Pick<DiagnosticLog,'info'|'warn'>;
 }
 export const GatewayRpcSchema = z.strictObject({ jsonrpc: z.literal('2.0'), id: z.union([z.string().min(1).max(128), z.number().int().safe()]).optional(), method: z.string().min(1).max(128), params: z.unknown().optional() });
-const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: z.strictObject({ roots: z.strictObject({ listChanged: z.boolean().optional() }).optional(), sampling: z.strictObject({}).optional(), elicitation: z.strictObject({ form: z.strictObject({}).optional(), url: z.strictObject({}).optional() }).optional() }), clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }) });
+// Client capability names are explicitly extensible in MCP. These bounded,
+// inert declarations never enable server features or bypass tool authorization.
+const capabilityObject = z.record(z.string().min(1).max(128), z.unknown()).refine(v => Object.keys(v).length <= 32);
+const clientCapabilities = z.object({
+  roots: z.strictObject({ listChanged: z.boolean().optional() }).optional(),
+  sampling: z.object({ context: capabilityObject.optional(), tools: capabilityObject.optional() }).catchall(capabilityObject).optional(),
+  elicitation: z.object({ form: capabilityObject.optional(), url: capabilityObject.optional() }).catchall(capabilityObject).optional()
+}).catchall(capabilityObject).refine(v => Object.keys(v).length <= 32 && Object.keys(v).every(k => k.length <= 128));
+const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: clientCapabilities, clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }) });
 const callSchema = z.strictObject({ name: z.enum(['catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run']), arguments: z.unknown() });
 const empty = z.strictObject({});
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
