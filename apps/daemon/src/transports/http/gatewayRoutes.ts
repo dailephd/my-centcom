@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { GATEWAY_LIMITS, GatewayResourceMetadataSchema } from '@my-centcom/contracts';
-import { createGatewayServer, GatewayRpcSchema, GATEWAY_PROTOCOLS, type GatewayDependencies } from '../mcp/gatewayServer.js';
+import { createGatewayServer, GatewayRpcSchema, GatewayProtocolParamsSchema, GATEWAY_PROTOCOLS, type GatewayDependencies } from '../mcp/gatewayServer.js';
 
 /** Registered ONLY on the dedicated listener; no browser/operator routes. */
 export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDependencies): void {
@@ -65,7 +65,7 @@ export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDepende
     const session = gateway.session(typeof sessionHeader === 'string' ? sessionHeader : undefined,p,typeof versionHeader === 'string' ? versionHeader : undefined);
     if (!session) return reply.code(sessionHeader ? 404 : 400).send(rpcError(-32000,message.id));
     if (message.method === 'notifications/initialized' && message.id === undefined) {
-      if (message.params !== undefined && (typeof message.params !== 'object' || message.params === null || Object.keys(message.params).length)) return reply.code(400).send(rpcError(-32602));
+      if (!GatewayProtocolParamsSchema.safeParse(message.params === undefined ? {} : message.params).success) return reply.code(400).send(rpcError(-32602));
       session.initialized = true;
       return reply.code(202).send();
     }

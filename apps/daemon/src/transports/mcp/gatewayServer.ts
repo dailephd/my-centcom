@@ -28,9 +28,12 @@ const clientCapabilities = z.object({
   sampling: z.object({ context: capabilityObject.optional(), tools: capabilityObject.optional() }).catchall(capabilityObject).optional(),
   elicitation: z.object({ form: capabilityObject.optional(), url: capabilityObject.optional() }).catchall(capabilityObject).optional()
 }).catchall(capabilityObject).refine(v => Object.keys(v).length <= 32 && Object.keys(v).every(k => k.length <= 128));
-const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: clientCapabilities, clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }) });
-const callSchema = z.strictObject({ name: z.enum(['catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run']), arguments: z.unknown() });
-const empty = z.strictObject({});
+// Protocol metadata is untrusted, bounded and ignored; never merge it into arguments.
+const protocolMetadata = z.record(z.string().min(1).max(256), z.unknown()).refine(v => Object.keys(v).length <= 64);
+export const GatewayProtocolParamsSchema = z.strictObject({ _meta: protocolMetadata.optional() });
+const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: clientCapabilities, clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }), _meta: protocolMetadata.optional() });
+const callSchema = z.strictObject({ name: z.enum(['catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run']), arguments: z.unknown(), _meta: protocolMetadata.optional() });
+const empty = GatewayProtocolParamsSchema;
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export function gatewayFailure(reason: z.infer<typeof GatewayFailureSchema>['details']['reason']) {
   const code = reason === 'INVALID_PAYLOAD' ? 'INVALID_PAYLOAD' : reason === 'DENIED' ? 'UNAUTHORIZED_PROJECT_OR_OPERATION' : reason === 'STALE' ? 'STALE_REQUEST_OR_SELECTION' : reason === 'BOUNDS' ? 'CONTENT_BOUNDS_OR_PATH_DENIAL' : ['NOT_IMPLEMENTED','CAPABILITY_UNAVAILABLE'].includes(reason) ? 'OFFLINE_OR_UNAVAILABLE_SERVICE' : 'INTERNAL_ERROR';
@@ -119,7 +122,12 @@ export function createGatewayServer(deps: GatewayDependencies) {
       if (method === 'tools/list') return empty.safeParse(params ?? {}).success ? { result: { tools } } : { error: -32602 };
       if (method !== 'tools/call') return { error: -32601 };
       const call = callSchema.safeParse(params);
-      if (!call.success) return { error: -32602 };
+      if (!call.success) {
+        const fields=new Set(['name','arguments','_meta']);
+        const reason=call.error.issues.slice(0,4).map(i=>`${i.code} ${fields.has(String(i.path[0]))?String(i.path[0]):'other'}`).join('; ');
+        deps.diag?.warn('DAEMON','mcp.call','MCP_CALL_PARAMS_REFUSED',{outcome:'REFUSED',meta:{reason}});
+        return { error: -32602 };
+      }
       return { result: await invoke(call.data.name, call.data.arguments, p, bearer) };
     },
     clear: () => sessions.clear(),
