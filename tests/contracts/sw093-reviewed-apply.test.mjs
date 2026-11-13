@@ -2,6 +2,7 @@ import{test}from'node:test';import assert from'node:assert/strict';import fs fro
 import{scene,buggy,fixed,origin}from'../fixtures/sw093Daemon.mjs';
 import{CodingWorkflowService}from'../../apps/daemon/dist/runs/codingWorkflowService.js';import{CodingAuthority}from'../../apps/daemon/dist/projects/codingAuthority.js';import{SimulatedCrash}from'../../apps/daemon/dist/runs/changeApplier.js';
 import{SqliteLedger}from'../../apps/daemon/dist/storage/sqliteLedger.js';import{validateProposal}from'../../apps/daemon/dist/context/changeProposal.js';
+import * as ledgerSchemas from '../../apps/daemon/dist/storage/sqliteLedger.js';
 test('reviewed transaction applies only approved bytes, independently verifies Git, retains both immutable results and cannot replay or confer TEST/COMMIT',()=>{const s=scene();try{
  const req=s.request(),r=s.service.reviewedApply(req);assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.state,'APPLIED_NOT_TESTED');assert.equal(fs.readFileSync(path.join(s.root,'shipping.mjs'),'utf8'),fixed);assert.equal(s.g('rev-parse','HEAD'),s.head);assert.equal(s.g('diff','--cached'),'');assert.equal(s.service.copyProposal(s.principalId,s.proposalId).text,s.sealed.text);assert.notEqual(r.result.sha256,s.sealed.sha256);assert.equal(r.result.kind,'APPLIED_UNTESTED_RESULT');assert.match(r.result.text,/NOT TESTED/);
  assert.equal(s.service.reviewedApply(req).duplicate,true);assert.equal(s.ledger.readCodingEvents({subjectId:s.proposalId}).filter(e=>e.event==='REVIEWED_APPLY_STARTED').length,1);
@@ -31,10 +32,32 @@ test('SW101 persistence failure records safe operation evidence, preserves immut
  const restarted=new CodingWorkflowService({...s.deps,authority:new CodingAuthority({ledger:s.ledger})});restarted.recoverReviewedPatches();assert.equal(restarted.reviewedApply(req).ok,false);
  assert.equal(s.ledger.readCodingEvents({subjectId:s.proposalId}).filter(e=>e.event==='REVIEWED_APPLY_STARTED').length,1);assert.equal(s.ledger.verifyCodingChain().ok,true);assert.equal(s.executions(),0);
 }finally{s.ledger.close();}});
-test('v11 to v12 migration preserves original sealed bytes and immutable constraints while adding the independent result kind',()=>{const s=scene(),before=s.sealed; s.ledger.close();const raw=new DatabaseSync(s.dbFile);try{
- raw.exec(`DROP TRIGGER coding_results_immutable;DROP TRIGGER coding_results_no_delete;ALTER TABLE coding_results RENAME TO results_new;
- CREATE TABLE coding_results(result_id TEXT PRIMARY KEY,run_id TEXT NOT NULL,principal_id TEXT NOT NULL REFERENCES principals(principal_id),proposal_id TEXT NOT NULL UNIQUE REFERENCES coding_proposals(proposal_id),text_sha256 TEXT NOT NULL,text_bytes INTEGER NOT NULL,text_content TEXT NOT NULL,created_at TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'VERIFIED_CODING_RESULT' CHECK(kind IN ('VERIFIED_CODING_RESULT','PROPOSAL_ONLY_UNVERIFIED')));
- INSERT INTO coding_results SELECT * FROM results_new;DROP TABLE results_new;
- CREATE TRIGGER coding_results_immutable BEFORE UPDATE ON coding_results BEGIN SELECT RAISE(ABORT,'CODING_RESULT_IMMUTABLE');END;
- CREATE TRIGGER coding_results_no_delete BEFORE DELETE ON coding_results BEGIN SELECT RAISE(ABORT,'CODING_RESULT_IMMUTABLE');END;PRAGMA user_version=11;`);
-}finally{raw.close();}const migrated=new SqliteLedger(s.dbFile);try{assert.deepEqual(migrated.getCodingResultForPrincipal(s.principalId,s.proposalId,'PROPOSAL_ONLY_UNVERIFIED'),before);assert.equal(migrated.insertCodingResult({resultId:'cres.'+'b'.repeat(24),runId:s.runId,principalId:s.principalId,proposalId:s.proposalId,kind:'APPLIED_UNTESTED_RESULT',text:'APPLIED — NOT TESTED — NOT COMMITTED\n',createdAtIso:new Date().toISOString()}).kind,'APPLIED_UNTESTED_RESULT');assert.deepEqual(migrated.getCodingResultForPrincipal(s.principalId,s.proposalId,'PROPOSAL_ONLY_UNVERIFIED'),before);}finally{migrated.close();}});
+test('v11 to current migration preserves original sealed bytes and immutable constraints while adding the independent result kind',()=>{
+ const s=scene(),before=s.sealed;s.ledger.close();
+ const historical=s.dbFile+'.v11.db',raw=new DatabaseSync(historical);
+ const quote=value=>'"'+value.replaceAll('"','""')+'"';
+ try{
+  // Build the historical schema itself, then copy only its columns from the
+  // populated scenario. Relabeling a current database leaves later artefacts.
+  raw.exec('PRAGMA foreign_keys=OFF');
+  raw.exec(ledgerSchemas.SCHEMA_V1_SQL);
+  for(let version=2;version<=11;version++)raw.exec(ledgerSchemas[`MIGRATION_V${version}_SQL`]);
+  raw.prepare('ATTACH DATABASE ? AS fixture_current').run(s.dbFile);
+  raw.exec('BEGIN IMMEDIATE');
+  try{
+   const tables=raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+   for(const {name} of tables){
+    const columns=raw.prepare(`PRAGMA table_info(${quote(name)})`).all().map(c=>quote(c.name)).join(',');
+    raw.exec(`INSERT INTO ${quote(name)}(${columns}) SELECT ${columns} FROM fixture_current.${quote(name)}`);
+   }
+   assert.equal(raw.prepare('PRAGMA foreign_key_check').all().length,0);
+   raw.exec('PRAGMA user_version=11; COMMIT');
+  }catch(error){raw.exec('ROLLBACK');throw error;}
+ }finally{raw.close();}
+ const migrated=new SqliteLedger(historical);
+ try{
+  assert.deepEqual(migrated.getCodingResultForPrincipal(s.principalId,s.proposalId,'PROPOSAL_ONLY_UNVERIFIED'),before);
+  assert.equal(migrated.insertCodingResult({resultId:'cres.'+'b'.repeat(24),runId:s.runId,principalId:s.principalId,proposalId:s.proposalId,kind:'APPLIED_UNTESTED_RESULT',text:'APPLIED — NOT TESTED — NOT COMMITTED\n',createdAtIso:new Date().toISOString()}).kind,'APPLIED_UNTESTED_RESULT');
+  assert.deepEqual(migrated.getCodingResultForPrincipal(s.principalId,s.proposalId,'PROPOSAL_ONLY_UNVERIFIED'),before);
+ }finally{migrated.close();}
+});

@@ -56,12 +56,13 @@ test('MCP-path model-run gate: opens only with recorded scripted-runtime readine
   assert.match(mcpModelRunGate({ readiness: goodReadiness, argv: noAllow }).reasons.join(' '), /allowlist/);
 });
 
-test('ownership and boundaries (static): the adapter is a thin transport over C07; the ChatGPT-facing gateway is untouched; no new roots; C07 core has no process or network capability', () => {
+test('ownership and boundaries (static): stdio remains a thin C07 transport, the authenticated gateway is separate, and C07 has no process or network capability', () => {
   const src = (...p) => fs.readFileSync(join(ROOT, 'apps', 'daemon', 'src', ...p), 'utf8');
   const server = src('transports', 'mcp', 'localProjectReadServer.ts');
   assert.match(server, /from '\.\.\/\.\.\/context\/projectReadService\.js'/);
   assert.ok(!/projects\/pairedAuthority|storage\/sqliteLedger|fastify|http\.createServer|node:net|child_process/.test(server), 'the transport has no authority, ledger, server or process of its own');
-  assert.ok(!fs.readdirSync(join(ROOT, 'apps', 'daemon', 'src', 'transports', 'mcp')).some((f) => !/^localProjectReadServer\.ts$/.test(f)), 'only the reviewed local adapter lives in the MCP transport directory (no ChatGPT gateway was added or repurposed)');
+  assert.deepEqual(fs.readdirSync(join(ROOT, 'apps', 'daemon', 'src', 'transports', 'mcp')).sort(), ['gatewayServer.ts', 'localProjectReadServer.ts'], 'SW-104 adds only the separately owned gateway; the stdio adapter is not repurposed');
+  assert.doesNotMatch(src('transports', 'mcp', 'gatewayServer.ts'), /child_process|boundedProcessHost|localProjectReadServer|process\.stdin|process\.stdout/, 'the gateway cannot launch a process or commandeer local stdio');
   const core = src('context', 'projectReadService.ts');
   assert.ok(!/child_process|node:net|node:http|fetch\(|spawn|exec\(/.test(core));
   const codex = src('plugins', 'drivers', 'codexMcpConfig.ts');

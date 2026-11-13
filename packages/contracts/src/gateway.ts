@@ -1,0 +1,63 @@
+import { z } from 'zod';
+import { ProjectIdSchema, PluginIdSchema, OperationIdSchema, RunIdSchema, ArtifactIdSchema, BrowserRequestIdSchema, SchemaVersionV1Schema } from './identity.js';
+import { ContractErrorCodeSchema } from './errors.js';
+import { RunLifecycleStateSchema } from './lifecycle.js';
+
+/** C10 public V1 contract. Registration is data, never permission to execute. */
+export const GATEWAY_LIMITS = Object.freeze({ requestBytes: 65536, responseBytes: 65536, documentationBytes: 16384, catalogEntries: 50, cursorCharacters: 1024 });
+const id = z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/);
+const project = id.pipe(ProjectIdSchema), tool = id.pipe(PluginIdSchema), operation = id.pipe(OperationIdSchema);
+const run = id.pipe(RunIdSchema), artifact = id.pipe(ArtifactIdSchema), request = id.pipe(BrowserRequestIdSchema);
+const cursor = z.string().min(1).max(GATEWAY_LIMITS.cursorCharacters);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const label = z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9 ._()+:-]*$/);
+const version = z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/);
+const schemaVersion = SchemaVersionV1Schema;
+// Execution is unavailable in B1. Future adapters MUST additionally validate each
+// reviewed operation's exact argument schema before reserving or launching work.
+const args = z.record(id, z.union([z.string().max(4096), z.number().finite(), z.boolean(), z.null()])).refine(v => Object.keys(v).length <= 32);
+const invocation = { schemaVersion, tool_id: tool, project_id: project, operation_id: operation, arguments: args, request_id: request };
+export const GatewayInputs = {
+  catalog: z.strictObject({ schemaVersion, project_id: project.optional(), cursor: cursor.optional(), limit: z.number().int().min(1).max(50).optional() }),
+  read_documentation: z.strictObject({ schemaVersion, tool_id: tool, section: id.optional(), cursor: cursor.optional() }),
+  run_read: z.strictObject(invocation),
+  run_action: z.strictObject(invocation),
+  get_run: z.strictObject({ schemaVersion, run_id: run, cursor: cursor.optional() }),
+  read_result: z.strictObject({ schemaVersion, run_id: run, artifact_id: artifact.optional(), cursor: cursor.optional() }),
+  cancel_run: z.strictObject({ schemaVersion, run_id: run }),
+} as const;
+export type GatewayOperation = keyof typeof GatewayInputs;
+export const GatewayCatalogEntrySchema = z.strictObject({
+  toolId: tool, displayName: label, installedVersion: version, docsRevision: digest,
+  registrationState: z.literal('REVIEWED'), identityPinned: z.literal(true),
+  qualification: z.literal('NOT_VERIFIED'), enabled: z.literal(false),
+  operations: z.array(z.strictObject({ operationId: operation, inputSchemaDigest: digest,
+    effects: z.array(z.enum(['read', 'write_project', 'external_network', 'destructive'])).min(1).max(4),
+    availability: z.literal('CAPABILITY_UNAVAILABLE'), permissionRequired: z.literal(true),
+    limits: z.strictObject({ timeoutMs: z.number().int().positive().max(3600000), maxOutputBytes: z.number().int().positive().max(65536) }),
+  })).max(32),
+});
+export type GatewayCatalogEntry = z.infer<typeof GatewayCatalogEntrySchema>;
+export const GatewayDocumentationSchema = z.strictObject({ toolId: tool, installedVersion: version, docsRevision: digest,
+  section: id, text: z.string().refine(s => new TextEncoder().encode(s).length <= GATEWAY_LIMITS.documentationBytes), digest, sourceVersion: version });
+const state = RunLifecycleStateSchema;
+const evidence = z.strictObject({ projectId: project, relativePath: z.string().min(1).max(256).optional(), startLine: z.number().int().positive().optional(), endLine: z.number().int().positive().optional(), contentSha256: digest, rangeSha256: digest.optional(), cliVersion: version.optional(), docsDigest: digest.optional(), indexSnapshotId: id.optional(), freshness: z.enum(['CURRENT','STALE','NOT_VERIFIED']) });
+const data = {
+  catalog: z.strictObject({ catalogRevision: digest, tools: z.array(GatewayCatalogEntrySchema).max(50) }),
+  read_documentation: GatewayDocumentationSchema,
+  run_read: z.strictObject({ runId: run, state, acceptedAt: z.iso.datetime(), replayed: z.boolean() }),
+  run_action: z.strictObject({ runId: run, state, acceptedAt: z.iso.datetime(), replayed: z.boolean() }),
+  get_run: z.strictObject({ runId: run, projectId: project, toolId: tool, operationId: operation, state, lastConfirmedStage: id, events: z.array(z.strictObject({ sequence: z.number().int().positive(), state, occurredAt: z.iso.datetime() })).max(100), nextCursor: cursor.optional() }),
+  read_result: z.strictObject({ resultId: id, artifactId: artifact.optional(), text: z.string().max(16384), sha256: digest, provenance: z.array(evidence).max(50), omissions: z.array(label).max(50), freshness: z.enum(['CURRENT','STALE','NOT_VERIFIED']), nextCursor: cursor.optional() }),
+  cancel_run: z.strictObject({ runId: run, state, cancelDisposition: z.enum(['REQUESTED','ALREADY_TERMINAL','NOT_EXECUTING']) }),
+};
+const failure = z.strictObject({ schemaVersion, errorCode: ContractErrorCodeSchema, message: z.literal('Gateway request refused'), correlationId: id, timestamp: z.iso.datetime(), details: z.strictObject({ reason: z.enum(['INVALID_PAYLOAD','NOT_IMPLEMENTED','CAPABILITY_UNAVAILABLE','DENIED','STALE','BOUNDS','AUDIT_UNAVAILABLE','INTERNAL']) }) });
+const reply = <T extends z.ZodType>(value: T) => z.strictObject({ schemaVersion, correlationId: id, observedAt: z.iso.datetime(), projectId: project.optional(), toolId: tool.optional(), runId: run.optional(), data: value, warnings: z.array(z.enum(['NOT_ISOLATED','TRUNCATED','UNTRUSTED_DOCUMENTATION'])).max(3), truncated: z.boolean(), nextCursor: cursor.optional(), provenance: z.array(evidence).max(50).optional() });
+export const GatewayOutputs = {
+  catalog: z.union([reply(data.catalog), failure]), read_documentation: z.union([reply(data.read_documentation), failure]),
+  run_read: z.union([reply(data.run_read), failure]), run_action: z.union([reply(data.run_action), failure]),
+  get_run: z.union([reply(data.get_run), failure]), read_result: z.union([reply(data.read_result), failure]), cancel_run: z.union([reply(data.cancel_run), failure]),
+} as const;
+export type GatewayInput<K extends GatewayOperation> = z.infer<(typeof GatewayInputs)[K]>;
+export type GatewayOutput<K extends GatewayOperation> = z.infer<(typeof GatewayOutputs)[K]>;
+export const GatewayFailureSchema = failure;

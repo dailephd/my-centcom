@@ -56,10 +56,13 @@ const launches = () => raw('SELECT COUNT(*) n FROM run_launches')[0].n;
 const runs = () => raw('SELECT COUNT(*) n FROM run_intents')[0].n;
 const runtime = () => { try { return JSON.parse(fs.readFileSync(path.join(dataRoot, 'run', 'daemon.json'), 'utf8')); } catch { return undefined; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-async function killDaemon() {
-  const r = runtime();
-  if (r && alive(r.pid)) { process.kill(r.pid); for (let i = 0; i < 50 && alive(r.pid); i += 1) await sleep(100); }
+async function killDaemon(r = runtime()) {
+  if (r && alive(r.pid)) process.kill(r.pid);
   await sleep(700); // Windows releases the dead process's file handles (WAL/SHM) shortly after it is reported gone
+  // Observe exit after the handle-release grace as well. A fixed sleep alone
+  // is not an exit oracle under a loaded Windows regression run.
+  for (let i = 0; r && i < 100 && alive(r.pid); i += 1) await sleep(100);
+  if (r) assert.equal(alive(r.pid), false, 'the captured fixture daemon must be gone before its runtime files are removed');
   fs.rmSync(path.join(dataRoot, 'run', 'daemon.json'), { force: true });
   fs.rmSync(path.join(dataRoot, 'run', 'daemon.lock'), { force: true });
 }
@@ -368,8 +371,8 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
   });
 
   it('(d) daemon killed: the next panel request restarts it through the host; the immutable result and its receipt survive; nothing is relaunched', { timeout: 90000 }, async () => {
-    const pid0 = runtime().pid;
-    await killDaemon();
+    const previousRuntime = runtime(), pid0 = previousRuntime.pid;
+    await killDaemon(previousRuntime);
     assert.equal(alive(pid0), false);
     const fresh = makeWorker(); fresh.tab(7, { selection: SELECTION });
     const v = await fresh.workflow();

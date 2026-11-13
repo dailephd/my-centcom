@@ -62,6 +62,7 @@ export type RevalidationReason =
   | 'INPUT_INVALID';
 
 export interface DeclaredOperationSummary {
+  readonly inputSchemaDigest: string;
   readonly operationId: string;
   readonly name: string;
   readonly effectClass: 'read' | 'write_project' | 'external_network' | 'destructive';
@@ -468,6 +469,7 @@ function parseManifest(input: unknown, maxBytes: number): ParsedManifest {
 
 function summarize(m: PluginManifestV1): DeclaredOperationSummary[] {
   return Object.entries(m.operations).map(([key, op]) => ({
+    inputSchemaDigest: createHash('sha256').update(canonicalJson(op.inputSchema)).digest('hex'),
     operationId: key,
     name: op.name,
     effectClass: op.effectClass,

@@ -1,4 +1,7 @@
 import Fastify, { FastifyInstance } from 'fastify';
+import { GATEWAY_LIMITS } from '@my-centcom/contracts';
+import { registerGatewayRoutes } from '../transports/http/gatewayRoutes.js';
+import type { GatewayDependencies } from '../transports/mcp/gatewayServer.js';
 import {
   M03_HTTP_BODY_LIMIT_BYTES,
   M03Dependencies,
@@ -14,7 +17,8 @@ export { M03Dependencies, SecureDependencies };
 
 export type DaemonAppOptions =
   | { mode: 'fixture'; dependencies: M03Dependencies }
-  | { mode: 'secure'; dependencies: SecureDependencies };
+  | { mode: 'secure'; dependencies: SecureDependencies }
+  | { mode: 'gateway'; dependencies: GatewayDependencies };
 
 /**
  * Single Fastify composition root with discriminated modes.
@@ -23,6 +27,11 @@ export type DaemonAppOptions =
  * Invariant: Does not start listening or spawn subprocesses upon creation.
  */
 export function createDaemonApp(options: DaemonAppOptions): FastifyInstance {
+  if (options.mode === 'gateway') {
+    const app = Fastify({ logger: false, bodyLimit: GATEWAY_LIMITS.requestBytes, requestTimeout: 10000, routerOptions: { maxParamLength: 128 } });
+    registerGatewayRoutes(app, options.dependencies);
+    return app;
+  }
   if (options.mode === 'secure') {
     const app = Fastify({ logger: false, bodyLimit: SECURE_HTTP_BODY_LIMIT_BYTES, routerOptions: { maxParamLength: 128 } });
     registerSecureRoutes(app, options.dependencies);

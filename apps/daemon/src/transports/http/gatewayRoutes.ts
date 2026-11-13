@@ -1,0 +1,63 @@
+import type { FastifyInstance } from 'fastify';
+import { GATEWAY_LIMITS } from '@my-centcom/contracts';
+import { createGatewayServer, GatewayRpcSchema, GATEWAY_PROTOCOLS, type GatewayDependencies } from '../mcp/gatewayServer.js';
+
+/** Registered ONLY on the dedicated listener; no browser/operator routes. */
+export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDependencies): void {
+  const gateway = createGatewayServer(deps);
+  const rpcError = (code: number, id: string | number | null = null) => ({ jsonrpc: '2.0', id, error: { code, message: 'Gateway request refused' } });
+  app.addHook('onClose', async () => gateway.clear());
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    if (req.headers.origin !== undefined && !(deps.allowedOrigins ?? []).includes(req.headers.origin)) return reply.code(403).send(rpcError(-32001));
+    // Refuse unsupported methods before Fastify attempts to parse a body.
+    if (req.url.split('?')[0] === '/mcp' && req.method !== 'POST') {
+      const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined;
+      let principal;
+      try { principal = await gateway.authenticate(bearer); } catch { /* deny */ }
+      if (!principal) return reply.code(401).header('www-authenticate','Bearer').send(rpcError(-32001));
+      return reply.code(405).header('allow','POST').send(rpcError(-32600));
+    }
+  });
+  app.setErrorHandler((err, _req, reply) => {
+    const code = (err as { statusCode?: number }).statusCode;
+    return reply.code(code === 413 ? 413 : code === 415 ? 415 : 400).send(rpcError(-32700));
+  });
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send(rpcError(-32601)));
+  app.route({ method: ['GET','POST','DELETE','PUT','PATCH','OPTIONS','HEAD'], url: '/mcp', handler: async (req, reply) => {
+    const authorization = req.headers.authorization;
+    const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+    let p;
+    try { p = await gateway.authenticate(bearer); } catch { /* no identity on storage failure */ }
+    if (!p || !bearer) return reply.code(401).header('www-authenticate','Bearer').send(rpcError(-32001));
+    if (req.method !== 'POST') return reply.code(405).header('allow','POST').send(rpcError(-32600));
+    const accept = req.headers.accept ?? '';
+    if (!accept.split(',').some(s => s.trim().split(';')[0] === 'application/json') || !accept.split(',').some(s => s.trim().split(';')[0] === 'text/event-stream')) return reply.code(406).send(rpcError(-32600));
+    if (!req.headers['content-type']?.toLowerCase().startsWith('application/json')) return reply.code(415).send(rpcError(-32600));
+    const parsed = GatewayRpcSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(rpcError(-32600));
+    const message = parsed.data;
+    const versionHeader = req.headers['mcp-protocol-version'];
+    if (versionHeader !== undefined && (typeof versionHeader !== 'string' || !GATEWAY_PROTOCOLS.includes(versionHeader as typeof GATEWAY_PROTOCOLS[number]))) return reply.code(400).send(rpcError(-32600, message.id));
+    if (message.method === 'initialize') {
+      if (message.id === undefined || req.headers['mcp-session-id']) return reply.code(400).send(rpcError(-32600, message.id));
+      const initialized = gateway.initialize(message.params,p);
+      if (!initialized) return reply.code(400).send(rpcError(-32602,message.id));
+      return reply.header('mcp-session-id',initialized.id).send({ jsonrpc: '2.0', id: message.id, result: initialized.result });
+    }
+    const sessionHeader = req.headers['mcp-session-id'];
+    const session = gateway.session(typeof sessionHeader === 'string' ? sessionHeader : undefined,p,typeof versionHeader === 'string' ? versionHeader : undefined);
+    if (!session) return reply.code(sessionHeader ? 404 : 400).send(rpcError(-32000,message.id));
+    if (message.method === 'notifications/initialized' && message.id === undefined) {
+      if (message.params !== undefined && (typeof message.params !== 'object' || message.params === null || Object.keys(message.params).length)) return reply.code(400).send(rpcError(-32602));
+      session.initialized = true;
+      return reply.code(202).send();
+    }
+    if (message.id === undefined) return reply.code(400).send(rpcError(-32600));
+    if (!session.initialized && message.method !== 'ping') return reply.code(400).send(rpcError(-32000,message.id));
+    const handled = await gateway.handle(message.method,message.params,p,bearer);
+    const response = handled.error ? rpcError(handled.error,message.id) : { jsonrpc: '2.0', id: message.id, result: handled.result };
+    if (Buffer.byteLength(JSON.stringify(response)) > GATEWAY_LIMITS.responseBytes) return reply.code(500).send(rpcError(-32603,message.id));
+    return reply.send(response);
+  } });
+}

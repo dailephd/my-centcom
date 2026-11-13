@@ -2,6 +2,8 @@
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize, sep } from 'node:path';
 import { EXTENSION_ORIGIN_PATTERN } from '@my-centcom/contracts';
+import { GatewayInputs } from '@my-centcom/contracts';
+import { verifyRemoteToken, type RemoteTokenVerifier, type RemotePrincipalContext } from './remoteTokenVerifier.js';
 import { ApprovalRow, RunDetail, SqliteLedger, sha256Hex } from '../storage/sqliteLedger.js';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -125,6 +127,38 @@ export class PairedAuthority {
   }
 
   // ---- trusted local administration (not exposed over HTTP) ----------------
+
+  async authenticateRemote(verifier: RemoteTokenVerifier | undefined, bearer: string | undefined): Promise<RemotePrincipalContext | undefined> {
+    const identity = await verifyRemoteToken(verifier, bearer, this.now());
+    if (!identity) return undefined;
+    const row = this.ledger.remotePrincipal(identity.issuer, identity.subject, identity.epoch);
+    if (!row.enabled || row.epoch !== identity.epoch) return undefined;
+    return { ...identity, principalId: row.principalId };
+  }
+
+  /** Independent of Chrome launch authorization. All disclosure grants are trusted-local only. */
+  grantRemoteDisclosure(principalId: string, projectId: string, pluginId: string, scope: 'catalog' | 'read_documentation', expiresAt: Date): string {
+    GatewayInputs.catalog.parse({ schemaVersion: 1, project_id: projectId });
+    GatewayInputs.read_documentation.parse({ schemaVersion: 1, tool_id: pluginId });
+    if (scope !== 'catalog' && scope !== 'read_documentation') throw new Error('INVALID_DISCLOSURE_SCOPE');
+    const p = this.ledger.getRemotePrincipal(principalId);
+    if (!p?.enabled || !this.canonicalDisclosureProject(projectId) || !Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= this.now()) throw new Error('REMOTE_GRANT_DENIED');
+    const grantId = `grant.${b64url(18)}`;
+    this.ledger.insertRemoteDisclosureGrant({ grantId, principalId, projectId, pluginId, scope, epoch: p.epoch, expiresAt: expiresAt.toISOString() });
+    return grantId;
+  }
+
+  private canonicalDisclosureProject(projectId: string): boolean {
+    const root = this.ledger.getProjectRoot(projectId);
+    try { return !!root && !lstatSync(root).isSymbolicLink() && statSync(root).isDirectory() && sameCanonical(realpathSync.native(root), root) && existsSync(join(root, '.git')); } catch { return false; }
+  }
+
+  authorizeRemoteDisclosure(p: RemotePrincipalContext, pluginId: string, scope: 'catalog' | 'read_documentation', projectId?: string): boolean {
+    if (p.expiresAt <= this.now() || !p.scopes.includes(`centcom:${scope}`)) return false;
+    const row = this.ledger.getRemotePrincipal(p.principalId);
+    if (!row?.enabled || row.epoch !== p.epoch) return false;
+    return this.ledger.remoteDisclosureGrants(p.principalId, pluginId, scope, p.epoch, new Date(this.now()).toISOString(), projectId).some(g => this.canonicalDisclosureProject(g.projectId));
+  }
 
   registerApprovedProject(projectId: string, absoluteRoot: string): string {
     if (typeof projectId !== 'string' || projectId.length === 0) throw new ProjectRootRejectedError('empty project id');

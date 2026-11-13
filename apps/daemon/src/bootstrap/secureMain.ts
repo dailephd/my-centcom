@@ -5,6 +5,9 @@ import { WorkflowService } from '../runs/workflowService.js';
 import { lazySealer, type Dpapi, windowsDpapi } from '../storage/protectedSecrets.js';
 import type { FastifyInstance } from 'fastify';
 import { createDaemonApp } from './app.js';
+import type { RemoteTokenVerifier } from '../projects/remoteTokenVerifier.js';
+import { createGatewayCatalog, type GatewayRegistrationReview } from '../plugins/registry/gatewayCatalog.js';
+import type { VerifiedCapabilityRegistry } from '../plugins/registry/verifiedCapabilityRegistry.js';
 import { createOperatorConsole, type OperatorActions, type OperatorConsole, type OperatorStream } from './operatorConsole.js';
 import { PrivateDataRootError, assertOrInitializePrivateDataRoot, verifyPrivateDataFiles } from './privateDataRoot.js';
 import { createOperationCatalog, type OperationCatalog } from '../plugins/registry/operationCatalog.js';
@@ -87,6 +90,10 @@ export class SecureStartupError extends Error {
 }
 
 export interface SecureDaemonOptions {
+  /** Trusted local configuration only. Omitted = no listener; no verifier = fail closed.
+   * The issuer adapter must independently establish real credential validation.
+   */
+  gateway?: { port?: number; verifier?: RemoteTokenVerifier; registry?: VerifiedCapabilityRegistry; reviews?: readonly GatewayRegistrationReview[]; allowedOrigins?: readonly string[] };
   /** Absolute canonical root of the my-centcom checkout. */
   projectRoot: string;
   /** Optional; defaults to <projectRoot>\.switchyard-data\private. Otherwise a strict child of <projectRoot>\.switchyard-data; always verified private. */
@@ -127,6 +134,7 @@ export interface SecureDaemonOptions {
 }
 
 export interface SecureDaemon {
+  gateway?: { port: number; url: string; app: FastifyInstance };
   port: number;
   url: string;
   app: FastifyInstance;
@@ -297,6 +305,8 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   const root = verifyProjectRoot(options?.projectRoot);
   const port = options.port === undefined ? 0 : options.port;
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new SecureStartupError('PORT_INVALID');
+  const gatewayPort = options.gateway?.port ?? 0;
+  if (!Number.isInteger(gatewayPort) || gatewayPort < 0 || gatewayPort > 65535) throw new SecureStartupError('PORT_INVALID');
   const consoleOpts = options.operatorConsole;
   if (consoleOpts !== undefined && (typeof consoleOpts?.input?.on !== 'function' || typeof consoleOpts?.output?.write !== 'function')) {
     throw new SecureStartupError('OPERATOR_CONSOLE_INVALID');
@@ -332,6 +342,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   }
   const now = options.now ?? Date.now;
   let app: FastifyInstance | undefined;
+  let gatewayApp: FastifyInstance | undefined;
   let operator: OperatorConsole | undefined;
   try {
     let consoleRef: OperatorConsole | undefined;
@@ -380,6 +391,16 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     });
     app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
+    let gatewayHandle: SecureDaemon['gateway'];
+    if (options.gateway) {
+      const config = options.gateway;
+      const gatewayCatalog = config.registry ? createGatewayCatalog(config.registry, config.reviews ?? []) : undefined;
+      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: config.allowedOrigins } });
+      await gatewayApp.listen({ host: '127.0.0.1', port: gatewayPort });
+      const address = gatewayApp.server.address();
+      if (!address || typeof address !== 'object') throw new SecureStartupError('LISTEN_FAILED');
+      gatewayHandle = { port: address.port, url: `http://127.0.0.1:${address.port}`, app: gatewayApp };
+    }
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;
     const server = app;
@@ -394,6 +415,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     let closed = false;
     const provisionedHandle = provisionedRef;
     return {
+      ...(gatewayHandle ? { gateway: gatewayHandle } : {}),
       port: boundPort,
       url: `http://127.0.0.1:${boundPort}`,
       app: server,
@@ -412,18 +434,19 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
         diag.info('DAEMON','shutdown','DAEMON_STOPPING',{outcome:'STARTED'});
         await provisionedRef?.close?.();
         operator?.close();
-        try { await server.close(); } finally {
+        try { await gatewayApp?.close(); } finally { try { await server.close(); } finally {
           ledger.close();
           if (options.publishRuntime === true) {
             try { const cur = JSON.parse(readFileSync(runtimeFile, 'utf8')) as { instanceId?: unknown }; if (cur.instanceId === instanceId) rmSync(runtimeFile, { force: true }); } catch { /* gone */ }
           }
           releaseLock();
           diag.info('DAEMON','shutdown','DAEMON_STOPPED',{outcome:'OK'});
-        }
+        } }
       },
     };
   } catch (e) {
     operator?.close();
+    try { await gatewayApp?.close(); } catch { /* partial startup */ }
     try { await app?.close(); } catch { /* not listening */ }
     ledger.close();
     releaseLock();

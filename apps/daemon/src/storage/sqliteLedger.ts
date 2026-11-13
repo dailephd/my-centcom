@@ -8,7 +8,31 @@ import type { CodingResultKindV1 } from '@my-centcom/contracts';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 13;
+export const LEDGER_SCHEMA_VERSION = 14;
+/** C09 remains the single identity/grant/audit store. Remote rows carry no Chrome credential. */
+export const MIGRATION_V14_SQL = `
+CREATE TABLE principals_v14 (
+ principal_id TEXT PRIMARY KEY, exact_origin TEXT, token_sha256 TEXT UNIQUE, token_expires_at TEXT,
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+ kind TEXT NOT NULL DEFAULT 'chrome' CHECK(kind IN ('chrome','remote')),
+ issuer TEXT, subject TEXT, epoch INTEGER NOT NULL DEFAULT 0 CHECK(epoch>=0), UNIQUE(issuer,subject),
+ CHECK((kind='chrome' AND exact_origin IS NOT NULL AND exact_origin LIKE 'chrome-extension://%' AND token_sha256 IS NOT NULL AND length(token_sha256)=64 AND token_expires_at IS NOT NULL AND issuer IS NULL AND subject IS NULL)
+ OR (kind='remote' AND exact_origin IS NULL AND token_sha256 IS NULL AND token_expires_at IS NULL AND issuer IS NOT NULL AND subject IS NOT NULL))
+);
+INSERT INTO principals_v14(principal_id,exact_origin,token_sha256,token_expires_at,enabled) SELECT principal_id,exact_origin,token_sha256,token_expires_at,enabled FROM principals;
+DROP TABLE principals;
+ALTER TABLE principals_v14 RENAME TO principals;
+ALTER TABLE grants ADD COLUMN disclosure_scope TEXT CHECK(disclosure_scope IN ('catalog','read_documentation'));
+ALTER TABLE grants ADD COLUMN remote_epoch INTEGER CHECK(remote_epoch>=0);
+CREATE TRIGGER gateway_grant_scope_immutable BEFORE UPDATE OF disclosure_scope,remote_epoch ON grants BEGIN SELECT RAISE(ABORT,'GRANT_SCOPE_IMMUTABLE'); END;
+CREATE TABLE gateway_audit (
+ sequence INTEGER PRIMARY KEY, principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+ operation TEXT NOT NULL CHECK(operation IN ('catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run')),
+ decision TEXT NOT NULL CHECK(decision IN ('ALLOW','DENY')), content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64), occurred_at TEXT NOT NULL
+);
+CREATE TRIGGER gateway_audit_immutable BEFORE UPDATE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+CREATE TRIGGER gateway_audit_no_delete BEFORE DELETE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+`;
 /** Preserve previous immutable snapshots while allowing a separately typed applied delivery. */
 export const MIGRATION_V12_SQL = `
 CREATE TABLE coding_results_v12 (
@@ -697,6 +721,8 @@ export class SqliteLedger {
       throw new Error('LEDGER_SCHEMA_TOO_NEW');
     }
     if (row.user_version < LEDGER_SCHEMA_VERSION) {
+      // SQLite table-reconstruction sequence. Check all child FKs before commit.
+      this.db.exec('PRAGMA foreign_keys=OFF');
       try {
         // One transaction: a failed migration leaves the database at its previous version, unchanged.
         this.immediate(() => {
@@ -719,6 +745,8 @@ export class SqliteLedger {
           if (from < 11) this.db.exec(MIGRATION_V11_SQL);
           if (from < 12) this.db.exec(MIGRATION_V12_SQL);
           if (from < 13) this.db.exec(MIGRATION_V13_SQL);
+          if (from < 14) this.db.exec(MIGRATION_V14_SQL);
+          if (this.db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('LEDGER_FOREIGN_KEY_CHECK');
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -726,6 +754,7 @@ export class SqliteLedger {
         this.open = false;
         throw err;
       }
+      this.db.exec('PRAGMA foreign_keys=ON');
     }
   }
 
@@ -868,7 +897,7 @@ export class SqliteLedger {
 
   findPrincipalByTokenSha256(tokenSha256: string): PrincipalRow | undefined {
     const r = this.db
-      .prepare('SELECT principal_id, exact_origin, token_sha256, token_expires_at, enabled FROM principals WHERE token_sha256 = ?')
+      .prepare("SELECT principal_id, exact_origin, token_sha256, token_expires_at, enabled FROM principals WHERE token_sha256 = ? AND kind='chrome'")
       .get(tokenSha256) as
       | { principal_id: string; exact_origin: string; token_sha256: string; token_expires_at: string; enabled: number }
       | undefined;
@@ -892,6 +921,35 @@ export class SqliteLedger {
   }
 
   // ---- grants -------------------------------------------------------------
+  remotePrincipal(issuer: string, subject: string, epoch: number): { principalId: string; epoch: number; enabled: boolean } {
+    const principalId = `remote.${sha256Hex(JSON.stringify([issuer, subject]))}`;
+    this.db.prepare("INSERT INTO principals(principal_id,enabled,kind,issuer,subject,epoch) VALUES(?,1,'remote',?,?,?) ON CONFLICT(issuer,subject) DO NOTHING").run(principalId, issuer, subject, epoch);
+    return this.getRemotePrincipal(principalId)!;
+  }
+
+  getRemotePrincipal(principalId: string): { principalId: string; epoch: number; enabled: boolean } | undefined {
+    const r = this.db.prepare("SELECT principal_id,epoch,enabled FROM principals WHERE principal_id=? AND kind='remote'").get(principalId) as { principal_id: string; epoch: number; enabled: number } | undefined;
+    return r ? { principalId: r.principal_id, epoch: r.epoch, enabled: r.enabled === 1 } : undefined;
+  }
+
+  /** Trusted local revocation; old credential epochs and grants never revive. */
+  revokeRemoteEpoch(principalId: string): void {
+    this.db.prepare("UPDATE principals SET epoch=epoch+1 WHERE principal_id=? AND kind='remote'").run(principalId);
+  }
+
+  insertRemoteDisclosureGrant(g: { grantId: string; principalId: string; projectId: string; pluginId: string; scope: 'catalog' | 'read_documentation'; epoch: number; expiresAt: string }): void {
+    this.db.prepare("INSERT INTO grants(grant_id,principal_id,project_id,plugin_id,operation_id,max_effect_class,expires_at,requires_confirmation,consent_mode,disclosure_scope,remote_epoch) VALUES(?,?,?,?,?,'read',?,1,'LOCAL_CONFIRM',?,?)").run(g.grantId,g.principalId,g.projectId,g.pluginId,`gateway.${g.scope}`,g.expiresAt,g.scope,g.epoch);
+  }
+
+  remoteDisclosureGrants(principalId: string, pluginId: string, scope: 'catalog' | 'read_documentation', epoch: number, nowIso: string, projectId?: string): Array<{ grantId: string; projectId: string }> {
+    const rows = this.db.prepare("SELECT grant_id,project_id FROM grants WHERE principal_id=? AND plugin_id=? AND operation_id=? AND disclosure_scope=? AND remote_epoch=? AND max_effect_class='read' AND expires_at>? AND (? IS NULL OR project_id=?) ORDER BY grant_id LIMIT 256").all(principalId,pluginId,`gateway.${scope}`,scope,epoch,nowIso,projectId ?? null,projectId ?? null) as Array<{ grant_id: string; project_id: string }>;
+    return rows.map(r => ({ grantId: r.grant_id, projectId: r.project_id }));
+  }
+
+  appendGatewayAudit(principalId: string, operation: string, decision: 'ALLOW' | 'DENY', contentSha256: string, occurredAt: string): void {
+    this.db.prepare('INSERT INTO gateway_audit(principal_id,operation,decision,content_sha256,occurred_at) VALUES(?,?,?,?,?)').run(principalId,operation,decision,contentSha256,occurredAt);
+  }
+
   insertGrant(g: {
     grantId: string; principalId: string; projectId: string; pluginId: string; operationId: string;
     maxEffectClass: string; expiresAtIso: string; requiresConfirmation: boolean; consentMode?: ConsentModeName;
@@ -1229,7 +1287,7 @@ export class SqliteLedger {
   }
 
   principalIsEnabled(principalId: string): boolean {
-    const r = this.db.prepare('SELECT enabled FROM principals WHERE principal_id = ?').get(principalId) as { enabled: number } | undefined;
+    const r = this.db.prepare("SELECT enabled FROM principals WHERE principal_id = ? AND kind='chrome'").get(principalId) as { enabled: number } | undefined;
     return r?.enabled === 1;
   }
 
