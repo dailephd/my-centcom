@@ -45,9 +45,20 @@ export const GatewayOAuthConfigurationSchema = z.strictObject({
   introspectionSecretFile: z.string().regex(/^keys\/[A-Za-z0-9_-]+\.dpapi$/).refine(value=>value!=='keys/tunnel-runtime.dpapi'),
 });
 export type GatewayOAuthConfiguration = z.infer<typeof GatewayOAuthConfigurationSchema>;
+/** Explicit trusted-local disclosure approval; never supplied by model arguments. */
+export const GatewayDisclosureReviewSchema = z.strictObject({
+  schemaVersion, registrations: z.array(z.strictObject({
+    executableFile: z.string().regex(/^(?:gateway-[A-Za-z0-9_-]+|fixture)\.exe$/),
+    manifestJson: z.string().min(1).max(16384),
+    review: z.strictObject({ toolId: tool, manifestFingerprint: digest, installedVersion: version, displayName: label,
+      documentation: z.array(z.strictObject({section:id,text:z.string().min(1).max(16384),sha256:digest,sourceVersion:version})).min(1).max(8),
+    }),
+  })).length(1),
+});
 export const InstalledGatewayConfigurationSchema = z.discriminatedUnion('enabled', [
   z.strictObject({ schemaVersion: z.literal(1), enabled: z.literal(false) }),
   z.strictObject({ schemaVersion: z.literal(1), enabled: z.literal(true), oauth: GatewayOAuthConfigurationSchema,
+    reviewedDisclosureFile: z.literal('gateway-disclosure.json').optional(),
     tunnel: z.discriminatedUnion('enabled', [
       z.strictObject({ enabled: z.literal(false) }),
       z.strictObject({ enabled: z.literal(true), tunnelId: z.string().regex(/^tunnel_(?:[a-z0-9]{4}_)?[a-z0-9]{32}$/) }),

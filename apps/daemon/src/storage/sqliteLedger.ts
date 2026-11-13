@@ -951,6 +951,13 @@ export class SqliteLedger {
     return r ? { principalId: r.principal_id, epoch: r.epoch, enabled: r.enabled === 1 } : undefined;
   }
 
+  /** Bounded trusted-local enrollment inventory. Never exposes subjects, tokens or Chrome identities. */
+  remotePrincipalsForIssuer(issuer: string): Array<{principalId: string; epoch: number; enabled: boolean}> {
+    const rows=this.db.prepare("SELECT principal_id,epoch,enabled FROM principals WHERE kind='remote' AND issuer=? ORDER BY principal_id LIMIT 51").all(issuer) as Array<{principal_id:string;epoch:number;enabled:number}>;
+    if(rows.length>50)throw new Error('REMOTE_PRINCIPAL_INVENTORY_BOUND');
+    return rows.map(r=>({principalId:r.principal_id,epoch:r.epoch,enabled:r.enabled===1}));
+  }
+
   /** Trusted local revocation; old credential epochs and grants never revive. */
   revokeRemoteEpoch(principalId: string): void {
     this.db.prepare("UPDATE principals SET epoch=epoch+1 WHERE principal_id=? AND kind='remote'").run(principalId);
