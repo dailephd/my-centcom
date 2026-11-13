@@ -6,6 +6,9 @@ import { lazySealer, type Dpapi, windowsDpapi } from '../storage/protectedSecret
 import type { FastifyInstance } from 'fastify';
 import { createDaemonApp } from './app.js';
 import type { RemoteTokenVerifier } from '../projects/remoteTokenVerifier.js';
+import { loadInstalledGateway } from './gatewayConfiguration.js';
+import { startTunnelLifecycle, type TunnelHandle } from '../runtime/tunnelLifecycle.js';
+import type { GatewayResourceMetadata } from '@my-centcom/contracts';
 import { createGatewayCatalog, type GatewayRegistrationReview } from '../plugins/registry/gatewayCatalog.js';
 import type { VerifiedCapabilityRegistry } from '../plugins/registry/verifiedCapabilityRegistry.js';
 import { createOperatorConsole, type OperatorActions, type OperatorConsole, type OperatorStream } from './operatorConsole.js';
@@ -93,7 +96,7 @@ export interface SecureDaemonOptions {
   /** Trusted local configuration only. Omitted = no listener; no verifier = fail closed.
    * The issuer adapter must independently establish real credential validation.
    */
-  gateway?: { port?: number; verifier?: RemoteTokenVerifier; registry?: VerifiedCapabilityRegistry; reviews?: readonly GatewayRegistrationReview[]; allowedOrigins?: readonly string[] };
+  gateway?: { port?: number; verifier?: RemoteTokenVerifier; registry?: VerifiedCapabilityRegistry; reviews?: readonly GatewayRegistrationReview[]; allowedOrigins?: readonly string[]; resourceMetadata?: GatewayResourceMetadata };
   /** Absolute canonical root of the my-centcom checkout. */
   projectRoot: string;
   /** Optional; defaults to <projectRoot>\.switchyard-data\private. Otherwise a strict child of <projectRoot>\.switchyard-data; always verified private. */
@@ -312,8 +315,11 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     throw new SecureStartupError('OPERATOR_CONSOLE_INVALID');
   }
   const dataDir = prepareDataRoot(root, options.dataRoot); // verified private BEFORE SQLite is opened or a port is bound
+  const installedGateway = options.gateway === undefined ? await loadInstalledGateway(dataDir) : undefined;
+  const gatewayConfig = options.gateway ?? installedGateway;
+  const publishRuntime = options.publishRuntime === true || installedGateway !== undefined;
   const instanceId = `inst-run.${randomBytes(12).toString('hex')}`;
-  const releaseLock = options.publishRuntime === true ? acquireInstanceLock(dataDir, instanceId) : () => undefined;
+  const releaseLock = publishRuntime ? acquireInstanceLock(dataDir, instanceId) : () => undefined;
   // SW-062: the diagnostic log lives in <private data root>/logs (created after the root passed its checks, so it inherits the private DACL).
   const diag = new DiagnosticLog({ dir: join(dataDir, DIAG_LOG_DIR_NAME), ...(options.diagnosticLogMaxBytes !== undefined ? { maxBytes: options.diagnosticLogMaxBytes } : {}), minLevel: options.diagnosticMinLevel ?? 'INFO' });
   diag.info('DAEMON', 'startup', 'DAEMON_STARTING', { outcome: 'STARTED' });
@@ -343,6 +349,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   const now = options.now ?? Date.now;
   let app: FastifyInstance | undefined;
   let gatewayApp: FastifyInstance | undefined;
+  let tunnel: TunnelHandle | undefined;
   let operator: OperatorConsole | undefined;
   try {
     let consoleRef: OperatorConsole | undefined;
@@ -392,23 +399,27 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     let gatewayHandle: SecureDaemon['gateway'];
-    if (options.gateway) {
-      const config = options.gateway;
-      const gatewayCatalog = config.registry ? createGatewayCatalog(config.registry, config.reviews ?? []) : undefined;
-      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: config.allowedOrigins } });
+    if (gatewayConfig) {
+      const config = gatewayConfig;
+      const gatewayCatalog = 'registry' in config && config.registry ? createGatewayCatalog(config.registry, config.reviews ?? []) : undefined;
+      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: 'allowedOrigins' in config ? config.allowedOrigins : undefined, resourceMetadata:config.resourceMetadata } });
       await gatewayApp.listen({ host: '127.0.0.1', port: gatewayPort });
       const address = gatewayApp.server.address();
       if (!address || typeof address !== 'object') throw new SecureStartupError('LISTEN_FAILED');
       gatewayHandle = { port: address.port, url: `http://127.0.0.1:${address.port}`, app: gatewayApp };
+      if(installedGateway?.tunnel.enabled){
+        const browserAddress=app.server.address();if(!browserAddress||typeof browserAddress!=='object')throw new SecureStartupError('LISTEN_FAILED');
+        tunnel=await startTunnelLifecycle({projectRoot:root,dataRoot:dataDir,gatewayPort:address.port,browserPort:browserAddress.port,tunnelId:installedGateway.tunnel.tunnelId,issuerOrigin:new URL(installedGateway.verifier.issuer).origin,diag,telemetry});
+      }
     }
     const addr = app.server.address();
     const boundPort = addr && typeof addr === 'object' ? addr.port : port;
     const server = app;
     const runtimeFile = join(dataDir, RUNTIME_DIR_NAME, RUNTIME_RECORD_FILE);
-    if (options.publishRuntime === true) {
+    if (publishRuntime) {
       // Atomic replace: a reader never sees a half-written record.
       const tmp = `${runtimeFile}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ schemaVersion: 1, port: boundPort, pid: process.pid, instanceId, startedAt: new Date().toISOString() }));
+      writeFileSync(tmp, JSON.stringify({ schemaVersion: 1, port: boundPort, pid: process.pid, instanceId, startedAt: new Date().toISOString(), ...(gatewayHandle?{gatewayPort:gatewayHandle.port}:{}), tunnelConfigured:!!tunnel }));
       renameSync(tmp, runtimeFile);
     }
     diag.info('DAEMON', 'startup', 'DAEMON_LISTENING', { outcome: 'OK', meta: { port: boundPort, recovered, published: options.publishRuntime === true } });
@@ -432,11 +443,12 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
         if (closed) return;
         closed = true;
         diag.info('DAEMON','shutdown','DAEMON_STOPPING',{outcome:'STARTED'});
+        await tunnel?.close(); // stop remote ingress before closing gateway/ledger
         await provisionedRef?.close?.();
         operator?.close();
         try { await gatewayApp?.close(); } finally { try { await server.close(); } finally {
           ledger.close();
-          if (options.publishRuntime === true) {
+            if (publishRuntime) {
             try { const cur = JSON.parse(readFileSync(runtimeFile, 'utf8')) as { instanceId?: unknown }; if (cur.instanceId === instanceId) rmSync(runtimeFile, { force: true }); } catch { /* gone */ }
           }
           releaseLock();
@@ -445,6 +457,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       },
     };
   } catch (e) {
+    await tunnel?.close();
     operator?.close();
     try { await gatewayApp?.close(); } catch { /* partial startup */ }
     try { await app?.close(); } catch { /* not listening */ }

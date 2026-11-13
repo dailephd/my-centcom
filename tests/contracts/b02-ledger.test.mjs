@@ -53,14 +53,14 @@ const intent = (over = {}) => ({
 });
 
 describe('B02-A SQLite ledger (C09)', () => {
-  it('initializes the current schema version (14 since SW-104) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
+  it('initializes the current schema version (15 since SW-106) with WAL, foreign keys and busy timeout; reopening is idempotent', () => {
     const p = dbPath('schema.db');
     const l = L(p);
     l.close();
     const l2 = L(p);
     l2.close();
     const raw = R(p);
-    assert.equal(LEDGER_SCHEMA_VERSION, 14, 'SW-104 adds separate remote identity and disclosure without expanding Chrome grants');
+    assert.equal(LEDGER_SCHEMA_VERSION, 15, 'SW-106 preserves remote identity and tool evidence while adding tunnel lifecycle subjects');
     assert.equal(raw.prepare('PRAGMA user_version').get().user_version, LEDGER_SCHEMA_VERSION);
     assert.equal(raw.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
     const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);

@@ -1,10 +1,20 @@
 import type { FastifyInstance } from 'fastify';
-import { GATEWAY_LIMITS } from '@my-centcom/contracts';
+import { GATEWAY_LIMITS, GatewayResourceMetadataSchema } from '@my-centcom/contracts';
 import { createGatewayServer, GatewayRpcSchema, GATEWAY_PROTOCOLS, type GatewayDependencies } from '../mcp/gatewayServer.js';
 
 /** Registered ONLY on the dedicated listener; no browser/operator routes. */
 export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDependencies): void {
   const gateway = createGatewayServer(deps);
+  const metadata = deps.resourceMetadata ? GatewayResourceMetadataSchema.parse(deps.resourceMetadata) : undefined;
+  const metadataPaths = ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'];
+  const challenge = () => {
+    const address=app.server.address();
+    // The supported tunnel rewrites this private origin to its own discovery URL.
+    // Never derive it from Host, Forwarded or X-Forwarded-* supplied by a caller.
+    const url=address&&typeof address==='object'?`http://127.0.0.1:${address.port}/.well-known/oauth-protected-resource/mcp`:metadata?new URL('/.well-known/oauth-protected-resource/mcp',metadata.resource).href:'';
+    return metadata?`Bearer resource_metadata="${url}", scope="${metadata.scopes_supported.join(' ')}"`:'Bearer';
+  };
+  if (metadata) for (const url of metadataPaths) app.get(url, async (_req, reply) => reply.header('cache-control','no-store').send(metadata));
   const rpcError = (code: number, id: string | number | null = null) => ({ jsonrpc: '2.0', id, error: { code, message: 'Gateway request refused' } });
   app.addHook('onClose', async () => gateway.clear());
   app.addHook('onRequest', async (req, reply) => {
@@ -15,7 +25,7 @@ export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDepende
       const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined;
       let principal;
       try { principal = await gateway.authenticate(bearer); } catch { /* deny */ }
-      if (!principal) return reply.code(401).header('www-authenticate','Bearer').send(rpcError(-32001));
+      if (!principal) return reply.code(401).header('www-authenticate',challenge()).send(rpcError(-32001));
       return reply.code(405).header('allow','POST').send(rpcError(-32600));
     }
   });
@@ -29,7 +39,7 @@ export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDepende
     const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
     let p;
     try { p = await gateway.authenticate(bearer); } catch { /* no identity on storage failure */ }
-    if (!p || !bearer) return reply.code(401).header('www-authenticate','Bearer').send(rpcError(-32001));
+    if (!p || !bearer) return reply.code(401).header('www-authenticate',challenge()).send(rpcError(-32001));
     if (req.method !== 'POST') return reply.code(405).header('allow','POST').send(rpcError(-32600));
     const accept = req.headers.accept ?? '';
     if (!accept.split(',').some(s => s.trim().split(';')[0] === 'application/json') || !accept.split(',').some(s => s.trim().split(';')[0] === 'text/event-stream')) return reply.code(406).send(rpcError(-32600));

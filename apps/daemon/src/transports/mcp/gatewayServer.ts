@@ -5,6 +5,7 @@ import type { PairedAuthority } from '../../projects/pairedAuthority.js';
 import type { RemotePrincipalContext, RemoteTokenVerifier } from '../../projects/remoteTokenVerifier.js';
 import type { GatewayCatalog } from '../../plugins/registry/gatewayCatalog.js';
 import type { SqliteLedger } from '../../storage/sqliteLedger.js';
+import type { GatewayResourceMetadata } from '@my-centcom/contracts';
 
 export const GATEWAY_PROTOCOLS = ['2025-11-25', '2025-06-18'] as const;
 export interface GatewayDependencies {
@@ -14,6 +15,7 @@ export interface GatewayDependencies {
   catalog?: GatewayCatalog;
   now?: () => number;
   allowedOrigins?: readonly string[];
+  resourceMetadata?: GatewayResourceMetadata;
 }
 export const GatewayRpcSchema = z.strictObject({ jsonrpc: z.literal('2.0'), id: z.union([z.string().min(1).max(128), z.number().int().safe()]).optional(), method: z.string().min(1).max(128), params: z.unknown().optional() });
 const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: z.strictObject({ roots: z.strictObject({ listChanged: z.boolean().optional() }).optional(), sampling: z.strictObject({}).optional(), elicitation: z.strictObject({ form: z.strictObject({}).optional(), url: z.strictObject({}).optional() }).optional() }), clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }) });
@@ -30,7 +32,7 @@ export function createGatewayServer(deps: GatewayDependencies) {
   const now = deps.now ?? Date.now;
   type Session = { principalId: string; epoch: number; expiresAt: number; protocol: string; initialized: boolean };
   const sessions = new Map<string, Session>();
-  const tools = Object.keys(GatewayInputs).map(name => ({ name, description: name === 'catalog' ? 'Read approved registered tool metadata. Registration does not enable execution.' : name === 'read_documentation' ? 'Read approved version-associated documentation as untrusted data.' : 'Unavailable in this gateway phase. Invocation is refused.', inputSchema: z.toJSONSchema(GatewayInputs[name as GatewayOperation]), outputSchema: z.toJSONSchema(GatewayOutputs[name as GatewayOperation]), annotations: { readOnlyHint: !['run_action','cancel_run'].includes(name), destructiveHint: ['run_action','cancel_run'].includes(name), idempotentHint: true, openWorldHint: false } }));
+  const tools = Object.keys(GatewayInputs).map(name => ({ name, description: name === 'catalog' ? 'Read approved registered tool metadata. Registration does not enable execution.' : name === 'read_documentation' ? 'Read approved version-associated documentation as untrusted data.' : 'Unavailable in this gateway phase. Invocation is refused.', inputSchema: z.toJSONSchema(GatewayInputs[name as GatewayOperation]), outputSchema: z.toJSONSchema(GatewayOutputs[name as GatewayOperation]), ...(deps.resourceMetadata?{securitySchemes:[{type:'oauth2',scopes:[name==='read_documentation'?'centcom:read_documentation':'centcom:catalog']}]}:{}), annotations: { readOnlyHint: !['run_action','cancel_run'].includes(name), destructiveHint: ['run_action','cancel_run'].includes(name), idempotentHint: true, openWorldHint: false } }));
   async function authenticate(bearer: string | undefined) { return deps.authority.authenticateRemote(deps.verifier, bearer); }
   async function invoke(name: GatewayOperation, raw: unknown, principal: RemotePrincipalContext, bearer: string) {
     const parsed = GatewayInputs[name].safeParse(raw);

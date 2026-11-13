@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NATIVE_HOST_NAME, NativeResponseV1Schema, newCorrelationId, redactText } from '@my-centcom/contracts';
 import { startSecureDaemon, type SecureDaemon } from './secureMain.js';
+import { installedGatewayStatus, readPrivateGatewayFile } from './gatewayConfiguration.js';
 import { assertOrInitializePrivateDataRoot } from './privateDataRoot.js';
 import {
   CHROME_NATIVE_HOSTS_KEY, HOST_VERSION, HostConfigV1Schema, builtExtensionId, configMac, daemonTreeDigest, extensionIdFromPublicKeyDer, extensionSourceId, extensionTreeDigest, hostLauncherCmd,
@@ -284,6 +285,16 @@ export function status(root: string, deps: SetupDeps, dataRoot?: string): Record
   }
   const rt = runtimeRecord(p.dataRoot);
   s.daemon = rt ? `RUNNING port=${rt.port}` : 'NOT_RUNNING';
+  s.gatewayConfiguration=installedGatewayStatus(p.dataRoot);
+  s.gateway='NOT_RUNNING';s.tunnel='NOT_RUNNING';s.remoteDelivery='NOT_VERIFIED';
+  if(rt){
+    try {
+      const runtime=JSON.parse(readPrivateGatewayFile(p.dataRoot,'run/daemon.json').toString('utf8'));
+      if(runtime.pid===rt.pid&&Number.isInteger(runtime.gatewayPort))s.gateway=`RUNNING port=${runtime.gatewayPort}`;
+      const tunnel=JSON.parse(readPrivateGatewayFile(p.dataRoot,'run/tunnel-runtime.json').toString('utf8'));
+      if(tunnel.daemonPid===rt.pid&&['STARTING','LOCAL_READY','OFFLINE','STOPPED'].includes(tunnel.state))s.tunnel=tunnel.state;
+    }catch{/* stale/absent/untrusted runtime evidence is never live connection proof */}
+  }
   return s;
 }
 

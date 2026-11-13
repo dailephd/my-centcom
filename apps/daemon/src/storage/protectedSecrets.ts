@@ -58,6 +58,19 @@ export const windowsDpapi: Dpapi = {
   unprotect: (sealed) => dpapiCall('Unprotect', sealed),
 };
 
+/** Existing SW105 PowerShell SecureString format, CurrentUser DPAPI, no application entropy.
+ * Input/output stay on private pipes; neither ciphertext nor plaintext is ever an argv value. */
+export function unprotectPowerShellSecret(sealed: Buffer): string {
+  if (process.platform !== 'win32' || sealed.length > 32768) throw new ProtectedSecretError('DPAPI_UNAVAILABLE');
+  const script = "$ErrorActionPreference='Stop';$s=ConvertTo-SecureString ([Console]::In.ReadToEnd().Trim());" +
+    '$b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);try{[Console]::Out.Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($b))}finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b);$s.Dispose()}';
+  try {
+    const value = execFileSync(powershell(), ['-NoProfile','-NonInteractive','-Command',script], {input:sealed,encoding:'utf8',windowsHide:true,shell:false,timeout:10000,maxBuffer:8192,stdio:['pipe','pipe','ignore']}).trim();
+    if (!value || value.length > 4096 || /[\r\n\0]/.test(value)) throw new Error();
+    return value;
+  } catch { throw new ProtectedSecretError('DPAPI_FAILED'); }
+}
+
 /** Seals and opens JSON values with one 32-byte key. Any tampering (bit flip, truncation, other key) fails closed with SEAL_INVALID. */
 export class Sealer {
   constructor(private readonly key: Buffer) {

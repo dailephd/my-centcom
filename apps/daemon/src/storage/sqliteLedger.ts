@@ -8,7 +8,7 @@ import type { CodingResultKindV1 } from '@my-centcom/contracts';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 14;
+export const LEDGER_SCHEMA_VERSION = 15;
 /** C09 remains the single identity/grant/audit store. Remote rows carry no Chrome credential. */
 export const MIGRATION_V14_SQL = `
 CREATE TABLE principals_v14 (
@@ -369,6 +369,24 @@ CREATE TABLE execution_evidence_events (
 );
 CREATE TRIGGER execution_evidence_events_no_update BEFORE UPDATE ON execution_evidence_events BEGIN SELECT RAISE(ABORT, 'EVIDENCE_EVENT_APPEND_ONLY'); END;
 CREATE TABLE execution_telemetry_probe (token TEXT PRIMARY KEY, written_at TEXT NOT NULL);
+`;
+
+/** Infrastructure tunnel evidence shares the existing recorder, without inventing tool runs.
+ * Tool subjects retain their FK through a generated column; old immutable events copy verbatim. */
+export const MIGRATION_V15_SQL = `
+CREATE TABLE sw106_evidence_backup AS SELECT * FROM execution_evidence;
+CREATE TABLE sw106_events_backup AS SELECT * FROM execution_evidence_events;
+DROP TABLE execution_evidence_events;
+DROP TABLE execution_evidence;
+` + MIGRATION_V8_SQL.replace('run_id TEXT PRIMARY KEY REFERENCES run_intents(run_id),', `run_id TEXT PRIMARY KEY,
+  subject_kind TEXT NOT NULL DEFAULT 'TOOL' CHECK (subject_kind IN ('TOOL','TUNNEL') AND (subject_kind='TOOL' OR (run_id GLOB 'service.tunnel.*' AND plugin_id='infrastructure.tunnel'))),
+  tool_run_id TEXT GENERATED ALWAYS AS (CASE WHEN subject_kind='TOOL' THEN run_id ELSE NULL END) VIRTUAL REFERENCES run_intents(run_id),`)
+  .replace('CREATE TABLE execution_telemetry_probe (token TEXT PRIMARY KEY, written_at TEXT NOT NULL);','') + `
+INSERT INTO execution_evidence (run_id,correlation_id,created_at,driver,output_profile,plugin_id,operation_id,executable_sha256,manifest_fingerprint,config_json,last_stage,classification_json,finalized_at)
+ SELECT * FROM sw106_evidence_backup;
+INSERT INTO execution_evidence_events SELECT * FROM sw106_events_backup;
+DROP TABLE sw106_events_backup;
+DROP TABLE sw106_evidence_backup;
 `;
 
 export interface ExecutionEvidenceHeader {
@@ -746,6 +764,7 @@ export class SqliteLedger {
           if (from < 12) this.db.exec(MIGRATION_V12_SQL);
           if (from < 13) this.db.exec(MIGRATION_V13_SQL);
           if (from < 14) this.db.exec(MIGRATION_V14_SQL);
+          if (from < 15) this.db.exec(MIGRATION_V15_SQL);
           if (this.db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('LEDGER_FOREIGN_KEY_CHECK');
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
@@ -768,9 +787,9 @@ export class SqliteLedger {
     if (!back || back.token !== token) throw new Error('TELEMETRY_READBACK_FAILED');
   }
 
-  beginExecutionEvidence(h: Omit<ExecutionEvidenceHeader, 'classificationJson' | 'finalizedAt'>): void {
-    this.db.prepare('INSERT INTO execution_evidence (run_id, correlation_id, created_at, driver, output_profile, plugin_id, operation_id, executable_sha256, manifest_fingerprint, config_json, last_stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(h.runId, h.correlationId, h.createdAt, h.driver, h.outputProfile, h.pluginId, h.operationId, h.executableSha256, h.manifestFingerprint, h.configJson, h.lastStage);
+  beginExecutionEvidence(h: Omit<ExecutionEvidenceHeader, 'classificationJson' | 'finalizedAt'>, subjectKind: 'TOOL'|'TUNNEL' = 'TOOL'): void {
+    this.db.prepare('INSERT INTO execution_evidence (run_id, correlation_id, created_at, driver, output_profile, plugin_id, operation_id, executable_sha256, manifest_fingerprint, config_json, last_stage, subject_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(h.runId, h.correlationId, h.createdAt, h.driver, h.outputProfile, h.pluginId, h.operationId, h.executableSha256, h.manifestFingerprint, h.configJson, h.lastStage,subjectKind);
   }
 
   /** One committed row per call (WAL): survives a crash of this process right after it returns. Also advances the last confirmed stage when `stage` is given. */

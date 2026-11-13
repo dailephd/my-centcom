@@ -27,6 +27,34 @@ export const GatewayInputs = {
   cancel_run: z.strictObject({ schemaVersion, run_id: run }),
 } as const;
 export type GatewayOperation = keyof typeof GatewayInputs;
+
+/** Trusted installation contract; never accepted from an MCP or Chrome request. */
+const httpsIdentifier = z.string().min(8).max(2048).refine(value => {
+  try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password && !u.hash && !u.search && !/[\s"\\]/.test(value); } catch { return false; }
+});
+export const GATEWAY_READ_SCOPES = ['centcom:catalog', 'centcom:read_documentation'] as const;
+export const GatewayResourceMetadataSchema = z.strictObject({
+  resource: httpsIdentifier, authorization_servers: z.array(httpsIdentifier).length(1),
+  scopes_supported: z.tuple([z.literal('centcom:catalog'), z.literal('centcom:read_documentation')]),
+  bearer_methods_supported: z.tuple([z.literal('header')]),
+});
+export type GatewayResourceMetadata = z.infer<typeof GatewayResourceMetadataSchema>;
+export const GatewayOAuthConfigurationSchema = z.strictObject({
+  issuer: httpsIdentifier, resource: httpsIdentifier, discoveryUrl: httpsIdentifier,
+  introspectionClientId: z.string().min(1).max(256).regex(/^[A-Za-z0-9._:-]+$/),
+  introspectionSecretFile: z.string().regex(/^keys\/[A-Za-z0-9_-]+\.dpapi$/).refine(value=>value!=='keys/tunnel-runtime.dpapi'),
+});
+export type GatewayOAuthConfiguration = z.infer<typeof GatewayOAuthConfigurationSchema>;
+export const InstalledGatewayConfigurationSchema = z.discriminatedUnion('enabled', [
+  z.strictObject({ schemaVersion: z.literal(1), enabled: z.literal(false) }),
+  z.strictObject({ schemaVersion: z.literal(1), enabled: z.literal(true), oauth: GatewayOAuthConfigurationSchema,
+    tunnel: z.discriminatedUnion('enabled', [
+      z.strictObject({ enabled: z.literal(false) }),
+      z.strictObject({ enabled: z.literal(true), tunnelId: z.string().regex(/^tunnel_(?:[a-z0-9]{4}_)?[a-z0-9]{32}$/) }),
+    ]),
+  }),
+]);
+export type InstalledGatewayConfiguration = z.infer<typeof InstalledGatewayConfigurationSchema>;
 export const GatewayCatalogEntrySchema = z.strictObject({
   toolId: tool, displayName: label, installedVersion: version, docsRevision: digest,
   registrationState: z.literal('REVIEWED'), identityPinned: z.literal(true),
