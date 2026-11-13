@@ -10,9 +10,14 @@ import {assertOrInitializePrivateDataRoot} from '../../apps/daemon/dist/bootstra
 import {loadInstalledGateway} from '../../apps/daemon/dist/bootstrap/gatewayConfiguration.js';
 import {SqliteLedger} from '../../apps/daemon/dist/storage/sqliteLedger.js';
 import {GatewayDisclosureReviewSchema,InstalledGatewayConfigurationSchema} from '../../packages/contracts/dist/index.js';
+import {startTunnelLifecycle} from '../../apps/daemon/dist/runtime/tunnelLifecycle.js';
+import {DiagnosticLog} from '../../apps/daemon/dist/storage/diagnosticLog.js';
 const root=realpathSync.native(resolve('.')),sha=s=>createHash('sha256').update(s).digest('hex');
 const oauth={issuer:'https://issuer.example.test',resource:'https://resource.example.test/mcp',discoveryUrl:'https://issuer.example.test/.well-known/openid-configuration',introspectionClientId:'fixture-client',introspectionSecretFile:'keys/oauth-introspection.dpapi'};
 const discovery={issuer:oauth.issuer,authorization_endpoint:oauth.issuer+'/authorize',token_endpoint:oauth.issuer+'/token',introspection_endpoint:oauth.issuer+'/introspect',response_types_supported:['code'],code_challenge_methods_supported:['S256'],introspection_endpoint_auth_methods_supported:['client_secret_basic']};
+test('installed default supervisor accepts the verified build receipt then refuses empty credentials before launch',{skip:process.platform!=='win32'},async()=>{
+ await assert.rejects(()=>startTunnelLifecycle({projectRoot:root,dataRoot:join(root,'.switchyard-dev/cache/sw109'),gatewayPort:12345,browserPort:12346,tunnelId:'tunnel_'+'1'.repeat(32),diag:new DiagnosticLog(),telemetry:{assertWritable(){throw Error('NO_LAUNCH_PERMITTED');}}},{credential:()=>''}),/TUNNEL_CREDENTIAL_INVALID/);
+});
 async function fixture(){
  const data=join(root,'.switchyard-data','sw109-'+randomBytes(6).toString('hex'));assertOrInitializePrivateDataRoot({projectRoot:root,dataRoot:data});mkdirSync(join(data,'keys'));
  const sealed=execFileSync(join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',"$s=ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force;try{ConvertFrom-SecureString $s}finally{$s.Dispose()}"],{input:'SW109_TEST_ONLY',windowsHide:true,stdio:['pipe','pipe','ignore']});writeFileSync(join(data,'keys/oauth-introspection.dpapi'),sealed);

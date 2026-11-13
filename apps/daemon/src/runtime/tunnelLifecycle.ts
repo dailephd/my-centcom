@@ -22,7 +22,8 @@ export async function startTunnelLifecycle(input: {projectRoot:string;dataRoot:s
   const supervisor=trusted.supervisor ?? await (async()=>{
     // Same pinned build verifier used by provisionedExecution; never downloads/builds a helper at startup.
     const build = await import(pathToFileURL(join(projectRoot,'apps/daemon/src/runtime/windows/buildSupervisor.mjs')).href) as {verifyBuild():{helperPath:string;helperSha256:string}};
-    return createWindowsJobSupervisor(build.verifyBuild());
+    const verified = build.verifyBuild();
+    return createWindowsJobSupervisor({helperPath:verified.helperPath,helperSha256:verified.helperSha256});
   })();
   await supervisor.verifyHelper();
   const secret=(trusted.credential ?? (()=>unprotectPowerShellSecret(readPrivateGatewayFile(dataRoot,'keys/tunnel-runtime.dpapi'))))();
@@ -57,6 +58,9 @@ export async function startTunnelLifecycle(input: {projectRoot:string;dataRoot:s
     // JSON is a YAML subset. Explicit config bypasses all default/global profiles.
     writeFileSync(profile,JSON.stringify({config_version:1,control_plane:{base_url:'https://api.openai.com',tunnel_id:input.tunnelId,api_key:'env:CONTROL_PLANE_API_KEY'},
       health:{listen_addr:'127.0.0.1:0',url_file:healthFile},admin_ui:{open_browser:false},log:{format:'json',level:'info'},
+      // The fixed C10 loopback HTTP metadata source needs registration in v0.0.20.
+      // No arbitrary targets are configured; issuer/resource discovery stays HTTPS.
+      harpoon:{allow_plaintext_http:true},
       mcp:{server_urls:[{channel:'main',url:`http://127.0.0.1:${input.gatewayPort}/mcp`}],...(input.issuerOrigin?{oauth_trusted_origins:[input.issuerOrigin]}:{})}}),{mode:0o600});
     const args=['run','--config',profile];
     const spec={exe,sha256:TUNNEL_CLIENT_SHA256,cwd:projectRoot,args,env:{SystemRoot:systemRoot,WINDIR:systemRoot,TEMP:runtime,TMP:runtime,CONTROL_PLANE_API_KEY:secret}};
