@@ -40,7 +40,9 @@ export async function createOAuthTokenVerifier(raw: GatewayOAuthConfiguration, s
           body:new URLSearchParams({token,token_type_hint:'access_token'}).toString()}, transport);
         const audiences = typeof claims.aud === 'string' ? [claims.aud] : claims.aud;
         const scopes = typeof claims.scope === 'string' && claims.scope.length <= 4096 ? claims.scope.split(' ').filter(Boolean) : [];
-        if (claims.active !== true || claims.iss !== config.issuer || claims.token_type !== 'Bearer'
+        // Some RFC7662 providers identify the credential class as access_token.
+        // Never accept refresh/id tokens, even when their other claims match.
+        if (claims.active !== true || claims.iss !== config.issuer || (claims.token_type !== 'Bearer' && claims.token_type !== 'access_token')
           || !Array.isArray(audiences) || audiences.length > 16 || !audiences.every(a => typeof a === 'string') || !audiences.includes(config.resource)
           || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 256
           || typeof claims.exp !== 'number' || !Number.isSafeInteger(claims.exp) || claims.exp * 1000 <= requirements.now
