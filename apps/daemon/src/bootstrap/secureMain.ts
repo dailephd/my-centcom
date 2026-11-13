@@ -402,7 +402,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     if (gatewayConfig) {
       const config = gatewayConfig;
       const gatewayCatalog = 'registry' in config && config.registry ? createGatewayCatalog(config.registry, config.reviews ?? []) : undefined;
-      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: 'allowedOrigins' in config ? config.allowedOrigins : undefined, resourceMetadata:config.resourceMetadata } });
+      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, diag, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: 'allowedOrigins' in config ? config.allowedOrigins : undefined, resourceMetadata:config.resourceMetadata } });
       await gatewayApp.listen({ host: '127.0.0.1', port: gatewayPort });
       const address = gatewayApp.server.address();
       if (!address || typeof address !== 'object') throw new SecureStartupError('LISTEN_FAILED');

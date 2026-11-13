@@ -5,6 +5,12 @@ import { createGatewayServer, GatewayRpcSchema, GATEWAY_PROTOCOLS, type GatewayD
 /** Registered ONLY on the dedicated listener; no browser/operator routes. */
 export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDependencies): void {
   const gateway = createGatewayServer(deps);
+  app.addHook('onResponse',async(req,reply)=>{
+    const body=req.body as {method?:unknown}|undefined;
+    const known=['initialize','notifications/initialized','tools/list','tools/call','ping'];
+    const kind=typeof body?.method==='string'&&known.includes(body.method)?body.method:'other';
+    deps.diag?.info('DAEMON','mcp.http','MCP_HTTP_RESPONSE',{outcome:reply.statusCode<400?'OK':'REFUSED',meta:{kind,status:reply.statusCode,hasSession:typeof req.headers['mcp-session-id']==='string',hasProtocol:typeof req.headers['mcp-protocol-version']==='string',authPresent:typeof req.headers.authorization==='string'}});
+  });
   const metadata = deps.resourceMetadata ? GatewayResourceMetadataSchema.parse(deps.resourceMetadata) : undefined;
   const metadataPaths = ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'];
   const challenge = () => {

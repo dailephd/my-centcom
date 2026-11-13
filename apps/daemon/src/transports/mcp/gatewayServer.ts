@@ -6,6 +6,7 @@ import type { RemotePrincipalContext, RemoteTokenVerifier } from '../../projects
 import type { GatewayCatalog } from '../../plugins/registry/gatewayCatalog.js';
 import type { SqliteLedger } from '../../storage/sqliteLedger.js';
 import type { GatewayResourceMetadata } from '@my-centcom/contracts';
+import type { DiagnosticLog } from '../../storage/diagnosticLog.js';
 
 export const GATEWAY_PROTOCOLS = ['2025-11-25', '2025-06-18'] as const;
 export interface GatewayDependencies {
@@ -16,6 +17,7 @@ export interface GatewayDependencies {
   now?: () => number;
   allowedOrigins?: readonly string[];
   resourceMetadata?: GatewayResourceMetadata;
+  diag?: Pick<DiagnosticLog,'info'|'warn'>;
 }
 export const GatewayRpcSchema = z.strictObject({ jsonrpc: z.literal('2.0'), id: z.union([z.string().min(1).max(128), z.number().int().safe()]).optional(), method: z.string().min(1).max(128), params: z.unknown().optional() });
 const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: z.strictObject({ roots: z.strictObject({ listChanged: z.boolean().optional() }).optional(), sampling: z.strictObject({}).optional(), elicitation: z.strictObject({ form: z.strictObject({}).optional(), url: z.strictObject({}).optional() }).optional() }), clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }) });
@@ -32,7 +34,8 @@ export function createGatewayServer(deps: GatewayDependencies) {
   const now = deps.now ?? Date.now;
   type Session = { principalId: string; epoch: number; expiresAt: number; protocol: string; initialized: boolean };
   const sessions = new Map<string, Session>();
-  const tools = Object.keys(GatewayInputs).map(name => ({ name, description: name === 'catalog' ? 'Read approved registered tool metadata. Registration does not enable execution.' : name === 'read_documentation' ? 'Read approved version-associated documentation as untrusted data.' : 'Unavailable in this gateway phase. Invocation is refused.', inputSchema: z.toJSONSchema(GatewayInputs[name as GatewayOperation]), outputSchema: z.toJSONSchema(GatewayOutputs[name as GatewayOperation]), ...(deps.resourceMetadata?{securitySchemes:[{type:'oauth2',scopes:[name==='read_documentation'?'centcom:read_documentation':'centcom:catalog']}]}:{}), annotations: { readOnlyHint: !['run_action','cancel_run'].includes(name), destructiveHint: ['run_action','cancel_run'].includes(name), idempotentHint: true, openWorldHint: false } }));
+  // MCP requires an object root even when the contract is a union of object results.
+  const tools = Object.keys(GatewayInputs).map(name => ({ name, description: name === 'catalog' ? 'Read approved registered tool metadata. Registration does not enable execution.' : name === 'read_documentation' ? 'Read approved version-associated documentation as untrusted data.' : 'Unavailable in this gateway phase. Invocation is refused.', inputSchema: z.toJSONSchema(GatewayInputs[name as GatewayOperation]), outputSchema: { ...z.toJSONSchema(GatewayOutputs[name as GatewayOperation]), type: 'object' as const }, ...(deps.resourceMetadata?{securitySchemes:[{type:'oauth2',scopes:[name==='read_documentation'?'centcom:read_documentation':'centcom:catalog']}]}:{}), annotations: { readOnlyHint: !['run_action','cancel_run'].includes(name), destructiveHint: ['run_action','cancel_run'].includes(name), idempotentHint: true, openWorldHint: false } }));
   async function authenticate(bearer: string | undefined) { return deps.authority.authenticateRemote(deps.verifier, bearer); }
   async function invoke(name: GatewayOperation, raw: unknown, principal: RemotePrincipalContext, bearer: string) {
     const parsed = GatewayInputs[name].safeParse(raw);
@@ -86,7 +89,12 @@ export function createGatewayServer(deps: GatewayDependencies) {
   return { authenticate, tools,
     initialize(params: unknown, p: RemotePrincipalContext) {
       const input = initSchema.safeParse(params);
-      if (!input.success) return undefined;
+      if (!input.success) {
+        const fields=new Set(['protocolVersion','capabilities','clientInfo','name','version','roots','sampling','elicitation','form','url','listChanged']);
+        const reason=input.error.issues.slice(0,4).map(i=>`${i.code} ${i.path.slice(0,2).map(p=>fields.has(String(p))?String(p):'other').join(' ')}`).join('; ');
+        deps.diag?.warn('DAEMON','mcp.initialize','MCP_INITIALIZE_REFUSED',{outcome:'REFUSED',meta:{reason}});
+        return undefined;
+      }
       for (const [id,s] of sessions) if (s.expiresAt <= now()) sessions.delete(id);
       if (sessions.size >= 128) return undefined;
       const protocol = GATEWAY_PROTOCOLS.find(v => v === input.data.protocolVersion) ?? GATEWAY_PROTOCOLS[0];
