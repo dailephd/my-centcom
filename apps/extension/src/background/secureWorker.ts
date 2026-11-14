@@ -248,7 +248,11 @@ function parseMessage(raw: unknown): ParseOutcome {
   const expected = EXPECTED_KEYS[type as PanelMessage['type']];
   const issues: FieldIssue[] = [];
   const add = (field: string, reason: FieldReason | undefined): void => { if (reason !== undefined) issues.push({ field, reason }); };
-  for (const k of expected) if (!(type === 'TRUSTED_CONSENT' && (k === 'challenge' || k === 'warningVersion')) && !Object.prototype.hasOwnProperty.call(raw, k)) add(k, 'MISSING');
+  for (const k of expected) {
+    const optional = (type === 'TRUSTED_CONSENT' && (k === 'challenge' || k === 'warningVersion')) ||
+      (type === 'CONNECTED_TOOLS' && k === 'toolId' && (raw.action === 'list' || raw.action === 'discover'));
+    if (!optional && !Object.prototype.hasOwnProperty.call(raw, k)) add(k, 'MISSING');
+  }
   for (const k of Object.keys(raw)) if (!expected.includes(k)) add(k, 'UNEXPECTED_FIELD');
   const bad = (): ParseOutcome => ({ code: 'INVALID_FIELD', fields: sanitizeFieldIssues(issues) });
   if (issues.length > 0) return bad();
@@ -338,6 +342,7 @@ function parseMessage(raw: unknown): ParseOutcome {
       const r=InstalledCliReviewRequestSchema.safeParse(raw.review);if(!r.success||typeof raw.userActivation!=='boolean')return bad();return {m:{type,review:r.data,userActivation:raw.userActivation}};
     }
     case 'CONNECTED_TOOLS': {
+      if (raw.toolId === undefined && raw.action !== 'list' && raw.action !== 'discover') { add('toolId', 'MISSING'); return bad(); }
       if(!['discover','list','review','disable','revoke','enable'].includes(String(raw.action)) || typeof raw.userActivation!=='boolean' || (raw.toolId!==undefined && (typeof raw.toolId!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(raw.toolId))))return bad();
       return {m:{type,action:raw.action as 'discover'|'list'|'review'|'disable'|'revoke'|'enable',toolId:raw.toolId as string|undefined,userActivation:raw.userActivation}};
     }

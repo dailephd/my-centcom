@@ -87,6 +87,44 @@ async function pairedWorker() {
 }
 const exportText = async (w) => { const r = await w.send({ type: 'GET_DIAGNOSTICS' }); assert.equal(r.ok, true); return r.text; };
 
+describe('SW-112 Connected Tools crosses Chrome JSON messaging through the real worker', () => {
+  it('list and discover omit optional toolId on the wire and reach the exact backend route', async () => {
+    const w = await pairedWorker();
+    for (const action of ['list', 'discover']) {
+      // Chrome messaging drops undefined object fields; direct panel/backend stubs hid this boundary.
+      const wire = JSON.parse(JSON.stringify({ type: 'CONNECTED_TOOLS', action, toolId: undefined, userActivation: action !== 'list' }));
+      assert.equal(Object.hasOwn(wire, 'toolId'), false);
+      w.state.queue.push(jsonResponse(200, { schemaVersion: 1, tools: [] }, `${ENDPOINT}/v1/connected-tools`));
+      const reply = await w.send(wire);
+      assert.equal(reply.ok, true, JSON.stringify(reply));
+      assert.equal(reply.type, 'CONNECTED_TOOLS');
+      const request = w.state.calls.at(-1);
+      assert.equal(request.url, `${ENDPOINT}/v1/connected-tools`);
+      assert.deepEqual(JSON.parse(request.init.body), { schemaVersion: 1, action });
+    }
+    assert.equal(w.state.calls.length, 2);
+  });
+
+  it('mutations still require a tool ID, user activation and the exact panel sender; unknown fields refuse', async () => {
+    const w = await pairedWorker();
+    for (const action of ['review', 'disable', 'revoke', 'enable']) {
+      for (const input of [{ type: 'CONNECTED_TOOLS', action, userActivation: true }, { type: 'CONNECTED_TOOLS', action, toolId: undefined, userActivation: true }]) {
+        const reply = await w.send(input);
+        assert.equal(reply.code, 'INVALID_FIELD');
+        assert.deepEqual(reply.diag.fields, [{ field: 'toolId', reason: 'MISSING' }]);
+      }
+    }
+    const mutation = { type: 'CONNECTED_TOOLS', action: 'review', toolId: 'plugin.my-dev-kit', userActivation: true };
+    assert.equal((await w.send({ ...mutation, userActivation: false })).code, 'NO_USER_ACTION');
+    assert.equal((await w.send(mutation, { ...goodSender, id: 'a'.repeat(32) })).code, 'SENDER_DENIED');
+    assert.equal((await w.send({ type: 'CONNECTED_TOOLS', action: 'list', userActivation: false, executable: 'forbidden' })).code, 'INVALID_FIELD');
+    assert.equal(w.state.calls.length, 0, 'refusals occur before any HTTP request');
+    w.state.queue.push(jsonResponse(200, { schemaVersion: 1, tools: [] }, `${ENDPOINT}/v1/connected-tools`));
+    assert.equal((await w.send(JSON.parse(JSON.stringify(mutation)))).ok, true);
+    assert.deepEqual(JSON.parse(w.state.calls[0].init.body), { schemaVersion: 1, action: 'review', toolId: 'plugin.my-dev-kit' });
+  });
+});
+
 describe('SW-062 A1: the live "FAILED INVALID_REQUEST" is now field-level (REPRODUCED with controlled inputs)', () => {
   // The daemon never answers INVALID_REQUEST (it uses VALIDATION_FAILED); before SW-062 the ONLY producer was the worker's message parser, which
   // collapsed every field defect into one label. These are the controlled inputs that reproduced it.
