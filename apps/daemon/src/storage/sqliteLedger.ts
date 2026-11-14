@@ -9,7 +9,20 @@ import { InstalledCliRegistrationSchema, type InstalledCliRegistration } from '@
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 18;
+export const LEDGER_SCHEMA_VERSION = 19;
+/** Expand only the immutable audit operation domain; preserve every historical receipt. */
+export const MIGRATION_V19_SQL = `
+CREATE TABLE gateway_audit_v19 (
+ sequence INTEGER PRIMARY KEY, principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+ operation TEXT NOT NULL CHECK(operation IN ('catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run','check_read_access')),
+ decision TEXT NOT NULL CHECK(decision IN ('ALLOW','DENY')), content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64), occurred_at TEXT NOT NULL
+);
+INSERT INTO gateway_audit_v19 SELECT sequence,principal_id,operation,decision,content_sha256,occurred_at FROM gateway_audit;
+DROP TABLE gateway_audit;
+ALTER TABLE gateway_audit_v19 RENAME TO gateway_audit;
+CREATE TRIGGER gateway_audit_immutable BEFORE UPDATE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+CREATE TRIGGER gateway_audit_no_delete BEFORE DELETE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+`;
 export const MIGRATION_V18_SQL = `CREATE TABLE command_center_preferences (
  principal_id TEXT PRIMARY KEY REFERENCES principals(principal_id),
  project_id TEXT NOT NULL REFERENCES projects(project_id));`;
@@ -838,6 +851,7 @@ export class SqliteLedger {
           if (from < 16) this.db.exec(MIGRATION_V16_SQL);
           if (from < 17) this.db.exec(MIGRATION_V17_SQL);
           if (from < 18) this.db.exec(MIGRATION_V18_SQL);
+          if (from < 19) this.db.exec(MIGRATION_V19_SQL);
           if (this.db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('LEDGER_FOREIGN_KEY_CHECK');
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });

@@ -71,7 +71,7 @@ test('schema15 migrates populated v14 evidence verbatim, keeps immutable events 
   const telemetry=new ExecutionTelemetry(ledger);const h=telemetry.begin({subjectKind:'TUNNEL',runId:'service.tunnel.fixture',driver:'tunnel-client',outputProfile:null,pluginId:'infrastructure.tunnel',operationId:'transport',executableSha256:'a'.repeat(64),manifestFingerprint:'a'.repeat(64),config:{},prompt:''});h.stage('TUNNEL_TEST');
   assert.throws(()=>telemetry.begin({runId:'run.missing',driver:'driver',outputProfile:null,pluginId:'plugin.fixture',operationId:'op.read',executableSha256:'a'.repeat(64),manifestFingerprint:'a'.repeat(64),config:{},prompt:''}));
  }finally{ledger.close();}
- raw=new DatabaseSync(file);assert.equal(raw.prepare('PRAGMA user_version').get().user_version,18);assert.equal(raw.prepare('PRAGMA foreign_key_check').all().length,0);assert.equal(raw.prepare('SELECT count(*) n FROM run_intents').get().n,1);assert.throws(()=>raw.exec("UPDATE execution_evidence_events SET data='tamper'"),/APPEND_ONLY/);raw.close();
+ raw=new DatabaseSync(file);assert.equal(raw.prepare('PRAGMA user_version').get().user_version,19);assert.equal(raw.prepare('PRAGMA foreign_key_check').all().length,0);assert.equal(raw.prepare('SELECT count(*) n FROM run_intents').get().n,1);assert.throws(()=>raw.exec("UPDATE execution_evidence_events SET data='tamper'"),/APPEND_ONLY/);raw.close();
 });
 
 test('tunnel lifecycle refuses browser port and missing configuration before any process launch',async()=>{

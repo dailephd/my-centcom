@@ -4,6 +4,10 @@ import {RemoteCliExecution} from '../../apps/daemon/dist/runs/remoteCliExecution
 import {createGatewayServer} from '../../apps/daemon/dist/transports/mcp/gatewayServer.js';
 import {GatewayInputs} from '../../packages/contracts/dist/gateway.js';
 import {createDaemonApp} from '../../apps/daemon/dist/bootstrap/app.js';
+import {SqliteLedger} from '../../apps/daemon/dist/storage/sqliteLedger.js';
+import {DatabaseSync} from 'node:sqlite';
+import {randomUUID} from 'node:crypto';
+import {resolve} from 'node:path';
 
 const input={schemaVersion:1,project_id:'project.fixture',tool_id:'plugin.fixture',operation_id:'op.read'};
 function fixture(){
@@ -43,4 +47,22 @@ test('real HTTP MCP boundary challenges missing READ scope and returns typed loc
  const local=(await post('tools/call',{name:'check_read_access',arguments:input})).json().result;
  assert.equal(local.isError,false);assert.equal(local.structuredContent.data.category,'CONSENT');assert.equal(local._meta,undefined);
  }finally{await app.close();}
+});
+
+test('v18 audit migration preserves receipts and immutability; real SQLite accepts preflight audit without a run',async()=>{
+ const path=resolve('.switchyard-dev/cache','sw114-audit-'+randomUUID()+'.db');
+ let ledger=new SqliteLedger(path);const principal=ledger.remotePrincipal('https://issuer.test','audit-fixture',0);ledger.appendGatewayAudit(principal.principalId,'catalog','ALLOW','a'.repeat(64),'2026-11-14T00:00:00.000Z');ledger.close();
+ let raw=new DatabaseSync(path);
+ const receipt=raw.prepare('SELECT * FROM gateway_audit').all();
+ raw.exec("DROP TABLE gateway_audit;CREATE TABLE gateway_audit(sequence INTEGER PRIMARY KEY,principal_id TEXT NOT NULL REFERENCES principals(principal_id),operation TEXT NOT NULL CHECK(operation IN ('catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run')),decision TEXT NOT NULL CHECK(decision IN ('ALLOW','DENY')),content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64),occurred_at TEXT NOT NULL);CREATE TRIGGER gateway_audit_immutable BEFORE UPDATE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;CREATE TRIGGER gateway_audit_no_delete BEFORE DELETE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;PRAGMA user_version=18;");
+ const old=receipt[0];raw.prepare('INSERT INTO gateway_audit VALUES(?,?,?,?,?,?)').run(old.sequence,old.principal_id,old.operation,old.decision,old.content_sha256,old.occurred_at);
+ assert.throws(()=>raw.prepare('INSERT INTO gateway_audit VALUES(2,?,?,?,?,?)').run(principal.principalId,'check_read_access','DENY','b'.repeat(64),'2026-11-14T00:00:01.000Z'),/CHECK/);raw.close();
+ ledger=new SqliteLedger(path);const f=fixture();f.p.principalId=principal.principalId;
+ try{
+ const server=createGatewayServer({ledger,authority:{authenticateRemote:async()=>f.p,readAccessDisclosureDeadline:()=>f.time+100000},execution:f.remote,now:()=>f.time});
+ const result=(await server.handle('tools/call',{name:'check_read_access',arguments:input},f.p,'fixture')).result;
+ assert.equal(result.isError,false);assert.equal(result.structuredContent.data.ready,true);
+ raw=new DatabaseSync(path);assert.equal(raw.prepare('PRAGMA user_version').get().user_version,19);assert.deepEqual(raw.prepare('SELECT * FROM gateway_audit WHERE sequence=1').all(),receipt);assert.equal(raw.prepare("SELECT count(*) n FROM gateway_audit WHERE operation='check_read_access'").get().n,1);assert.equal(raw.prepare('SELECT count(*) n FROM run_intents').get().n,0);assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
+ assert.throws(()=>raw.exec("UPDATE gateway_audit SET decision='DENY'"),/AUDIT_IMMUTABLE/);assert.throws(()=>raw.exec('DELETE FROM gateway_audit'),/AUDIT_IMMUTABLE/);raw.close();
+ }finally{ledger.close();}
 });

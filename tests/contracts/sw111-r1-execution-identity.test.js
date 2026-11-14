@@ -41,7 +41,7 @@ test('RSP-003 v16 populated history migrates without relabeling identities or we
  db.exec("INSERT INTO run_outcomes(run_id,process_outcome,process_launched,exit_code,tree_terminated,child_token_verified,validation_status,cancellation_racing,recorded_at) VALUES('run.old','EXITED',1,0,1,1,'NOT_VERIFIED',0,'2026-01-01T00:00:00.000Z')");
  db.exec('PRAGMA user_version=16');db.close();
  const migrated=new store.SqliteLedger(path);assert.equal(migrated.getRunEvidence('run.old').launch.executionIdentity,'RESTRICTED_LOW_INTEGRITY');assert.equal(migrated.getRunEvidence('run.old').launch.executionProfile,'RESTRICTED_CLI');assert.equal(migrated.getRunEvidence('run.old').launch.consentBindingJson,undefined);assert.equal(migrated.getRunEvidence('run.old').outcome.observedExecutionIdentity,'RESTRICTED_LOW_INTEGRITY');assert.equal(migrated.getRunEvidence('run.old').outcome.callerTokenVerified,false);assert.equal(migrated.getRunEvidence('run.old').outcome.outputValidated,undefined);migrated.close();
- const raw=new DatabaseSync(path);assert.equal(raw.prepare('PRAGMA user_version').get().user_version,18);assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
+ const raw=new DatabaseSync(path);assert.equal(raw.prepare('PRAGMA user_version').get().user_version,19);assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.throws(()=>raw.prepare("UPDATE run_launches SET execution_identity='CALLER_TOKEN' WHERE run_id='run.old'").run(),/CHECK/);raw.close();
 });
 test('RSP-004 generated output junctions/hardlinks and source aliases refuse without ACL changes',()=>{
