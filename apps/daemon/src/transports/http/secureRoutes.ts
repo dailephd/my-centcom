@@ -4,6 +4,7 @@ import type { InstalledCliRegistrations } from '../../plugins/registry/installed
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   InstalledCliReviewRequestSchema,
+  CommandCenterRequestSchema,
   PairCompleteRequestV1Schema,
   ApproveRunRequestV1Schema,
   CancelPendingRunRequestV1Schema,
@@ -161,7 +162,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
 
   app.get('/health', async (_req, reply) => reply.header('cache-control', 'no-store').send({ status: 'ok' }));
 
-  const preflightPaths = ['/v1/connected-tools/trusted', '/v1/connected-tools', '/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
+  const preflightPaths = ['/v1/connected-tools/center', '/v1/connected-tools/trusted', '/v1/connected-tools', '/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
   for (const path of preflightPaths) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
@@ -177,6 +178,14 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
         .send();
     });
   }
+
+  app.post('/v1/connected-tools/center',async(req,reply)=>{
+    const principal=authenticate(req,reply);if(!principal)return reply;
+    const input=CommandCenterRequestSchema.safeParse(req.body);if(!input.success)return validationFail(reply,input.error);
+    if(!deps.remoteCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');
+    try{return reply.header('cache-control','no-store').send(await deps.remoteCli.commandCenter(principal.principalId,input.data));}
+    catch{return fail(reply,409,'REGISTRATION_REFUSED');}
+  });
 
   app.post('/v1/connected-tools/trusted',async(req,reply)=>{
     const principal=authenticate(req,reply);if(!principal)return reply;

@@ -14,6 +14,7 @@ export function createGenericFiniteCommandDriver(o:{
   readArguments:(runId:string)=>unknown;verifyCode:()=>Promise<boolean>;authorize:(runId:string,operationId:string)=>boolean;
   revalidateCodeAtLaunch:(runId:string,operationId:string,args:Record<string,string|number|boolean|null>)=>boolean;
   assertEvidenceWritable:()=>void;
+  environment?:Readonly<Record<string,string>>;
   /** Trusted narrowing of reviewed argv, e.g. a qualified language selector. Never received over MCP. */
   argvSuffix?:Readonly<Record<string,readonly string[]>>;
   beforeEffects?: (runId:string,operationId:string,args:Record<string,string|number|boolean|null>)=>unknown;
@@ -59,15 +60,26 @@ export function createGenericFiniteCommandDriver(o:{
       if(stream==='stdout'){const lines=Buffer.from(bytes).toString('utf8').split('\n');sink.chunk(stream,Buffer.from(lines.map((line,i)=>line.length||i<lines.length-1?'[CLI_OUTPUT_REDACTED]':'').join('\n')));}
       else sink.chunk(stream,bytes);
     }};
-    const host=createBoundedProcessHost({approvedProjectRoot:o.projectRoot,approvedExecutablePath:current.record.executable.canonicalPath,approvedExecutableSha256:plan.exeSha,supervisor:o.supervisor,observer:evidence,beforeLaunch:()=>{o.assertEvidenceWritable();return o.revalidateCodeAtLaunch(inv.runId,inv.operationId,input)&&o.authorize(inv.runId,inv.operationId);},limits:{timeoutMs:plan.timeoutMs,maxStdoutBytes:plan.maxOutputBytes,maxStderrBytes:16384}});
+    const host=createBoundedProcessHost({approvedProjectRoot:o.projectRoot,approvedExecutablePath:current.record.executable.canonicalPath,approvedExecutableSha256:plan.exeSha,supervisor:o.supervisor,observer:evidence,reviewedEnvironment:o.environment,beforeLaunch:()=>{o.assertEvidenceWritable();return o.revalidateCodeAtLaunch(inv.runId,inv.operationId,input)&&o.authorize(inv.runId,inv.operationId);},limits:{timeoutMs:plan.timeoutMs,maxStdoutBytes:plan.maxOutputBytes,maxStderrBytes:16384}});
     hosts.set(inv.runId,host);
     let observed:ProcessHostResult|undefined;
-    const promise=host.run({runId:inv.runId,executablePath:current.record.executable.canonicalPath,args:plan.args,cwd:o.projectRoot,environment:{SystemRoot:process.env.SystemRoot??'C:\\Windows',TEMP:o.childTempDirectory,TMP:o.childTempDirectory}}).then((result):DriverOutcomePort=>{
+    const environment={SystemRoot:process.env.SystemRoot??'C:\\Windows',TEMP:o.childTempDirectory,TMP:o.childTempDirectory};
+    if(Object.keys(o.environment??{}).some(k=>/^(PATH|PATHEXT|COMSPEC|SYSTEMROOT|TEMP|TMP|NODE_OPTIONS|LD_.*|.*DLL.*)$/i.test(k)))throw new Error('GENERIC_ENVIRONMENT_REFUSED');
+    const promise=host.run({runId:inv.runId,executablePath:current.record.executable.canonicalPath,args:plan.args,cwd:o.projectRoot,environment}).then((result):DriverOutcomePort=>{
       observed=result;
       let output=result.stdoutUtf8;const processOutcome=result.outcome;let metadata:Record<string,unknown>={},outputValidated=false,effectsUncertain=false;
       try{
         if(output.includes('\ufffd')||output.includes('\0')||Buffer.byteLength(output)>plan.maxOutputBytes||result.stdoutTruncated||output.split('\n').length>(manifest.operations[inv.operationId].outputBounds.maxLineCount??2000))throw new Error();
-        if(result.outcome==='EXITED'&&result.exitCode===0){const parsed:unknown=JSON.parse(output);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();outputValidated=true;}
+        if(result.outcome==='EXITED'&&result.exitCode===0){
+          if(manifest.operations[inv.operationId].outputSchema?.type==='string'){
+            if(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(output))throw new Error();
+            const schema=manifest.operations[inv.operationId].outputSchema!;
+            if(output.length>Number(schema.maxLength??16384)||(schema.pattern&&(typeof schema.pattern!=='string'||schema.pattern.length>1024||!new RegExp(schema.pattern).test(output))))throw new Error();
+            output=JSON.stringify({text:output,format:'bounded-text-v1',untrustedOutput:true});
+            if(Buffer.byteLength(output)>plan.maxOutputBytes)throw new Error();
+          }else{const parsed:unknown=JSON.parse(output);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();}
+          outputValidated=true;
+        }
       }catch{output='';outputValidated=false;}
       try{metadata=o.afterEffects?.(inv.runId,inv.operationId,before,result)??{};}
       catch{effectsUncertain=true;output='';outputValidated=false;}

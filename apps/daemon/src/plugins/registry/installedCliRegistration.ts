@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { InstalledCliRegistrationSchema, type InstalledCliRegistration, PluginManifestV1Schema, type PluginManifestV1 } from '@my-centcom/contracts';
 import type { SqliteLedger } from '../../storage/sqliteLedger.js';
 import { createVerifiedCapabilityRegistry, type VerifiedCapabilityRegistry } from './verifiedCapabilityRegistry.js';
 import type { GatewayRegistrationReview } from './gatewayCatalog.js';
-import {inspectInstalledDependencies,INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES} from './installedCliQualification.js';
+import {inspectInstalledDependencies,inspectRegisteredDependencies,verifyReviewedProject,INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES} from './installedCliQualification.js';
 
 const digest=(b:string|Buffer)=>createHash('sha256').update(b).digest('hex');
 const refuse=():never=>{throw new Error('INSTALLED_CLI_REFUSED');};
@@ -59,13 +59,20 @@ export class InstalledCliRegistrations {
   private stale=new Set<string>();
   constructor(private ledger:SqliteLedger,registry=createVerifiedCapabilityRegistry(),private projectRoot?:string){this.registry=registry;}
   async recover(){for(const r of this.ledger.installedCliRegistrations()){
-    try{if(packageIdentity(r.packageRoot)!==r.packageDigest||r.installedVersion!=='1.15.0'||r.toolId!=='plugin.my-dev-kit'||JSON.stringify(reviewedManifest(r.packageRoot,r.executablePath,r.installedVersion))!==r.manifestJson)throw new Error();
+    try{if(r.reviewedPolicy){if(inspectRegisteredDependencies(r).digest!==r.packageDigest)throw new Error();if(!verifyReviewedProject(r,this.ledger.getProjectRoot(r.projectId)??''))throw new Error();}else if(packageIdentity(r.packageRoot)!==r.packageDigest||r.installedVersion!=='1.15.0'||r.toolId!=='plugin.my-dev-kit'||JSON.stringify(reviewedManifest(r.packageRoot,r.executablePath,r.installedVersion))!==r.manifestJson)throw new Error();
       const p=await this.registry.register({manifestJson:r.manifestJson,executablePath:r.executablePath,codeInputPaths:r.codeInputPaths});
       if(p.manifestFingerprint!==r.manifestFingerprint||p.executable.sha256!==r.executableSha256||p.executable.fileId!==r.executableFileId||p.codeInputsSha256!==r.codeInputsDigest)throw new Error();
     }catch{this.stale.add(r.toolId);}
   }}
   async discoverSelected(principalId:string){
     if(!this.projectRoot)refuse();
+    const policyFile=join(this.projectRoot!,'.switchyard-dev','qualification','installed-cli-registrations.json');
+    if(existsSync(policyFile)){
+      const records:unknown=JSON.parse(file(policyFile,524288).toString('utf8'));if(!Array.isArray(records)||records.length>16)return refuse();
+      for(const input of records){const r=InstalledCliRegistrationSchema.parse(input);if(r.ownerPrincipalId!==principalId||!this.ledger.getProjectRoot(r.projectId))continue;if(!this.ledger.installedCliRegistrations().some(v=>v.toolId===r.toolId))await this.registerReviewed(r);}
+      return;
+    }
+    if(this.ledger.installedCliRegistrations().some(r=>r.toolId==='plugin.my-dev-kit'&&r.ownerPrincipalId===principalId))return;
     const project=this.ledger.listActiveGrants(principalId,new Date().toISOString()).find(g=>this.ledger.getProjectRoot(g.projectId)?.toLowerCase()===this.projectRoot!.toLowerCase());
     if(!project)return refuse();
     return this.discover({packageRoot:join(this.projectRoot!,'.my-dev-kit-workflow','tools','full','mdk-1.15.0-orch-1.7.0','node_modules','@dailephd','my-dev-kit'),executablePath:process.execPath,projectId:project.projectId,ownerPrincipalId:principalId});
@@ -100,13 +107,27 @@ export class InstalledCliRegistrations {
     const record=InstalledCliRegistrationSchema.parse({...input,packageRoot:root,schemaVersion:1,toolId:manifest.id,installedVersion:pkg.version,manifestJson,manifestFingerprint:p.manifestFingerprint,executableSha256:p.executable.sha256,executableFileId:p.executable.fileId,codeInputsDigest:p.codeInputsSha256,codeInputPaths,packageDigest:closure,state:'REGISTERED',qualification:'NOT_VERIFIED',enabled:false,documentation,createdAt:capturedAt});
     this.ledger.insertInstalledCliRegistration(record);return record;
   }
+  /** Trusted administrator entry point. Browser/model callers cannot supply this policy. */
+  async registerReviewed(input:unknown){
+    const r=InstalledCliRegistrationSchema.parse(input),manifest=PluginManifestV1Schema.parse(JSON.parse(r.manifestJson));
+    if(!r.reviewedPolicy||r.state!=='REGISTERED'||r.enabled||r.qualification!=='NOT_VERIFIED'||manifest.id!==r.toolId||manifest.version!==r.installedVersion||manifest.kind!=='command'||Object.values(manifest.operations).some(o=>o.effectClass!=='read'||o.outputSchema?.type!=='string')||!this.ledger.principalIsEnabled(r.ownerPrincipalId))refuse();
+    const root=this.ledger.getProjectRoot(r.projectId);if(!root||!verifyReviewedProject(r,root))refuse();
+    const deps=inspectRegisteredDependencies(r);if(deps.digest!==r.packageDigest||r.documentation.some(d=>d.sourceVersion!==r.installedVersion||digest(d.text)!==d.sha256))refuse();
+    const pinned=await this.registry.register({manifestJson:r.manifestJson,executablePath:r.executablePath,codeInputPaths:r.codeInputPaths});
+    if(pinned.manifestFingerprint!==r.manifestFingerprint||pinned.executable.sha256!==r.executableSha256||pinned.executable.fileId!==r.executableFileId||pinned.codeInputsSha256!==r.codeInputsDigest)refuse();
+    this.ledger.insertInstalledCliRegistration(r);return r;
+  }
+  async documentation(principalId:string,toolId:string,section:string){
+    const s=await this.inspect(toolId);if(!s||s.identity!=='VERIFIED'||s.record.ownerPrincipalId!==principalId||s.record.state==='REVOKED')return refuse();
+    const d=s.record.documentation.find(d=>d.section===section);if(!d)return refuse();return d;
+  }
   async inspect(toolId:string){
     const record=this.ledger.installedCliRegistrations().find(r=>r.toolId===toolId);if(!record)return undefined;
-    let identity='VERIFIED';try{const pinned=this.registry.get(toolId);if(!pinned||pinned.manifestFingerprint!==record.manifestFingerprint||pinned.version!==record.installedVersion||pinned.executable.sha256!==record.executableSha256||pinned.executable.fileId!==record.executableFileId||pinned.codeInputsSha256!==record.codeInputsDigest)throw new Error();if(record.documentation.some(d=>d.sourceVersion!==record.installedVersion||digest(d.text)!==d.sha256))throw new Error();if(this.stale.has(toolId)||packageIdentity(record.packageRoot)!==record.packageDigest||!(await this.registry.revalidate(toolId)).ok||(record.qualification==='QUALIFIED'&&inspectInstalledDependencies(record.packageRoot).digest!==record.dependencyDigest))identity='STALE';}catch{identity='STALE';}
+    let identity='VERIFIED';try{const pinned=this.registry.get(toolId);if(!pinned||pinned.manifestFingerprint!==record.manifestFingerprint||pinned.version!==record.installedVersion||pinned.executable.sha256!==record.executableSha256||pinned.executable.fileId!==record.executableFileId||pinned.codeInputsSha256!==record.codeInputsDigest)throw new Error();if(record.documentation.some(d=>d.sourceVersion!==record.installedVersion||digest(d.text)!==d.sha256))throw new Error();const dependencies=record.reviewedPolicy||record.qualification==='QUALIFIED'?inspectRegisteredDependencies(record):undefined;if(this.stale.has(toolId)||(!record.reviewedPolicy&&packageIdentity(record.packageRoot)!==record.packageDigest)||(record.reviewedPolicy&&dependencies?.digest!==record.packageDigest)||(record.reviewedPolicy&&!verifyReviewedProject(record,this.ledger.getProjectRoot(record.projectId)??''))||!(await this.registry.revalidate(toolId)).ok||(record.qualification==='QUALIFIED'&&dependencies?.digest!==record.dependencyDigest))identity='STALE';}catch{identity='STALE';}
     return {record,identity};
   }
   async reviews():Promise<GatewayRegistrationReview[]>{const result:GatewayRegistrationReview[]=[];
-    for(const r of this.ledger.installedCliRegistrations()){const s=await this.inspect(r.toolId);if(s?.identity==='VERIFIED'&&r.state==='REVIEWED')result.push({toolId:r.toolId,manifestFingerprint:r.manifestFingerprint,installedVersion:r.installedVersion,displayName:'my-dev-kit',documentation:r.documentation,...(r.qualification==='QUALIFIED'?{execution:{qualification:'QUALIFIED' as const,enabled:r.enabled,operations:r.qualifiedOperations??[]}}:{})});}return result;
+    for(const r of this.ledger.installedCliRegistrations()){const s=await this.inspect(r.toolId);if(s?.identity==='VERIFIED'&&r.state==='REVIEWED')result.push({toolId:r.toolId,manifestFingerprint:r.manifestFingerprint,installedVersion:r.installedVersion,displayName:JSON.parse(r.manifestJson).name,documentation:r.documentation,...(r.qualification==='QUALIFIED'?{execution:{qualification:'QUALIFIED' as const,enabled:r.enabled,operations:r.qualifiedOperations??[]}}:{})});}return result;
   }
   async list(principalId:string){const result=[];for(const r of this.ledger.installedCliRegistrations().filter(r=>r.ownerPrincipalId===principalId)){
     const s=await this.inspect(r.toolId);result.push({discovery:'DISCOVERED',authorization:'UNAUTHORIZED',execution:r.enabled?'CONSENT_AND_GRANT_REQUIRED':'CAPABILITY_UNAVAILABLE',toolId:r.toolId,projectId:r.projectId,installedVersion:r.installedVersion,state:r.state,identity:s?.identity,qualification:r.qualification,enabled:r.enabled,documentation:r.documentation.map(d=>d.section),refusal:s?.identity==='STALE'?'IDENTITY_CHANGED':r.qualification==='QUALIFIED'?'TRUSTED_CONSENT_REQUIRED':'B3_QUALIFICATION_REQUIRED',operations:this.registry.get(r.toolId)?.operations.map(o=>({operationId:o.operationId,effectClass:o.effectClass,qualification:r.qualifiedOperations?.includes(o.operationId as never)?'QUALIFIED':'NOT_VERIFIED'}))??[]});}return result;}
@@ -119,7 +140,8 @@ export class InstalledCliRegistrations {
   async qualifyFromLocalWitness(principalId:string,toolId:string){
     if(!this.projectRoot)return refuse();
     const current=await this.inspect(toolId);if(!current||current.record.ownerPrincipalId!==principalId||current.identity!=='VERIFIED')return refuse();
-    const bytes=file(join(this.projectRoot,'.switchyard-dev','qualification','sw111-r1-installed-cli.json'),32768),w=JSON.parse(bytes.toString('utf8'));
+    const bytes=file(join(this.projectRoot,'.switchyard-dev','qualification',current.record.reviewedPolicy?toolId+'.json':'sw111-r1-installed-cli.json'),32768),w=JSON.parse(bytes.toString('utf8'));
+    if(current.record.reviewedPolicy&&w.manifestFingerprint!==current.record.manifestFingerprint)return refuse();
     const operations=this.registry.get(toolId)!.operations.map(o=>o.operationId).sort();
     if(w.schemaVersion!==1||w.profile!=='TRUSTED_INSTALLED_CLI_CALLER'||w.observedIdentity!=='CALLER_TOKEN'||w.callerTokenVerified!==true||w.childTokenVerified!==false||w.protocol!=='OK'||w.treeTerminated!==true||w.sourceUnchanged!==true||w.verdict!=='PASS_NATIVE_QUALIFICATION'||w.toolId!==toolId||w.installedVersion!==current.record.installedVersion||w.executableSha256!==current.record.executableSha256||w.codeInputsDigest!==current.record.codeInputsDigest||w.packageDigest!==current.record.packageDigest||JSON.stringify(w.operations)!==JSON.stringify(operations)||!Array.isArray(w.productionFiles)||!w.productionFiles.length||w.productionFiles.length>32)return refuse();
     const required=INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES;
@@ -130,7 +152,7 @@ export class InstalledCliRegistrations {
   /** Trusted local qualification controller only, after native responsibility checks have passed. */
   async qualify(toolId:string,evidence:{sha256:string;dependencyDigest:string;operations:readonly string[]}) {
     const current=await this.inspect(toolId);if(!current||current.identity!=='VERIFIED'||current.record.state!=='REVIEWED')refuse();
-    const closure=inspectInstalledDependencies(current!.record.packageRoot),known=this.registry.get(toolId)!.operations.map(o=>o.operationId);
+    const closure=inspectRegisteredDependencies(current!.record),known=this.registry.get(toolId)!.operations.map(o=>o.operationId);
     if(closure.digest!==evidence.dependencyDigest||!evidence.operations.length||evidence.operations.some(op=>!known.includes(op)))refuse();
     const record=InstalledCliRegistrationSchema.parse({...current!.record,qualification:'QUALIFIED',executionProfile:'TRUSTED_INSTALLED_CLI_CALLER',qualifiedOperations:evidence.operations,dependencyDigest:closure.digest,dependencyFiles:closure.files,qualificationEvidence:evidence.sha256,enabled:false});
     this.ledger.updateInstalledCliRegistration(record);return record;

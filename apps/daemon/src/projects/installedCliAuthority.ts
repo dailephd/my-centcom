@@ -10,12 +10,14 @@ export const INSTALLED_CLI_WARNING_VERSION='trusted-installed-cli-caller-v1' as 
 export const INSTALLED_CLI_WARNING='NOT_ISOLATED: This reviewed CLI runs as your Windows user and inherits your ordinary filesystem and network privileges. Fixed commands and observed file hashes are not an OS filesystem sandbox. READ consent does not permit index writes; ACTION requires separate consent and one-time local approval.';
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 const key=(p:string,j:string,t:string,o:string)=>JSON.stringify([p,j,t,o]);
+type TrustedGrantInput={principalId:string;projectId:string;pluginId:string;operationId:string;effectClass:'read'|'write_project';expiresAt:string;warningVersion:string;outputDirectory:string};
 const denied=():never=>{throw new Error('TRUSTED_INSTALLED_CLI_DENIED');};
 
 /** C03 policy over existing exact grants, approval challenges and immutable audit chain. Chrome policy is unchanged. */
 export class InstalledCliAuthority {
   private leases=new Map<string,RemotePrincipalContext>();
   constructor(private ledger:SqliteLedger,private installed:InstalledCliRegistrations,private now:()=>number=Date.now){}
+  private principal(principalId:string){return this.ledger.getRemotePrincipal(principalId)??(this.ledger.principalIsEnabled(principalId)?{principalId,enabled:true,epoch:0}:undefined);}
   private definition(projectId:string,pluginId:string,operationId:string){
     const record=this.ledger.installedCliRegistrations().find(r=>r.toolId===pluginId),pinned=this.installed.registry.get(pluginId),operation=pinned?.operations.find(o=>o.operationId===operationId),root=this.ledger.getProjectRoot(projectId);
     if(!record||!pinned||!operation||!root||record.projectId!==projectId||record.state!=='REVIEWED'||!record.enabled||record.qualification!=='QUALIFIED'||record.executionProfile!=='TRUSTED_INSTALLED_CLI_CALLER'||!record.qualifiedOperations?.includes(operationId as never)||pinned.manifestFingerprint!==record.manifestFingerprint||!['read','write_project'].includes(operation.effectClass))return denied();
@@ -26,9 +28,17 @@ export class InstalledCliAuthority {
     const d=this.definition(projectId,pluginId,operationId);
     return TrustedInstalledCliScopeSchema.parse({schemaVersion:1,profile:'TRUSTED_INSTALLED_CLI_CALLER',executionIdentity:'CALLER_TOKEN',principalId,projectId,pluginId,operationId,effectClass:d.operation.effectClass,epoch,expiresAt,projectRootSha256:hash(d.root.toLowerCase()),outputRootSha256:hash(join(d.root,'.my-dev-kit').toLowerCase()),executableSha256:d.pinned.executable.sha256,codeInputsDigest:d.record.codeInputsDigest,dependencyDigest:d.record.dependencyDigest,manifestFingerprint:d.record.manifestFingerprint,qualificationEvidence:d.record.qualificationEvidence,warningVersion:INSTALLED_CLI_WARNING_VERSION});
   }
-  async grantTrusted(localPrincipalId:string,input:{principalId:string;projectId:string;pluginId:string;operationId:string;effectClass:'read'|'write_project';expiresAt:string;warningVersion:string;outputDirectory:string}){
-    const d=this.definition(input.projectId,input.pluginId,input.operationId),remote=this.ledger.getRemotePrincipal(input.principalId),checked=await this.installed.inspect(input.pluginId);
-    if(!this.ledger.principalIsEnabled(localPrincipalId)||d.record.ownerPrincipalId!==localPrincipalId||!remote?.enabled||checked?.identity!=='VERIFIED'||input.warningVersion!==INSTALLED_CLI_WARNING_VERSION||input.effectClass!==d.operation.effectClass||input.outputDirectory!==join(d.root,'.my-dev-kit')||Date.parse(input.expiresAt)<=this.now()||Date.parse(input.expiresAt)>this.now()+600000)return denied();
+  async grantTrusted(localPrincipalId:string,input:TrustedGrantInput){
+    if(!this.ledger.getRemotePrincipal(input.principalId))return denied();
+    return this.issueTrusted(localPrincipalId,input);
+  }
+  async grantLocalTrusted(localPrincipalId:string,input:TrustedGrantInput){
+    if(input.principalId!==localPrincipalId||this.ledger.getRemotePrincipal(localPrincipalId))return denied();
+    return this.issueTrusted(localPrincipalId,input);
+  }
+  private async issueTrusted(localPrincipalId:string,input:TrustedGrantInput){
+    const d=this.definition(input.projectId,input.pluginId,input.operationId),remote=this.principal(input.principalId),checked=await this.installed.inspect(input.pluginId);
+    if(!this.ledger.principalIsEnabled(localPrincipalId)||d.record.ownerPrincipalId!==localPrincipalId||!remote?.enabled||(!this.ledger.getRemotePrincipal(input.principalId)&&input.principalId!==localPrincipalId)||checked?.identity!=='VERIFIED'||input.warningVersion!==INSTALLED_CLI_WARNING_VERSION||input.effectClass!==d.operation.effectClass||input.outputDirectory!==join(d.root,'.my-dev-kit')||Date.parse(input.expiresAt)<=this.now()||Date.parse(input.expiresAt)>this.now()+600000)return denied();
     const scope=this.expected(input.principalId,input.projectId,input.pluginId,input.operationId,remote.epoch,input.expiresAt),scopeJson=JSON.stringify(scope),grantId='grant.'+randomBytes(18).toString('base64url');
     if(!this.ledger.verifyCodingChain().ok)return denied();
     // Audit first. A later INSERT failure leaves an unused review event, never an unaudited grant.
@@ -37,7 +47,7 @@ export class InstalledCliAuthority {
   }
   private stored(principalId:string,projectId:string,pluginId:string,operationId:string){
     try{
-      const p=this.ledger.getRemotePrincipal(principalId);if(!p?.enabled||!this.ledger.verifyCodingChain().ok)return undefined;
+      const p=this.principal(principalId);if(!p?.enabled||!this.ledger.verifyCodingChain().ok)return undefined;
       for(const g of this.ledger.findGrants(principalId,projectId,pluginId,operationId)){
         if(Date.parse(g.expiresAt)<=this.now()||!g.requiresConfirmation)continue;
         const raw=this.ledger.getTrustedGrantScope(g.grantId);if(!raw||raw.epoch!==p.epoch)continue;

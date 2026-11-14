@@ -16,12 +16,32 @@ import { AuthorizedInvocation } from './invocation.js';
 import { NormalizedEvent } from './events.js';
 
 export const PluginKindSchema = z.enum(['command', 'agent']);
+const CenterId=z.string().regex(/^[A-Za-z0-9._-]{1,128}$/);
+export const CommandCenterRequestSchema=z.discriminatedUnion('action',[
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('snapshot')}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('select'),projectId:CenterId}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('documentation'),toolId:PluginIdSchema,section:z.string().regex(/^[a-z-]{1,64}$/)}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('run'),projectId:CenterId,toolId:PluginIdSchema,operationId:OperationIdSchema,arguments:z.record(z.string(),z.union([z.string().max(4096),z.number(),z.boolean()])),requestId:CenterId}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.enum(['status','cancel']),runId:RunIdSchema}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('result'),runId:RunIdSchema,cursor:z.string().regex(/^[A-Za-z0-9_-]{1,2048}$/).optional()}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('revoke-grant'),grantId:CenterId}),
+]);
+export type CommandCenterRequest=z.infer<typeof CommandCenterRequestSchema>;
+const PinnedCliFileSchema=z.strictObject({linkCount:z.number().int().positive().max(1024).optional(),path:z.string().min(1).max(1024),sha256:z.string().regex(/^[a-f0-9]{64}$/),fileId:z.string().max(128),bytes:z.number().int().nonnegative()});
+/** Trusted local registration data, never browser-supplied commands or environment. */
+export const ReviewedNativePolicySchema=z.strictObject({
+  kind:z.literal('native-files-v1'),files:z.array(PinnedCliFileSchema).min(1).max(4000),
+  projectFiles:z.array(PinnedCliFileSchema).min(1).max(32),
+  absentProjectPaths:z.array(z.string().regex(/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/)).max(32),
+  projectDirectories:z.array(z.string().regex(/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/)).max(32),
+  environment:z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/),z.string().max(1024)),
+});
 /** Authenticated local review only; never part of the seven model-facing gateway inputs. */
 export const InstalledCliReviewRequestSchema=z.discriminatedUnion('action',[
   z.strictObject({schemaVersion:z.literal(1),action:z.literal('list')}),
   z.strictObject({schemaVersion:z.literal(1),action:z.literal('qualify'),toolId:PluginIdSchema,warningVersion:z.literal('trusted-installed-cli-caller-v1'),acknowledged:z.literal(true)}),
-  z.strictObject({schemaVersion:z.literal(1),action:z.literal('consent'),principalId:z.string().regex(/^remote\.[a-f0-9]{64}$/),toolId:PluginIdSchema,operationId:OperationIdSchema,effectClass:z.enum(['read','write_project']),warningVersion:z.literal('trusted-installed-cli-caller-v1'),acknowledged:z.literal(true)}),
-  z.strictObject({schemaVersion:z.literal(1),action:z.literal('approve-action'),principalId:z.string().regex(/^remote\.[a-f0-9]{64}$/),runId:RunIdSchema,fingerprint:z.string().regex(/^[a-f0-9]{64}$/),acknowledged:z.literal(true)}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('consent'),principalId:CenterId,toolId:PluginIdSchema,operationId:OperationIdSchema,effectClass:z.enum(['read','write_project']),warningVersion:z.literal('trusted-installed-cli-caller-v1'),acknowledged:z.literal(true)}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('approve-action'),principalId:CenterId,runId:RunIdSchema,fingerprint:z.string().regex(/^[a-f0-9]{64}$/),acknowledged:z.literal(true)}),
 ]);
 export type InstalledCliReviewRequest=z.infer<typeof InstalledCliReviewRequestSchema>;
 export type PluginKind = z.infer<typeof PluginKindSchema>;
@@ -105,11 +125,12 @@ export type PluginManifestV1 = z.infer<typeof PluginManifestV1Schema>;
 /** Installed CLI metadata is data; no lifecycle value grants execution authority. */
 export const InstalledCliRegistrationSchema = z.strictObject({
   schemaVersion: z.literal(1), toolId: PluginIdSchema, projectId: z.string().min(1).max(128), ownerPrincipalId: z.string().min(1).max(128),
-  installedVersion: z.string().regex(/^\d+\.\d+\.\d+$/), manifestJson: z.string().max(262144), manifestFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  installedVersion: z.string().regex(/^\d+\.\d+\.\d+(?:[.+-][A-Za-z0-9.-]+)?$/), manifestJson: z.string().max(262144), manifestFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   executableSha256:z.string().regex(/^[a-f0-9]{64}$/), executableFileId:z.string().min(1).max(128),
   executablePath: z.string().min(1).max(1024), codeInputPaths: z.array(z.string().min(1).max(1024)).max(8),
   codeInputsDigest:z.string().regex(/^[a-f0-9]{64}$/),
   packageRoot: z.string().min(1).max(1024), packageDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  reviewedPolicy: ReviewedNativePolicySchema.optional(),
   state: z.enum(['REGISTERED', 'REVIEWED', 'DISABLED', 'REVOKED']), qualification: z.enum(['NOT_VERIFIED', 'QUALIFIED']), enabled: z.boolean(),
   executionProfile: z.literal('TRUSTED_INSTALLED_CLI_CALLER').optional(),
   qualifiedOperations: z.array(OperationIdSchema).max(32).optional(),

@@ -402,7 +402,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     const installedCli = new InstalledCliRegistrations(ledger, gatewayConfig && 'registry' in gatewayConfig ? gatewayConfig.registry : undefined, root);
     const installedRegistry = installedCli.registry;
     await installedCli.recover();
-    remoteCli=new RemoteCliExecution({ledger,installed:installedCli,projectRoot:root,dataRoot:dataDir,telemetry,executorFactory:createInstalledCliExecutorFactory({projectRoot:root,dataRoot:dataDir,ledger,telemetry,now}),remoteIssuer:gatewayConfig?.verifier?.issuer,now});
+    remoteCli=new RemoteCliExecution({ledger,installed:installedCli,projectRoot:root,dataRoot:dataDir,telemetry,executorFactory:createInstalledCliExecutorFactory({projectRoot:root,dataRoot:dataDir,ledger,telemetry,now}),remoteIssuer:gatewayConfig?.verifier?.issuer,connection:()=>({gateway:gatewayApp?.server.listening?'CONNECTED':'DISCONNECTED',gatewayEvidence:'LOCAL_LISTENER_ONLY',tunnel:tunnel?.snapshot()??{state:'OFFLINE',delivery:'NOT_VERIFIED',poll:'NOT_VERIFIED'},delivery:'NOT_VERIFIED',oauth:'NOT_VERIFIED'}),now});
     app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, installedCli, remoteCli, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     let gatewayHandle: SecureDaemon['gateway'];

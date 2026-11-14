@@ -9,7 +9,10 @@ import { InstalledCliRegistrationSchema, type InstalledCliRegistration } from '@
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 17;
+export const LEDGER_SCHEMA_VERSION = 18;
+export const MIGRATION_V18_SQL = `CREATE TABLE command_center_preferences (
+ principal_id TEXT PRIMARY KEY REFERENCES principals(principal_id),
+ project_id TEXT NOT NULL REFERENCES projects(project_id));`;
 /** Caller-token admission is a new explicit profile; historical rows retain restricted semantics. */
 export const MIGRATION_V17_SQL = `
 CREATE TABLE run_launches_v17 (
@@ -834,6 +837,7 @@ export class SqliteLedger {
           if (from < 15) this.db.exec(MIGRATION_V15_SQL);
           if (from < 16) this.db.exec(MIGRATION_V16_SQL);
           if (from < 17) this.db.exec(MIGRATION_V17_SQL);
+          if (from < 18) this.db.exec(MIGRATION_V18_SQL);
           if (this.db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('LEDGER_FOREIGN_KEY_CHECK');
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
@@ -1282,6 +1286,25 @@ export class SqliteLedger {
   }
 
   // ---- workflow preferences (SW-062) --------------------------------------
+  /** Local principal's durable activity; never accepts a caller-supplied principal or SQL cursor. */
+  commandCenterRuns(principalId:string):RunDetail[]{
+    const rows=this.db.prepare(`SELECT r.run_id,r.principal_id FROM run_intents r WHERE EXISTS(
+      SELECT 1 FROM installed_cli_registrations c WHERE json_extract(c.record_json,'$.ownerPrincipalId')=?
+      AND json_extract(c.record_json,'$.toolId')=r.plugin_id AND json_extract(c.record_json,'$.projectId')=r.project_id)
+      ORDER BY r.created_at DESC,r.run_id DESC LIMIT 50`).all(principalId) as {run_id:string;principal_id:string}[];
+    return rows.map(r=>this.getRunDetailForPrincipal(r.principal_id,r.run_id)!);
+  }
+  commandCenterProjects(principalId:string,nowIso:string):string[]{
+    const ids=new Set(this.listActiveGrants(principalId,nowIso).map(g=>g.projectId));
+    for(const r of this.installedCliRegistrations())if(r.ownerPrincipalId===principalId&&r.state!=='REVOKED')ids.add(r.projectId);
+    return [...ids].sort().slice(0,64);
+  }
+  setCommandCenterProject(principalId:string,projectId:string):void {
+    this.db.prepare('INSERT INTO command_center_preferences(principal_id,project_id) VALUES(?,?) ON CONFLICT(principal_id) DO UPDATE SET project_id=excluded.project_id').run(principalId,projectId);
+  }
+  getCommandCenterProject(principalId:string):string|undefined {
+    return (this.db.prepare('SELECT project_id FROM command_center_preferences WHERE principal_id=?').get(principalId) as {project_id:string}|undefined)?.project_id;
+  }
 
   setPreference(principalId: string, p: { projectId: string; pluginId: string; operationId: string }, nowIso: string): void {
     this.db.prepare('INSERT INTO workflow_preferences (principal_id, project_id, plugin_id, operation_id, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(principal_id) DO UPDATE SET project_id = excluded.project_id, plugin_id = excluded.plugin_id, operation_id = excluded.operation_id, updated_at = excluded.updated_at')

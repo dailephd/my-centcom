@@ -1,4 +1,5 @@
 import {
+  CommandCenterRequestSchema,type CommandCenterRequest,
   InstalledCliReviewRequestSchema, type InstalledCliReviewRequest,
   ActivityResponseSchema, WorkflowWatchResponseSchema, describeObservedProcess, type ActivityResponse,
   PairCompleteResponseV1Schema,
@@ -105,6 +106,7 @@ export type PanelMessage =
   | { type: 'DISCONNECT' }
   | { type: 'GET_DIAGNOSTICS' }
   // SW-062 one-click workflow (the daemon holds the state; these carry ids, a tab id and a user-action flag only, never text)
+  | {type:'COMMAND_CENTER';request:CommandCenterRequest;userActivation:boolean}
   | {type:'TRUSTED_CLI_REVIEW';review:InstalledCliReviewRequest;userActivation:boolean}
   | { type: 'CONNECTED_TOOLS'; action:'discover'|'list'|'review'|'disable'|'revoke'|'enable'; toolId?:string; userActivation:boolean }
   | { type: 'GET_WORKFLOW'; sinceVersion: number; waitMs: number }
@@ -139,6 +141,7 @@ export type Reply =
   | { ok: true; type: 'DISCONNECTED' }
   | { ok: true; type: 'DIAGNOSTICS'; text: string; count: number }
   | { ok: true; type: 'WORKFLOW'; view: WorkflowView }
+  | {ok:true;type:'COMMAND_CENTER';data:unknown}
   | {ok:true;type:'TRUSTED_CLI_REVIEW';data:unknown}
   | { ok:true; type:'CONNECTED_TOOLS'; data:unknown }
   | { ok: true; type: 'CODING'; data: unknown }
@@ -165,6 +168,7 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   CANCEL: ['reason', 'runId', 'type'],
   DISCONNECT: ['type'],
   GET_DIAGNOSTICS: ['type'],
+  COMMAND_CENTER:['type','request','userActivation'],
   TRUSTED_CLI_REVIEW:['type','review','userActivation'],
   CONNECTED_TOOLS: ['type','action','toolId','userActivation'],
   GET_WORKFLOW: ['sinceVersion', 'type', 'waitMs'],
@@ -338,6 +342,7 @@ function parseMessage(raw: unknown): ParseOutcome {
       return { m: { type } };
     case 'GET_DIAGNOSTICS':
       return { m: { type } };
+    case 'COMMAND_CENTER': {const r=CommandCenterRequestSchema.safeParse(raw.request);if(!r.success||typeof raw.userActivation!=='boolean')return bad();return {m:{type,request:r.data,userActivation:raw.userActivation}};}
     case 'TRUSTED_CLI_REVIEW': {
       const r=InstalledCliReviewRequestSchema.safeParse(raw.review);if(!r.success||typeof raw.userActivation!=='boolean')return bad();return {m:{type,review:r.data,userActivation:raw.userActivation}};
     }
@@ -1518,6 +1523,10 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (m.type === 'GET_STATUS') return getStatus(m, corr); // read-only; may overlap with other calls
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
+  if(m.type==='COMMAND_CENTER'){
+    if(!['snapshot','status','result','documentation'].includes(m.request.action)&&!m.userActivation)return fail('NO_USER_ACTION');
+    const r=await wcall(corr,'/v1/connected-tools/center',m.request);if('ok' in r)return r;if(r.status!==200)return errorFrom(r);return {ok:true,type:'COMMAND_CENTER',data:r.json};
+  }
   if(m.type==='TRUSTED_CLI_REVIEW'){
     if(m.review.action!=='list'&&!m.userActivation)return fail('NO_USER_ACTION');
     const r=await wcall(corr,'/v1/connected-tools/trusted',m.review);if('ok' in r)return r;if(r.status!==200)return errorFrom(r);return {ok:true,type:'TRUSTED_CLI_REVIEW',data:r.json};

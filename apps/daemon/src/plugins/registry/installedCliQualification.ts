@@ -5,11 +5,42 @@ import {createRequire} from 'node:module';
 import type {InstalledCliRegistration} from '@my-centcom/contracts';
 
 /** Static attestation data only; this owner never imports or constructs an execution backend. */
-export const INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES=['apps/daemon/src/plugins/drivers/genericFiniteCommandDriver.ts','apps/daemon/src/runs/remoteCliExecution.ts','apps/daemon/src/runtime/windows/supervisorMain.cs','apps/daemon/src/runtime/windows/windowsJobSupervisor.ts','apps/daemon/src/projects/installedCliAuthority.ts','apps/daemon/src/plugins/registry/installedCliQualification.ts','apps/daemon/src/runtime/boundedProcessHost.ts','apps/daemon/src/runtime/executionDiagnostics.ts','apps/daemon/src/runs/runExecutor.ts','apps/daemon/src/storage/sqliteLedger.ts','apps/daemon/src/context/projectViewService.ts','apps/daemon/src/artifacts/returnSnapshots.ts','apps/daemon/src/transports/mcp/gatewayServer.ts','apps/daemon/src/runtime/provisionedExecution.ts'] as const;
+export const INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES=['apps/daemon/src/plugins/registry/installedCliRegistration.ts','apps/daemon/src/plugins/drivers/genericFiniteCommandDriver.ts','apps/daemon/src/runs/remoteCliExecution.ts','apps/daemon/src/runtime/windows/supervisorMain.cs','apps/daemon/src/runtime/windows/windowsJobSupervisor.ts','apps/daemon/src/projects/installedCliAuthority.ts','apps/daemon/src/plugins/registry/installedCliQualification.ts','apps/daemon/src/runtime/boundedProcessHost.ts','apps/daemon/src/runtime/executionDiagnostics.ts','apps/daemon/src/runs/runExecutor.ts','apps/daemon/src/storage/sqliteLedger.ts','apps/daemon/src/context/projectViewService.ts','apps/daemon/src/artifacts/returnSnapshots.ts','apps/daemon/src/transports/mcp/gatewayServer.ts','apps/daemon/src/runtime/provisionedExecution.ts'] as const;
 
 export type DependencyFile=NonNullable<InstalledCliRegistration['dependencyFiles']>[number];
 const hash=(b:Buffer|string)=>createHash('sha256').update(b).digest('hex');
 const refused=():never=>{throw new Error('CLI_DEPENDENCY_UNQUALIFIED');};
+/** Revalidate the complete reviewed native file set; additions in code directories also refuse. */
+export function inspectRegisteredDependencies(record:InstalledCliRegistration):{digest:string;files:DependencyFile[]} {
+  if(!record.reviewedPolicy)return inspectInstalledDependencies(record.packageRoot);
+  const files=record.reviewedPolicy.files;
+  if(files.reduce((n,f)=>n+f.bytes,0)>256*1024*1024||files.some(f=>f.bytes>32*1024*1024))refused();
+  for(const f of files){
+    const st=lstatSync(f.path,{bigint:true});
+    if(!st.isFile()||st.isSymbolicLink()||st.nlink!==BigInt(f.linkCount??1)||realpathSync.native(f.path).toLowerCase()!==resolve(f.path).toLowerCase()||`${st.dev}:${st.ino}`!==f.fileId||Number(st.size)!==f.bytes||hash(readFileSync(f.path))!==f.sha256)refused();
+  }
+  const expected=new Set(files.map(f=>resolve(f.path).toLowerCase()));
+  for(const dir of new Set(files.map(f=>dirname(f.path))))for(const entry of readdirSync(dir,{withFileTypes:true})){
+    if(entry.isSymbolicLink()||entry.isFile()&&!expected.has(join(dir,entry.name).toLowerCase()))refused();
+  }
+  return {files:files.map(({path,sha256,fileId,bytes})=>({path,sha256,fileId,bytes})),digest:hash(JSON.stringify(record.reviewedPolicy))};
+}
+/** Project configuration is code-bearing input. Pin it and refuse aliases before each native launch. */
+export function verifyReviewedProject(record:InstalledCliRegistration,root:string):boolean {
+  if(!record.reviewedPolicy)return true;
+  try{
+    for(const rel of [...record.reviewedPolicy.absentProjectPaths,...record.reviewedPolicy.projectDirectories])if(rel.split('/').some(p=>p==='.'||p==='..')||!resolve(root,rel).toLowerCase().startsWith((resolve(root)+sep).toLowerCase()))return false;
+    for(const rel of record.reviewedPolicy.absentProjectPaths){try{lstatSync(join(root,rel));return false;}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')return false;}}
+    for(const rel of record.reviewedPolicy.projectDirectories){const path=join(root,rel);if(!lstatSync(path).isDirectory()||lstatSync(path).isSymbolicLink()||realpathSync.native(path).toLowerCase()!==resolve(path).toLowerCase())return false;}
+    for(const f of record.reviewedPolicy.projectFiles){
+    const rel=relative(root,f.path);if(!rel||rel.startsWith('..')||resolve(root,rel)!==resolve(f.path))return false;
+    let parent=dirname(f.path);while(parent.toLowerCase()!==root.toLowerCase()){
+      if(lstatSync(parent).isSymbolicLink()||realpathSync.native(parent).toLowerCase()!==resolve(parent).toLowerCase())return false;
+      const next=dirname(parent);if(next===parent)return false;parent=next;
+    }
+    const st=lstatSync(f.path,{bigint:true});if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1n||`${st.dev}:${st.ino}`!==f.fileId||Number(st.size)!==f.bytes||hash(readFileSync(f.path))!==f.sha256)return false;
+  }return true;}catch{return false;}
+}
 /** Static package resolution only. This never imports target code or starts a child. */
 export function inspectInstalledDependencies(packageRoot:string):{digest:string;files:DependencyFile[]} {
   const boundary=realpathSync.native(dirname(dirname(packageRoot))),packages=new Set<string>(),files:DependencyFile[]=[];let total=0;

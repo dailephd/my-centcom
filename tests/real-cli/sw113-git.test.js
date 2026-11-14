@@ -1,0 +1,111 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright';
+import {buildSync} from 'esbuild';
+import {createDaemonApp} from '../../apps/daemon/dist/bootstrap/app.js';
+import {DurableIntentCoordinator} from '../../apps/daemon/dist/runs/durableIntentCoordinator.js';
+import {createGatewayServer} from '../../apps/daemon/dist/transports/mcp/gatewayServer.js';
+import {createGatewayCatalog} from '../../apps/daemon/dist/plugins/registry/gatewayCatalog.js';
+import {SqliteLedger} from '../../apps/daemon/dist/storage/sqliteLedger.js';
+import {PairedAuthority} from '../../apps/daemon/dist/projects/pairedAuthority.js';
+import {InstalledCliRegistrations} from '../../apps/daemon/dist/plugins/registry/installedCliRegistration.js';
+import {INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES} from '../../apps/daemon/dist/plugins/registry/installedCliQualification.js';
+import {RemoteCliExecution} from '../../apps/daemon/dist/runs/remoteCliExecution.js';
+import {ExecutionTelemetry} from '../../apps/daemon/dist/storage/executionTelemetry.js';
+import {fingerprintManifest} from '../../apps/daemon/dist/plugins/registry/verifiedCapabilityRegistry.js';
+import {createInstalledCliExecutorFactory} from '../../apps/daemon/dist/runtime/provisionedExecution.js';
+import {seed,gitPolicy,local,tool,project,hash,tree,ROOT} from '../fixtures/sw113Cli.mjs';
+
+const base=resolve('.switchyard-dev/cache/sw113-native',randomUUID());mkdirSync(base,{recursive:true});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test('B4 installed Git finite READ through unchanged shared registry/driver, real native caller token, durable results/restart/revocation',{timeout:300000},async()=>{
+ let {ledger,root,git,headers}=seed(base),installed=new InstalledCliRegistrations(ledger),remote,browser,app,page,browserRunRequest,browserAccepted;
+ const sourceFiles=['apps/daemon/src/plugins/registry/verifiedCapabilityRegistry.ts','apps/daemon/src/plugins/registry/installedCliRegistration.ts','apps/daemon/src/plugins/drivers/genericFiniteCommandDriver.ts','apps/daemon/src/runs/remoteCliExecution.ts'];
+ const coreBefore=sourceFiles.map(p=>[p,hash(readFileSync(p))]);
+ const record=await gitPolicy(root,git),before=tree(root),operations=Object.keys(JSON.parse(record.manifestJson).operations).sort();
+ const evidence={startingCore:coreBefore,installedVersion:record.installedVersion,executableSha256:record.executableSha256,operations:[],realChat:'NOT_VERIFIED',fixture:root};
+ const compose=()=>{const telemetry=new ExecutionTelemetry(ledger);remote=new RemoteCliExecution({ledger,installed,projectRoot:ROOT,dataRoot:join(base,'data'),telemetry,remoteIssuer:'https://issuer.example.invalid',executorFactory:createInstalledCliExecutorFactory({projectRoot:ROOT,dataRoot:join(base,'data'),ledger,telemetry})});};
+ const wait=async id=>{const until=Date.now()+45000;while(Date.now()<until){const run=ledger.getRunDetailForPrincipal(local,id);if(['COMPLETED','FAILED','UNKNOWN','CANCELLED'].includes(run.lifecycleState))return run;await sleep(40);}throw new Error('durable run timeout');};
+ const request=op=>({schemaVersion:1,action:'run',projectId:project,toolId:tool,operationId:op,arguments:{},requestId:'req.'+randomUUID()});
+ try{
+  writeFileSync(join(base,'reviewed-registration.json'),JSON.stringify(record,null,2));await installed.registerReviewed(record);assert.deepEqual(sourceFiles.map(p=>[p,hash(readFileSync(p))]),coreBefore,'onboarding Git does not alter generic registry/driver/coordinator source');
+  await installed.decide(local,tool,'review');await installed.qualify(tool,{sha256:hash('SW113 provisional disposable qualification; canonical native failure harness separately required'),dependencyDigest:record.packageDigest,operations});await installed.decide(local,tool,'enable');compose();await remote.commandCenter(local,{schemaVersion:1,action:'select',projectId:project});assert.equal(ledger.getPreference(local),undefined,'command-center selection preserves coding-task defaults');
+  await assert.rejects(remote.commandCenter(local,request('op.git.version')),'enablement grants no execution');
+  const paired=new PairedAuthority({ledger,resolveVerifiedOperationEffect:()=>({verified:false,effectClass:'read'})});
+  app=createDaemonApp({mode:'secure',dependencies:{ledger,authority:paired,installedCli:installed,remoteCli:remote,coordinator:new DurableIntentCoordinator(ledger,Date.now,paired)}});
+  browser=await chromium.launch({executablePath:resolve('.switchyard-dev/tools/browsers/chromium-1194/chrome-win/chrome.exe'),headless:true,env:{...process.env,TEMP:base,TMP:base}});page=await browser.newPage({viewport:{width:360,height:800}});
+  let panelOffline=false;
+  await page.exposeFunction('nativeBackend',async m=>{
+    if(panelOffline)return {ok:false,code:'HTTP_FAILED'};
+    const url=m.type==='COMMAND_CENTER'?'/v1/connected-tools/center':m.type==='CONNECTED_TOOLS'?'/v1/connected-tools':m.type==='TRUSTED_CLI_REVIEW'?'/v1/connected-tools/trusted':null;
+    if(!url)return {ok:false,code:'NOT_PAIRED'};
+    const payload=m.type==='COMMAND_CENTER'?m.request:m.type==='TRUSTED_CLI_REVIEW'?m.review:{schemaVersion:1,action:m.action,...(m.toolId?{toolId:m.toolId}:{})};
+    const r=await app.inject({method:'POST',url,headers,payload});
+    if(m.type==='COMMAND_CENTER'&&m.request.action==='run'){browserRunRequest=m.request;browserAccepted=r.statusCode===200?r.json():null;}
+    return r.statusCode===200?{ok:true,type:m.type,data:r.json()}:{ok:false,code:r.json().code??'REGISTRATION_REFUSED'};
+  });
+  app.get('/sw113-panel',async(_req,reply)=>reply.type('text/html').send(readFileSync('apps/extension/src/sidepanel/index.html','utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/g,'')));await app.listen({host:'127.0.0.1',port:0});await page.goto('http://127.0.0.1:'+app.server.address().port+'/sw113-panel');await page.evaluate(()=>{window.chrome={runtime:{getManifest:()=>({version:'0.3.0'}),sendMessage:m=>window.nativeBackend(m)},tabs:{query:async()=>[]}};});
+  await page.addScriptTag({content:buildSync({entryPoints:['apps/extension/src/sidepanel/main.ts'],bundle:true,write:false,format:'iife',target:'es2022'}).outputFiles[0].text});await page.waitForFunction(()=>document.querySelector('#center-operation').options.length===3);await page.locator('summary').filter({hasText:'Connected Tools'}).click();
+  assert.equal(await page.locator('#center-run').isDisabled(),false);
+  panelOffline=true;await page.locator('#center-refresh').click();await page.waitForFunction(()=>document.querySelector('#center-connection').textContent.includes('STALE'));assert.equal(await page.locator('#center-run').isDisabled(),true);
+  panelOffline=false;await page.locator('#center-refresh').click();await page.waitForFunction(()=>document.querySelector('#center-connection').textContent.startsWith('CONNECTED'));assert.equal(await page.locator('#center-run').isDisabled(),false,'unchanged tool identity recovers eligibility after reconnect');
+  for(const operationId of operations){
+    await remote.consent(local,{principalId:local,toolId:tool,operationId,effectClass:'read',warningVersion:'trusted-installed-cli-caller-v1'});
+    let input=request(operationId),accepted;
+    if(operationId==='op.git.version'){
+      await page.locator('#center-operation').selectOption(tool+'/'+operationId);await page.locator('#center-run').click();await page.waitForFunction(()=>document.querySelector('#center-message').textContent.includes('Backend accepted'));assert.ok(browserAccepted,'real panel request reached authenticated HTTP/native coordinator');input=browserRunRequest;accepted=browserAccepted;
+    }else accepted=await remote.commandCenter(local,input);
+    const run=await wait(accepted.runId),ev=ledger.getRunEvidence(run.runId);assert.equal(run.lifecycleState,'COMPLETED',JSON.stringify({run,ev}));
+    assert.equal(ev.launch.executionIdentity,'CALLER_TOKEN');assert.equal(ev.outcome.observedExecutionIdentity,'CALLER_TOKEN');assert.equal(ev.outcome.callerTokenVerified,true);assert.equal(ev.outcome.childTokenVerified,false);assert.equal(ev.outcome.treeTerminated,true);assert.equal(ev.outcome.outputValidated,true);assert.equal(ev.outcome.effectsUncertain,false);
+    const raw=JSON.parse(ev.outputEvents.filter(e=>e.eventKind==='stdout_chunk').map(e=>e.payload.text).join(''));assert.equal(raw.format,'bounded-text-v1');
+    if(operationId==='op.git.version')assert.equal(raw.text.trim(),'git version '+record.installedVersion);
+    if(operationId==='op.git.status')assert.equal(raw.text,'');
+    if(operationId==='op.git.root')assert.equal(raw.text.trim().replaceAll('\\','/').toLowerCase(),root.replaceAll('\\','/').toLowerCase());
+    const result=await remote.commandCenter(local,{schemaVersion:1,action:'result',runId:run.runId});assert.ok(result.sha256);assert.equal(result.provenance[0].cliVersion,record.installedVersion);assert.doesNotMatch(result.text,/[A-Za-z]:[\\/]/);
+    const replay=await remote.commandCenter(local,input);assert.equal(replay.runId,run.runId);assert.equal(replay.replayed,true);assert.equal(tree(root),before,'all source and Git metadata unchanged');
+    evidence.operations.push({operationId,runId:run.runId,state:run.lifecycleState,outputSha256:ev.outcome.stdoutSha256,resultSha256:result.sha256,observedExecutionIdentity:ev.outcome.observedExecutionIdentity,outputValidated:ev.outcome.outputValidated});
+  }
+  const claims={issuer:'https://issuer.example.invalid',subject:'sw113-native-fixture',audience:'https://gateway.example.invalid/mcp',expiresAt:Date.now()+600000,epoch:0,scopes:['centcom:run_read'],revocationChecked:true},verifier={issuer:claims.issuer,audience:claims.audience,verify:async()=>claims};
+  const principal=await paired.authenticateRemote(verifier,'fixture-gateway-token');assert.ok(principal);
+  await remote.consent(local,{principalId:principal.principalId,toolId:tool,operationId:'op.git.version',effectClass:'read',warningVersion:'trusted-installed-cli-caller-v1'});
+  const gateway=createGatewayServer({authority:paired,ledger,verifier,catalog:createGatewayCatalog(installed.registry,[],installed),execution:remote});
+  const call=(name,arguments_)=>gateway.handle('tools/call',{name,arguments:arguments_},principal,'fixture-gateway-token');
+  const gatewayInput={schemaVersion:1,tool_id:tool,project_id:project,operation_id:'op.git.version',arguments:{},request_id:'req.gateway-native'},gatewayAccepted=(await call('run_read',gatewayInput)).result;assert.equal(gatewayAccepted.isError,false,JSON.stringify(gatewayAccepted));
+  const remoteRun=gatewayAccepted.structuredContent.data.runId;const until=Date.now()+45000;while(!['COMPLETED','FAILED','UNKNOWN','CANCELLED'].includes(ledger.getRunDetailForPrincipal(principal.principalId,remoteRun).lifecycleState)&&Date.now()<until)await sleep(40);
+  assert.equal(ledger.getRunDetailForPrincipal(principal.principalId,remoteRun).lifecycleState,'COMPLETED');
+  const gatewayResult=(await call('read_result',{schemaVersion:1,run_id:remoteRun})).result;assert.equal(gatewayResult.isError,false,JSON.stringify(gatewayResult));assert.equal(JSON.parse(gatewayResult.structuredContent.data.text).text.trim(),'git version '+record.installedVersion);
+  assert.equal((await call('run_action',gatewayInput)).result.isError,true,'READ profile cannot gain ACTION authority');
+  assert.equal(await remote.authorized('run_read',gatewayInput,{...principal,expiresAt:Date.now()-1}),false,'expired OAuth context refuses native Git');
+  await assert.rejects(remote.commandCenter(local,{schemaVersion:1,action:'result',runId:remoteRun}),'local scope cannot impersonate remote result ownership');
+  const remoteGrant=(await remote.commandCenter(local,{schemaVersion:1,action:'snapshot'})).permissions.find(g=>g.principalId===principal.principalId&&g.operationId==='op.git.version'&&g.grantId);
+  await page.locator('#center-refresh').click();await page.locator('#center-permissions button').filter({hasText:'Revoke op.git.version for '+principal.principalId}).click();
+  const revokedBy=Date.now()+10000;while(remote.authority.authorize(principal.principalId,project,tool,'op.git.version')&&Date.now()<revokedBy)await sleep(40);
+  assert.equal(remote.authority.authorize(principal.principalId,project,tool,'op.git.version'),false,'rendered revocation reaches the exact stored grant');assert.equal((await call('run_read',{...gatewayInput,request_id:'req.gateway-revoked'})).result.isError,true);assert.equal((await call('read_result',{schemaVersion:1,run_id:remoteRun})).result.isError,true);
+  evidence.simulatedGateway={runId:remoteRun,resultSha256:gatewayResult.structuredContent.data.sha256,expiredOAuthRefused:true,revokedReadAndResultRefused:true,realChat:'NOT_VERIFIED'};assert.equal(tree(root),before);
+  assert.equal(remote.authority.authorize(local,'project.other',tool,'op.git.version'),false);assert.equal(remote.authority.authorize('prin.other',project,tool,'op.git.version'),false);assert.equal(remote.authority.authorize(local,project,'plugin.other','op.git.version'),false);
+  await assert.rejects(remote.commandCenter(local,{...request('op.git.status'),arguments:{flags:'--ignored'}}));
+  await page.locator('#center-refresh').click();await page.waitForFunction(()=>document.querySelectorAll('#center-runs article').length===4);await page.locator('#center-runs button').filter({hasText:'View result'}).last().click();await page.waitForFunction(()=>document.querySelector('#center-result').textContent.includes('SHA-256'));
+  await page.locator('#center-history-id').fill(evidence.operations.find(o=>o.operationId==='op.git.version').runId);await page.locator('#center-history-find').click();await page.waitForFunction(()=>document.querySelector('#center-history-state').textContent.includes('COMPLETED')&&document.querySelector('#center-result').textContent.includes('git version'));
+  assert.match(await page.locator('#center-runs').textContent(),/COMPLETED/);await page.screenshot({path:join(base,'native-panel.png'),fullPage:true});evidence.browser={viewport:{width:360,height:800},renderedSource:'real side panel',transport:'real authenticated HTTP boundary; Chrome messaging modeled; worker separately verified',nativeRun:true,resultRendered:true};await browser.close();browser=undefined;await app.close();app=undefined;
+  const runId=evidence.operations.find(o=>o.operationId==='op.git.version').runId;await remote.close();ledger.close();ledger=new SqliteLedger(join(base,'ledger.db'));installed=new InstalledCliRegistrations(ledger);await installed.recover();compose();assert.equal((await installed.inspect(tool)).identity,'VERIFIED');assert.equal(ledger.installedCliRegistrations()[0].enabled,true);
+  assert.equal(ledger.getCommandCenterProject(local),project,'active project survives restart');const snapshot=await remote.commandCenter(local,{schemaVersion:1,action:'snapshot'});assert.equal(snapshot.runs.length,4);assert.equal(snapshot.runs.find(r=>r.runId===runId).state,'COMPLETED');assert.ok((await remote.commandCenter(local,{schemaVersion:1,action:'result',runId})).sha256);
+  const grant=snapshot.permissions.find(g=>g.operationId==='op.git.version'&&g.status==='GRANTED');await remote.commandCenter(local,{schemaVersion:1,action:'revoke-grant',grantId:grant.grantId});assert.equal(remote.authority.authorize(local,project,tool,'op.git.version'),false);await assert.rejects(remote.commandCenter(local,request('op.git.version')));await assert.rejects(remote.commandCenter(local,{schemaVersion:1,action:'result',runId}));
+  await installed.decide(local,tool,'disable');assert.equal(remote.authority.authorize(local,project,tool,'op.git.status'),false);
+  await remote.close();ledger.close();ledger=new SqliteLedger(join(base,'ledger.db'));installed=new InstalledCliRegistrations(ledger);await installed.recover();compose();assert.equal(ledger.installedCliRegistrations()[0].state,'DISABLED');assert.equal(remote.authority.authorize(local,project,tool,'op.git.version'),false);assert.equal(ledger.commandCenterRuns(local).length,4);assert.equal(tree(root),before);
+  const invalid=structuredClone(record),invalidManifest=JSON.parse(invalid.manifestJson);invalid.toolId=invalidManifest.id='plugin.git-invalid-output';
+  invalidManifest.operations={'op.git.version':invalidManifest.operations['op.git.version']};invalidManifest.operations['op.git.version'].outputSchema.pattern='^NEVER$';invalid.manifestJson=JSON.stringify(invalidManifest);invalid.manifestFingerprint=fingerprintManifest(invalidManifest);
+  await installed.registerReviewed(invalid);await installed.decide(local,invalid.toolId,'review');await installed.qualify(invalid.toolId,{sha256:hash('test-only mismatching output contract'),dependencyDigest:invalid.packageDigest,operations:['op.git.version']});await installed.decide(local,invalid.toolId,'enable');await remote.consent(local,{principalId:local,toolId:invalid.toolId,operationId:'op.git.version',effectClass:'read',warningVersion:'trusted-installed-cli-caller-v1'});
+  const invalidAccepted=await remote.commandCenter(local,{...request('op.git.version'),toolId:invalid.toolId}),failed=await wait(invalidAccepted.runId);assert.equal(failed.lifecycleState,'FAILED');assert.equal(ledger.getRunEvidence(failed.runId).outcome.outputValidated,false);await assert.rejects(remote.commandCenter(local,{schemaVersion:1,action:'result',runId:failed.runId}));assert.equal(tree(root),before);
+  evidence.invalidOutputRefused={runId:failed.runId,state:failed.lifecycleState};
+  const productionFiles=INSTALLED_CLI_QUALIFICATION_PRODUCTION_FILES.map(path=>({path,sha256:hash(readFileSync(path))}));
+  evidence.sourceUnchanged=true;evidence.restartPersistence=true;evidence.revocationPersistence=true;evidence.verdict='PASS_B4_NATIVE_GIT_READ';
+  writeFileSync(join(base,'acceptance.json'),JSON.stringify(evidence,null,2));
+  const witness={schemaVersion:1,profile:'TRUSTED_INSTALLED_CLI_CALLER',observedIdentity:'CALLER_TOKEN',callerTokenVerified:true,childTokenVerified:false,protocol:'OK',treeTerminated:true,sourceUnchanged:true,verdict:'PASS_NATIVE_QUALIFICATION',toolId:tool,installedVersion:record.installedVersion,executableSha256:record.executableSha256,codeInputsDigest:record.codeInputsDigest,packageDigest:record.packageDigest,manifestFingerprint:record.manifestFingerprint,dependencyDigest:record.packageDigest,operations,productionFiles,evidenceSha256:hash(JSON.stringify(evidence))};
+  // The witness remains test evidence here; no production registration or grant is silently created.
+  writeFileSync(join(base,'qualification.json'),JSON.stringify(witness,null,2));
+  console.log('SW113_NATIVE_EVIDENCE '+base);
+ }finally{await browser?.close();await app?.close();await remote?.close();ledger.close();if(!evidence.verdict)writeFileSync(join(base,'acceptance-failed.json'),JSON.stringify(evidence,null,2));}
+});
