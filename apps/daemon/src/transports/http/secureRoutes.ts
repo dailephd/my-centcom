@@ -1,7 +1,9 @@
+import type {RemoteCliExecution} from '../../runs/remoteCliExecution.js';
 import { z } from 'zod';
 import type { InstalledCliRegistrations } from '../../plugins/registry/installedCliRegistration.js';
-﻿import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  InstalledCliReviewRequestSchema,
   PairCompleteRequestV1Schema,
   ApproveRunRequestV1Schema,
   CancelPendingRunRequestV1Schema,
@@ -51,6 +53,7 @@ export interface QueuedRunLauncher {
 /** Deliberately narrow: no driver, shell command or process host is accepted; execution is reachable only through the opaque launcher port. */
 export interface SecureDependencies {
   installedCli?: InstalledCliRegistrations;
+  remoteCli?:RemoteCliExecution;
   authority: PairedAuthority;
   coordinator: DurableIntentCoordinator;
   ledger: SqliteLedger;
@@ -158,7 +161,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
 
   app.get('/health', async (_req, reply) => reply.header('cache-control', 'no-store').send({ status: 'ok' }));
 
-  const preflightPaths = ['/v1/connected-tools', '/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
+  const preflightPaths = ['/v1/connected-tools/trusted', '/v1/connected-tools', '/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
   for (const path of preflightPaths) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
@@ -174,6 +177,21 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
         .send();
     });
   }
+
+  app.post('/v1/connected-tools/trusted',async(req,reply)=>{
+    const principal=authenticate(req,reply);if(!principal)return reply;
+    const input=InstalledCliReviewRequestSchema.safeParse(req.body);if(!input.success)return validationFail(reply,input.error);
+    if(!deps.remoteCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');
+    try{
+      if(input.data.action==='qualify'){if(!deps.installedCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');await deps.installedCli.qualifyFromLocalWitness(principal.principalId,input.data.toolId);}
+      if(input.data.action==='consent')await deps.remoteCli.consent(principal.principalId,input.data);
+      if(input.data.action==='approve-action'){
+        const result=deps.remoteCli.approveAction(principal.principalId,input.data.principalId,input.data.runId,input.data.fingerprint);
+        if(result.kind!=='OK')return fail(reply,409,'APPROVAL_DENIED');
+      }
+      return reply.header('cache-control','no-store').send(deps.remoteCli.localReview(principal.principalId));
+    }catch{return fail(reply,409,'REGISTRATION_REFUSED');}
+  });
 
   app.post('/v1/connected-tools', async(req,reply)=>{
     const principal=authenticate(req,reply);if(!principal)return reply;

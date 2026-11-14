@@ -903,7 +903,7 @@ $('copy-diagnostics').addEventListener('click',()=>{
 });
 
 // Registration controls use the existing authenticated worker. Documentation is never HTML.
-interface ConnectedTool {toolId:string;installedVersion:string;state:string;identity:string;qualification:string;refusal:string;documentation:string[];operations:{operationId:string;effectClass:string;qualification:string}[]}
+interface ConnectedTool {toolId:string;installedVersion:string;state:string;identity:string;qualification:string;enabled:boolean;projectId:string;refusal:string;documentation:string[];operations:{operationId:string;effectClass:string;qualification:string}[]}
 async function connectedTools(action='list',toolId?:string){
   const reply=await send({type:'CONNECTED_TOOLS',action,toolId,userActivation:action!=='list'});
   if(!reply.ok){$('tools-refusal').textContent=reply.code??'REGISTRATION_REFUSED';return;}
@@ -911,12 +911,41 @@ async function connectedTools(action='list',toolId?:string){
   if(!data||!Array.isArray(data.tools))return;
   $('tools-list').textContent='';
   for(const tool of data.tools){const row=document.createElement('div');
-    const text=document.createElement('pre');text.textContent=`${tool.toolId} ${tool.installedVersion} ? ${tool.state} / ${tool.identity}\n${tool.qualification}; disabled\nDocumentation: ${tool.documentation.join(', ')}\n${tool.operations.map(o=>`${o.operationId}: ${o.effectClass} / ${o.qualification}`).join('\n')}\n${tool.refusal}`;row.append(text);
+    const text=document.createElement('pre');text.textContent=`${tool.toolId} ${tool.installedVersion} ? ${tool.state} / ${tool.identity}\n${tool.qualification}; ${tool.enabled?'enabled, exact consent still required':'disabled'}\nDocumentation: ${tool.documentation.join(', ')}\n${tool.operations.map(o=>`${o.operationId}: ${o.effectClass} / ${o.qualification}`).join('\n')}\n${tool.refusal}`;row.append(text);
     for(const action of ['review','disable','revoke','enable']){const button=document.createElement('button');button.type='button';button.textContent=action;button.disabled=tool.state==='REVOKED';button.addEventListener('click',()=>void connectedTools(action,tool.toolId));row.append(button);}
     $('tools-list').append(row);
   }
-  $('tools-refusal').textContent='B2 registration data only. Execution requires B3 qualification.';
+  $('tools-refusal').textContent='Trusted CLI execution is NOT_ISOLATED. Enablement alone grants no execution authority.';
+  await trustedCliReview(data.tools);
 }
 $('tools-refresh').addEventListener('click',()=>void connectedTools());
 
 $('tools-discover').addEventListener('click',()=>void connectedTools('discover'));
+
+interface TrustedReview {warning:string;warningVersion:'trusted-installed-cli-caller-v1';principals:{principalId:string}[];pending:{runId:string;principalId:string;projectId:string;toolId:string;operationId:string;fingerprint:string;arguments:unknown}[]}
+async function trustedCliReview(tools:ConnectedTool[]){
+  const response=await send({type:'TRUSTED_CLI_REVIEW',review:{schemaVersion:1,action:'list'},userActivation:false});
+  const host=$('tools-trusted');host.textContent='';if(!response.ok)return;
+  const data=(response as WorkerReply&{data?:TrustedReview}).data;if(!data||!Array.isArray(data.principals)||!Array.isArray(data.pending))return;
+  const warning=document.createElement('p');warning.textContent=data.warning;host.append(warning);
+  const selection=document.createElement('select');selection.setAttribute('aria-label','Remote principal for exact CLI consent');
+  for(const p of data.principals){const opt=document.createElement('option');opt.value=p.principalId;opt.textContent=p.principalId;selection.append(opt);}host.append(selection);
+  const label=document.createElement('label'),ack=document.createElement('input');ack.type='checkbox';label.append(ack,document.createTextNode('I understand the caller-token privileges and approve only the exact operation shown. Consent expires in ten minutes.'));host.append(label);
+  for(const tool of tools){
+    const button=document.createElement('button');button.type='button';button.textContent=`Qualify reviewed native witness: ${tool.toolId}`;button.disabled=tool.state!=='REVIEWED'||tool.qualification==='QUALIFIED';
+    button.addEventListener('click',async()=>{if(!ack.checked)return;const reply=await send({type:'TRUSTED_CLI_REVIEW',userActivation:true,review:{schemaVersion:1,action:'qualify',toolId:tool.toolId,warningVersion:data.warningVersion,acknowledged:true}});$('tools-refusal').textContent=reply.ok?'Native qualification recorded; enable and grant exact consent separately.':reply.code??'REGISTRATION_REFUSED';ack.checked=false;await connectedTools();});host.append(button);
+  }
+  for(const tool of tools)for(const op of tool.operations){
+    const button=document.createElement('button');button.type='button';button.textContent=`Consent ${op.effectClass==='read'?'READ':'ACTION'}: ${tool.projectId} / ${op.operationId}`;
+    button.disabled=!tool.enabled||op.qualification!=='QUALIFIED'||!data.principals.length;
+    button.addEventListener('click',async()=>{if(!ack.checked){$('tools-refusal').textContent='Review and acknowledge the trusted execution warning.';return;}
+      const reply=await send({type:'TRUSTED_CLI_REVIEW',userActivation:true,review:{schemaVersion:1,action:'consent',principalId:selection.value,toolId:tool.toolId,operationId:op.operationId,effectClass:op.effectClass,warningVersion:data.warningVersion,acknowledged:true}});
+      $('tools-refusal').textContent=reply.ok?'Exact operation consent recorded. ACTION still requires one-time run approval.':reply.code??'REGISTRATION_REFUSED';ack.checked=false;
+    });host.append(button);
+  }
+  for(const run of data.pending){const row=document.createElement('div'),text=document.createElement('pre');text.textContent=`Pending ACTION ${run.runId}\n${run.principalId} / ${run.projectId} / ${run.toolId} / ${run.operationId}\nArguments: ${JSON.stringify(run.arguments)}\nFingerprint: ${run.fingerprint}`;row.append(text);
+    const button=document.createElement('button');button.type='button';button.textContent='Approve this exact ACTION once';button.addEventListener('click',async()=>{if(!ack.checked)return;
+      const reply=await send({type:'TRUSTED_CLI_REVIEW',userActivation:true,review:{schemaVersion:1,action:'approve-action',principalId:run.principalId,runId:run.runId,fingerprint:run.fingerprint,acknowledged:true}});$('tools-refusal').textContent=reply.ok?'Approved and queued. Repeat the authenticated ACTION request to launch.':reply.code??'REGISTRATION_REFUSED';ack.checked=false;await trustedCliReview(tools);
+    });row.append(button);host.append(row);
+  }
+}

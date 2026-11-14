@@ -10,6 +10,7 @@ export interface GatewayRegistrationReview {
   installedVersion: string;
   displayName: string;
   documentation: readonly ApprovedGatewayDocumentation[];
+  execution?: {qualification:'QUALIFIED';enabled:boolean;operations:readonly string[]};
 }
 export function createGatewayCatalog(registry: VerifiedCapabilityRegistry, reviews: readonly GatewayRegistrationReview[], installed?: {reviews():Promise<GatewayRegistrationReview[]>}) {
   if (reviews.length > 256 || new Set(reviews.map(r => r.toolId)).size !== reviews.length) throw new Error('GATEWAY_REVIEW_INVALID');
@@ -23,8 +24,8 @@ export function createGatewayCatalog(registry: VerifiedCapabilityRegistry, revie
     if (!found.ok || found.record.manifestFingerprint !== review.manifestFingerprint || found.record.version !== review.installedVersion) return undefined;
     const docsRevision = revision(review.documentation);
     const parsed = GatewayCatalogEntrySchema.safeParse({ toolId, displayName: review.displayName, installedVersion: review.installedVersion, docsRevision,
-      registrationState: 'REVIEWED', identityPinned: true, qualification: 'NOT_VERIFIED', enabled: false,
-      operations: found.record.operations.map(o => ({ operationId: o.operationId, inputSchemaDigest: o.inputSchemaDigest, effects: [o.effectClass], availability: 'CAPABILITY_UNAVAILABLE', permissionRequired: true, limits: { timeoutMs: o.timeoutMs, maxOutputBytes: Math.min(o.maxOutputBytes, 65536) } })),
+      registrationState: 'REVIEWED', identityPinned: true, qualification: review.execution?.qualification??'NOT_VERIFIED', enabled: review.execution?.enabled??false,
+      operations: found.record.operations.map(o => ({ operationId: o.operationId, inputSchemaDigest: o.inputSchemaDigest, effects: [o.effectClass], availability: review.execution?.enabled&&review.execution.operations.includes(o.operationId)?'AVAILABLE':'CAPABILITY_UNAVAILABLE', permissionRequired: true, limits: { timeoutMs: o.timeoutMs, maxOutputBytes: Math.min(o.maxOutputBytes, 65536) } })),
     });
     return parsed.success ? { entry: parsed.data, review } : undefined;
   }

@@ -438,6 +438,12 @@ namespace MyCentcom.Supervisor
                     try { Ident.Verify(ct); } finally { W.CloseHandle(ct); }
                     SendText((byte)'I', "identity=RESTRICTED_LOW_INTEGRITY\ntokenType=primary\nrestrictingSids=5\nintegrity=low\nprivileges=1\nchildTokenVerified=1\n");
                 }
+                else
+                {
+                    // Observe the actual suspended child's primary token, not merely the requested mode.
+                    Ident.VerifyCaller(hProc);
+                    SendText((byte)'J', "identity=CALLER_TOKEN\ntokenType=primary\ncallerTokenVerified=1\n");
+                }
 
                 // The file the OS actually mapped must still be the pinned bytes (the reported path follows renames).
                 StringBuilder img = new StringBuilder(1024); int isz = img.Capacity;
@@ -523,6 +529,23 @@ namespace MyCentcom.Supervisor
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
 
         internal static bool OpenToken(IntPtr proc, out IntPtr tok) { return OpenProcessToken(proc, 0x8, out tok); }
+        internal static void VerifyCaller(IntPtr process)
+        {
+            IntPtr child = IntPtr.Zero, self = IntPtr.Zero, childUser = IntPtr.Zero, selfUser = IntPtr.Zero, kind = IntPtr.Zero;
+            try
+            {
+                if (!OpenToken(process, out child) || !OpenToken(GetCurrentProcess(), out self)) throw new Fail("TOKEN_VERIFY_FAILED", Marshal.GetLastWin32Error());
+                childUser = Info(child, 1); selfUser = Info(self, 1); kind = Info(child, 8);
+                if (childUser == IntPtr.Zero || selfUser == IntPtr.Zero || kind == IntPtr.Zero || Marshal.ReadInt32(kind) != 1) throw new Fail("TOKEN_VERIFY_FAILED", 0);
+                string observed = SidText(Marshal.ReadIntPtr(childUser)), expected = SidText(Marshal.ReadIntPtr(selfUser));
+                if (observed == "?" || expected == "?" || observed != expected || IsTokenRestricted(child) != IsTokenRestricted(self)) throw new Fail("TOKEN_VERIFY_FAILED", 0);
+            }
+            finally
+            {
+                if (childUser != IntPtr.Zero) Marshal.FreeHGlobal(childUser); if (selfUser != IntPtr.Zero) Marshal.FreeHGlobal(selfUser); if (kind != IntPtr.Zero) Marshal.FreeHGlobal(kind);
+                if (child != IntPtr.Zero) W.CloseHandle(child); if (self != IntPtr.Zero) W.CloseHandle(self);
+            }
+        }
         static IntPtr Info(IntPtr tok, int cls) { int need; GetTokenInformation(tok, cls, IntPtr.Zero, 0, out need); if (need == 0) return IntPtr.Zero; IntPtr b = Marshal.AllocHGlobal(need); return GetTokenInformation(tok, cls, b, need, out need) ? b : IntPtr.Zero; }
         static string SidText(IntPtr sid) { IntPtr p; if (!ConvertSidToStringSidW(sid, out p)) return "?"; string r = Marshal.PtrToStringUni(p); LocalFree(p); return r; }
         static IntPtr SidOf(string s) { IntPtr sid; if (!ConvertStringSidToSidW(s, out sid)) throw new Fail("TOKEN_CREATE_FAILED", Marshal.GetLastWin32Error()); return sid; }

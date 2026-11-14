@@ -16,6 +16,14 @@ import { AuthorizedInvocation } from './invocation.js';
 import { NormalizedEvent } from './events.js';
 
 export const PluginKindSchema = z.enum(['command', 'agent']);
+/** Authenticated local review only; never part of the seven model-facing gateway inputs. */
+export const InstalledCliReviewRequestSchema=z.discriminatedUnion('action',[
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('list')}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('qualify'),toolId:PluginIdSchema,warningVersion:z.literal('trusted-installed-cli-caller-v1'),acknowledged:z.literal(true)}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('consent'),principalId:z.string().regex(/^remote\.[a-f0-9]{64}$/),toolId:PluginIdSchema,operationId:OperationIdSchema,effectClass:z.enum(['read','write_project']),warningVersion:z.literal('trusted-installed-cli-caller-v1'),acknowledged:z.literal(true)}),
+  z.strictObject({schemaVersion:z.literal(1),action:z.literal('approve-action'),principalId:z.string().regex(/^remote\.[a-f0-9]{64}$/),runId:RunIdSchema,fingerprint:z.string().regex(/^[a-f0-9]{64}$/),acknowledged:z.literal(true)}),
+]);
+export type InstalledCliReviewRequest=z.infer<typeof InstalledCliReviewRequestSchema>;
 export type PluginKind = z.infer<typeof PluginKindSchema>;
 
 /**
@@ -102,11 +110,31 @@ export const InstalledCliRegistrationSchema = z.strictObject({
   executablePath: z.string().min(1).max(1024), codeInputPaths: z.array(z.string().min(1).max(1024)).max(8),
   codeInputsDigest:z.string().regex(/^[a-f0-9]{64}$/),
   packageRoot: z.string().min(1).max(1024), packageDigest: z.string().regex(/^[a-f0-9]{64}$/),
-  state: z.enum(['REGISTERED', 'REVIEWED', 'DISABLED', 'REVOKED']), qualification: z.literal('NOT_VERIFIED'), enabled: z.literal(false),
+  state: z.enum(['REGISTERED', 'REVIEWED', 'DISABLED', 'REVOKED']), qualification: z.enum(['NOT_VERIFIED', 'QUALIFIED']), enabled: z.boolean(),
+  executionProfile: z.literal('TRUSTED_INSTALLED_CLI_CALLER').optional(),
+  qualifiedOperations: z.array(OperationIdSchema).max(32).optional(),
+  dependencyDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  dependencyFiles: z.array(z.strictObject({path:z.string().min(1).max(1024),sha256:z.string().regex(/^[a-f0-9]{64}$/),fileId:z.string().max(128),bytes:z.number().int().nonnegative()})).max(4000).optional(),
+  qualificationEvidence: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   documentation: z.array(z.strictObject({ section: z.string().regex(/^[a-z-]+$/), text: z.string().max(16000), sha256: z.string().regex(/^[a-f0-9]{64}$/), sourceVersion: z.string().max(32), source: z.string().max(128), classification: z.literal('PRIVATE'), capturedAt: z.string().datetime() })).max(12),
   createdAt: z.string().datetime(),
+}).superRefine((r,ctx)=>{
+  if(r.qualification==='QUALIFIED'&&(!r.executionProfile||!r.dependencyDigest||!r.dependencyFiles?.length||!r.qualifiedOperations?.length||!r.qualificationEvidence))ctx.addIssue({code:'custom',message:'Qualification evidence required'});
+  if(r.enabled&&(r.qualification!=='QUALIFIED'||r.state!=='REVIEWED'))ctx.addIssue({code:'custom',message:'Reviewed qualification required'});
 });
 export type InstalledCliRegistration = z.infer<typeof InstalledCliRegistrationSchema>;
+
+/** Consent data stored on the existing exact grant; not an invocation or a model-supplied approval. */
+export const TrustedInstalledCliScopeSchema=z.strictObject({
+  schemaVersion:z.literal(1),profile:z.literal('TRUSTED_INSTALLED_CLI_CALLER'),executionIdentity:z.literal('CALLER_TOKEN'),
+  principalId:z.string().min(1).max(128),projectId:z.string().min(1).max(128),pluginId:PluginIdSchema,operationId:OperationIdSchema,
+  effectClass:z.enum(['read','write_project']),epoch:z.number().int().nonnegative(),expiresAt:z.string().datetime(),
+  projectRootSha256:z.string().regex(/^[a-f0-9]{64}$/),outputRootSha256:z.string().regex(/^[a-f0-9]{64}$/),
+  executableSha256:z.string().regex(/^[a-f0-9]{64}$/),codeInputsDigest:z.string().regex(/^[a-f0-9]{64}$/),dependencyDigest:z.string().regex(/^[a-f0-9]{64}$/),
+  manifestFingerprint:z.string().regex(/^[a-f0-9]{64}$/),qualificationEvidence:z.string().regex(/^[a-f0-9]{64}$/),
+  warningVersion:z.literal('trusted-installed-cli-caller-v1'),
+});
+export type TrustedInstalledCliScope=z.infer<typeof TrustedInstalledCliScopeSchema>;
 
 /**
  * Probe capability report emitted by a plugin driver.

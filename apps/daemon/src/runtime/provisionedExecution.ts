@@ -1,3 +1,5 @@
+import {createGenericFiniteCommandDriver} from '../plugins/drivers/genericFiniteCommandDriver.js';
+import type {InstalledCliExecutorFactory} from '../runs/remoteCliExecution.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -479,7 +481,7 @@ export async function createProvisionedExecution(owners: {
         },
       }) as typeof baseDriver;
     }
-    executors.set(pluginId, new RunExecutor(ledger, authority, driver, git as GitObserver, now, { telemetry, requireTelemetry: true }));
+    executors.set(pluginId, constructRunExecutor(ledger, authority, driver, git as GitObserver, now, { telemetry, requireTelemetry: true }));
   }
 
   type Req = { pluginId: string; operationId: string; profileId: string; executablePath: string; codeInputPath?: string };
@@ -607,5 +609,23 @@ export async function createProvisionedExecution(owners: {
         return r.kind === 'CANCEL_REQUESTED' ? 'REQUESTED' : r.kind === 'NOT_FOUND' ? 'NOT_FOUND' : 'NOT_EXECUTING';
       },
     },
+  };
+}
+
+/** One constructor site for existing restricted and explicitly qualified caller execution. */
+function constructRunExecutor(...args:ConstructorParameters<typeof RunExecutor>):RunExecutor{return new RunExecutor(...args);}
+
+/** C06 composition only. No default/fallback caller execution; C05 must supply its qualified policy callbacks. */
+export function createInstalledCliExecutorFactory(o:{projectRoot:string;dataRoot:string;ledger:SqliteLedger;telemetry:ExecutionTelemetry;now?:()=>number}):InstalledCliExecutorFactory {
+  let selected:Promise<WindowsJobSupervisor>|undefined;
+  const supervisor=()=>selected??=(async()=>{
+    const m=await import(pathToFileURL(join(o.projectRoot,'apps/daemon/src/runtime/windows/buildSupervisor.mjs')).href) as {verifyBuild:()=>{helperPath:string;helperSha256:string};buildSupervisor:()=>unknown};
+    let b;try{b=m.verifyBuild();}catch{m.buildSupervisor();b=m.verifyBuild();}
+    return createWindowsJobSupervisor({helperPath:b.helperPath,helperSha256:b.helperSha256,executionIdentity:'CALLER_TOKEN'});
+  })();
+  return async input=>{
+    const temp=join(o.dataRoot,'cli-scratch',createHash('sha256').update(JSON.stringify([input.principalId,input.projectRoot,input.manifest.id])).digest('hex').slice(0,24));mkdirSync(temp,{recursive:true});
+    const driver=createGenericFiniteCommandDriver({...input,childTempDirectory:temp,supervisor:await supervisor(),assertEvidenceWritable:()=>o.telemetry.assertWritable(),argvSuffix:{'op.mdk.index-status':['--language','typescript'],'op.mdk.index-refresh':['--language','typescript']}});
+    return constructRunExecutor(o.ledger,input.authority,driver,createGitObserver({gitExecutablePath:findGit()}),o.now,{telemetry:o.telemetry,requireTelemetry:true,executionProfile:'TRUSTED_INSTALLED_CLI_CALLER'});
   };
 }

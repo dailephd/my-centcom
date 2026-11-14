@@ -13,8 +13,7 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const label = z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9 ._()+:-]*$/);
 const version = z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/);
 const schemaVersion = SchemaVersionV1Schema;
-// Execution is unavailable in B1. Future adapters MUST additionally validate each
-// reviewed operation's exact argument schema before reserving or launching work.
+// Execution adapters additionally validate the reviewed finite argument schema before reservation.
 const args = z.record(id, z.union([z.string().max(4096), z.number().finite(), z.boolean(), z.null()])).refine(v => Object.keys(v).length <= 32);
 const invocation = { schemaVersion, tool_id: tool, project_id: project, operation_id: operation, arguments: args, request_id: request };
 export const GatewayInputs = {
@@ -33,9 +32,10 @@ const httpsIdentifier = z.string().min(8).max(2048).refine(value => {
   try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password && !u.hash && !u.search && !/[\s"\\]/.test(value); } catch { return false; }
 });
 export const GATEWAY_READ_SCOPES = ['centcom:catalog', 'centcom:read_documentation'] as const;
+export const GATEWAY_EXECUTION_SCOPES = ['centcom:run_read','centcom:run_action'] as const;
 export const GatewayResourceMetadataSchema = z.strictObject({
   resource: httpsIdentifier, authorization_servers: z.array(httpsIdentifier).length(1),
-  scopes_supported: z.tuple([z.literal('centcom:catalog'), z.literal('centcom:read_documentation')]),
+  scopes_supported: z.array(z.enum([...GATEWAY_READ_SCOPES,...GATEWAY_EXECUTION_SCOPES])).min(2).max(4).refine(s=>s[0]===GATEWAY_READ_SCOPES[0]&&s[1]===GATEWAY_READ_SCOPES[1]&&new Set(s).size===s.length),
   bearer_methods_supported: z.tuple([z.literal('header')]),
 });
 export type GatewayResourceMetadata = z.infer<typeof GatewayResourceMetadataSchema>;
@@ -43,6 +43,7 @@ export const GatewayOAuthConfigurationSchema = z.strictObject({
   issuer: httpsIdentifier, resource: httpsIdentifier, discoveryUrl: httpsIdentifier,
   introspectionClientId: z.string().min(1).max(256).regex(/^[A-Za-z0-9._:-]+$/),
   introspectionSecretFile: z.string().regex(/^keys\/[A-Za-z0-9_-]+\.dpapi$/).refine(value=>value!=='keys/tunnel-runtime.dpapi'),
+  executionScopes:z.array(z.enum(GATEWAY_EXECUTION_SCOPES)).max(2).refine(v=>new Set(v).size===v.length).optional(),
 });
 export type GatewayOAuthConfiguration = z.infer<typeof GatewayOAuthConfigurationSchema>;
 /** Explicit trusted-local disclosure approval; never supplied by model arguments. */
@@ -69,13 +70,13 @@ export type InstalledGatewayConfiguration = z.infer<typeof InstalledGatewayConfi
 export const GatewayCatalogEntrySchema = z.strictObject({
   toolId: tool, displayName: label, installedVersion: version, docsRevision: digest,
   registrationState: z.literal('REVIEWED'), identityPinned: z.literal(true),
-  qualification: z.literal('NOT_VERIFIED'), enabled: z.literal(false),
+  qualification: z.enum(['NOT_VERIFIED','QUALIFIED']), enabled: z.boolean(),
   operations: z.array(z.strictObject({ operationId: operation, inputSchemaDigest: digest,
     effects: z.array(z.enum(['read', 'write_project', 'external_network', 'destructive'])).min(1).max(4),
-    availability: z.literal('CAPABILITY_UNAVAILABLE'), permissionRequired: z.literal(true),
+    availability: z.enum(['CAPABILITY_UNAVAILABLE','AVAILABLE']), permissionRequired: z.literal(true),
     limits: z.strictObject({ timeoutMs: z.number().int().positive().max(3600000), maxOutputBytes: z.number().int().positive().max(65536) }),
   })).max(32),
-});
+}).refine(v=>(!v.enabled||v.qualification==='QUALIFIED')&&v.operations.every(o=>o.availability!=='AVAILABLE'||v.enabled&&v.qualification==='QUALIFIED'));
 export type GatewayCatalogEntry = z.infer<typeof GatewayCatalogEntrySchema>;
 export const GatewayDocumentationSchema = z.strictObject({ toolId: tool, installedVersion: version, docsRevision: digest,
   section: id, text: z.string().refine(s => new TextEncoder().encode(s).length <= GATEWAY_LIMITS.documentationBytes), digest, sourceVersion: version });

@@ -22,6 +22,77 @@ import { PR_LIMITS, validateRelativePath } from './projectReadService.js';
 
 export const PROJECT_VIEW_LIMITS = Object.freeze({ maxFiles: 512, maxFileBytes: PR_LIMITS.maxFileBytes, maxTotalBytes: 8 * 1024 * 1024, maxDepth: 16 });
 
+/** Qualification admission sees every raw entry, including names withheld from disclosure. Never execute them. */
+export function assertInstalledIndexSource(projectRoot:string,relativeSource:string):void {
+  if(!validateRelativePath(relativeSource,{allowRoot:false}).ok)throw new Error('INDEX_SOURCE_POLICY_REFUSED');
+  const root=join(projectRoot,...relativeSource.split('/'));
+  if(realpathSync.native(root).toLowerCase()!==root.toLowerCase()||lstatSync(root).isSymbolicLink())throw new Error('INDEX_SOURCE_ALIAS_REFUSED');
+  let files=0,total=0;
+  function walk(dir:string,depth:number){
+    if(depth>16)throw new Error('INDEX_SOURCE_BOUNDS');
+    for(const name of readdirSync(dir).sort()){
+      const path=join(dir,name),rel=path.slice(projectRoot.length+1).replaceAll('\\','/'),st=lstatSync(path);
+      if(!validateRelativePath(rel,{allowRoot:false}).ok)throw new Error('INDEX_SOURCE_POLICY_REFUSED');
+      if(st.isSymbolicLink()||realpathSync.native(path).toLowerCase()!==path.toLowerCase())throw new Error('INDEX_SOURCE_ALIAS_REFUSED');
+      if(st.isDirectory()){walk(path,depth+1);continue;}
+      if(!st.isFile()||st.nlink!==1||! /\.(ts|tsx)$/.test(name))throw new Error('INDEX_SOURCE_UNQUALIFIED');
+      total+=st.size;if(++files>4096||st.size>PR_LIMITS.maxFileBytes||total>32*1024*1024)throw new Error('INDEX_SOURCE_BOUNDS');
+    }
+  }walk(root,0);if(!files)throw new Error('INDEX_SOURCE_EMPTY');
+}
+
+/** Read-only effect observation using the existing C07 path/handle policy. Not OS confinement. */
+export function observeProjectSource(sourceRoot:string): {digest:string;files:readonly ProjectViewFileRecord[]} {
+  if(realpathSync.native(sourceRoot).toLowerCase()!==sourceRoot.toLowerCase()||lstatSync(sourceRoot).isSymbolicLink())throw new Error('SOURCE_INVALID');
+  const files:ProjectViewFileRecord[]=[];let total=0;
+  function walk(dir:string,parts:string[]){
+    if(parts.length>16)throw new Error('SOURCE_OBSERVATION_BOUNDS');
+    for(const name of readdirSync(dir).sort()){
+      if(['node_modules','dist','coverage','.cache'].includes(name))continue;
+      const rel=[...parts,name].join('/');if(!validateRelativePath(rel,{allowRoot:false}).ok)continue;
+      const path=join(dir,name),st=lstatSync(path,{bigint:true});
+      if(st.isSymbolicLink())throw new Error('SOURCE_ALIAS_REFUSED');
+      if(st.isDirectory()){if(existsSync(join(path,'.git')))throw new Error('NESTED_PROJECT_REFUSED');walk(path,[...parts,name]);continue;}
+      if(!st.isFile()||st.nlink!==1n||st.size>BigInt(PR_LIMITS.maxFileBytes)||files.length>=4096)throw new Error('SOURCE_OBSERVATION_BOUNDS');
+      total+=Number(st.size);if(total>32*1024*1024)throw new Error('SOURCE_OBSERVATION_BOUNDS');
+      const got=readFully(path,idOf(st),Number(st.size));if(!got)throw new Error('SOURCE_CHANGED_DURING_READ');
+      files.push({rel,bytes:got.bytes.length,sha256:sha256(got.bytes),sourceIdentity:idOf(st),sourceMtimeMs:got.sourceMtimeMs});
+    }
+  }walk(sourceRoot,[]);
+  return {digest:sha256(JSON.stringify(files.map(f=>[f.rel,f.sha256,f.bytes,f.sourceIdentity]))),files};
+}
+
+/** Verify the fixed generated index's actual source identity and freshness before returning its digest. */
+export function observeInstalledIndex(sourceRoot:string): {digest:string;files:readonly ProjectViewFileRecord[]} {
+  const root=join(sourceRoot,'.my-dev-kit');
+  if(lstatSync(root).isSymbolicLink()||realpathSync.native(root).toLowerCase()!==root.toLowerCase())throw new Error('INDEX_ALIAS_REFUSED');
+  const bytes=readFileSync(join(root,'cache-metadata.json'));if(bytes.length>4*1024*1024)throw new Error('INDEX_BOUNDS');
+  const meta=JSON.parse(bytes.toString('utf8'));
+  if(typeof meta.projectRoot!=='string'||meta.projectRoot.replaceAll('\\','/').toLowerCase()!==sourceRoot.replaceAll('\\','/').toLowerCase()||meta.packageVersion!=='1.15.0'||!Array.isArray(meta.files)||meta.files.length>4096)throw new Error('INDEX_IDENTITY_REFUSED');
+  const source=observeProjectSource(sourceRoot),lookup=new Map(source.files.map(f=>[f.rel,f]));
+  for(const item of meta.files){if(!item||typeof item.path!=='string'||!validateRelativePath(item.path,{allowRoot:false}).ok||lookup.get(item.path)?.sha256!==item.contentHash)throw new Error('INDEX_STALE');}
+  if(!Array.isArray(meta.sourceRoots)||!meta.sourceRoots.length||meta.sourceRoots.some((r:unknown)=>typeof r!=='string'||!validateRelativePath(r,{allowRoot:false}).ok))throw new Error('INDEX_SOURCE_ROOT_REFUSED');
+  for(const root of meta.sourceRoots)assertInstalledIndexSource(sourceRoot,root);
+  const expected=source.files.filter(f=>meta.sourceRoots.some((r:string)=>f.rel===r||f.rel.startsWith(r+'/'))&&/\.(ts|tsx)$/.test(f.rel)&&!f.rel.endsWith('.d.ts')).map(f=>f.rel).sort();
+  if(JSON.stringify(expected)!==JSON.stringify(meta.files.map((f:{path:string})=>f.path).sort()))throw new Error('INDEX_STALE_FILE_SET');
+  return {digest:observeGeneratedIndex(sourceRoot),files:source.files};
+}
+
+/** Bound and reject aliases in the fixed output before writes, including a stale index. */
+export function observeGeneratedIndex(sourceRoot:string):string {
+  const root=join(sourceRoot,'.my-dev-kit');if(lstatSync(root).isSymbolicLink()||realpathSync.native(root).toLowerCase()!==root.toLowerCase())throw new Error('INDEX_ALIAS_REFUSED');
+  const hashes:string[]=[];let total=0;
+  function walk(dir:string,depth:number){
+    if(depth>8)throw new Error('INDEX_BOUNDS');
+    for(const name of readdirSync(dir).sort()){
+      const path=join(dir,name),st=lstatSync(path);if(st.isSymbolicLink())throw new Error('INDEX_ALIAS_REFUSED');
+      if(st.isDirectory()){walk(path,depth+1);continue;}
+      if(!st.isFile()||st.nlink!==1||st.size>32*1024*1024||hashes.length>=4000)throw new Error('INDEX_BOUNDS');
+      total+=st.size;if(total>128*1024*1024)throw new Error('INDEX_BOUNDS');hashes.push(path.slice(root.length+1).replaceAll('\\','/')+'\t'+sha256(readFileSync(path)));
+    }
+  }walk(root,0);return sha256(hashes.join('\n'));
+}
+
 export interface ProjectViewFileRecord { readonly rel: string; readonly bytes: number; readonly sha256: string; readonly sourceIdentity: string; readonly sourceMtimeMs: number }
 export interface ProjectViewManifest {
   readonly schema: 'my-centcom.project-view/1';

@@ -1,3 +1,4 @@
+import {RemoteCliExecution} from '../runs/remoteCliExecution.js';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { isAbsolute, join, normalize, sep } from 'node:path';
@@ -15,7 +16,7 @@ import type { VerifiedCapabilityRegistry } from '../plugins/registry/verifiedCap
 import { createOperatorConsole, type OperatorActions, type OperatorConsole, type OperatorStream } from './operatorConsole.js';
 import { PrivateDataRootError, assertOrInitializePrivateDataRoot, verifyPrivateDataFiles } from './privateDataRoot.js';
 import { createOperationCatalog, type OperationCatalog } from '../plugins/registry/operationCatalog.js';
-import { createProvisionedExecution, reviewedTaskPresentation, type ProvisionedExecution } from '../runtime/provisionedExecution.js';
+import { createInstalledCliExecutorFactory, createProvisionedExecution, reviewedTaskPresentation, type ProvisionedExecution } from '../runtime/provisionedExecution.js';
 import { ExecutionTelemetry } from '../storage/executionTelemetry.js';
 import type { OperationEffectResolver } from '../projects/pairedAuthority.js';
 import { PairedAuthority } from '../projects/pairedAuthority.js';
@@ -350,6 +351,7 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
   const now = options.now ?? Date.now;
   let app: FastifyInstance | undefined;
   let gatewayApp: FastifyInstance | undefined;
+  let remoteCli:RemoteCliExecution|undefined;
   let tunnel: TunnelHandle | undefined;
   let operator: OperatorConsole | undefined;
   try {
@@ -400,13 +402,14 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
     const installedCli = new InstalledCliRegistrations(ledger, gatewayConfig && 'registry' in gatewayConfig ? gatewayConfig.registry : undefined, root);
     const installedRegistry = installedCli.registry;
     await installedCli.recover();
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, installedCli, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
+    remoteCli=new RemoteCliExecution({ledger,installed:installedCli,projectRoot:root,dataRoot:dataDir,telemetry,executorFactory:createInstalledCliExecutorFactory({projectRoot:root,dataRoot:dataDir,ledger,telemetry,now}),remoteIssuer:gatewayConfig?.verifier?.issuer,now});
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, installedCli, remoteCli, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     let gatewayHandle: SecureDaemon['gateway'];
     if (gatewayConfig) {
       const config = gatewayConfig;
       const gatewayCatalog = createGatewayCatalog(installedRegistry, 'reviews' in config ? config.reviews ?? [] : [], installedCli);
-      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, diag, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: 'allowedOrigins' in config ? config.allowedOrigins : undefined, resourceMetadata:config.resourceMetadata } });
+      gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, diag, verifier: config.verifier, catalog: gatewayCatalog, execution:config.resourceMetadata?.scopes_supported.some(s=>s==='centcom:run_read'||s==='centcom:run_action')?remoteCli:undefined, allowedOrigins: 'allowedOrigins' in config ? config.allowedOrigins : undefined, resourceMetadata:config.resourceMetadata } });
       await gatewayApp.listen({ host: '127.0.0.1', port: gatewayPort });
       const address = gatewayApp.server.address();
       if (!address || typeof address !== 'object') throw new SecureStartupError('LISTEN_FAILED');
@@ -447,7 +450,8 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
         if (closed) return;
         closed = true;
         diag.info('DAEMON','shutdown','DAEMON_STOPPING',{outcome:'STARTED'});
-        await tunnel?.close(); // stop remote ingress before closing gateway/ledger
+        await tunnel?.close();
+        await remoteCli?.close(); // stop remote ingress before closing gateway/ledger
         await provisionedRef?.close?.();
         operator?.close();
         try { await gatewayApp?.close(); } finally { try { await server.close(); } finally {

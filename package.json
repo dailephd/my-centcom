@@ -11,7 +11,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/vertical/*.test.mjs && npm test --workspace=packages/contracts",
+    "test": "node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/contracts/*.test.js tests/vertical/*.test.mjs tests/vertical/*.test.js && npm test --workspace=packages/contracts",
     "test:contracts": "npm test --workspace=packages/contracts && node --test tests/contracts/*.test.mjs",
     "test:vertical": "node --test tests/vertical/*.test.mjs",
     "test:isolation": "node --test --test-concurrency=1 tests/real-cli/sw087-mxc-isolation.test.mjs",

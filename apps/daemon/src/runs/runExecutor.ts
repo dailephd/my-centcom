@@ -29,7 +29,7 @@ export interface ExecutionDriverPort {
   readonly outputProfile?: string;
   attachObserver?(runId: string, observer: ExecutionObserverPort): void;
   prepare(runId: string, operationId: string): Promise<
-    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null; effectClass?: string; maxOutputBytes?: number; argvTemplate?: readonly string[]; environmentNames?: readonly string[]; pinnedFiles?: Readonly<Record<string, string>> } }
+    | { ok: true; plan: { manifestFingerprint: string; executableSha256: string; timeoutMs: number; executionIdentity: string; executionProfile?: 'TRUSTED_INSTALLED_CLI_CALLER'; inputTransport: 'ARGV' | 'STDIN' | 'NONE'; codeInputsSha256: string | null; effectClass?: string; maxOutputBytes?: number; argvTemplate?: readonly string[]; environmentNames?: readonly string[]; pinnedFiles?: Readonly<Record<string, string>> } }
     | { ok: false; code: string }
   >;
   invoke(request: AuthorizedInvocation): Promise<RunReceipt>;
@@ -46,6 +46,11 @@ export type DriverOutcomePort =
       exitCode: number | null;
       treeTerminated: boolean | null;
       childTokenVerified: boolean;
+      observedExecutionIdentity?: 'CALLER_TOKEN' | 'RESTRICTED_LOW_INTEGRITY' | null;
+      callerTokenVerified?: boolean;
+      outputValidated?: boolean;
+      /** Trusted effect observation; does not replace the supervised process outcome. */
+      effectsUncertain?: boolean;
       supervisionProtocol: string | null;
       stdoutSha256: string;
       stdoutBytes: number;
@@ -61,7 +66,7 @@ export type DriverOutcomePort =
     }>;
 
 export interface LaunchAuthorizationPort {
-  authorizeLaunch(principalId: string, projectId: string, pluginId: string, operationId: string): { grantId: string } | undefined;
+  authorizeLaunch(principalId: string, projectId: string, pluginId: string, operationId: string): { grantId: string; consentBindingJson?: string } | undefined;
 }
 
 export interface GitObserverPort {
@@ -87,7 +92,7 @@ const toGitRow = (r: { ok: true; state: GitWorkingTreeStateV1 } | { ok: false; c
 type Hop = { state: RunLifecycleState; reason: string };
 
 /** Pure classification of observed process evidence into lifecycle hops from the committed current state. Exported for tests. */
-export function classifyOutcome(current: LifecycleStateName, o: DriverOutcomePort): { hops: Hop[]; racing: boolean } {
+export function classifyOutcome(current: LifecycleStateName, o: DriverOutcomePort, requested: 'RESTRICTED_LOW_INTEGRITY' | 'CALLER_TOKEN' = 'RESTRICTED_LOW_INTEGRITY'): { hops: Hop[]; racing: boolean } {
   const cancelReq = current === 'CANCEL_REQUESTED';
   const run = (hops: Hop[]): Hop[] => (cancelReq ? hops : [{ state: 'RUNNING', reason: 'PROCESS_OBSERVED' }, ...hops]);
   if (o.kind === 'NOT_LAUNCHED') {
@@ -97,8 +102,12 @@ export function classifyOutcome(current: LifecycleStateName, o: DriverOutcomePor
     if (o.processOutcome === 'CANCELLED') return { hops: cancelReq ? [{ state: 'CANCELLED', reason: 'CANCELLED_BEFORE_RESUME' }] : [{ state: 'FAILED', reason: 'CANCELLED_WITHOUT_INTENT' }], racing: false };
     return { hops: [{ state: 'FAILED', reason: `NOT_LAUNCHED_${o.processOutcome}` }], racing: false };
   }
-  const confirmed = o.treeTerminated === true && o.supervisionProtocol === 'OK' && o.childTokenVerified;
-  if (!confirmed) return { hops: [{ state: 'UNKNOWN', reason: o.childTokenVerified ? 'TREE_NOT_CONFIRMED' : 'IDENTITY_NOT_CONFIRMED' }], racing: false };
+  const identityConfirmed = requested === 'RESTRICTED_LOW_INTEGRITY' ? o.childTokenVerified && o.observedExecutionIdentity !== 'CALLER_TOKEN'
+    : o.observedExecutionIdentity === 'CALLER_TOKEN' && o.callerTokenVerified === true && o.childTokenVerified === false;
+  const confirmed = o.treeTerminated === true && o.supervisionProtocol === 'OK' && identityConfirmed;
+  if (!confirmed) return { hops: [{ state: 'UNKNOWN', reason: identityConfirmed ? 'TREE_NOT_CONFIRMED' : 'IDENTITY_NOT_CONFIRMED' }], racing: false };
+  if(requested==='CALLER_TOKEN'&&o.effectsUncertain===true)return {hops:[{state:'UNKNOWN',reason:'CLI_EFFECTS_UNCERTAIN'}],racing:false};
+  if(requested==='CALLER_TOKEN'&&o.processOutcome==='EXITED'&&o.exitCode===0&&o.outputValidated===false)return {hops:run([{state:'FAILED',reason:'CLI_OUTPUT_INVALID'}]),racing:false};
   switch (o.processOutcome) {
     case 'EXITED':
       // SW-052: when stdin delivery was requested, a zero exit is NOT a completion unless every byte was written and EOF was signalled.
@@ -109,6 +118,7 @@ export function classifyOutcome(current: LifecycleStateName, o: DriverOutcomePor
       return { hops: cancelReq ? [{ state: 'CANCELLED', reason: 'CANCELLED_TREE_CONFIRMED' }] : [{ state: 'CANCEL_REQUESTED', reason: 'HOST_CLOSED' }, { state: 'CANCELLED', reason: 'CANCELLED_TREE_CONFIRMED' }], racing: false };
     case 'TIMEOUT':
     case 'OUTPUT_LIMIT_EXCEEDED':
+    case 'INVALID_OUTPUT':
       return { hops: run([{ state: 'FAILED', reason: o.processOutcome }]), racing: false };
     default:
       return { hops: [{ state: 'UNKNOWN', reason: `UNCLASSIFIED_${o.processOutcome}` }], racing: false };
@@ -128,6 +138,8 @@ export interface ExecutorTelemetryOptions {
    * reason TELEMETRY_UNAVAILABLE before launch intent is committed, or NOT_LAUNCHED_TELEMETRY_UNAVAILABLE if it failed after it). Required for every real-CLI operation.
    */
   readonly requireTelemetry?: boolean;
+  /** Trusted composition only. Existing Chrome/Codex executors omit this and remain restricted-only. */
+  readonly executionProfile?: 'TRUSTED_INSTALLED_CLI_CALLER';
 }
 
 export class RunExecutor {
@@ -186,7 +198,10 @@ export class RunExecutor {
       if (!prep.ok) return fail(`PREPARE_${prep.code}`);
       if (!telemetryReady) return fail('TELEMETRY_UNAVAILABLE');
       if (!promptOk) return fail(ctx.promptSnapshot === undefined ? 'PROMPT_SNAPSHOT_MISSING' : 'PROMPT_DIGEST_MISMATCH');
-      if (prep.plan.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY' || this.driver.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY') return fail('IDENTITY_UNSUPPORTED');
+      const caller = this.tel.executionProfile === 'TRUSTED_INSTALLED_CLI_CALLER' && prep.plan.executionProfile === this.tel.executionProfile;
+      const expectedIdentity = caller ? 'CALLER_TOKEN' : 'RESTRICTED_LOW_INTEGRITY';
+      if (prep.plan.executionIdentity !== expectedIdentity || this.driver.executionIdentity !== expectedIdentity) return fail('IDENTITY_UNSUPPORTED');
+      if (caller && !grant.consentBindingJson) return fail('TRUSTED_CLI_CONSENT_REQUIRED');
       if (!before || !before.ok) return fail('GIT_OBSERVATION_FAILED', before ? toGitRow(before, nowIso) : undefined);
       grantId = grant.grantId;
       return {
@@ -196,7 +211,9 @@ export class RunExecutor {
           authorizationGrantId: grant.grantId,
           manifestFingerprint: prep.plan.manifestFingerprint,
           executableSha256: prep.plan.executableSha256,
-          executionIdentity: 'RESTRICTED_LOW_INTEGRITY',
+          executionIdentity: expectedIdentity,
+          executionProfile: caller ? 'TRUSTED_INSTALLED_CLI_CALLER' : 'RESTRICTED_CLI',
+          consentBindingJson: caller ? grant.consentBindingJson : undefined,
           securityTier: 'PATH_CHECKS_ONLY',
           promptSha256: (ctx.promptSnapshot as { sha256: string }).sha256,
           promptBytes: (ctx.promptSnapshot as { bytes: number }).bytes,
@@ -254,7 +271,7 @@ export class RunExecutor {
           runId: run.runId, driver: this.driver.pluginId, outputProfile: this.driver.outputProfile ?? null, pluginId: run.pluginId, operationId: run.operationId,
           executableSha256: plan.executableSha256, manifestFingerprint: plan.manifestFingerprint, prompt: input.promptText,
           config: {
-            effectClass: plan.effectClass ?? null, executionIdentity: plan.executionIdentity, securityTier: 'PATH_CHECKS_ONLY', timeoutMs: plan.timeoutMs, inputTransport: plan.inputTransport,
+            effectClass: plan.effectClass ?? null, executionProfile:plan.executionProfile??null, executionIdentity: plan.executionIdentity, securityTier: 'PATH_CHECKS_ONLY', timeoutMs: plan.timeoutMs, inputTransport: plan.inputTransport,
             argvTemplate: plan.argvTemplate ?? null, maxOutputBytes: plan.maxOutputBytes ?? null, promptBytes: Buffer.byteLength(input.promptText, 'utf8'), promptSha256: input.promptSnapshotSha256,
             codeInputsSha256: plan.codeInputsSha256, environmentNames: plan.environmentNames ?? null, pinnedFiles: plan.pinnedFiles ?? null,
           },
@@ -279,7 +296,7 @@ export class RunExecutor {
     let summary: { state: LifecycleStateName; reason: string } | undefined;
     const recorded = this.ledger.commitRunOutcome(run.runId, endIso, (cur) => {
       if (cur.lifecycleState !== 'STARTING' && cur.lifecycleState !== 'CANCEL_REQUESTED') return { kind: 'REJECT', code: `STATE_${cur.lifecycleState}` };
-      const { hops, racing } = classifyOutcome(cur.lifecycleState, observed);
+      const { hops, racing } = classifyOutcome(cur.lifecycleState, observed, this.tel.executionProfile === 'TRUSTED_INSTALLED_CLI_CALLER' ? 'CALLER_TOKEN' : 'RESTRICTED_LOW_INTEGRITY');
       const states = validatedPath(cur.lifecycleState, hops);
       summary = states[states.length - 1];
       const f = observed.kind === 'FINISHED' ? observed : undefined;
@@ -289,6 +306,10 @@ export class RunExecutor {
         exitCode: f ? f.exitCode : null,
         treeTerminated: f ? f.treeTerminated : null,
         childTokenVerified: f ? f.childTokenVerified : false,
+        observedExecutionIdentity: f?.observedExecutionIdentity ?? (f?.childTokenVerified ? 'RESTRICTED_LOW_INTEGRITY' : null),
+        callerTokenVerified: f?.callerTokenVerified ?? false,
+        outputValidated: f?.outputValidated,
+        effectsUncertain:f?.effectsUncertain,
         stdoutSha256: f ? f.stdoutSha256 : null,
         stdoutBytes: f ? f.stdoutBytes : null,
         stdoutTruncated: f ? f.stdoutTruncated : null,
@@ -313,7 +334,7 @@ export class RunExecutor {
         rt.finish({
           lifecycleState: summary.state,
           observed: observed.kind === 'NOT_LAUNCHED' ? { kind: 'NOT_LAUNCHED', code: observed.code }
-            : f ? { kind: 'FINISHED', processOutcome: f.processOutcome, processLaunched: f.processLaunched, exitCode: f.exitCode, treeTerminated: f.treeTerminated, childTokenVerified: f.childTokenVerified, stdinStatus: f.stdinStatus, hasFinalMessage: f.finalMessage !== null, unparsedLines: f.unparsedLines ?? 0 } : { kind: 'NONE' },
+            : f ? { kind: 'FINISHED', processOutcome: f.processOutcome, processLaunched: f.processLaunched, exitCode: f.exitCode, treeTerminated: f.treeTerminated, childTokenVerified: f.childTokenVerified, observedExecutionIdentity:f.observedExecutionIdentity,callerTokenVerified:f.callerTokenVerified,outputValidated:f.outputValidated, stdinStatus: f.stdinStatus, hasFinalMessage: f.finalMessage !== null, unparsedLines: f.unparsedLines ?? 0 } : { kind: 'NONE' },
         });
       } catch { /* evidence finalization is best-effort; the recorded rows remain and the export recomputes */ }
     }

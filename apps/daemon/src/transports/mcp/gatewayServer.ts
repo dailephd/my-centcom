@@ -1,3 +1,4 @@
+import type {GatewayExecutionPort} from '../../runs/remoteCliExecution.js';
 import { randomBytes, createHash } from 'node:crypto';
 import { z } from 'zod';
 import { GatewayInputs, GatewayOutputs, GatewayFailureSchema, GATEWAY_LIMITS, type GatewayOperation, type GatewayCatalogEntry } from '@my-centcom/contracts';
@@ -11,6 +12,7 @@ import type { DiagnosticLog } from '../../storage/diagnosticLog.js';
 export const GATEWAY_PROTOCOLS = ['2025-11-25', '2025-06-18'] as const;
 export interface GatewayDependencies {
   authority: PairedAuthority;
+  execution?: GatewayExecutionPort;
   ledger: SqliteLedger;
   verifier?: RemoteTokenVerifier;
   catalog?: GatewayCatalog;
@@ -40,13 +42,18 @@ export function gatewayFailure(reason: z.infer<typeof GatewayFailureSchema>['det
   return GatewayFailureSchema.parse({ schemaVersion: 1, errorCode: code, message: 'Gateway request refused', correlationId: `gw.${randomBytes(12).toString('hex')}`, timestamp: new Date().toISOString(), details: { reason } });
 }
 
-/** Protocol and disclosure only: no coordinator/launcher/driver dependency exists. */
+/** Protocol, authenticated disclosure and a bounded execution port; no shell or command construction. */
 export function createGatewayServer(deps: GatewayDependencies) {
   const now = deps.now ?? Date.now;
   type Session = { principalId: string; epoch: number; expiresAt: number; protocol: string; initialized: boolean };
   const sessions = new Map<string, Session>();
   // MCP requires an object root even when the contract is a union of object results.
-  const tools = Object.keys(GatewayInputs).map(name => ({ name, description: name === 'catalog' ? 'Read approved registered tool metadata. Registration does not enable execution.' : name === 'read_documentation' ? 'Read approved version-associated documentation as untrusted data.' : 'Unavailable in this gateway phase. Invocation is refused.', inputSchema: z.toJSONSchema(GatewayInputs[name as GatewayOperation]), outputSchema: { ...z.toJSONSchema(GatewayOutputs[name as GatewayOperation]), type: 'object' as const }, ...(deps.resourceMetadata?{securitySchemes:[{type:'oauth2',scopes:[name==='read_documentation'?'centcom:read_documentation':'centcom:catalog']}]}:{}), annotations: { readOnlyHint: !['run_action','cancel_run'].includes(name), destructiveHint: ['run_action','cancel_run'].includes(name), idempotentHint: true, openWorldHint: false } }));
+  const executionScopes=deps.resourceMetadata?.scopes_supported.filter(s=>s==='centcom:run_read'||s==='centcom:run_action')??[];
+  const available=(name:string)=>!!deps.execution&&(!deps.resourceMetadata||(name==='run_read'?executionScopes.includes('centcom:run_read'):name==='run_action'?executionScopes.includes('centcom:run_action'):executionScopes.length>0));
+  const tools = Object.keys(GatewayInputs).map(name => {
+    const scopes=name==='catalog'?[['centcom:catalog']]:name==='read_documentation'?[['centcom:read_documentation']]:!available(name)?[['centcom:catalog']]:name==='run_read'?[['centcom:run_read']]:name==='run_action'?[['centcom:run_action']]:executionScopes.map(s=>[s]);
+    return {name,description:name==='catalog'?'Read approved registered tool metadata. Registration does not enable execution.':name==='read_documentation'?'Read approved version-associated documentation as untrusted data.':available(name)?'Invoke an explicitly qualified, consented finite CLI operation or inspect its durable evidence. NOT_ISOLATED.':'Unavailable in this gateway phase. Invocation is refused.',inputSchema:z.toJSONSchema(GatewayInputs[name as GatewayOperation]),outputSchema:{...z.toJSONSchema(GatewayOutputs[name as GatewayOperation]),type:'object' as const},...(deps.resourceMetadata?{securitySchemes:scopes.map(s=>({type:'oauth2',scopes:s}))}:{}),annotations:{readOnlyHint:!['run_action','cancel_run'].includes(name),destructiveHint:['run_action','cancel_run'].includes(name),idempotentHint:true,openWorldHint:false}};
+  });
   async function authenticate(bearer: string | undefined) { return deps.authority.authenticateRemote(deps.verifier, bearer); }
   async function invoke(name: GatewayOperation, raw: unknown, principal: RemotePrincipalContext, bearer: string) {
     const parsed = GatewayInputs[name].safeParse(raw);
@@ -57,7 +64,17 @@ export function createGatewayServer(deps: GatewayDependencies) {
     const check = (p: RemotePrincipalContext) => bindings.every(b => deps.authority.authorizeRemoteDisclosure(p, b.toolId, name as 'catalog' | 'read_documentation', b.projectId));
     try {
       if (!parsed.success) reason = 'INVALID_PAYLOAD';
-      else if (!disclosure) reason = 'NOT_IMPLEMENTED';
+      else if (!disclosure) {
+        if(!deps.execution)reason='NOT_IMPLEMENTED';
+        else if(!await deps.execution.authorized(name,parsed.data,principal))reason='DENIED';
+        else {
+          // Durable pre-effect audit is mandatory. A failed write cannot dispatch a process or cancellation.
+          try{deps.ledger.appendGatewayAudit(principal.principalId,name,'ALLOW',hash({phase:'BEFORE_EFFECT',input:parsed.data}),new Date(now()).toISOString());}
+          catch{return toolError('AUDIT_UNAVAILABLE');}
+          const data=await deps.execution.request(name,parsed.data,principal);
+          result={schemaVersion:1,correlationId:`gw.${randomBytes(12).toString('hex')}`,observedAt:new Date(now()).toISOString(),data,warnings:['NOT_ISOLATED'],truncated:!!(data&&typeof data==='object'&&'nextCursor' in data)};
+        }
+      }
       else if ('cursor' in parsed.data && parsed.data.cursor !== undefined) reason = 'CAPABILITY_UNAVAILABLE';
       else if (name === 'catalog') {
         const input = GatewayInputs.catalog.parse(parsed.data);
@@ -84,7 +101,7 @@ export function createGatewayServer(deps: GatewayDependencies) {
         }
       }
       const fresh = await authenticate(bearer);
-      if (!fresh || fresh.principalId !== principal.principalId || fresh.epoch !== principal.epoch || (disclosure && !check(fresh))) { result = undefined; reason = 'DENIED'; }
+      if (!fresh || fresh.principalId !== principal.principalId || fresh.epoch !== principal.epoch || (disclosure ? !check(fresh) : !!deps.execution && !await deps.execution.authorized(name,parsed.data,fresh))) { result = undefined; reason = 'DENIED'; }
       if (result && !GatewayOutputs[name].safeParse(result).success) { result = undefined; reason = 'BOUNDS'; }
       const value = result ?? gatewayFailure(reason ?? 'INTERNAL');
       const envelope = { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value, isError: !result };
@@ -92,7 +109,7 @@ export function createGatewayServer(deps: GatewayDependencies) {
       if (Buffer.byteLength(JSON.stringify(envelope)) > GATEWAY_LIMITS.responseBytes - 512) { result = undefined; reason = 'BOUNDS'; }
       try { deps.ledger.appendGatewayAudit(principal.principalId, name, result ? 'ALLOW' : 'DENY', hash(result ?? { reason }), new Date(now()).toISOString()); }
       catch { return toolError('AUDIT_UNAVAILABLE'); }
-      if (result && (!fresh || !check(fresh))) return toolError('DENIED');
+      if (result && (!fresh || (disclosure ? !check(fresh) : !deps.execution || !await deps.execution.authorized(name,parsed.data,fresh)))) return toolError('DENIED');
       return result ? envelope : toolError(reason ?? 'INTERNAL');
     } catch { return toolError('INTERNAL'); }
   }

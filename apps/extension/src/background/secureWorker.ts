@@ -1,4 +1,5 @@
 import {
+  InstalledCliReviewRequestSchema, type InstalledCliReviewRequest,
   ActivityResponseSchema, WorkflowWatchResponseSchema, describeObservedProcess, type ActivityResponse,
   PairCompleteResponseV1Schema,
   TrustedCliConsentRequestSchema,
@@ -104,6 +105,7 @@ export type PanelMessage =
   | { type: 'DISCONNECT' }
   | { type: 'GET_DIAGNOSTICS' }
   // SW-062 one-click workflow (the daemon holds the state; these carry ids, a tab id and a user-action flag only, never text)
+  | {type:'TRUSTED_CLI_REVIEW';review:InstalledCliReviewRequest;userActivation:boolean}
   | { type: 'CONNECTED_TOOLS'; action:'discover'|'list'|'review'|'disable'|'revoke'|'enable'; toolId?:string; userActivation:boolean }
   | { type: 'GET_WORKFLOW'; sinceVersion: number; waitMs: number }
   | { type: 'RUN'; captureId: string; projectId: string; pluginId: string; operationId: string; userActivation: boolean }
@@ -137,6 +139,7 @@ export type Reply =
   | { ok: true; type: 'DISCONNECTED' }
   | { ok: true; type: 'DIAGNOSTICS'; text: string; count: number }
   | { ok: true; type: 'WORKFLOW'; view: WorkflowView }
+  | {ok:true;type:'TRUSTED_CLI_REVIEW';data:unknown}
   | { ok:true; type:'CONNECTED_TOOLS'; data:unknown }
   | { ok: true; type: 'CODING'; data: unknown }
   | { ok: true; type: 'RUN_STARTED'; runId: string; lifecycleState: string; consent: string; duplicate: boolean }
@@ -162,6 +165,7 @@ const EXPECTED_KEYS: Readonly<Record<PanelMessage['type'], readonly string[]>> =
   CANCEL: ['reason', 'runId', 'type'],
   DISCONNECT: ['type'],
   GET_DIAGNOSTICS: ['type'],
+  TRUSTED_CLI_REVIEW:['type','review','userActivation'],
   CONNECTED_TOOLS: ['type','action','toolId','userActivation'],
   GET_WORKFLOW: ['sinceVersion', 'type', 'waitMs'],
   RUN: ['captureId', 'operationId', 'pluginId', 'projectId', 'type', 'userActivation'],
@@ -330,6 +334,9 @@ function parseMessage(raw: unknown): ParseOutcome {
       return { m: { type } };
     case 'GET_DIAGNOSTICS':
       return { m: { type } };
+    case 'TRUSTED_CLI_REVIEW': {
+      const r=InstalledCliReviewRequestSchema.safeParse(raw.review);if(!r.success||typeof raw.userActivation!=='boolean')return bad();return {m:{type,review:r.data,userActivation:raw.userActivation}};
+    }
     case 'CONNECTED_TOOLS': {
       if(!['discover','list','review','disable','revoke','enable'].includes(String(raw.action)) || typeof raw.userActivation!=='boolean' || (raw.toolId!==undefined && (typeof raw.toolId!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(raw.toolId))))return bad();
       return {m:{type,action:raw.action as 'discover'|'list'|'review'|'disable'|'revoke'|'enable',toolId:raw.toolId as string|undefined,userActivation:raw.userActivation}};
@@ -1506,6 +1513,10 @@ async function route(raw: unknown, sender: chrome.runtime.MessageSender | undefi
   if (m.type === 'GET_STATUS') return getStatus(m, corr); // read-only; may overlap with other calls
   if (m.type === 'GET_CAPTURE') return getCapture(); // read-only preview of the held snapshot
   if (m.type === 'GET_RETURN') return getReturn(); // read-only preview of the held return snapshot
+  if(m.type==='TRUSTED_CLI_REVIEW'){
+    if(m.review.action!=='list'&&!m.userActivation)return fail('NO_USER_ACTION');
+    const r=await wcall(corr,'/v1/connected-tools/trusted',m.review);if('ok' in r)return r;if(r.status!==200)return errorFrom(r);return {ok:true,type:'TRUSTED_CLI_REVIEW',data:r.json};
+  }
   if(m.type==='CONNECTED_TOOLS'){
     if(m.action!=='list'&&!m.userActivation)return fail('NO_USER_ACTION');
     const r=await wcall(corr,'/v1/connected-tools',{schemaVersion:1,action:m.action,...(m.toolId?{toolId:m.toolId}:{})});

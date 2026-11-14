@@ -45,7 +45,8 @@ export class SupervisorError extends Error {
 }
 
 /** The only identities. CALLER_TOKEN is the SW-046 behavior (the helper's own token). Selected ONLY at trusted construction. */
-export type ExecutionIdentity = 'CALLER_TOKEN' | 'RESTRICTED_LOW_INTEGRITY';
+export type { ExecutionIdentity } from '@my-centcom/contracts';
+import type { ExecutionIdentity } from '@my-centcom/contracts';
 
 export const MAX_REQUEST_BYTES = 65536;
 export const MAX_FRAME_BYTES = 65536;
@@ -84,6 +85,9 @@ export type SupervisionEvidence = Readonly<{
   executionIdentity: ExecutionIdentity;
   /** True only when the helper verified the created token AND the child's own primary token (restricted mode); always false for CALLER_TOKEN. */
   childTokenVerified: boolean;
+  /** Actual primary-token observation, independent of the requested mode. */
+  observedExecutionIdentity?: ExecutionIdentity | null;
+  callerTokenVerified?: boolean;
   atomicImageIdentity: 'NOT_VERIFIED';
   osFilesystemConfinement: 'NOT_VERIFIED';
   privateDatabaseIsolation: 'NOT_VERIFIED';
@@ -159,6 +163,7 @@ const SCHEMAS: Readonly<Record<string, readonly string[]>> = {
   H: ['digestPrecheck', 'shareMode'],
   N: ['status', 'bytesExpected', 'bytesWritten', 'win32', 'eofClosed'],
   I: ['identity', 'tokenType', 'restrictingSids', 'integrity', 'privileges', 'childTokenVerified'],
+  J: ['identity', 'tokenType', 'callerTokenVerified'],
   S: ['pid', 'createTime', 'assignedBeforeResume', 'inJobConfirmed', 'resumePrevCount', 'activeBeforeResume', 'imageVerified', 'digestPrecheck'],
   X: ['exitCode', 'cancelled', 'ownerGone', 'protocolViolation', 'readersJoined'],
   T: ['total', 'snapshot', 'allGone', 'activeAfter', 'waitMs', 'reason'],
@@ -218,6 +223,7 @@ export class HelperProtocolDecoder {
     terminationWaitMs: null as number | null, terminationReason: null as string | null, cancelRequestedWhileRunning: false,
     ownerLossObserved: false, helperFailureCode: null as string | null, protocol: 'OK' as SupervisionEvidence['protocol'],
     executionIdentity: 'CALLER_TOKEN' as ExecutionIdentity, childTokenVerified: false,
+    observedExecutionIdentity: null as ExecutionIdentity | null, callerTokenVerified: false,
     stdinStatus: 'NOT_REQUESTED' as StdinStatus, stdinBytesExpected: null as number | null, stdinBytesWritten: null as number | null, stdinEofClosed: false,
   };
   sawN = false; sawI = false; sawS = false; sawX = false; sawT = false; sawZ = false; sawF = false; sawH = false;
@@ -252,6 +258,8 @@ export class HelperProtocolDecoder {
       this.ev.protocol = 'VIOLATION';
       this.ev.knownTreeTerminatedAndChecked = false; // a stream that broke its own contract is not trusted for any positive claim
       this.ev.childTokenVerified = false;
+      this.ev.callerTokenVerified = false;
+      this.ev.observedExecutionIdentity = null;
       this.sink.violation('VIOLATION');
     }
   }
@@ -281,7 +289,13 @@ export class HelperProtocolDecoder {
         if (this.expectedIdentity !== 'RESTRICTED_LOW_INTEGRITY' || !this.sawH || this.sawI || this.sawS || this.sawF) throw new Violation('order');
         const m = parseKv('I', payload);
         if (m.get('identity') !== 'RESTRICTED_LOW_INTEGRITY' || m.get('tokenType') !== 'primary' || m.get('integrity') !== 'low' || m.get('restrictingSids') !== '5' || m.get('privileges') !== '1' || !flag(m, 'childTokenVerified')) throw new Violation('I');
-        this.sawI = true; ev.childTokenVerified = true; return;
+        this.sawI = true; ev.childTokenVerified = true; ev.observedExecutionIdentity = 'RESTRICTED_LOW_INTEGRITY'; return;
+      }
+      case 'J': {
+        if (this.expectedIdentity !== 'CALLER_TOKEN' || !this.sawH || this.sawI || this.sawS || this.sawF) throw new Violation('order');
+        const m = parseKv('J', payload);
+        if (m.get('identity') !== 'CALLER_TOKEN' || m.get('tokenType') !== 'primary' || !flag(m, 'callerTokenVerified')) throw new Violation('J');
+        this.sawI = true; ev.callerTokenVerified = true; ev.observedExecutionIdentity = 'CALLER_TOKEN'; return;
       }
       case 'S': {
         if (!this.sawH || this.sawS || this.sawF) throw new Violation('order');

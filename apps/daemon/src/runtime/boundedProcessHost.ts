@@ -85,6 +85,7 @@ export type ProcessHostResult = Readonly<{
 }>;
 
 export type ProcessHostErrorCode =
+  | 'LAUNCH_AUTHORIZATION_REFUSED'
   | 'CONFIG_INVALID'
   | 'LIMITS_INVALID'
   | 'REQUEST_INVALID'
@@ -446,6 +447,8 @@ export function createBoundedProcessHost(config: {
   stdin?: { maxBytes: number };
   /** TRUSTED (SW-068): incremental evidence sink; see ProcessObserver. */
   observer?: ProcessObserver;
+  /** Trusted synchronous last-moment admission hook; never part of a process request. */
+  beforeLaunch?: () => boolean;
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
   cancel(runId: string): Promise<boolean>;
@@ -728,6 +731,9 @@ export function createBoundedProcessHost(config: {
         release(); // nothing was spawned and the id was not spent
         throw new ProcessHostError(verdict);
       }
+      let admitted=true;
+      try{if(config.beforeLaunch)admitted=config.beforeLaunch()===true;}catch{admitted=false;}
+      if(!admitted){release();throw new ProcessHostError('LAUNCH_AUTHORIZATION_REFUSED');}
       used.add(runId); // no automatic retry: an id is spent once a launch is attempted
       return launch();
     })();

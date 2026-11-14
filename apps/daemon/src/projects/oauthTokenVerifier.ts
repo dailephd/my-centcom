@@ -17,6 +17,7 @@ export async function boundedOAuthJson(url: string, init: RequestInit, transport
 /** RFC7662 resource-server adapter. Never decodes an unverified token as identity. No positive-token cache. */
 export async function createOAuthTokenVerifier(raw: GatewayOAuthConfiguration, secret: string, transport: typeof fetch = fetch): Promise<{verifier: RemoteTokenVerifier; metadata: GatewayResourceMetadata}> {
   const config = GatewayOAuthConfigurationSchema.parse(raw);
+  const supportedScopes=[...GATEWAY_READ_SCOPES,...(config.executionScopes??[])];
   if (!secret || secret.length > 4096 || /[\r\n\0]/.test(secret)) throw new OAuthConfigurationError();
   const origin = new URL(config.issuer).origin;
   const endpoint = (value: unknown): value is string => {
@@ -47,12 +48,12 @@ export async function createOAuthTokenVerifier(raw: GatewayOAuthConfiguration, s
           || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 256
           || typeof claims.exp !== 'number' || !Number.isSafeInteger(claims.exp) || claims.exp * 1000 <= requirements.now
           || (claims.nbf !== undefined && (typeof claims.nbf !== 'number' || claims.nbf * 1000 > requirements.now))
-          || scopes.length > 32 || scopes.some(s => s.length > 128) || !scopes.some(s => GATEWAY_READ_SCOPES.includes(s as typeof GATEWAY_READ_SCOPES[number]))
-          || !requirements.requiredScopes.every(s => scopes.includes(s))) return undefined;
+          || scopes.length > 32 || scopes.some(s => s.length > 128) || !scopes.some(s => supportedScopes.includes(s as typeof supportedScopes[number]))
+          || !requirements.requiredScopes.every(s => supportedScopes.includes(s as typeof supportedScopes[number]) && scopes.includes(s))) return undefined;
         // Epoch0 enrollment: a locally revoked principal remains refused by C03 until explicit trusted re-enrollment.
-        return {issuer:config.issuer,subject:claims.sub,audience:config.resource,expiresAt:claims.exp*1000,scopes,epoch:0,revocationChecked:true};
+        return {issuer:config.issuer,subject:claims.sub,audience:config.resource,expiresAt:claims.exp*1000,scopes:scopes.filter(s=>supportedScopes.includes(s as typeof supportedScopes[number])),epoch:0,revocationChecked:true};
       } catch { return undefined; }
     },
   };
-  return {verifier,metadata:{resource:config.resource,authorization_servers:[config.issuer],scopes_supported:[...GATEWAY_READ_SCOPES],bearer_methods_supported:['header']}};
+  return {verifier,metadata:{resource:config.resource,authorization_servers:[config.issuer],scopes_supported:supportedScopes,bearer_methods_supported:['header']}};
 }

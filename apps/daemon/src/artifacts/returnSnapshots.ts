@@ -37,3 +37,15 @@ export function decideReturnSnapshot(runId: string, lifecycleState: string, evid
   const sha = createHash('sha256').update(text, 'utf8').digest('hex');
   return { kind: 'SNAPSHOT', text, returnId: returnIdFor(runId, sha) };
 }
+
+/** Finite CLI JSON is immutable evidence, not an agent's claim of task correctness. */
+export function decideFiniteCliSnapshot(runId:string,state:string,e:RunEvidence):ReturnDecision {
+  const o=e.outcome,l=e.launch;
+  if(state!=='COMPLETED'||!l||l.executionProfile!=='TRUSTED_INSTALLED_CLI_CALLER'||l.executionIdentity!=='CALLER_TOKEN'||!l.consentBindingJson||!o||o.processOutcome!=='EXITED'||o.exitCode!==0||!o.processLaunched||o.treeTerminated!==true||o.observedExecutionIdentity!=='CALLER_TOKEN'||!o.callerTokenVerified||o.childTokenVerified||o.outputValidated!==true||o.effectsUncertain===true||o.cancellationRacing)return {kind:'REFUSE',code:'CLI_COMPLETION_UNVERIFIED'};
+  const chunks=e.outputEvents.filter(v=>v.eventKind==='stdout_chunk');
+  if(!chunks.length||chunks.some(v=>typeof v.payload.text!=='string'||v.payload.truncated!==false))return {kind:'REFUSE',code:'CLI_OUTPUT_UNVERIFIED'};
+  const text=chunks.map(v=>v.payload.text).join('');
+  if(Buffer.byteLength(text)>65536||text.includes('\0')||LONE_SURROGATE.test(text))return {kind:'REFUSE',code:'CLI_OUTPUT_INVALID'};
+  try{const parsed:unknown=JSON.parse(text);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();}catch{return {kind:'REFUSE',code:'CLI_OUTPUT_INVALID'};}
+  return {kind:'SNAPSHOT',text,returnId:returnIdFor(runId,createHash('sha256').update(text).digest('hex'))};
+}
