@@ -19,7 +19,7 @@ async function scopeProtocolFixture(executionEnabled=true){
 }
 
 test('OAuth policy metadata has the exact compatibility mirror at the real HTTP tools/list boundary',async()=>{
- const f=await scopeProtocolFixture();try{const list=await f.post('tools/list',{});assert.equal(list.statusCode,200);const tools=list.json().result.tools;assert.equal(tools.length,7);for(const t of tools)assert.deepEqual(t._meta?.securitySchemes,t.securitySchemes);assert.deepEqual(tools.find(t=>t.name==='run_read')._meta.securitySchemes,[{type:'oauth2',scopes:['centcom:run_read']}]);assert.deepEqual(tools.find(t=>t.name==='run_action')._meta.securitySchemes,[{type:'oauth2',scopes:['centcom:run_action']}]);}finally{await f.app.close();}
+ const f=await scopeProtocolFixture();try{const list=await f.post('tools/list',{});assert.equal(list.statusCode,200);const tools=list.json().result.tools;assert.equal(tools.length,8);for(const t of tools)assert.deepEqual(t._meta?.securitySchemes,t.securitySchemes);assert.deepEqual(tools.find(t=>t.name==='run_read')._meta.securitySchemes,[{type:'oauth2',scopes:['centcom:run_read']}]);assert.deepEqual(tools.find(t=>t.name==='run_action')._meta.securitySchemes,[{type:'oauth2',scopes:['centcom:run_action']}]);}finally{await f.app.close();}
 });
 
 test('missing execution scope signals OAuth UI without granting local authority, bypassing audit or enabling unavailable execution',async()=>{
@@ -54,7 +54,7 @@ test('protocol metadata is inert and separate from strict tool arguments and dis
  for(const value of [true,[],Object.fromEntries(Array.from({length:65},(_,i)=>['k'+i,{}]))])assert.equal((await call('catalog',{schemaVersion:1},{_meta:value})).error,-32602);
  assert.equal((await call('catalog',{schemaVersion:1},{unapproved:'PRIVATE_EXTRA'})).error,-32602);
  assert.equal((await server.handle('ping',{_meta:metadata},principal,'TEST_ONLY_SECRET')).error,undefined);
- assert.equal((await server.handle('tools/list',{_meta:metadata},principal,'TEST_ONLY_SECRET')).result.tools.length,7);
+ assert.equal((await server.handle('tools/list',{_meta:metadata},principal,'TEST_ONLY_SECRET')).result.tools.length,8);
  for(const secret of ['PRIVATE_PROGRESS','PRIVATE_METADATA','PRIVATE_EXTRA','TEST_ONLY_SECRET']){
   assert.ok(!JSON.stringify(events).includes(secret));assert.ok(!JSON.stringify(audits).includes(secret));
  }
@@ -62,7 +62,7 @@ test('protocol metadata is inert and separate from strict tool arguments and dis
 
 test('MCP discovery advertises object output roots and preserves every strict success/error branch',()=>{
  const server=createGatewayServer({authority:{},ledger:{}});
- assert.equal(server.tools.length,7);
+ assert.equal(server.tools.length,8);
  for(const tool of server.tools){
   assert.equal(tool.inputSchema.type,'object');
   assert.equal(tool.outputSchema.type,'object');
@@ -84,7 +84,7 @@ test('extensible client capabilities permit discovery without enabling client-re
   assert.deepEqual(r.json().result.capabilities,{tools:{listChanged:false}});
   const session={'mcp-session-id':r.headers['mcp-session-id'],'mcp-protocol-version':r.json().result.protocolVersion};
   assert.equal((await post('notifications/initialized',{_meta:{fixture:'PRIVATE_NOTIFICATION_METADATA'}},session)).statusCode,202);
-  const list=await post('tools/list',{_meta:{fixture:'PRIVATE_LIST_METADATA'}},session);assert.equal(list.statusCode,200);assert.equal(list.json().result.tools.length,7);
+  const list=await post('tools/list',{_meta:{fixture:'PRIVATE_LIST_METADATA'}},session);assert.equal(list.statusCode,200);assert.equal(list.json().result.tools.length,8);
   assert.equal((await post('tasks/list',{},session)).json().error.code,-32601);
   for(const capabilities of [{unknown:true},{unknown:[]},{sampling:{tools:true}},{roots:{listChanged:'yes'}},Object.fromEntries(Array.from({length:33},(_,i)=>['c'+i,{}]))]){
    assert.equal((await init(capabilities)).statusCode,400);

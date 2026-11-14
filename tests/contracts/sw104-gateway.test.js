@@ -51,7 +51,7 @@ test('RSP-001 negotiation, strict schemas, initialization, listing, HTTP errors 
  const f=await fixture();try {
   const h=await f.session('fixture-a','future-version');assert.equal(h['mcp-protocol-version'],'2025-11-25');
   const old=await f.session('fixture-a','2025-06-18');assert.equal(old['mcp-protocol-version'],'2025-06-18');
-  const listed=await f.raw({jsonrpc:'2.0',id:1,method:'tools/list'},h);assert.equal(listed.statusCode,200);assert.equal(listed.json().result.tools.length,7);assert.ok(Buffer.byteLength(listed.body)<=65536);
+  const listed=await f.raw({jsonrpc:'2.0',id:1,method:'tools/list'},h);assert.equal(listed.statusCode,200);assert.equal(listed.json().result.tools.length,8);assert.ok(Buffer.byteLength(listed.body)<=65536);
   const ok=await f.call('catalog',{schemaVersion:1},h);assert.ok(GatewayOutputs.catalog.safeParse(ok.json().result.structuredContent).success);
   assert.equal(ok.json().result.structuredContent.data.tools[0].operations[0].inputSchemaDigest,sha('{"additionalProperties":false,"properties":{"query":{"type":"string"}},"type":"object"}'));
   for(const args of [{schemaVersion:2},{schemaVersion:1,limit:51},{schemaVersion:1,cursor:'x'.repeat(1025)},{schemaVersion:1,command:'whoami'}])failure(await f.call('catalog',args,h),'INVALID_PAYLOAD');

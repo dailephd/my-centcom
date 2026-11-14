@@ -19,6 +19,7 @@ const invocation = { schemaVersion, tool_id: tool, project_id: project, operatio
 export const GatewayInputs = {
   catalog: z.strictObject({ schemaVersion, project_id: project.optional(), cursor: cursor.optional(), limit: z.number().int().min(1).max(50).optional() }),
   read_documentation: z.strictObject({ schemaVersion, tool_id: tool, section: id.optional(), cursor: cursor.optional() }),
+  check_read_access: z.strictObject({ schemaVersion, project_id: project, tool_id: tool, operation_id: operation }),
   run_read: z.strictObject(invocation),
   run_action: z.strictObject(invocation),
   get_run: z.strictObject({ schemaVersion, run_id: run, cursor: cursor.optional() }),
@@ -82,7 +83,9 @@ export const GatewayDocumentationSchema = z.strictObject({ toolId: tool, install
   section: id, text: z.string().refine(s => new TextEncoder().encode(s).length <= GATEWAY_LIMITS.documentationBytes), digest, sourceVersion: version });
 const state = RunLifecycleStateSchema;
 const evidence = z.strictObject({ projectId: project, relativePath: z.string().min(1).max(256).optional(), startLine: z.number().int().positive().optional(), endLine: z.number().int().positive().optional(), contentSha256: digest, rangeSha256: digest.optional(), cliVersion: version.optional(), docsDigest: digest.optional(), indexSnapshotId: id.optional(), freshness: z.enum(['CURRENT','STALE','NOT_VERIFIED']) });
+export const ReadAccessDataSchema = z.strictObject({ ready: z.boolean(), category: z.enum(['READY','OAUTH_REQUIRED','PRINCIPAL','DISCLOSURE','REGISTRATION','CONSENT','CAPABILITY','AUDIT_UNAVAILABLE','NOT_READY_EXPIRING']), refusal: label.optional(), principalBinding: digest, projectId: project, toolId: tool, operationId: operation, effectClass: z.literal('read'), executionIdentity: z.literal('CALLER_TOKEN'), securityTier: z.literal('NOT_ISOLATED'), checkedAt: z.iso.datetime(), expiresAt: z.iso.datetime() });
 const data = {
+  check_read_access: ReadAccessDataSchema,
   catalog: z.strictObject({ catalogRevision: digest, tools: z.array(GatewayCatalogEntrySchema).max(50) }),
   read_documentation: GatewayDocumentationSchema,
   run_read: z.strictObject({ runId: run, state, acceptedAt: z.iso.datetime(), replayed: z.boolean() }),
@@ -94,6 +97,7 @@ const data = {
 const failure = z.strictObject({ schemaVersion, errorCode: ContractErrorCodeSchema, message: z.literal('Gateway request refused'), correlationId: id, timestamp: z.iso.datetime(), details: z.strictObject({ reason: z.enum(['INVALID_PAYLOAD','NOT_IMPLEMENTED','CAPABILITY_UNAVAILABLE','DENIED','STALE','BOUNDS','AUDIT_UNAVAILABLE','INTERNAL']) }) });
 const reply = <T extends z.ZodType>(value: T) => z.strictObject({ schemaVersion, correlationId: id, observedAt: z.iso.datetime(), projectId: project.optional(), toolId: tool.optional(), runId: run.optional(), data: value, warnings: z.array(z.enum(['NOT_ISOLATED','TRUNCATED','UNTRUSTED_DOCUMENTATION'])).max(3), truncated: z.boolean(), nextCursor: cursor.optional(), provenance: z.array(evidence).max(50).optional() });
 export const GatewayOutputs = {
+  check_read_access: z.union([reply(data.check_read_access), failure]),
   catalog: z.union([reply(data.catalog), failure]), read_documentation: z.union([reply(data.read_documentation), failure]),
   run_read: z.union([reply(data.run_read), failure]), run_action: z.union([reply(data.run_action), failure]),
   get_run: z.union([reply(data.get_run), failure]), read_result: z.union([reply(data.read_result), failure]), cancel_run: z.union([reply(data.cancel_run), failure]),

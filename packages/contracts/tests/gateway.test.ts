@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GatewayInputs, GatewayOutputs, GATEWAY_LIMITS } from '../dist/gateway.js';
 
-test('RSP-001 seven strict versioned gateway contracts and bounds', () => {
-  assert.deepEqual(Object.keys(GatewayInputs), ['catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run']);
+test('RSP-001 eight strict versioned gateway contracts and bounds', () => {
+  assert.deepEqual(Object.keys(GatewayInputs), ['catalog','read_documentation','check_read_access','run_read','run_action','get_run','read_result','cancel_run']);
   const examples = {
+    check_read_access: { schemaVersion: 1, tool_id: 'plugin.fixture', project_id: 'project.fixture', operation_id: 'op.read' },
     catalog: { schemaVersion: 1 }, read_documentation: { schemaVersion: 1, tool_id: 'plugin.fixture' },
     run_read: { schemaVersion: 1, tool_id: 'plugin.fixture', project_id: 'project.fixture', operation_id: 'op.read', arguments: { query: 'bounded' }, request_id: 'req.fixture' },
     run_action: { schemaVersion: 1, tool_id: 'plugin.fixture', project_id: 'project.fixture', operation_id: 'op.action', arguments: {}, request_id: 'req.fixture' },

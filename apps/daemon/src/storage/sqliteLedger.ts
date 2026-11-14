@@ -1047,9 +1047,9 @@ export class SqliteLedger {
     this.db.prepare("INSERT INTO grants(grant_id,principal_id,project_id,plugin_id,operation_id,max_effect_class,expires_at,requires_confirmation,consent_mode,disclosure_scope,remote_epoch) VALUES(?,?,?,?,?,'read',?,1,'LOCAL_CONFIRM',?,?)").run(g.grantId,g.principalId,g.projectId,g.pluginId,`gateway.${g.scope}`,g.expiresAt,g.scope,g.epoch);
   }
 
-  remoteDisclosureGrants(principalId: string, pluginId: string, scope: 'catalog' | 'read_documentation', epoch: number, nowIso: string, projectId?: string): Array<{ grantId: string; projectId: string }> {
-    const rows = this.db.prepare("SELECT grant_id,project_id FROM grants WHERE principal_id=? AND plugin_id=? AND operation_id=? AND disclosure_scope=? AND remote_epoch=? AND max_effect_class='read' AND expires_at>? AND (? IS NULL OR project_id=?) ORDER BY grant_id LIMIT 256").all(principalId,pluginId,`gateway.${scope}`,scope,epoch,nowIso,projectId ?? null,projectId ?? null) as Array<{ grant_id: string; project_id: string }>;
-    return rows.map(r => ({ grantId: r.grant_id, projectId: r.project_id }));
+  remoteDisclosureGrants(principalId: string, pluginId: string, scope: 'catalog' | 'read_documentation', epoch: number, nowIso: string, projectId?: string): Array<{ grantId: string; projectId: string; expiresAt: string }> {
+    const rows = this.db.prepare("SELECT grant_id,project_id,expires_at FROM grants WHERE principal_id=? AND plugin_id=? AND operation_id=? AND disclosure_scope=? AND remote_epoch=? AND max_effect_class='read' AND expires_at>? AND (? IS NULL OR project_id=?) ORDER BY grant_id LIMIT 256").all(principalId,pluginId,`gateway.${scope}`,scope,epoch,nowIso,projectId ?? null,projectId ?? null) as Array<{ grant_id: string; project_id: string; expires_at: string }>;
+    return rows.map(r => ({ grantId: r.grant_id, projectId: r.project_id, expiresAt: r.expires_at }));
   }
 
   appendGatewayAudit(principalId: string, operation: string, decision: 'ALLOW' | 'DENY', contentSha256: string, occurredAt: string): void {

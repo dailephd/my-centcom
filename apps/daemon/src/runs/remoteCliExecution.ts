@@ -21,6 +21,7 @@ const deny=():never=>{throw new Error('REMOTE_CLI_REFUSED');};
 interface PermissionRow {grantId:string|null;principalId:string;projectId:string;toolId:string;operationId:string;classification:string;expiresAt:string|null;tier:string;status:string;trustedConsent:boolean}
 const terminal=new Set(['COMPLETED','FAILED','CANCELLED','UNKNOWN']);
 export interface GatewayExecutionPort {
+  checkReadAccess?(input:unknown,p:RemotePrincipalContext):Promise<unknown>;
   authorized(name:GatewayOperation,input:unknown,p:RemotePrincipalContext):Promise<boolean>;
   request(name:GatewayOperation,input:unknown,p:RemotePrincipalContext):Promise<unknown>;
 }
@@ -42,11 +43,30 @@ export class RemoteCliExecution implements GatewayExecutionPort {
   private coordinator:DurableIntentCoordinator;
   private executors=new Map<string,RunExecutor>();
   private pending=new Set<Promise<unknown>>();
-  constructor(private o:{ledger:SqliteLedger;installed:InstalledCliRegistrations;projectRoot:string;dataRoot:string;telemetry:ExecutionTelemetry;executorFactory?:InstalledCliExecutorFactory;remoteIssuer?:string;connection?:()=>unknown;now?:()=>number}){
+  constructor(private o:{ledger:SqliteLedger;installed:InstalledCliRegistrations;projectRoot:string;dataRoot:string;telemetry:ExecutionTelemetry;executorFactory?:InstalledCliExecutorFactory;remoteIssuer?:string;connection?:()=>unknown;checkLauncher?:()=>Promise<boolean>;now?:()=>number}){
     this.authority=new InstalledCliAuthority(o.ledger,o.installed,o.now);
     this.coordinator=new DurableIntentCoordinator(o.ledger,o.now,this.authority);
   }
   private now(){return (this.o.now??Date.now)();}
+  /** Observation only: never admits a launch lease or reserves a run. */
+  async checkReadAccess(raw:unknown,p:RemotePrincipalContext){
+    const v=GatewayInputs.check_read_access.parse(raw),now=this.now();
+    let deadline=p.expiresAt;
+    const result=(category:'READY'|'OAUTH_REQUIRED'|'PRINCIPAL'|'DISCLOSURE'|'REGISTRATION'|'CONSENT'|'CAPABILITY'|'AUDIT_UNAVAILABLE'|'NOT_READY_EXPIRING')=>({ready:category==='READY',category,...(category==='READY'?{}:{refusal:category}),principalBinding:sha(JSON.stringify([p.principalId,p.epoch])),projectId:v.project_id,toolId:v.tool_id,operationId:v.operation_id,effectClass:'read' as const,executionIdentity:'CALLER_TOKEN' as const,securityTier:'NOT_ISOLATED' as const,checkedAt:new Date(now).toISOString(),expiresAt:new Date(Math.max(now,deadline)).toISOString()});
+    if(!p.scopes.includes('centcom:run_read')||p.expiresAt<=now)return result('OAUTH_REQUIRED');
+    const principal=this.o.ledger.getRemotePrincipal(p.principalId);
+    if(!principal?.enabled||principal.epoch!==p.epoch)return result('PRINCIPAL');
+    try{this.o.telemetry.assertWritable();if(!this.o.ledger.verifyCodingChain().ok)return result('AUDIT_UNAVAILABLE');}catch{return result('AUDIT_UNAVAILABLE');}
+    try{
+      const r=this.record(v.tool_id),inspection=await this.o.installed.inspect(v.tool_id),m=PluginManifestV1Schema.parse(JSON.parse(r.manifestJson)),op=m.operations[v.operation_id as keyof typeof m.operations];
+      if(r.projectId!==v.project_id||r.state!=='REVIEWED'||!r.enabled||r.qualification!=='QUALIFIED'||r.executionProfile!=='TRUSTED_INSTALLED_CLI_CALLER'||!r.qualifiedOperations?.includes(v.operation_id as never)||op?.effectClass!=='read'||inspection?.identity!=='VERIFIED')return result('REGISTRATION');
+      const consent=this.authority.currentConsent(p.principalId,v.project_id,v.tool_id,v.operation_id);
+      if(!consent)return result('CONSENT');
+      deadline=Math.min(deadline,Date.parse(consent.scope.expiresAt));
+      if(!this.o.checkLauncher||!await this.o.checkLauncher())return result('CAPABILITY');
+      return result(deadline-this.now()<30000?'NOT_READY_EXPIRING':'READY');
+    }catch{return result('REGISTRATION');}
+  }
   localReview(principalId:string){
     if(!this.o.ledger.principalIsEnabled(principalId))return deny();
     const records=this.o.ledger.installedCliRegistrations().filter(r=>r.ownerPrincipalId===principalId);

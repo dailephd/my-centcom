@@ -148,6 +148,14 @@ export class PairedAuthority {
     return grantId;
   }
 
+  /** Local disclosure policy for READ preflight; transport independently requires run_read scope. */
+  readAccessDisclosureDeadline(p: RemotePrincipalContext, pluginId: string, projectId: string): number | undefined {
+    const row=this.ledger.getRemotePrincipal(p.principalId);
+    if(!row?.enabled||row.epoch!==p.epoch||p.expiresAt<=this.now()||!this.canonicalDisclosureProject(projectId))return undefined;
+    const deadlines=['catalog','read_documentation'].map(scope=>this.ledger.remoteDisclosureGrants(p.principalId,pluginId,scope as 'catalog'|'read_documentation',p.epoch,new Date(this.now()).toISOString(),projectId).map(g=>Date.parse(g.expiresAt)));
+    if(deadlines.some(d=>!d.length))return undefined;
+    return Math.min(p.expiresAt,...deadlines.map(d=>Math.max(...d)));
+  }
   private canonicalDisclosureProject(projectId: string): boolean {
     const root = this.ledger.getProjectRoot(projectId);
     try { return !!root && !lstatSync(root).isSymbolicLink() && statSync(root).isDirectory() && sameCanonical(realpathSync.native(root), root) && existsSync(join(root, '.git')); } catch { return false; }

@@ -43,7 +43,7 @@ test('installed secure composition loads verified OAuth config, isolates listene
   r=await post(init,{...basic,host:'attacker.invalid','x-forwarded-host':'attacker.invalid','x-forwarded-proto':'https'});assert.equal(r.status,401);assert.ok(!r.headers.get('www-authenticate').includes('attacker'));
   r=await post(init,{...basic,authorization:'Bearer fixture-token'});assert.equal(r.status,200);const session=r.headers.get('mcp-session-id');const headers={...basic,authorization:'Bearer fixture-token','mcp-session-id':session,'mcp-protocol-version':'2025-11-25'};
   assert.equal((await post({jsonrpc:'2.0',method:'notifications/initialized'},headers)).status,202);
-  r=await post({jsonrpc:'2.0',id:2,method:'tools/list'},headers);const tools=(await r.json()).result.tools;assert.equal(tools.length,7);assert.ok(tools.every(t=>t.securitySchemes[0].type==='oauth2'));
+  r=await post({jsonrpc:'2.0',id:2,method:'tools/list'},headers);const tools=(await r.json()).result.tools;assert.equal(tools.length,8);assert.ok(tools.every(t=>t.securitySchemes[0].type==='oauth2'));
   r=await post({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'catalog',arguments:{schemaVersion:1}}},headers);assert.equal((await r.json()).result.structuredContent.data.tools.length,0);
   active=false;assert.equal((await post({jsonrpc:'2.0',id:4,method:'ping'},headers)).status,401);
   const oldPort=daemon.gateway.port;await daemon.close();assert.equal(existsSync(join(d,'run/daemon.json')),false);

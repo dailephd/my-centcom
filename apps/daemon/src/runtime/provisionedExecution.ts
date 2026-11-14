@@ -629,3 +629,9 @@ export function createInstalledCliExecutorFactory(o:{projectRoot:string;dataRoot
     return constructRunExecutor(o.ledger,input.authority,driver,createGitObserver({gitExecutablePath:findGit()}),o.now,{telemetry:o.telemetry,requireTelemetry:true,executionProfile:'TRUSTED_INSTALLED_CLI_CALLER'});
   };
 }
+
+/** Read-only launcher capability check: never compiles or starts the helper. */
+export async function checkInstalledCliLauncher(projectRoot:string):Promise<boolean>{
+  if(process.platform!=='win32')return false;
+  try{const m=await import(pathToFileURL(join(projectRoot,'apps/daemon/src/runtime/windows/buildSupervisor.mjs')).href) as {verifyBuild:()=>unknown};m.verifyBuild();return true;}catch{return false;}
+}

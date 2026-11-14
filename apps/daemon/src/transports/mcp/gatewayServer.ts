@@ -34,7 +34,7 @@ const clientCapabilities = z.object({
 const protocolMetadata = z.record(z.string().min(1).max(256), z.unknown()).refine(v => Object.keys(v).length <= 64);
 export const GatewayProtocolParamsSchema = z.strictObject({ _meta: protocolMetadata.optional() });
 const initSchema = z.strictObject({ protocolVersion: z.string().min(1).max(32), capabilities: clientCapabilities, clientInfo: z.strictObject({ name: z.string().min(1).max(128), version: z.string().min(1).max(64) }), _meta: protocolMetadata.optional() });
-const callSchema = z.strictObject({ name: z.enum(['catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run']), arguments: z.unknown(), _meta: protocolMetadata.optional() });
+const callSchema = z.strictObject({ name: z.enum(['catalog','read_documentation','check_read_access','run_read','run_action','get_run','read_result','cancel_run']), arguments: z.unknown(), _meta: protocolMetadata.optional() });
 const empty = GatewayProtocolParamsSchema;
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export function gatewayFailure(reason: z.infer<typeof GatewayFailureSchema>['details']['reason']) {
@@ -49,14 +49,36 @@ export function createGatewayServer(deps: GatewayDependencies) {
   const sessions = new Map<string, Session>();
   // MCP requires an object root even when the contract is a union of object results.
   const executionScopes=deps.resourceMetadata?.scopes_supported.filter(s=>s==='centcom:run_read'||s==='centcom:run_action')??[];
-  const available=(name:string)=>!!deps.execution&&(!deps.resourceMetadata||(name==='run_read'?executionScopes.includes('centcom:run_read'):name==='run_action'?executionScopes.includes('centcom:run_action'):executionScopes.length>0));
+  const available=(name:string)=>!!deps.execution&&(!deps.resourceMetadata||((name==='run_read'||name==='check_read_access')?executionScopes.includes('centcom:run_read'):name==='run_action'?executionScopes.includes('centcom:run_action'):executionScopes.length>0));
   const tools = Object.keys(GatewayInputs).map(name => {
-    const scopes=name==='catalog'?[['centcom:catalog']]:name==='read_documentation'?[['centcom:read_documentation']]:!available(name)?[['centcom:catalog']]:name==='run_read'?[['centcom:run_read']]:name==='run_action'?[['centcom:run_action']]:executionScopes.map(s=>[s]);
-    return {name,description:name==='catalog'?'Read approved registered tool metadata. Registration does not enable execution.':name==='read_documentation'?'Read approved version-associated documentation as untrusted data.':available(name)?'Invoke an explicitly qualified, consented finite CLI operation or inspect its durable evidence. NOT_ISOLATED.':'Unavailable in this gateway phase. Invocation is refused.',inputSchema:z.toJSONSchema(GatewayInputs[name as GatewayOperation]),outputSchema:{...z.toJSONSchema(GatewayOutputs[name as GatewayOperation]),type:'object' as const},...(deps.resourceMetadata?{securitySchemes:scopes.map(s=>({type:'oauth2',scopes:s}))}:{}),annotations:{readOnlyHint:!['run_action','cancel_run'].includes(name),destructiveHint:['run_action','cancel_run'].includes(name),idempotentHint:true,openWorldHint:false}};
+    const scopes=name==='check_read_access'?[['centcom:run_read']]:name==='catalog'?[['centcom:catalog']]:name==='read_documentation'?[['centcom:read_documentation']]:!available(name)?[['centcom:catalog']]:(name==='run_read'||name==='check_read_access')?[['centcom:run_read']]:name==='run_action'?[['centcom:run_action']]:executionScopes.map(s=>[s]);
+    return {name,description:name==='check_read_access'?'Check current exact READ authorization without reserving or launching a run. Point-in-time only; NOT_ISOLATED.':name==='catalog'?'Read approved registered tool metadata. Registration does not enable execution.':name==='read_documentation'?'Read approved version-associated documentation as untrusted data.':available(name)?'Invoke an explicitly qualified, consented finite CLI operation or inspect its durable evidence. NOT_ISOLATED.':'Unavailable in this gateway phase. Invocation is refused.',inputSchema:z.toJSONSchema(GatewayInputs[name as GatewayOperation]),outputSchema:{...z.toJSONSchema(GatewayOutputs[name as GatewayOperation]),type:'object' as const},...(deps.resourceMetadata?{securitySchemes:scopes.map(s=>({type:'oauth2',scopes:s}))}:{}),annotations:{readOnlyHint:!['run_action','cancel_run'].includes(name),destructiveHint:['run_action','cancel_run'].includes(name),idempotentHint:true,openWorldHint:false}};
   });
   async function authenticate(bearer: string | undefined) { return deps.authority.authenticateRemote(deps.verifier, bearer); }
   async function invoke(name: GatewayOperation, raw: unknown, principal: RemotePrincipalContext, bearer: string) {
     const parsed = GatewayInputs[name].safeParse(raw);
+    if(name==='check_read_access'){
+      if(!parsed.success)return toolError('INVALID_PAYLOAD');
+      if(!principal.scopes.includes('centcom:run_read'))return toolError('DENIED');
+      if(!available(name)||!deps.execution?.checkReadAccess)return toolError('CAPABILITY_UNAVAILABLE');
+      try{
+        const input=GatewayInputs.check_read_access.parse(raw);
+        const observe=async(p:RemotePrincipalContext)=>{
+          const data=await deps.execution!.checkReadAccess!(input,p) as {ready:boolean;category:string;refusal?:string;expiresAt:string};
+          const deadline=deps.authority.readAccessDisclosureDeadline(p,input.tool_id,input.project_id);
+          if(!deadline){data.ready=false;data.category='DISCLOSURE';data.refusal='DISCLOSURE';data.expiresAt=new Date(now()).toISOString();}
+          else{data.expiresAt=new Date(Math.min(Date.parse(data.expiresAt),deadline)).toISOString();if(data.ready&&Date.parse(data.expiresAt)-now()<30000){data.ready=false;data.category='NOT_READY_EXPIRING';data.refusal='NOT_READY_EXPIRING';}}
+          return data;
+        };
+        await observe(principal);
+        const fresh=await authenticate(bearer);
+        if(!fresh||fresh.principalId!==principal.principalId||fresh.epoch!==principal.epoch||!fresh.scopes.includes('centcom:run_read'))return toolError('DENIED');
+        const data=await observe(fresh),value=GatewayOutputs.check_read_access.parse({schemaVersion:1,correlationId:`gw.${randomBytes(12).toString('hex')}`,observedAt:new Date(now()).toISOString(),data,warnings:['NOT_ISOLATED'],truncated:false});
+        try{deps.ledger.appendGatewayAudit(principal.principalId,name,data.ready?'ALLOW':'DENY',hash(value),new Date(now()).toISOString());}catch{return toolError('AUDIT_UNAVAILABLE');}
+        return {content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value,isError:false};
+      }catch{return toolError('INTERNAL');}
+    }
+
     let result: unknown;
     let reason: Parameters<typeof gatewayFailure>[0] | undefined;
     const disclosure = name === 'catalog' || name === 'read_documentation';
