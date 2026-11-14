@@ -6,6 +6,7 @@ import { lazySealer, type Dpapi, windowsDpapi } from '../storage/protectedSecret
 import type { FastifyInstance } from 'fastify';
 import { createDaemonApp } from './app.js';
 import type { RemoteTokenVerifier } from '../projects/remoteTokenVerifier.js';
+import { InstalledCliRegistrations } from '../plugins/registry/installedCliRegistration.js';
 import { loadInstalledGateway } from './gatewayConfiguration.js';
 import { startTunnelLifecycle, type TunnelHandle } from '../runtime/tunnelLifecycle.js';
 import type { GatewayResourceMetadata } from '@my-centcom/contracts';
@@ -396,12 +397,15 @@ export async function startSecureDaemon(options: SecureDaemonOptions): Promise<S
       const op = provisionedRef?.listProvisioned().find(o => o.pluginId === pluginId && o.operationId === operationId && o.enabled);
       return op ? reviewedTaskPresentation(op.profileId) : undefined;
     });
-    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
+    const installedCli = new InstalledCliRegistrations(ledger, gatewayConfig && 'registry' in gatewayConfig ? gatewayConfig.registry : undefined, root);
+    const installedRegistry = installedCli.registry;
+    await installedCli.recover();
+    app = createDaemonApp({ mode: 'secure', dependencies: { authority, coordinator, ledger, diag, workflow, installedCli, ...(provisionedRef ? { codingWorkflow: () => provisionedRef!.codingWorkflow() } : {}), ...(launcher ? { launcher } : {}), ...(options.promptCapBytes ? { promptCapBytes: options.promptCapBytes } : provisionedRef ? { promptCapBytes: provisionedRef.promptCapBytes } : {}) } });
     await app.listen({ host: '127.0.0.1', port });
     let gatewayHandle: SecureDaemon['gateway'];
     if (gatewayConfig) {
       const config = gatewayConfig;
-      const gatewayCatalog = 'registry' in config && config.registry ? createGatewayCatalog(config.registry, config.reviews ?? []) : undefined;
+      const gatewayCatalog = createGatewayCatalog(installedRegistry, 'reviews' in config ? config.reviews ?? [] : [], installedCli);
       gatewayApp = createDaemonApp({ mode: 'gateway', dependencies: { authority, ledger, now, diag, verifier: config.verifier, catalog: gatewayCatalog, allowedOrigins: 'allowedOrigins' in config ? config.allowedOrigins : undefined, resourceMetadata:config.resourceMetadata } });
       await gatewayApp.listen({ host: '127.0.0.1', port: gatewayPort });
       const address = gatewayApp.server.address();

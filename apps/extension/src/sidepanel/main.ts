@@ -901,3 +901,22 @@ $('copy-diagnostics').addEventListener('click',()=>{
   }).catch((e:unknown)=>{ reportFailure=(e as {message?:string}).message; throw e; });
   void writePlainClipboard(report).then(()=>show('diag-copy-status','Copied exact sanitized diagnostics. Retained offline data is labeled STALE.'),(e:unknown)=>{ const err=e as {message?:string;name?:string}; const failure=reportFailure ?? err.message; const reason=failure==='DIAGNOSTICS_TOO_LARGE'?'Diagnostic report exceeds the size limit.':failure==='DIAGNOSTICS_UNAVAILABLE'?'Diagnostic data is unavailable.':failure==='DIAGNOSTICS_READBACK_MISMATCH'?'Diagnostic report integrity failed.':err.name==='NotAllowedError'?'Clipboard permission was denied.':'Clipboard unavailable or write failed.'; show('diag-copy-status',`Copy diagnostics failed. ${reason} Nothing is claimed copied.`); }).finally(()=>{diagCopyBusy=false;$<HTMLButtonElement>('copy-diagnostics').disabled=false;});
 });
+
+// Registration controls use the existing authenticated worker. Documentation is never HTML.
+interface ConnectedTool {toolId:string;installedVersion:string;state:string;identity:string;qualification:string;refusal:string;documentation:string[];operations:{operationId:string;effectClass:string;qualification:string}[]}
+async function connectedTools(action='list',toolId?:string){
+  const reply=await send({type:'CONNECTED_TOOLS',action,toolId,userActivation:action!=='list'});
+  if(!reply.ok){$('tools-refusal').textContent=reply.code??'REGISTRATION_REFUSED';return;}
+  const data=(reply as WorkerReply & {data?:{tools:ConnectedTool[]}}).data;
+  if(!data||!Array.isArray(data.tools))return;
+  $('tools-list').textContent='';
+  for(const tool of data.tools){const row=document.createElement('div');
+    const text=document.createElement('pre');text.textContent=`${tool.toolId} ${tool.installedVersion} ? ${tool.state} / ${tool.identity}\n${tool.qualification}; disabled\nDocumentation: ${tool.documentation.join(', ')}\n${tool.operations.map(o=>`${o.operationId}: ${o.effectClass} / ${o.qualification}`).join('\n')}\n${tool.refusal}`;row.append(text);
+    for(const action of ['review','disable','revoke','enable']){const button=document.createElement('button');button.type='button';button.textContent=action;button.disabled=tool.state==='REVOKED';button.addEventListener('click',()=>void connectedTools(action,tool.toolId));row.append(button);}
+    $('tools-list').append(row);
+  }
+  $('tools-refusal').textContent='B2 registration data only. Execution requires B3 qualification.';
+}
+$('tools-refresh').addEventListener('click',()=>void connectedTools());
+
+$('tools-discover').addEventListener('click',()=>void connectedTools('discover'));

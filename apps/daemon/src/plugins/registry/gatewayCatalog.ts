@@ -11,13 +11,13 @@ export interface GatewayRegistrationReview {
   displayName: string;
   documentation: readonly ApprovedGatewayDocumentation[];
 }
-export function createGatewayCatalog(registry: VerifiedCapabilityRegistry, reviews: readonly GatewayRegistrationReview[]) {
+export function createGatewayCatalog(registry: VerifiedCapabilityRegistry, reviews: readonly GatewayRegistrationReview[], installed?: {reviews():Promise<GatewayRegistrationReview[]>}) {
   if (reviews.length > 256 || new Set(reviews.map(r => r.toolId)).size !== reviews.length) throw new Error('GATEWAY_REVIEW_INVALID');
   // Snapshot trusted approval; subsequent caller mutations do not change disclosure.
   const approved = structuredClone(reviews);
   const revision = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   async function selected(toolId: string): Promise<{ entry: GatewayCatalogEntry; review: GatewayRegistrationReview } | undefined> {
-    const review = approved.find(r => r.toolId === toolId);
+    const review = approved.find(r => r.toolId === toolId) ?? (await installed?.reviews())?.find(r=>r.toolId===toolId);
     if (!review) return undefined;
     const found = await registry.revalidate(toolId);
     if (!found.ok || found.record.manifestFingerprint !== review.manifestFingerprint || found.record.version !== review.installedVersion) return undefined;
@@ -29,7 +29,7 @@ export function createGatewayCatalog(registry: VerifiedCapabilityRegistry, revie
     return parsed.success ? { entry: parsed.data, review } : undefined;
   }
   return {
-    reviewedToolIds: () => approved.map(r => r.toolId).sort(),
+    reviewedToolIds: () => [...new Set([...approved.map(r => r.toolId),...registry.list().map(r=>r.pluginId)])].sort(),
     entry: async (toolId: string) => (await selected(toolId))?.entry,
     documentation: async (toolId: string, section?: string) => {
       const s = await selected(toolId);

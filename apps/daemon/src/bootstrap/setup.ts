@@ -1,3 +1,4 @@
+import { InstalledCliRegistrations } from '../plugins/registry/installedCliRegistration.js';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -553,6 +554,16 @@ export async function cli(argv: string[], deps: SetupDeps = productionSetupDeps(
         }, deps, cmd);
         deps.out(`DONE ${cmd}: load the extension once from ${r.extensionDir} (chrome://extensions -> Developer mode -> Load unpacked); its id must be ${r.extensionId}.`);
         return 0;
+      }
+      case 'register-cli': {
+        const packageRoot=val(argv,'--package-root'), projectId=val(argv,'--project'), ownerPrincipalId=val(argv,'--principal');
+        if(!packageRoot||!projectId||!ownerPrincipalId)throw new SetupError('REGISTRATION_INPUT_REQUIRED');
+        const ledger=new SqliteLedger(join(installPaths(root).dataRoot,SECURE_DB_FILE_NAME));
+        try{if(!ledger.principalIsEnabled(ownerPrincipalId)||!ledger.getProjectRoot(projectId))throw new SetupError('REGISTRATION_SCOPE_INVALID');
+          const service=new InstalledCliRegistrations(ledger);await service.recover();
+          await service.discover({packageRoot:resolve(packageRoot),executablePath:process.execPath,projectId,ownerPrincipalId});
+          deps.out('REGISTERED my-dev-kit; disabled, unqualified; review in Connected Tools');return 0;
+        }finally{ledger.close();}
       }
       case 'status': for (const [k, v] of Object.entries(status(root, deps))) deps.out(`${k}=${v}`); return 0;
       case 'diagnose': {

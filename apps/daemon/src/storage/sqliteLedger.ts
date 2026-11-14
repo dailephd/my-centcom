@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { CodingResultKindV1 } from '@my-centcom/contracts';
+import { InstalledCliRegistrationSchema, type InstalledCliRegistration } from '@my-centcom/contracts';
 
 /**
  * C09 durable ledger (B02-A). Sole owner of SQL and transactions.
@@ -8,7 +9,8 @@ import type { CodingResultKindV1 } from '@my-centcom/contracts';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 15;
+export const LEDGER_SCHEMA_VERSION = 16;
+export const MIGRATION_V16_SQL = `CREATE TABLE installed_cli_registrations (tool_id TEXT PRIMARY KEY, record_json TEXT NOT NULL CHECK(length(record_json)<=524288));`;
 /** C09 remains the single identity/grant/audit store. Remote rows carry no Chrome credential. */
 export const MIGRATION_V14_SQL = `
 CREATE TABLE principals_v14 (
@@ -722,6 +724,20 @@ function digestEquals(aHex: string, bHex: string): boolean {
 }
 
 export class SqliteLedger {
+  installedCliRegistrations(): InstalledCliRegistration[] {
+    return (this.db.prepare('SELECT record_json FROM installed_cli_registrations ORDER BY tool_id LIMIT 256').all() as {record_json:string}[]).map(r=>InstalledCliRegistrationSchema.parse(JSON.parse(r.record_json)));
+  }
+  insertInstalledCliRegistration(value: InstalledCliRegistration): void {
+    const record=InstalledCliRegistrationSchema.parse(value);
+    this.db.prepare('INSERT INTO installed_cli_registrations(tool_id,record_json) VALUES(?,?)').run(record.toolId,JSON.stringify(record));
+  }
+  setInstalledCliState(toolId:string, state:'REVIEWED'|'DISABLED'|'REVOKED'): void {
+    this.immediate(()=>{
+      const record=this.installedCliRegistrations().find(r=>r.toolId===toolId);
+      if(!record || record.state==='REVOKED')throw new Error('REGISTRATION_REFUSED');
+      this.db.prepare('UPDATE installed_cli_registrations SET record_json=? WHERE tool_id=?').run(JSON.stringify({...record,state}),toolId);
+    });
+  }
   private readonly db: DatabaseSync;
   private open = true;
 
@@ -765,6 +781,7 @@ export class SqliteLedger {
           if (from < 13) this.db.exec(MIGRATION_V13_SQL);
           if (from < 14) this.db.exec(MIGRATION_V14_SQL);
           if (from < 15) this.db.exec(MIGRATION_V15_SQL);
+          if (from < 16) this.db.exec(MIGRATION_V16_SQL);
           if (this.db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('LEDGER_FOREIGN_KEY_CHECK');
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });

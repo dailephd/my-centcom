@@ -308,7 +308,7 @@ function assertKeys(o: Record<string, unknown>, allowed: readonly string[]): voi
 }
 
 const TOP = ['schemaVersion', 'id', 'kind', 'name', 'version', 'description', 'state', 'operations', 'capabilities'];
-const OP = ['id', 'name', 'description', 'effectClass', 'inputSchema', 'executablePolicy', 'timeoutMs', 'outputBounds', 'projectCwdRequired', 'inputTransport'];
+const OP = ['id', 'name', 'description', 'effectClass', 'inputSchema', 'outputSchema', 'executablePolicy', 'timeoutMs', 'outputBounds', 'projectCwdRequired', 'inputTransport'];
 const INPUT_TRANSPORT = ['kind', 'maxBytes'];
 const POLICY = ['executable', 'args', 'allowShell', 'windowsHide', 'stdio'];
 const BOUNDS = ['maxOutputBytes', 'maxLineCount'];

@@ -57,6 +57,7 @@ export const PluginOperationV1Schema = z.object({
   description: z.string().min(1),
   effectClass: EffectClassSchema,
   inputSchema: z.record(z.string(), z.unknown()),
+  outputSchema: z.record(z.string(), z.unknown()).optional(),
   executablePolicy: ExecutablePolicyV1Schema,
   timeoutMs: z.number().int().positive(),
   outputBounds: OutputBoundsV1Schema,
@@ -92,6 +93,20 @@ export const PluginManifestV1Schema = z.object({
   capabilities: DriverCapabilitiesV1Schema.optional(),
 });
 export type PluginManifestV1 = z.infer<typeof PluginManifestV1Schema>;
+
+/** Installed CLI metadata is data; no lifecycle value grants execution authority. */
+export const InstalledCliRegistrationSchema = z.strictObject({
+  schemaVersion: z.literal(1), toolId: PluginIdSchema, projectId: z.string().min(1).max(128), ownerPrincipalId: z.string().min(1).max(128),
+  installedVersion: z.string().regex(/^\d+\.\d+\.\d+$/), manifestJson: z.string().max(262144), manifestFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  executableSha256:z.string().regex(/^[a-f0-9]{64}$/), executableFileId:z.string().min(1).max(128),
+  executablePath: z.string().min(1).max(1024), codeInputPaths: z.array(z.string().min(1).max(1024)).max(8),
+  codeInputsDigest:z.string().regex(/^[a-f0-9]{64}$/),
+  packageRoot: z.string().min(1).max(1024), packageDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  state: z.enum(['REGISTERED', 'REVIEWED', 'DISABLED', 'REVOKED']), qualification: z.literal('NOT_VERIFIED'), enabled: z.literal(false),
+  documentation: z.array(z.strictObject({ section: z.string().regex(/^[a-z-]+$/), text: z.string().max(16000), sha256: z.string().regex(/^[a-f0-9]{64}$/), sourceVersion: z.string().max(32), source: z.string().max(128), classification: z.literal('PRIVATE'), capturedAt: z.string().datetime() })).max(12),
+  createdAt: z.string().datetime(),
+});
+export type InstalledCliRegistration = z.infer<typeof InstalledCliRegistrationSchema>;
 
 /**
  * Probe capability report emitted by a plugin driver.

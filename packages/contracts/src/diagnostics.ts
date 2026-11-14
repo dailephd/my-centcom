@@ -158,6 +158,8 @@ export const ERROR_GUIDE: Readonly<Record<string, ErrorGuideEntry>> = {
   APPROVAL_DENIED: G('AUTH', 'The approval id/code was not accepted (wrong, expired or already used).', 'Issue a new approval in the operator console (approve <run-id>) and enter it exactly.'),
   NOT_FOUND: G('DAEMON', 'The daemon does not know that run (or it belongs to another pairing).', 'Check the run id; re-run Prepare if needed.'),
   STATE_CONFLICT: G('RUN', 'The run is not in a state that allows this action.', 'Check run status first.'),
+  REGISTRATION_REFUSED: G('DAEMON', 'The installed-tool registration cannot accept this change.', 'Refresh Connected Tools and check identity and qualification. Execution requires B3 qualification; revoked registrations cannot be reviewed again.'),
+  CAPABILITY_UNAVAILABLE: G('DAEMON', 'This capability is unavailable in the current installation.', 'Refresh Connected Tools. Install the validated build through the existing update lifecycle if needed.'),
   RETURN_NOT_AVAILABLE: G('SNAPSHOT', 'That run has no final result to return yet.', 'Wait until the run is COMPLETED, then prepare the return.'),
   RETURN_CONFLICT: G('SNAPSHOT', 'A different return snapshot already exists for that run.', 'Use the existing snapshot; do not re-prepare.'),
   SERVER_ERROR: G('DAEMON', 'The daemon failed internally while handling the request.', 'Look up the correlation id in the daemon log (see Diagnostics) and report it.'),
