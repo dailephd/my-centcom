@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { GATEWAY_LIMITS, GatewayResourceMetadataSchema } from '@my-centcom/contracts';
+import { GATEWAY_LIMITS, GatewayInputs, GatewayOutputs, GatewayResourceMetadataSchema } from '@my-centcom/contracts';
 import { createGatewayServer, GatewayRpcSchema, GatewayProtocolParamsSchema, GATEWAY_PROTOCOLS, type GatewayDependencies } from '../mcp/gatewayServer.js';
 
 /** Registered ONLY on the dedicated listener; no browser/operator routes. */
@@ -72,7 +72,34 @@ export function registerGatewayRoutes(app: FastifyInstance, deps: GatewayDepende
     if (message.id === undefined) return reply.code(400).send(rpcError(-32600));
     if (!session.initialized && message.method !== 'ping') return reply.code(400).send(rpcError(-32000,message.id));
     const handled = await gateway.handle(message.method,message.params,p,bearer);
-    const response = handled.error ? rpcError(handled.error,message.id) : { jsonrpc: '2.0', id: message.id, result: handled.result };
+    let result: unknown = handled.result;
+    if (!handled.error && message.method === 'tools/list') {
+      // Compatibility-only wire metadata; the canonical policies and seven tool schemas are unchanged.
+      result = { tools: gateway.tools.map(tool => tool.securitySchemes ? { ...tool, _meta: { securitySchemes: tool.securitySchemes } } : tool) };
+    }
+    if (!handled.error && message.method === 'tools/call' && message.params && typeof message.params === 'object') {
+      const invocation = message.params as { name?: unknown; arguments?: unknown };
+      const operation = invocation.name;
+      if ((operation === 'run_read' || operation === 'run_action') && GatewayInputs[operation].safeParse(invocation.arguments).success && result && typeof result === 'object') {
+        const errorResult = result as { isError?: unknown; structuredContent?: unknown };
+        const failure = GatewayOutputs[operation].safeParse(errorResult.structuredContent);
+        const scope = operation === 'run_read' ? 'centcom:run_read' : 'centcom:run_action';
+        const configured = gateway.tools.find(tool => tool.name === operation)?.securitySchemes?.some(scheme => scheme.scopes.includes(scope));
+        // The core has already committed its denial audit. Never turn a local grant refusal,
+        // invalid payload, failed audit, unavailable capability or revoked identity into an OAuth upgrade.
+        if (configured && errorResult.isError === true && failure.success && 'details' in failure.data && failure.data.details.reason === 'DENIED') {
+          let fresh;
+          try { fresh = await gateway.authenticate(bearer); } catch { /* retain the original refusal */ }
+          if (fresh && fresh.principalId === p.principalId && fresh.epoch === p.epoch) {
+            const present = fresh.scopes.includes(scope);
+            const event = operation === 'run_read' ? (present ? 'OAUTH_READ_SCOPE_PRESENT' : 'OAUTH_READ_SCOPE_REQUIRED') : (present ? 'OAUTH_ACTION_SCOPE_PRESENT' : 'OAUTH_ACTION_SCOPE_REQUIRED');
+            deps.diag?.info('DAEMON','mcp.auth',event,{outcome:present?'OK':'REFUSED'});
+            if (!present) result = { ...errorResult, _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", error_description="Additional OAuth permission is required for this operation", scope="${scope}"`] } };
+          }
+        }
+      }
+    }
+    const response = handled.error ? rpcError(handled.error,message.id) : { jsonrpc: '2.0', id: message.id, result };
     if (Buffer.byteLength(JSON.stringify(response)) > GATEWAY_LIMITS.responseBytes) return reply.code(500).send(rpcError(-32603,message.id));
     return reply.send(response);
   } });
