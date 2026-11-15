@@ -46,6 +46,7 @@ const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const id = crypto.randomBytes(4).toString('hex');
 
 let dataRoot, paths, dbFile, secret, installation, projectRoot;
+let preserveFailure = false;
 const hostCalls = [];
 
 async function openLedger() {
@@ -125,12 +126,19 @@ function makeWorker(opts = {}) {
   // Chromium attaches the exact extension Origin to the worker's JSON POSTs; Node's fetch does not, so the boundary adds it (and nothing else).
   const browserFetch = async (url, init = {}) => {
     const { cache: _c, credentials: _cr, ...rest } = init;
-    const body=JSON.parse(init.body??'{}'), record={path:new URL(url).pathname,watch:body.watchOnly===true,started:Date.now(),requestBytes:Buffer.byteLength(init.body??'')}; st.requests.push(record);
+    const body=JSON.parse(init.body??'{}'), record={path:new URL(url).pathname,port:Number(new URL(url).port),watch:body.watchOnly===true,started:Date.now(),requestBytes:Buffer.byteLength(init.body??'')}; st.requests.push(record);
     if(st.offline)throw new TypeError('network unavailable');
     if(st.gate)await st.gate;
     if(st.activityUnavailable && record.path.endsWith('/activity'))return new Response('{}',{status:503});
-    const response=await fetch(url,{...rest,headers:{...(init.headers??{}),origin:ORIGIN}});
-    record.elapsedMs=Date.now()-record.started;record.responseBytes=Buffer.byteLength(await response.clone().text());return response;
+    try {
+      const response=await fetch(url,{...rest,headers:{...(init.headers??{}),origin:ORIGIN}});
+      record.status=response.status;record.elapsedMs=Date.now()-record.started;record.responseBytes=Buffer.byteLength(await response.clone().text());
+      if(st.loseRunResponse && /^\/v1\/captures\/[^/]+\/run$/.test(record.path)){
+        st.loseRunResponse=false;
+        throw new DOMException('Test boundary: committed run response lost', 'TimeoutError');
+      }
+      return response;
+    } catch(error) { record.elapsedMs=Date.now()-record.started;record.error=error.name;record.cause=error.cause?.code;throw error; }
   };
   const sandbox = { chrome, fetch: browserFetch, URL, AbortSignal, TextDecoder, TextEncoder, Response, crypto: globalThis.crypto, Date, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout };
   vm.createContext(sandbox);
@@ -172,6 +180,7 @@ before(async () => {
 after(async () => {
   await killDaemon();
   await sleep(800);
+  if (preserveFailure) { console.log('RETAINED_B08_FAILURE '+dataRoot); return; }
   for (const d of [dataRoot, path.join(SCRATCH, `project-${id}`), path.join(SCRATCH, `benign-${id}`)]) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch { /* reported by the next run */ } }
 });
 
@@ -635,6 +644,17 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.deepEqual(raw("SELECT reason FROM run_events WHERE run_id=? AND state='QUEUED'", r.runId), [{ reason: 'LOCAL_RISK_CONFIRMATION' }]);
   });
 
+  it('B5 a mutation whose reply times out is not automatically retried or relaunched', { timeout: 120000 }, async () => {
+    const x=makeWorker();x.tab(12,{selection:'lost run reply',documentId:'DOC12',nonce:'nonce-12'});
+    await x.click(12);const v=await x.workflow(),r0=runs(),l0=launches();
+    x.st.loseRunResponse=true;
+    const result=await x.send({type:'RUN',captureId:v.capture.captureId,projectId:PROJECT,pluginId:PLUGIN,operationId:OP,userActivation:true});
+    assert.equal(result.code,'DAEMON_TIMEOUT','a committed mutation with no receipt remains uncertain to the caller');
+    const done=await x.until(['RETURN_READY','FAILED','UNKNOWN']);assert.equal(done.v.phase,'RETURN_READY');
+    assert.equal(runs(),r0+1);assert.equal(launches(),l0+1);
+    assert.equal(x.st.requests.filter(r=>/^\/v1\/captures\/[^/]+\/run$/.test(r.path)).length,1,'snapshot recovery must never replay a timed-out mutation');
+  });
+
   it('(g, h) a revoked grant, an expired capture and a revoked installation are refused with no run and no child process', { timeout: 120000 }, async () => {
     const x = makeWorker();
     x.tab(11, { selection: 'after revocation', documentId: 'DOC11', nonce: 'nonce-11' });
@@ -650,10 +670,24 @@ describe('SW-062 integrated workflow through the real host, a detached daemon an
     assert.equal(r.code, 'OPERATION_NOT_SELECTED', 'the revoked operation is no longer offered');
     assert.equal(runs(), r0); assert.equal(launches(), l0);
     // expired capture (TTL passed while the daemon was down)
+    const stalePort = runtime().port;
     await killDaemon();
     const db = new DatabaseSync(dbFile); try { db.prepare("UPDATE capture_snapshots SET expires_at='2000-01-01T00:00:00.000Z' WHERE capture_id=?").run(v.capture.captureId); } finally { db.close(); }
-    const e = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN_RISK, operationId: OP, userActivation: true });
+    // A stale endpoint need not refuse immediately: a reused/hung listener can
+    // accept the connection without answering. Exercise the real fetch timeout.
+    let staleRequests = 0;
+    const stale = http.createServer(() => { staleRequests += 1; });
+    await new Promise((resolve, reject) => { stale.once('error', reject); stale.listen(stalePort, '127.0.0.1', resolve); });
+    let e;
+    try { e = await x.send({ type: 'RUN', captureId: v.capture.captureId, projectId: PROJECT, pluginId: PLUGIN_RISK, operationId: OP, userActivation: true }); }
+    finally { stale.closeAllConnections(); await new Promise(resolve => stale.close(resolve)); }
+    if(e.code!=='CAPTURE_EXPIRED'){
+      preserveFailure=true;
+      fs.writeFileSync(path.join(dataRoot,'expiry-failure.json'),JSON.stringify({code:e.code,requests:x.st.requests,hostCalls,diagnostics:await x.send({type:'GET_DIAGNOSTICS'}),runs:runs(),launches:launches(),expectedRuns:r0,expectedLaunches:l0},null,2));
+    }
     assert.equal(e.code, 'CAPTURE_EXPIRED', 'an expired, unused capture cannot run'); assert.equal(runs(), r0);
+    assert.equal(staleRequests, 1, 'only the read-only snapshot probes the stale endpoint');
+    assert.equal(launches(), l0, 'reconnection must not execute the expired capture');
     // revoked installation: the host cannot obtain a session any more
     await killDaemon();
     const l2 = await openLedger(); try { assert.equal(l2.revokeInstallation(installation.installationId, new Date().toISOString()), true); } finally { l2.close(); }

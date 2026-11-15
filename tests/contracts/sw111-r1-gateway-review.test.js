@@ -26,6 +26,32 @@ test('RSP-007 gateway audit must commit before execution port effects and after 
   let audits=0;ledger.appendGatewayAudit=(...args)=>{if(++audits===2)throw new Error('post-effect audit failed');return append(...args);};const noDisclosure=await call();assert.equal(noDisclosure.result.isError,true);assert.equal(noDisclosure.result.structuredContent.details.reason,'AUDIT_UNAVAILABLE');assert.equal(effects,2,'an authorized pre-audited effect cannot be undone by a later disk failure');
  }finally{ledger.close();}
 });
+test('B5 result disclosure rechecks revocation across awaited retrieval and the final audit write',async()=>{
+ for(const phase of ['control','retrieval','audit']){
+  const {ledger,authority}=seed('result-revocation-'+phase+'.db');
+  try{
+   const claims={issuer:'https://issuer.example.invalid',subject:'result-'+phase,audience:'https://gateway.example.invalid/mcp',expiresAt:Date.now()+600000,scopes:['centcom:run_read'],epoch:0,revocationChecked:true};
+   const verifier={issuer:claims.issuer,audience:claims.audience,verify:async()=>claims};
+   const principal=await authority.authenticateRemote(verifier,'fixture');
+   let allowed=true,release,entered;
+   const pending=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});
+   const secret='B5_RESULT_MUST_BE_WITHHELD';
+   // Declared C05/C08 port fixture: production C10 and real C03/C09 remain in use.
+   const execution={authorized:async()=>allowed,request:async()=>{entered();await pending;return {resultId:'return.fixture',text:secret,sha256:sha256Hex(secret),provenance:[],omissions:[],freshness:'NOT_VERIFIED'};}};
+   const server=createGatewayServer({authority,ledger,verifier,execution});
+   const append=ledger.appendGatewayAudit.bind(ledger);let writes=0;
+   ledger.appendGatewayAudit=(...args)=>{const result=append(...args);if(++writes===2&&phase==='audit')allowed=false;return result;};
+   const retrieval=server.handle('tools/call',{name:'read_result',arguments:{schemaVersion:1,run_id:'run.fixture'}},principal,'fixture');
+   await started;if(phase==='retrieval')allowed=false;release();
+   const reply=(await retrieval).result;
+   assert.equal(writes,2,'pre-effect and disclosure audit both use real SQLite');
+   assert.equal(reply.isError,phase!=='control');
+   if(phase==='control')assert.equal(reply.structuredContent.data.text,secret);
+   else{assert.equal(reply.structuredContent.details.reason,'DENIED');assert.ok(!JSON.stringify(reply).includes(secret),'revocation withholds result bytes');}
+  }finally{ledger.close();}
+ }
+});
+
 test('RSP-002/007/008 real Connected Tools review uses local auth, exact consent, explicit acknowledgement and status',{timeout:90000},async()=>{
  const {ledger,authority}=seed('panel.db');let browser,app,remote;
  try{const installed=new InstalledCliRegistrations(ledger),pkg=resolve('.my-dev-kit-workflow/tools/full/mdk-1.15.0-orch-1.7.0/node_modules/@dailephd/my-dev-kit');await installed.discover({packageRoot:pkg,executablePath:process.execPath,projectId:'project.review',ownerPrincipalId:'prin.review'});await installed.decide('prin.review','plugin.my-dev-kit','review');const closure=inspectInstalledDependencies(pkg);await installed.qualify('plugin.my-dev-kit',{sha256:'c'.repeat(64),dependencyDigest:closure.digest,operations:installed.registry.get('plugin.my-dev-kit').operations.map(o=>o.operationId)});

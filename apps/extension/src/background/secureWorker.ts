@@ -653,7 +653,11 @@ async function wcall(corr: string, path: string, body: unknown): Promise<{ statu
     if ('ok' in s) return s;
     const r = await http(corr, s.endpoint, 'POST', path, s.bearer, body);
     if (r.kind === 'failure') {
-      if (s.source === 'NATIVE' && r.code === 'DAEMON_UNREACHABLE' && attempt === 0 && session === s) { session = undefined; continue; } // daemon restarted on a new port
+      // A dead/reused endpoint can accept a socket without replying. Only the
+      // read-only snapshot may recover from that ambiguous timeout; mutations
+      // must retain their original outcome and must never be replayed here.
+      const snapshotTimeout = r.code === 'DAEMON_TIMEOUT' && path === '/v1/workflow/current' && isPlainObject(body) && body.watchOnly !== true;
+      if (s.source === 'NATIVE' && (r.code === 'DAEMON_UNREACHABLE' || snapshotTimeout) && attempt === 0 && session === s) { session = undefined; continue; } // daemon restarted on a new port
       return fail(r.code, r.extra);
     }
     if (r.status === 401 && s.source === 'NATIVE' && attempt === 0) { if (session === s) session = undefined; continue; }

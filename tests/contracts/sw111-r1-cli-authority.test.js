@@ -49,6 +49,43 @@ test('RSP-002/003 one-time proof, idempotency and restart preserve pending ACTIO
   f.ledger.close();const recovered=new SqliteLedger(join(f.root,'authority.db'));try{const startup=new DurableIntentCoordinator(recovered,f.now);assert.equal(startup.recoverOnStartup(),1);assert.equal(startup.recoverOnStartup(),0);assert.equal(recovered.getRunDetailForPrincipal(f.context.principalId,active.runId).lifecycleState,'UNKNOWN');assert.equal(recovered.getRunEvidence(active.runId).launch.executionIdentity,'CALLER_TOKEN');assert.equal(recovered.getRunEvidence(active.runId).outcome,undefined,'requested identity is not observed identity after uncertain restart');assert.equal(recovered.getRunDetailForPrincipal(f.context.principalId,pendingId).lifecycleState,'AWAITING_USER_APPROVAL');assert.equal(recovered.getRunDetailForPrincipal(f.context.principalId,run.runId).lifecycleState,'QUEUED');assert.equal(recovered.getRunEvidence(run.runId).launch,undefined);assert.ok(recovered.verifyCodingChain().ok);}finally{recovered.close();}
  }finally{f.ledger.close();}
 });
+test('B5 pending ACTION consent expiry denies approval and survives restart without permission revival',{timeout:60000},async()=>{
+ const f=await setup();let remote,reopened;
+ try{
+  await f.qualify();
+  const consent={...f.base,operationId:'op.mdk.index-refresh',effectClass:'write_project'};
+  const grant=await f.authority.grantTrusted('prin.a',consent);
+  remote=new RemoteCliExecution({ledger:f.ledger,installed:f.installed,projectRoot:resolve('.'),dataRoot:f.root,telemetry:new ExecutionTelemetry(f.ledger),remoteIssuer:f.context.issuer,now:f.now});
+  const input={schemaVersion:1,tool_id:'plugin.my-dev-kit',project_id:'project.a',operation_id:consent.operationId,arguments:{root:'.',source:'src',output:'.my-dev-kit'},request_id:'req.b5-expiring-action'};
+  const pending=await remote.request('run_action',input,f.context);
+  const detail=f.ledger.getRunDetailForPrincipal(f.context.principalId,pending.runId);
+  assert.equal(pending.state,'AWAITING_USER_APPROVAL');
+  assert.ok(remote.authority.authorizeLaunch(f.context.principalId,'project.a','plugin.my-dev-kit',consent.operationId));
+  f.advance(600001);
+  // The grant was never revoked: expiry alone must remove authority.
+  assert.ok(f.ledger.getTrustedGrantScope(grant));
+  assert.equal(remote.authority.authorizeLaunch(f.context.principalId,'project.a','plugin.my-dev-kit',consent.operationId),undefined);
+  assert.equal(remote.authority.currentConsent(f.context.principalId,'project.a','plugin.my-dev-kit',consent.operationId),undefined);
+  assert.throws(()=>remote.approveAction('prin.a',f.context.principalId,pending.runId,detail.fingerprint));
+  await assert.rejects(remote.request('run_action',input,f.context));
+  assert.equal(f.ledger.getRunDetailForPrincipal(f.context.principalId,pending.runId).lifecycleState,'AWAITING_USER_APPROVAL');
+  assert.equal(f.ledger.getRunEvidence(pending.runId).launch,undefined);
+  await remote.close();remote=undefined;f.ledger.close();
+  reopened=new SqliteLedger(join(f.root,'authority.db'));
+  const installed=new InstalledCliRegistrations(reopened),authority=new InstalledCliAuthority(reopened,installed,f.now);
+  const coordinator=new DurableIntentCoordinator(reopened,f.now,authority);
+  assert.equal(coordinator.recoverOnStartup(),0);
+  assert.equal(authority.currentConsent(f.context.principalId,'project.a','plugin.my-dev-kit',consent.operationId),undefined);
+  assert.throws(()=>authority.admit(f.context,'project.a','plugin.my-dev-kit',consent.operationId,'action'));
+  assert.equal(authority.authorizeLaunch(f.context.principalId,'project.a','plugin.my-dev-kit',consent.operationId),undefined);
+  assert.throws(()=>authority.issueApproval(f.context.principalId,pending.runId,'action'));
+  assert.ok(reopened.getTrustedGrantScope(grant),'historical consent is retained');
+  assert.equal(reopened.getRunDetailForPrincipal(f.context.principalId,pending.runId).lifecycleState,'AWAITING_USER_APPROVAL');
+  assert.equal(reopened.getRunEvidence(pending.runId).launch,undefined);
+  assert.ok(reopened.verifyCodingChain().ok);
+ }finally{await remote?.close();reopened?.close();f.ledger.close();}
+});
+
 test('RSP-004 qualified dependency drift is stale without mutating installed package',{timeout:60000},async()=>{
  const f=await setup();try{await f.qualify();const r=f.ledger.installedCliRegistrations()[0];f.ledger.updateInstalledCliRegistration({...r,dependencyDigest:'0'.repeat(64)});assert.equal((await f.installed.inspect(r.toolId)).identity,'STALE');await assert.rejects(f.authority.grantTrusted('prin.a',f.base));assert.deepEqual(await f.installed.reviews(),[]);}finally{f.ledger.close();}
 });
