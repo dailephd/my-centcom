@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/v0.3.0, release/v0.3.0]
+    branches: [main, feature/v0.3.0, release/v0.3.0, feature/v0.4.0, release/v0.4.0]
 
 permissions:
   contents: read
@@ -193,11 +193,12 @@ jobs:
           // explicit coverage review for every added/changed case, not just new files.
           const inventory = [
             ["packages/contracts/tests/compatibility.test.ts","PORTABLE_HOSTED","3c1aa252f75826b342ee3a0eab87b11855c7ea4aa34a3b18b3d256dfaeea391a","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["packages/contracts/tests/gateway.test.ts","PORTABLE_HOSTED","d77caa12db4a321b6e12f6f1e1f9be74e301547df3b973dc57b4b81a87b0ba89","strict gateway schemas and metadata only; no native process or account"],
             ["packages/contracts/tests/lifecycle.test.ts","PORTABLE_HOSTED","e14971c8918b88df8d3e45c16413148f2ca47c055a4cd57234e4c13dfd98f904","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["packages/contracts/tests/schemas.test.ts","PORTABLE_HOSTED","09c9aba30dea2473f3b8dc790a0b668dba22eb4ad63a9ac9b0caa9ef7cbb3103","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b02-approval-cancel.test.mjs","PORTABLE_HOSTED","31041d94427958ba02e9ad9347cdccf9d5c78aef9805903674476d6b5cfbe1c0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/b02-control-boundary.test.mjs","PORTABLE_HOSTED","b2bcfe1c5faac743dc9f61d86074741a6fe917f85ce505dc042a6d0656cb3af5","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/b02-ledger.test.mjs","PORTABLE_HOSTED","c10ebc5fbecde88031528bf91a3f52b10e9901088a10905b2f25716589834c04","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-control-boundary.test.mjs","PORTABLE_HOSTED","6b50353a4edcc16af99545f6ef54e63370ed89e898a809ac7eafc98d27accc39","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b02-ledger.test.mjs","PORTABLE_HOSTED","2ec2d1545658d32daa39cf1b321cdc383c04ce88610aba426e3dd889e816b8d7","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b02-multiwriter.test.mjs","PORTABLE_HOSTED","149a67db067ce7c7af31d999c73ab8146fcd327b8a5ec3925eedc823a8e5d2af","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b02-operation-catalog.test.mjs","PORTABLE_HOSTED","1530f3769a1c51c1f22e1f39dedd02119646537e1f6705506063d80019f155dc","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b02-operator-console.test.mjs","PORTABLE_HOSTED","51ec38b7be309ff2cae4e930f480f8db218f7a32c4e4ee8844cc4d2eb0ee58e6","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
@@ -206,21 +207,21 @@ jobs:
             ["tests/contracts/b02-production-data-root-boundary.test.mjs","PORTABLE_HOSTED","034a420be0007032cf522769d5e0e2093917c28b9473ae9312fb3268d21308cf","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b02-secure-startup.test.mjs","PORTABLE_HOSTED","e45da05f08aa2ff1c0141ab861e1a5a3bcc1c6f45c836c8ded4cc43721cd4d30","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b02-status-post.test.mjs","PORTABLE_HOSTED","de6048cfeca7b4e05c651410268aaf0d756cc401fee93553acfcf20802c29ffa","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/b03-capability-registry.test.mjs","PORTABLE_HOSTED","1502f5c2118b54ded4a8de9e2f4fe9d4cd9a45fb18c40320f6e7d69405c1b9fd","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b03-capability-registry.test.mjs","PORTABLE_HOSTED","966da8f8825b2e1dd7bc804e4b36eadfe7c579e3cde462784971af384663553c","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/b03-installed-cli-qualification.test.mjs","NATIVE_REQUIRED","50bb09f6d185667a9e8fc525aba1dcf0381495abd0cc37daec807703c743609d","native executable integrity and restricted process host; optional CLI cases retain their own gates"],
-            ["tests/contracts/b03-process-host.test.mjs","NATIVE_REQUIRED","329e3e9193ae64f46d246c614162907be1a769ccb7fb9d822e6fc02b445b7b7c","native process/token lifecycle and executable identity"],
+            ["tests/contracts/b03-process-host.test.mjs","NATIVE_REQUIRED","bf42ab8e1231d3a614aab97d7075fb9fd8868483f79fe38878ff585d93325c60","native process/token lifecycle and executable identity"],
             ["tests/contracts/b03-restricted-identity.test.mjs","NATIVE_REQUIRED","ca3f95ac06d28c1bc6f9e7f955cb7d1ebf1bf997fe562b6627ada04f1a17333c","native restricted token and denial assertions"],
             ["tests/contracts/b03-run-execution.test.mjs","NATIVE_REQUIRED","a0d725b3696115cc7ba518fc12ef57baa88b1e80a3495f84788c6459a87ccb2b","native supervised execution and cancellation"],
             ["tests/contracts/b03-stdin-transport.test.mjs","NATIVE_REQUIRED","7ec8b0edb9fcad9ce7c0429e6bb8f6916a731bdc71d5834c3e4b011abf82fd7c","native supervised process/stdin/descendant lifecycle"],
             ["tests/contracts/b03-trusted-runtime-env.test.mjs","NATIVE_REQUIRED","ee5c7707eaa628128444974cd39056838f141276ffb96ad041c09b29190bb194","native supervised child environment"],
-            ["tests/contracts/b03-windows-supervisor.test.mjs","NATIVE_REQUIRED","7cd211ac5a6df1dd8b30e2ba2b8d567689fbaee7933dabe04fc444449e0d21c0","native Win32 suspended launch and Job containment"],
+            ["tests/contracts/b03-windows-supervisor.test.mjs","NATIVE_REQUIRED","a1f304e6fe17cc6553e2cea9b207a883cda3519260ef248fb071173bb6372e14","native Win32 suspended launch and Job containment"],
             ["tests/contracts/b04-http-execution-vertical.test.mjs","NATIVE_REQUIRED","1240b8e8768cc2a4953c0def4140eabb09824d43fa10cc73610d44565c1a0c72","native supervised HTTP execution integration"],
             ["tests/contracts/b04-secure-departure.test.mjs","PORTABLE_HOSTED","62cef475f4c3366754996cefbd343cdb5730bdaddfe6477e4d1eb1af4b8affed","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/b05-selected-return.test.mjs","PORTABLE_HOSTED","a1d0dbbf410b0b70204370fbde96d4bbdbcecd498194e39affcccbed610b4c45","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/b06-provisioned-execution.test.mjs","NATIVE_REQUIRED","b36e4c84c9bc22a494b7be99664c110c387d3a986bba37063cb653df5762ce96","native token/ACL provisioning and Job execution"],
-            ["tests/contracts/b07-observability.test.mjs","PORTABLE_HOSTED","b324c5650c3a54465d2e1ed620268214cb4ce3f19505c1a46b7ad13763353922","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/b08-integrated-automation.test.mjs","NATIVE_REQUIRED","1bfeb07fc43036fba744f52654245729fd414e0ac98786aef8ff7e630997f823","native DPAPI/Job/installation integration"],
-            ["tests/contracts/b08-setup-install.test.mjs","NATIVE_REQUIRED","69d173060d499419f7f597afad15582dc2a61f821b444f6824ceffd053d7d360","native installation/host lifecycle and Windows integration"],
+            ["tests/contracts/b05-selected-return.test.mjs","PORTABLE_HOSTED","28fdc8a15d722a3bb574056da7453b5ae9e1c1663ebee47ecb4eeb76fe742187","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b06-provisioned-execution.test.mjs","NATIVE_REQUIRED","ab2a538f26a645f0bb26fc933123904cae63e3f3ef0499e5b822580d9b47b396","native token/ACL provisioning and Job execution"],
+            ["tests/contracts/b07-observability.test.mjs","PORTABLE_HOSTED","95e37c7769fd5a92486bd89137ee21c855b54a4a7c952532e98229d68651fff5","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/b08-integrated-automation.test.mjs","NATIVE_REQUIRED","c479589f0a97329ac466bb75ad58decc2d9c0886d88a67ad5b71c2b77313ad41","native DPAPI/Job/installation integration"],
+            ["tests/contracts/b08-setup-install.test.mjs","NATIVE_REQUIRED","07889090c650bd84c18986621451a956c421869fb827097632992d8f6a447820","native installation/host lifecycle and Windows integration"],
             ["tests/contracts/m03-http.test.mjs","PORTABLE_HOSTED","db5035ab31bad7bc863a03089abb227446ef64bce6e643d8db6d04838876da24","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/m04-coordinator.test.mjs","PORTABLE_HOSTED","fe73e2e180ebc62e343506db81ae7a69a360d6656736a52e433643cb325b872d","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/m04-evidence.test.mjs","PORTABLE_HOSTED","921d793a94376d41e05c67c06b2d02085771e6f4c1cb0847e3704d3b6d023cbf","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
@@ -234,7 +235,7 @@ jobs:
             ["tests/contracts/sw072-codex-exec-policy.test.mjs","PORTABLE_HOSTED","97c3c39c569c98ee10c973492d1c421d1516d53a090c5841eab00b2bdcbbcee0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw073-nested-sandbox-compat.test.mjs","PORTABLE_HOSTED","b7a68f1ccbfb4851813ca23dc69df432741e70d8f1f6bec862a51dd4fb4c6687","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw074-capability-issuer.test.mjs","PORTABLE_HOSTED","61ada867301077985f020558de494deef638b943e1ed6cc1cfb2205af0fbdbe0","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/sw074-mcp-evidence-verdict.test.mjs","PORTABLE_HOSTED","30c0dd1862b5eae3e6696773bed46ae932c9a844506bc11482d28873c62e8d76","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw074-mcp-evidence-verdict.test.mjs","PORTABLE_HOSTED","8f3045aa245ec951f3a40f8d7a3b445e9b0938631da793157a17162fab23637b","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw074-project-read-mcp.test.mjs","PORTABLE_HOSTED","a17ff5eaaf8d669989714397f49a972b94ca21d09ef388c4e9b5bfad00464a31","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw075-revocation-and-gates.test.mjs","PORTABLE_HOSTED","b7ecfe78c63eebea22634f385d6cb3dc271f1ee7989b92e2d95bc3935fd6b063","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw077-model-compatibility.test.mjs","PORTABLE_HOSTED","da96ed06f72443282f39266afa917353d3416a08e3df767afe17700ccf8ab7a7","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
@@ -251,12 +252,23 @@ jobs:
             ["tests/contracts/sw088-proposal-only.test.mjs","PORTABLE_HOSTED","05f78e9907a02606ae5725307d2efd2e7353792b90bb43b5ee49387352f5efd9","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw090-model-execution.test.mjs","PORTABLE_HOSTED","48cd861d55aa8664ecf6f72c0526848356d6a26b0085d62e5c864cc09b96ec85","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw091-trusted-consent.test.mjs","PORTABLE_HOSTED","732173e794a05beaf59b22d6b9e9a9404917ebcc71e5706786bc3f26ca6ef77d","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/sw093-reviewed-apply.test.mjs","PORTABLE_HOSTED","79d017d54e24c0d61d5df8075eb49933e91f1a89b04af2a912d0d1422cd6da65","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw093-reviewed-apply.test.mjs","PORTABLE_HOSTED","86e1e78cf345c6de21090f81afe79a29e5fe46df0fb092f895cea1ef78fde88f","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw094-commit-transaction.test.mjs","PORTABLE_HOSTED","bd083c3b0f97015d4500a9aeaca986c7e8d3d1581110426f2d8ff7a954458dd1","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw094-plumbing.test.mjs","PORTABLE_HOSTED","5580a352f3efcd2562a13875322d2a85684b57c4d74d292e4bb305c25aaf4230","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw097-r1-status-watch.test.mjs","PORTABLE_HOSTED","9e070745246e9545e55fda5fbbdf6b9c0e0c879805909db14feb2065322f59e3","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw097-task-activity.test.mjs","PORTABLE_HOSTED","122861a7ea4eb8b164b92dea19f5ec02d5c495a0e52a8065388a9f57a772b618","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/vertical/b04-secure-browser.test.mjs","NATIVE_REQUIRED","39a5e6be3752c8330043bd70e391bbe276fd9ca34e21bda1eccb7ae8f2abe4d9","native supervised browser/daemon execution, cancellation and process-window census"],
+            ["tests/contracts/sw104-gateway.test.js","PORTABLE_HOSTED","5f4a0aec3be9df194379c7e517b68d3d6168995cf489e2e7a9be335f6f864c00","gateway service auth/disclosure with SQLite and injected execution; no native launcher"],
+            ["tests/contracts/sw104-gateway.test.mjs","PORTABLE_HOSTED","f787424081fd1bce9dd4ba84e292e2504b23c7dd14e4dbb65464c60c659db92c","canonical wrapper imports pinned JS gateway contract; intentional canonical duplicate entry retained"],
+            ["tests/contracts/sw106-auth-lifecycle.test.mjs","PORTABLE_HOSTED","cfac51993ba8a1628c88b64ddff238e6c2afe5f69194b9ea3095aef4dcd9d09c","issuer/SQLite/tunnel injected-supervisor contract; no live issuer or tunnel process"],
+            ["tests/contracts/sw107-provider-qualification.test.mjs","PORTABLE_HOSTED","31c4f29b472cc0fb1112d82da08a2273db3c422c5b22bb53d8f68eb182972e34","provider discovery/introspection transport fixtures only"],
+            ["tests/contracts/sw109-protocol-diagnostics.test.mjs","PORTABLE_HOSTED","c7a1c0115501b5c53ae111343525b153a330e2c7ba11e7ca2001bcbbd6431626","HTTP inject and gateway fixture policy/diagnostic redaction"],
+            ["tests/contracts/sw110-cli-registration.test.mjs","NATIVE_REQUIRED","d8ca47dce614f10c2239f62e33733affad0fdd527e69395ae31bdf67df62ddef","installed pinned my-dev-kit closure plus real Chromium panel; local package absence must not silently substitute for native qualification"],
+            ["tests/contracts/sw111-r1-cli-authority.test.js","NATIVE_REQUIRED","fb98c6ac4eef251f2598ec3d29e481226df25d8baa770fa3d7a023e42fb1ade4","installed my-dev-kit dependency/identity and finite approval fixtures; native fixture closure required"],
+            ["tests/contracts/sw111-r1-execution-identity.test.js","NATIVE_REQUIRED","87d2ad13880d07148b77e4c3c24b3aa0e0023902f1421b99e82b9b3b7815db2b","Windows file/link/junction identity and caller supervision protocol assertions; whole-file native ownership"],
+            ["tests/contracts/sw111-r1-gateway-review.test.js","PORTABLE_HOSTED","467617060094cb01505b777e620bdb5e6cc56b21f471b4dece5a0d583b3a2a34","SQLite gateway audit/review with injected execution port"],
+            ["tests/contracts/sw113-command-center.test.js","NATIVE_REQUIRED","da3f075b0833cecb89ed25022849a6f5fb0ca6493b33b947f877511680712312","actual Windows caller process-host/Job behavior with installed Git fixture and real Chromium panel"],
+            ["tests/contracts/sw114-read-access.test.js","PORTABLE_HOSTED","401469875eab2f4d750688e06729d700f97576d643c2e5b3198fea5ccd73e8f5","readiness schema/auth/deadline/audit fixtures with no process launch"],
+            ["tests/vertical/b04-secure-browser.test.mjs","NATIVE_REQUIRED","afd342259f8a2d672639ce0d8eb0a1ae828e86532cdf763a131ee2b618442055","native supervised browser/daemon execution, cancellation and process-window census"],
             ["tests/vertical/m03-browser.test.mjs","PORTABLE_HOSTED","ec44c6feeb3312fe81009dae3757faee85aae0fc54d2a8e7d7ceffa27d1401eb","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/vertical/m04-browser.test.mjs","PORTABLE_HOSTED","db4935b75a4e4e060666b0f473cd8a16d8fa9e5b8839d00fbbfbd7e2ca27a560","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/vertical/m04-evidence-browser.test.mjs","PORTABLE_HOSTED","9d5ccb158a8f14f1afd2f7ea13f1d87637b791c6c8aae9c891a3df5ff84f15f2","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
@@ -265,9 +277,13 @@ jobs:
             ["tests/vertical/sw093-reviewed-apply.test.mjs","NATIVE_REQUIRED","441f56e4673393b85f7d106c8c1c09e1038a0461d69dd38c9e0f5276140cfe69","native installed-composition browser/daemon/ACL/process crash recovery"],
             ["tests/vertical/sw094-commit.test.mjs","NATIVE_REQUIRED","ae81bca4433805c21fb9b216bc94d1c99b2bfc8f6ac21dc64b714466ec8f2bd6","native installed-composition browser/apply/commit/crash recovery"],
             ["tests/vertical/sw096-composer.test.mjs","PORTABLE_HOSTED","c5c432a36b1216b90a0e92c333105a464f0547049c91c8460646931190c3479c","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/vertical/sw104-gateway.test.js","NATIVE_REQUIRED","ffe0cabbbbccc67dec1147e69e7804dc091634a29677a7086667e2c70ff97950","actual secure daemon private-root/session/listener/restart composition"],
+            ["tests/vertical/sw104-gateway.test.mjs","NATIVE_REQUIRED","f787424081fd1bce9dd4ba84e292e2504b23c7dd14e4dbb65464c60c659db92c","canonical wrapper imports native secure-daemon gateway/DPAPI integration JS"],
+            ["tests/vertical/sw106-auth-lifecycle.test.mjs","NATIVE_REQUIRED","e7fde0906ada33f90a4d37b9676ef9578b7067621012d1097ad48dcde4afa6e3","Windows DPAPI/private-root/file-link and installed supervisor lifecycle"],
+            ["tests/vertical/sw109-installed-disclosure.test.mjs","NATIVE_REQUIRED","3c988da1d6c321e6d788f9c984ac1b508ee5fb9ee89b39322df07fcd167b52b1","actual DPAPI installed config/private-root/default Windows supervisor and HTTP disclosure"],
           ];
           const dirs=['tests/contracts','tests/vertical','packages/contracts/tests'];
-          const actual=dirs.flatMap(d=>fs.readdirSync(d).filter(f=>/\.test\.(mjs|ts)$/.test(f)).map(f=>d+'/'+f)).sort();
+          const actual=dirs.flatMap(d=>fs.readdirSync(d).filter(f=>/\.test\.(mjs|js|ts)$/.test(f)).map(f=>d+'/'+f)).sort();
           assert.deepEqual(actual,inventory.map(r=>r[0]).sort(),'Unclassified or missing canonical test entrypoint');
           assert.equal(new Set(inventory.map(r=>r[0])).size,inventory.length,'Duplicate inventory ownership');
           for(const [file,,digest] of inventory) assert.equal(createHash('sha256').update(fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n')).digest('hex'),digest,'Changed unclassified cases/setup: '+file);
@@ -277,7 +293,7 @@ jobs:
           const inputs=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Linked test input');const p=d+'/'+e.name;if(e.isDirectory())walk(p);else inputs.push(p);}};
           walk('tests');walk('packages/contracts/tests');inputs.sort();
           const inputTree=inputs.map(p=>p+'\0'+createHash('sha256').update(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')).digest('hex')+'\n').join('');
-          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'b80d017afe8c0fa6dec10c3013fd703512a9145eceabf59d3f800f987b6a43cf','Unclassified test fixture/setup input');
+          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'25f9c5b9db4dd0c66b591fe7a0655538ecdd2a88a7600c24828355906666dc42','Unclassified test fixture/setup input');
           const native=inventory.filter(r=>r[1]==='NATIVE_REQUIRED');
           const evidence='.switchyard-dev/cache/release-ci/evidence';fs.mkdirSync(evidence,{recursive:true});
           const identity=spawnSync('git',['rev-parse','HEAD'],{windowsHide:true,shell:false,encoding:'utf8'});assert.equal(identity.status,0);const commit=identity.stdout.trim();assert.match(commit,/^[0-9a-f]{40}$/);
