@@ -1,6 +1,6 @@
 # Roadmap
 
-> v0.3.0 - first MVP: one Codex adapter, Chrome-assisted dispatch, durable tasks,
+> Published baseline v0.3.0 - first MVP: one Codex adapter, Chrome-assisted dispatch, durable tasks,
 > reviewed proposal/apply/local-commit and immutable unsent result return. Trusted
 > CLI mode is explicitly consented and NOT_ISOLATED; strict OS isolation remains
 > unestablished and production TEST disabled/unqualified. Broader adapter, plugin,
@@ -14,7 +14,7 @@ This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Current status reviewed:** 2026-11-12 (v0.3.0 GitHub Release published; next functional increment v0.4.0 planned, not implemented). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
+- **Current status reviewed:** 2026-11-15 (SW-116: v0.3.0 published; v0.4.0 implementation candidate complete through SW-115; documentation/completeness separate from readiness). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
@@ -35,7 +35,24 @@ Step 7. Its accepted functionality and limitations are in
 secure unpacked Chrome extension remain the distribution channels;
 all npm workspaces remain private and unpublished.
 
-**Next planned functional release: v0.4.0 — ChatGPT-connected local command center.**
+**Implemented candidate: v0.4.0 — ChatGPT-connected local command center (unreleased).**
+v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
+SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
+ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
+my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
+fixtures alone do not establish those boundaries. v0.3.0 remains published.
+Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
+Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
+acceptance is not asserted.
+
+B1 connection PASS SW-109; B2 discovery/registration PASS SW-110 (later real
+metadata evidence); B3 my-dev-kit READ/ACTION PASS SW-112-R1; B4 Git/UI PASS
+SW-114; B5 scoped integrated PASS SW-115. Original goals/order remain below,
+not full milestone PASS. No readiness/version bump/publication follows
+automatically.
+
 The target is one supported connection from the user's existing ChatGPT Web
 conversation to already installed, approved CLI tools on Windows. my-centcom
 discovers executables, reads version-matched command/workflow documentation,
@@ -55,13 +72,14 @@ or Chrome-mediated insertion does not meet this gate. The cloud model is not
 assumed to reach local loopback directly. If the account cannot connect or
 invoke the required operations, record BLOCKED/NOT_VERIFIED and stop
 dependent release acceptance; keep the existing browser-assisted v0.3.0 path
-as a truthful separate fallback. A Secure MCP Tunnel is a candidate, not
-an established or universally available dependency; test its actual availability,
-authentication, distribution and required local helper before choosing it.
+as a truthful separate fallback. The existing Secure MCP Tunnel/OAuth path
+was qualified for this candidate, not universally available for every account.
+New connectivity/identity configurations need independent evidence.
 
-**Stable model-facing gateway (proposed, not implemented):** C10 offers
+**Stable model-facing gateway (implemented V1 candidate):** C10 offers
 `catalog`, `read_documentation`, `run_read`, `run_action`,
-`get_run`, `read_result`, and `cancel_run` with frozen typed schemas.
+`get_run`, `read_result`, `cancel_run` and nonexecuting `check_read_access`
+with frozen schemas in packages/contracts/src/gateway.ts.
 Registered tools change catalog DATA, not the public gateway's tool list.
 Tool IDs, project IDs and finite operation arguments—not arbitrary executable
 paths, shell strings or ambient environment—cross the gateway. Read and
@@ -70,7 +88,7 @@ writes index artifacts is not mislabeled read-only. Only reviewed, enabled,
 qualified operations can be exposed; documentation is informative, never
 authority to execute.
 
-**Internal installed-tool integration:** extend existing C04
+**Internal installed-tool integration (implemented bounded slice):** existing C04
 `PluginManifestV1`/registry as an INTERNAL generated registration for
 existing compatible command tools, retaining user-selected executable identity,
 version, documented command signatures, verification and per-operation policy.
@@ -115,13 +133,20 @@ requirements M00-M16, K01-K12, C01-C11 and REQ-001-026 without treating
 minimum version acceptance as complete full-product gates. No package version
 bump or release is authorized by this planning amendment.
 
-**Ordered v0.4.0 implementation batches, one version (Step 3):**
+**Ordered v0.4.0 implementation batches, one version (Step 3 completed):**
 1. **Connection feasibility:** real ChatGPT Web -> authenticated C10 -> harmless local evidence, separately test action eligibility and Windows tunnel/lifecycle. Stop dependent tasks on an actual account or transport blocker.
 2. **Discovery/documentation:** existing executable discovery, verified identity, version-matched docs, internal registrations and Connected Tools UI; no external plugin package.
 3. **Finite execution and my-dev-kit journey:** C03 grants, C06 bounded command driver, C05/C09 run records, approved index writes and graph retrieval, C07/C08 evidence/return. Actual local-only evidence reaches the same ChatGPT conversation.
 4. **Generality and UX:** add a second existing finite CLI through registration/policy data, finish Connected Tools/Activity/Permissions UI, long-run progress/cancel and truthful offline fallback without duplicated applications.
 5. **Security, regression, recovery and attended acceptance:** cross-principal/tool denial, rogue paths, stale binary/docs/index, retries, connection loss, output disclosure, malicious tool text, duplicate effects, no GUI popups; preserve v0.3.0 Codex, Chrome, APPLY/COMMIT and TEST refusal.
 Each batch gets one implementation prompt and evidence report; corrections precede dependent batches. After Step 3 use separate Step 4 documentation/completeness, Step 5 readiness, Step 6 release prep, Step 7 separately authorized publication and Step 8 next version. See the installed project-starter-kit version-implementation workflow; do not merge stages.
+
+Remaining limitations are detailed in README.md/ARCHITECTURE.md: NOT_ISOLATED,
+disabled TEST, separate APPLY/COMMIT, unsupported Observer/separate MV3 evidence,
+historical nonblocking Lab disposition, issuer refresh/revocation not newly
+tested, graph freshness UNKNOWN without comparison, SW-115 temporary bearer
+trace/rotation containment limits and physical Chrome reload NOT_VERIFIED.
+These are not converted into broad product/tool PASS.
 
 ## Delivery strategy
 
@@ -278,7 +303,7 @@ These batches follow **capability-specific dependencies**, not a command to fini
 
 ### Subsequent functional increments — evidence-driven, not fixed component releases
 
-- **v0.4.0 current planned release:** complete the direct ChatGPT Web -> my-centcom -> existing installed tool -> ChatGPT evidence journey with discovery, internal registration and first my-dev-kit workflow. See the active version boundary; native C10 is scope-critical and account-gated, not assumed already working.
+- **v0.4.0 implemented candidate, not published:** direct ChatGPT Web -> my-centcom -> reviewed CLI -> ChatGPT evidence, bounded registry and my-dev-kit/Git acceptance complete through SW-115. Separate Step 4 reconciliation, Step 5 readiness and Step 6 alignment precede authorized publication; full M12 breadth remains account-gated.
 - **Later second coding agent:** add verified Claude Code CLI as an adapter through C04/C06 and the existing durable Chrome workflow; do not fork the command center.
 - **Further evidence workflows:** more report discovery, broader project search, artifact shipment and planning-context handoff, when separately scoped.
 - **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.
@@ -853,6 +878,11 @@ permitted, approved actions through its native tool interface.
 
 **Dependencies:** M01 native-account probe, M05 authorization, M07 retrieval.
 This is a separate optional feature, not a prerequisite for the Chrome lane.
+
+Implemented minimum (v0.4.0, SW-109 through SW-115): eight-tool OAuth gateway,
+independent real READ/ACTION eligibility and same-conversation my-dev-kit/Git
+results. The work below retains full M12 breadth, not a claim that every
+project/artifact/session tool is implemented.
 
 **Required work if supported**
 

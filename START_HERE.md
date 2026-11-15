@@ -1,6 +1,6 @@
 # my-centcom - start here
 
-v0.3.0 - first MVP (GitHub Release published 2026-11-12)
+Published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -30,12 +30,31 @@ M00-M04 retain accepted planning/fixture scopes; v0.2.0 integration is historica
 Release operations require a separate Global Planner authorization under Step 7;
 this document does not authorize push, PR, merge, tag or publication.
 
+## Current candidate status (SW-116)
+
+v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
+SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
+ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
+my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
+fixtures alone do not establish those boundaries. v0.3.0 remains published.
+Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
+Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
+acceptance is not asserted.
+
+Bounded OAuth MCP, installed my-dev-kit READ/ACTION, Git READ and the unified
+side panel are implemented with recorded scoped acceptance. README.md gives
+current commands and security/incident/platform limits; ARCHITECTURE.md maps
+owners, contracts and evidence. Do not repeat completed feasibility probes
+from the historical planning record below.
+
 ## Start-up reading order and authority
 
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-021 (original requirements plus SW-097 additions).
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-026 (original requirements plus SW-097/v0.4.0 additions; the prior REQ-021 endpoint is retained within this expanded catalog).
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.
@@ -47,7 +66,7 @@ If the contents conflict, identify the precise documents, requirement/section, a
 
 ## The product to build
 
-my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; planned v0.4.0 adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
+my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; the implemented, unreleased v0.4.0 candidate adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
 
 Key experiences:
 
@@ -66,7 +85,7 @@ The CLI executables are the actual execution backends. Do not replace them with 
 **Separate, account-gated capability: Native ChatGPT tools via MCP.** If the actual account and platform permit it, expose narrow project search/read tools and, where separately authorized, bounded CLI actions. Real-account read and action feasibility must be verified separately. The cloud-hosted model must not be assumed able to reach local `127.0.0.1` directly; a supported, authenticated remote connection is required. Native model-initiated access is an important user goal; its absence must be reported, not hidden behind browser-assisted wording.
 
 **v0.4.0 product decision (2026-11-12):** Direct native ChatGPT Web MCP
-access is the principal gate for the planned v0.4.0 local-command-center
+access is the principal gate for the v0.4.0 local-command-center
 journey, subject to actual account and secure remote transport feasibility.
 An unsupported account or blocked action capability is BLOCKED, not
 replaced by user-mediated Chrome insertion and called PASS. Chrome-assisted
@@ -82,7 +101,7 @@ its specified interface and operations.
 - Versioned plugin manifests, validated arguments, and a common plugin driver interface.
 - Native structured Codex interfaces and Claude CLI structured output/hooks where supported; no visual-terminal scraping as the primary semantic evidence source.
 - Loopback HTTP for the initial browser bridge; an MCP gateway is a separate integration.
-- New executable versions, permissions, command support, process behavior, path containment and browser integrations are **NOT_VERIFIED** until their own real probes run. Current Codex and Chrome claims are limited to the published v0.3.0 evidence.
+- New executable versions, permissions, command support, process behavior, path containment and browser integrations are **NOT_VERIFIED** until their own real probes run. Published Codex/Chrome physical claims retain their original v0.3.0 scope; candidate automated/native evidence has the separate SW-115 limits.
 
 ## Planner and coding-agent responsibilities
 
@@ -95,6 +114,18 @@ Never claim PASS from unsupported evidence. Keep outputs within the verified pro
 ## Current next action
 
 v0.3.0 was published as the first functional MVP on 2026-11-12.
+The v0.4.0 Step 3 implementation is complete through SW-115, including
+read-only native snapshot-timeout recovery and its no-mutation-retry guard.
+SW-116 reconciles documentation/completeness against that code. Next is the
+separately assigned Step 5 readiness/security audit only after Step 4 passes;
+Step 6 aligns versions. No publication or installed-runtime change is authorized
+by documentation reconciliation. Preserve the historical M00/planning record.
+
+### Historical v0.4.0 planning handoff (completed through SW-115)
+
+The following original goal/instructions are retained as history, not a request
+to repeat accepted B1-B4 investigations:
+
 The **next planned v0.4.0** delivers a direct ChatGPT Web connection
 to already installed Windows CLIs, internal documentation-driven
 registration and finite command invocation, my-dev-kit graph retrieval,

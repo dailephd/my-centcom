@@ -1,7 +1,7 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
-v0.3.0 - first MVP (GitHub Release published 2026-11-12)
+Published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -26,13 +26,13 @@ an unpacked secure Chrome extension. All npm packages remain private; npm
 publication and a downloadable installer archive are not configured channels.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-Current minimum-slice milestone/batch status (SW-098 and SW-098-R1; the published v0.3.0 scope; does not reorganize the roadmap):
+Historical minimum-slice snapshot (SW-098/SW-098-R1; published v0.3.0 scope retained):
 M00-M04: accepted historical planning/fixture scopes retained.
 M05: durable/auth minimum implemented; full milestone acceptance not established.
 M06: registry/shared host minimum implemented; general onboarding breadth deferred.
 M07: bounded provenance/read/Git minimum implemented; full search/discovery deferred.
 M08: Codex real proposal accepted in explicitly trusted NOT_ISOLATED mode.
-M09: Claude Code deferred beyond planned v0.4.0; no real-driver acceptance claimed.
+M09: Claude Code deferred beyond v0.4.0 candidate; no real-driver acceptance claimed.
 M10/M11: physical proposal/apply/commit/unsent return accepted in bounded journeys;
 SW-097/R1 UI implemented; physical capture/reload PASS — USER_ATTESTED (SW-098-R1).
 M12: full native gateway remains account-gated/NOT_VERIFIED; the bounded
@@ -48,7 +48,7 @@ B05: selected immutable text and physical user-approved insertion accepted SW-09
 B06: bounded MVP evidence accepted for Step 4 closure under SW-098-R1;
 Full-system gates are not established by minimum implementation slices.
 
-Planned v0.4.0 milestone allocation (2026-11-12; no implementation PASS):
+v0.4.0 milestone allocation (original 2026-11-12 goals retained; implemented minimum slices through SW-115):
 - M01/M12 bounded requalification: real ChatGPT account, remote MCP/tunnel,
   READ versus ACTION eligibility; unsupported actual capabilities BLOCK
   the direct native user-journey release gate.
@@ -73,10 +73,27 @@ Planned v0.4.0 milestone allocation (2026-11-12; no implementation PASS):
 - Follow version-implementation steps: 1 scope, 2 batches, 3 separate
   implementation reports, 4 documentation/completeness, 5 readiness,
   6 release prep, 7 separately authorized publication, 8 next version.
-- Any source code or operational capability described here is planned only.
+- This allocation is implemented/accepted only in bounded B1-B5 slices; the full-product catalog below retains future obligations.
+
+v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
+SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
+ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
+my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
+fixtures alone do not establish those boundaries. v0.3.0 remains published.
+Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
+Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
+acceptance is not asserted.
+
+Current slices: M01/M12 B1 OAuth/remote SW-109; M06 B2 docs/registry SW-110;
+M05/M06/M07 B3 finite my-dev-kit ACTION/READ SW-112-R1; M10/M11 B4 Git/UI
+SW-114; M13-M16 B5 scoped regression/recovery SW-115. M09 and full report/
+attachment/native breadth remain deferred. Existing milestone dependencies
+are unchanged; no full G6/G7/G8 PASS is assigned.
 
 Document: milestones.txt
-Revision: 2026-11-12 (planned v0.4.0 amendment; original 2026-11-04 catalog retained)
+Revision: 2026-11-15 (SW-116 reconciliation; original catalog/amendment retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->
@@ -116,7 +133,7 @@ M08 Real Codex CLI integration                -> G4/G5
 M09 Real Claude Code CLI integration          -> G4/G5
 M10 Production Chrome workflow                -> G4/G5
 M11 Artifact/return shipment integration      -> G4/G5
-M12 Full native MCP is optional; bounded C10 gateway is a planned v0.4.0 release gate
+M12 Full native MCP is optional; bounded C10 gateway is a v0.4.0 candidate release gate
 M13 Full required-system composition          -> G6
 M14 Windows/Chrome/platform acceptance        -> G7
 M15 End-to-end user journeys                   -> G8
@@ -375,7 +392,7 @@ PASS when:
 
 Depends on: M05, M06, M08 and M09; reuse skeleton from M03.
 Historical full-product prerequisite above: the functional-first v0.3.0 slice requires
-only one verified agent (M08 OR M09). The planned v0.4.0 C10 finite-command
+only one verified agent (M08 OR M09). The v0.4.0 candidate C10 finite-command
 journey does not require implementing Claude Code or a second coding agent.
 Status: NOT_STARTED.
 Gate: G4/G5.
@@ -401,7 +418,7 @@ PASS when:
 
 Depends on: M07, M08, M09, M10.
 Historical full-product prerequisite above: v0.3.0's selected immutable text
-return needs one real agent's final output; planned v0.4.0 gateway results
+return needs one real agent's final output; v0.4.0 candidate gateway results
 use C08/C10 without needing the other coding agent or broad attachments.
 Status: NOT_STARTED.
 Gate: G4/G5.
@@ -428,9 +445,9 @@ PASS when:
 15. M12 - OPTIONAL NATIVE CHATGPT MCP INTEGRATION
 
 Depends on: M05, M07 and M01 real-account capability evidence.
-Status: NOT_STARTED / ACCOUNT-GATED.
+Status: full M12 remains ACCOUNT-GATED; bounded v0.4.0 real acceptance complete through SW-109/SW-112-R1/SW-114/SW-115, not full milestone PASS.
 Gate: separate real-account read and action acceptance; G4/G5 if eligible.
-The bounded C10 ChatGPT-facing gateway is REQUIRED for the planned v0.4.0
+The bounded C10 ChatGPT-facing gateway is REQUIRED for the v0.4.0 candidate
 direct-tool release, subject to real eligibility; its absence BLOCKS that
 release rather than counting the Chrome fallback as equivalent. Full M12
 remains independently optional/account-gated for eventual product breadth.

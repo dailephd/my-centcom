@@ -16,4 +16,4 @@ All coding agents operating on my-centcom must read and adhere to:
 - **Verification integrity:** Never claim unverified capabilities as `PASS`. Record `NOT_VERIFIED` or `BLOCKED` with truthful evidence.
 
 ## Operational Governance
-`manifest.txt` Sections 6-12 are binding: mandatory intake, pre-write ownership contract, output authorization, structure prohibitions, public/private boundaries, version-branch Git policy, and finalization reporting. Each task must also verify `EXPECTED_BRANCH` and `EXPECTED_STARTING_COMMIT` before editing. Push, pull request, merge, tag and release each require separate authorization.
+`manifest.txt` Sections 6-13 are binding: mandatory intake, pre-write ownership contract, output authorization, structure prohibitions, public/private boundaries, version-branch Git policy, and finalization reporting. Each task must also verify `EXPECTED_BRANCH` and `EXPECTED_STARTING_COMMIT` before editing. Push, pull request, merge, tag and release each require separate authorization.

@@ -2,6 +2,28 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
 
+## [Unreleased] - v0.4.0 implementation candidate
+
+B1-B5 complete through SW-115 at ade3604; Step 4 reconciliation SW-116.
+v0.3.0 remains published. This is not a v0.4.0 release note or version bump;
+package/host metadata stays 0.3.0 pending separately authorized Step 6.
+
+- OAuth dedicated remote MCP gateway/existing supervised tunnel, separate from
+  Chrome credentials and Codex-local stdio MCP.
+- Persistent reviewed installed-CLI/version-matched docs, generic finite
+  READ/ACTION, durable approvals/results, replay and revocation.
+- Same-conversation my-dev-kit index ACTION/graph READ and registered Git READ
+  acceptance; one Connected Tools/Activity/Permissions panel.
+- B5 native snapshot-timeout recovery is one read-only reconnect; mutations
+  are not replayed on timeout. Pending-expiry/result-revocation and Windows/
+  MV3 regression evidence pass within version scope.
+
+README.md/ARCHITECTURE.md preserve NOT_ISOLATED, disabled TEST, separate
+APPLY/COMMIT, Observer/MV3/Lab dispositions, issuer/graph/reload verification
+limits and SW-115 bearer disclosure/redaction/rotation containment limits.
+No whole-product or release-readiness claim. Published entries below remain
+verbatim historical records.
+
 ## [0.3.0] - 2026-11-12 (First MVP; GitHub Release published)
 
 Implementation/release preparation evidence was finalized on 2026-11-11;

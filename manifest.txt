@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-12 (v0.4.0 scope amendment: ChatGPT-connected existing CLI command center; published v0.3.0 and historical structural/evidence facts retained)
+# Revision: 2026-11-15 (SW-116 factual status reconciliation; existing ownership/history preserved)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -9,7 +9,7 @@
 
 Project Name: my-centcom
 Legacy Paths: the physical ignored directories .switchyard-dev/ and .switchyard-data/ and the historical file switchyard-v3-first-task.txt keep their names as compatibility paths; "Switchyard" was the earlier project codename.
-Current released version: v0.3.0 first MVP (GitHub Release published 2026-11-12, main 17b92b9a5175aecf993083c734b728baefeaadcb); next planned version v0.4.0 (ChatGPT-connected installed-tool gateway, my-dev-kit retrieval, no new target plugin package; NOT IMPLEMENTED); private source-built Windows application and secure unpacked Chrome extension. Bounded trusted CLI is NOT_ISOLATED; strict OS isolation unestablished; production TEST DISABLED/NOT_VERIFIED. Full-product requirements remain future scope; see docs/releases/v0.3.0.md and ARCHITECTURE.md/ROADMAP.md.
+Current released version: v0.3.0 first MVP (GitHub Release published 2026-11-12, main 17b92b9a5175aecf993083c734b728baefeaadcb); completed v0.4.0 implementation candidate (OAuth gateway, reviewed finite CLIs, my-dev-kit/Git acceptance; SW-115 PASS_B5_VERSION_SCOPE; UNRELEASED; Step 6 version alignment remains separate); private source-built Windows application and secure unpacked Chrome extension. Bounded trusted CLI is NOT_ISOLATED; strict OS isolation unestablished; production TEST DISABLED/NOT_VERIFIED. Full-product requirements remain future scope; see docs/releases/v0.3.0.md and ARCHITECTURE.md/ROADMAP.md.
 Historical status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (PR #2 merged into it at 819285d8; PR #1 merged into private main at 55520f5a; not tagged, published or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 integrated it into private main. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. This describes the historical v0.2.0 baseline only; current v0.3.0 minimum slices are implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
@@ -34,14 +34,14 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-026; REQ-022-026 planned)
+project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-026; bounded REQ-022-026 candidate slices implemented)
 ARCHITECTURE.md                                         Authoritative Document  Logical components (C01–C11) & connections (K01–K12)
 ROADMAP.md                                              Authoritative Document  Milestones (M00–M16) & version delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
 CHANGELOG.md                                            Release Documentation   Version history of implemented, verified behavior (SW-016)
-.github/workflows/release-ci.yml                         Release Infrastructure Windows portable PR/main/v0.3.0-candidate CI, exhaustive test inventory and separate mandatory exact-SHA native qualification; no deployment/publication (SW-101-R3). Extend trigger scope for the next release branch during v0.4.0 implementation.
+.github/workflows/release-ci.yml                         Release Infrastructure Existing portable/native CI owner (SW-101-R3); SW-116 authorized correction covers 89 reviewed current entrypoints including JS, current input hashes and v0.4.0 push triggers. Mandatory exact-candidate native qualification retained; local correction does not claim hosted qualification or deployment/publication.
 docs/releases/v0.3.0.md                                 Release Documentation   First-MVP contract, installation/distribution and limitations (SW-100)
 docs/releases/v0.2.0.md                                 Release Documentation   v0.2.0 release notes, limitations and distribution policy (SW-016; docs/releases/ holds version release notes only)
 README.md                                               Public Documentation    Project overview, current status and verified build/test commands
@@ -55,7 +55,7 @@ claude.txt                                              Agent Manual            
 3. BINDING COMPONENT PATH OWNERSHIP
 ======================================================================
 
-Current status describes minimum implemented slices, not full milestone PASS. C10 ChatGPT-facing gateway remains NOT IMPLEMENTED in v0.3.0 and is now in planned v0.4.0 scope subject to real-account eligibility; the distinct Codex-local stdio adapter is already implemented in the same directory.
+Current status describes minimum slices, not full milestone PASS. C10 remote gateway is implemented/accepted in the unreleased v0.4.0 candidate, not published v0.3.0. Codex-local stdio remains distinct in the same owner. SW-115 closes Step 3, not readiness/publication.
 
 Component ID  Component Name                    Approved Future Path                                Status
 ------------------------------------------------------------------------------------------------------------------------------------
@@ -63,14 +63,14 @@ C01           Chrome Integration (MV3)          apps/extension/                 
 C02           Transport Adapters (HTTP Loopback)apps/daemon/src/transports/http/                    IMPLEMENTED (v0.3.0 minimum slice; full acceptance separate)
 C03           Project Registry & Auth Policy    apps/daemon/src/projects/                           IMPLEMENTED (project identity, scoped grants, trusted consent)
                                                 security/
-C04           Plugin Registry & Capabilities    apps/daemon/src/plugins/registry/                   IMPLEMENTED (minimum registry; general onboarding deferred)
+C04           Plugin Registry & Capabilities    apps/daemon/src/plugins/registry/                   IMPLEMENTED (persistent reviewed finite CLI registration; arbitrary onboarding deferred)
 C05           Execution Coordinator & Lifecycle apps/daemon/src/runs/                               IMPLEMENTED (durable workflow/coordinator minimum)
-C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    IMPLEMENTED (pinned Codex/shared host; strict isolation unqualified)
+C06           CLI Execution Host & Drivers      apps/daemon/src/plugins/drivers/                    IMPLEMENTED (Codex/generic finite driver/shared host; strict isolation unqualified)
                                                 apps/daemon/src/runtime/
 C07           Project Context & Git Service     apps/daemon/src/context/                            IMPLEMENTED (bounded read/view/Git; broader retrieval deferred)
 C08           Artifact Registry & Shipment      apps/daemon/src/artifacts/                          IMPLEMENTED (immutable text; report discovery deferred)
-C09           Durable Storage & Audit (SQLite)  apps/daemon/src/storage/                            IMPLEMENTED (SQLite schema 13, audit/recovery)
-C10           Native ChatGPT MCP Gateway        apps/daemon/src/transports/mcp/                     PLANNED v0.4.0 bounded gateway (real-account gated; full M12 conditional)
+C09           Durable Storage & Audit (SQLite)  apps/daemon/src/storage/                            IMPLEMENTED (SQLite schema 19, persistent CLI registrations/audit/recovery)
+C10           Native ChatGPT MCP Gateway        apps/daemon/src/transports/mcp/                     IMPLEMENTED v0.4.0 bounded gateway; recorded real READ/ACTION acceptance; full M12 conditional
 C11           Local Presentation (Side Panel)   apps/extension/src/sidepanel/                       IMPLEMENTED (simplified side panel, diagnostics, return)
                                                 (No separate dashboard application)
 Shared Types  Shared Contracts & Schemas        packages/contracts/                                 IMPLEMENTED (M02)
@@ -88,17 +88,17 @@ versioned payload types, event models, and plugin manifest interfaces.
   apps/daemon/src/projects/              - Fixture authorization stub, issued-invocation registry (C03)
   apps/daemon/src/runs/                  - In-memory run lifecycle coordinator, idempotency reservation, failure classification, test-scoped cancel (C05)
   apps/daemon/src/plugins/drivers/       - Deterministic fake agent plugin driver (C06)
-  [IMPLEMENTED MINIMUM; v0.4.0 EXTENSION PLANNED] apps/daemon/src/plugins/registry/ - Internal registration, approved executable/entrypoint discovery, version-matched docs and capability catalog (C04 / M06); never require target-CLI package edits
-  [IMPLEMENTED MINIMUM; v0.4.0 EXTENSION PLANNED] apps/daemon/src/runtime/ - Shared bounded host for generic finite CLI ops; no unrestricted shell, Windows execution flags (C06/M06)
+  [IMPLEMENTED v0.4.0 BOUNDED EXTENSION] apps/daemon/src/plugins/registry/ - Internal registration, approved executable/entrypoint discovery, version-matched docs and capability catalog (C04 / M06); never require target-CLI package edits
+  [IMPLEMENTED v0.4.0 BOUNDED EXTENSION] apps/daemon/src/runtime/ - Shared bounded host for generic finite CLI ops; no unrestricted shell, Windows execution flags (C06/M06)
   [IMPLEMENTED MINIMUM; FULL RETRIEVAL DEFERRED] apps/daemon/src/context/          - Project file search, range reader, Git status (C07 / M07)
   [IMPLEMENTED TEXT RETURN; DISCOVERY DEFERRED] apps/daemon/src/artifacts/        - Report discovery, return cargo assembly (C08 / M07/M11)
   [IMPLEMENTED] apps/daemon/src/storage/          - SQLite schema, single-writer ledger (C09 / M05)
-  [PLANNED v0.4.0] apps/daemon/src/transports/mcp/ - One ChatGPT-facing authenticated remote MCP gateway (C10/M12 subset), distinct from implemented Codex-local stdio MCP
+  [IMPLEMENTED v0.4.0] apps/daemon/src/transports/mcp/ - One ChatGPT-facing authenticated remote MCP gateway (C10/M12 subset), distinct from implemented Codex-local stdio MCP
 
 [IMPLEMENTED - SW-062 integrated automation; existing owners only, plus the one authorized C02 platform/bootstrap adapter]
   apps/daemon/src/transports/native/nativeHost.ts - C02 Chrome native messaging bootstrap host (PING/CONNECT only; pinned config; no shell, no file access)
   apps/daemon/src/bootstrap/installLayout.ts      - Installation layout, pinned host config (HMAC), tree digests, extension id derivation (setup + host)
-  apps/daemon/src/bootstrap/setup.ts              - The single user-invoked setup entrypoint (npm run centcom -- plan|install|update|status|selftest|confirm|stop|uninstall)
+  apps/daemon/src/bootstrap/setup.ts              - The single user-invoked setup entrypoint (npm run centcom -- plan|install|update|register-cli|status|diagnose|stage-codex|stage-ca|selftest|confirm|stop|uninstall)
   apps/daemon/src/runs/workflowService.ts         - C05 durable capture -> run -> return workflow (drives the existing coordinator; not a second coordinator)
   apps/daemon/src/storage/protectedSecrets.ts     - C09 at-rest protection: Windows DPAPI (CurrentUser) + AES-256-GCM sealing of captures/targets
   apps/daemon/src/transports/http/workflowRoutes.ts - C02 workflow and no-Origin bootstrap routes (registered by secureRoutes.ts)
@@ -195,10 +195,10 @@ versioned payload types, event models, and plugin manifest interfaces.
 [PLANNED] tests/chrome/                  - Chrome MV3 extension automated integration tests
 
 
-[PLANNED v0.4.0 ARCHITECTURAL ALLOCATION; NOT ALREADY IMPLEMENTED]
+[IMPLEMENTED v0.4.0 BOUNDED ALLOCATION; full-product breadth remains separate]
   C10 / apps/daemon/src/transports/mcp/ - stable reviewed ChatGPT-facing tool interface:
     catalog, read_documentation, run_read, run_action, get_run, read_result,
-    cancel_run. All names/schemas are proposed until frozen in packages/contracts/.
+    cancel_run and nonexecuting check_read_access. V1 schemas frozen in packages/contracts/src/gateway.ts.
     Real account/workspace, supported authenticated remote transport/tunnel and
     independent READ/ACTION permissions are release-specific eligibility gates.
     No model-requested executable path, ambient env, arbitrary shell or unchecked args.
@@ -219,12 +219,21 @@ versioned payload types, event models, and plugin manifest interfaces.
     registration state and result envelopes; migrations only if source evidence demands.
   tests/contracts/, tests/vertical/, tests/real-cli/ - existing verification owners;
     real native ChatGPT user journey must be observed, not inferred from fixtures.
+  Exact implemented files inside the owner directories above: C10 gatewayServer.ts;
+    C02 http/gatewayRoutes.ts and bootstrap/gatewayConfiguration.ts;
+    C03 remoteTokenVerifier.ts/oauthTokenVerifier.ts/installedCliAuthority.ts;
+    C04 installedCliRegistration.ts/installedCliQualification.ts/gatewayCatalog.ts;
+    C05 remoteCliExecution.ts/durableIntentCoordinator.ts/runExecutor.ts;
+    C06 genericFiniteCommandDriver.ts, provisionedExecution.ts, tunnelLifecycle.ts
+    and runtime/windows/ supervisor; C07 gatewayDocumentation.ts/projectViewService.ts;
+    C08 returnSnapshots.ts; C09 sqliteLedger.ts (schema 19); C01 secureWorker.ts
+    and C11 sidepanel/main.ts/index.html; shared gateway.ts/installedCli.ts contracts.
   Acceptance: in ChatGPT Web, my-dev-kit inspects local-only project evidence
     without an intermediary coding agent, terminal or report transfer; a second
     installed finite CLI onboards by registration/policy, not by new core code.
   Security: existing NOT_ISOLATED, reviewed grants, APPLY/COMMIT boundaries and
     production TEST DISABLED remain; no new automatic installations/publication.
-  This is approved PLANNING/STRUCTURAL OWNERSHIP, not authority for an agent to
+  This records existing IMPLEMENTED ownership, not authority for an agent to
     edit arbitrary files, create new top-level owners or change release state.
 
 ======================================================================
@@ -239,6 +248,7 @@ Path                        Type                  Purpose
 .my-dev-kit/                Tool State            Project-local my-dev-kit tool cache and logs
 .switchyard-dev/reports/    Project Evidence      Authoritative task evidence reports (SW-xxx-*.txt)
 .switchyard-dev/tools/      Local Tools           Project-local pinned tools (e.g. orchestrator v1.7.0)
+.switchyard-dev/qualification/ Local Qualification Existing C04 mutable native witnesses/reviewed registration input; immutable run evidence remains in retained runtime/test owners
 .switchyard-dev/cache/      Local Cache           Project-local package manager and build caches
 .switchyard-data/           Runtime Data          Local development SQLite databases, logs, run cargo
 
