@@ -333,7 +333,17 @@ jobs:
           assert.equal(read('packages/contracts/package.json').private,true);
           const lock = read('package-lock.json'); assert.equal(lock.version,'0.3.0');
           for (const p of ['', 'apps/daemon', 'apps/extension']) assert.equal(lock.packages[p].version,'0.3.0');
-          const packs = read('.switchyard-dev/cache/release-ci/evidence/pack.json');
+          const rawPacks = read('.switchyard-dev/cache/release-ci/evidence/pack.json');
+          assert(rawPacks && typeof rawPacks === 'object', 'Invalid npm pack inventory');
+          // npm versions emit either an array or an object keyed by workspace name.
+          const packs = Array.isArray(rawPacks) ? rawPacks : Object.values(rawPacks);
+          const expectedNames = ['my-centcom','@my-centcom/contracts','@my-centcom/daemon','@my-centcom/extension'];
+          assert.equal(packs.length, expectedNames.length, 'Missing or duplicate workspace inventory');
+          for (const pack of packs) {
+            assert(pack && typeof pack === 'object' && typeof pack.name === 'string' && Array.isArray(pack.files) && pack.files.length > 0, 'Malformed workspace inventory');
+            for (const f of pack.files) assert(f && typeof f.path === 'string' && f.path.length > 0, 'Malformed package file entry');
+          }
+          assert.deepEqual(packs.map(p => p.name).sort(), expectedNames.sort(), 'Unexpected workspace inventory');
           for (const pack of packs) for (const f of pack.files) {
             assert(!/(^|\/)(\.switchyard-dev|\.switchyard-data|node_modules|\.git|\.env)(\/|$)|\.(sqlite|db|tgz|log)$/.test(f.path), 'Private/generated package entry: '+f.path);
           }
