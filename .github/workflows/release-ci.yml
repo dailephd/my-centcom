@@ -118,6 +118,44 @@ jobs:
           $codexBin = "$env:APPDATA/npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin"
           New-Item -ItemType Directory -Force $codexBin | Out-Null
           Copy-Item -LiteralPath $codexSource -Destination "$codexBin/codex.exe"
+          # Contract fixtures inspect these exact installed identities even when the
+          # actual tunnel/CLI execution is injected or refused. Never use moving npm resolution.
+          Fetch-Verified 'https://github.com/openai/tunnel-client/releases/download/v0.0.20/tunnel-client-v0.0.20-windows-amd64.zip' "$downloads/tunnel-client.zip" '99474aaa62ece303d7b661f2f46f932dcd560b489b540f817355da25be71bcf3'
+          Expand-Archive -LiteralPath "$downloads/tunnel-client.zip" -DestinationPath .switchyard-dev/tools/tunnel-client-0.0.20
+          if ((Get-FileHash -Algorithm SHA256 '.switchyard-dev/tools/tunnel-client-0.0.20/tunnel-client.exe').Hash.ToLowerInvariant() -ne '92812d43cbbf030f2bee30d9ad1bef26884dcf12d2ccaefc60c40fa8122501db') { throw 'Tunnel executable integrity failed' }
+          $installedCliModules = '.my-dev-kit-workflow/tools/full/mdk-1.15.0-orch-1.7.0/node_modules'
+          Fetch-Verified 'https://registry.npmjs.org/commander/-/commander-12.1.0.tgz' "$downloads/commander.tgz" '56affc6ddafe486f94b428ae2823d059cf60d4dae2f33eaaf1b1ec4306f73173'
+          New-Item -ItemType Directory -Force "$installedCliModules/commander" | Out-Null
+          tar -xzf "$downloads/commander.tgz" -C "$installedCliModules/commander" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned installed CLI archive extraction failed' }
+          $installedMeta = Get-Content -Raw -LiteralPath "$installedCliModules/commander/package.json" | ConvertFrom-Json
+          if ($installedMeta.name -ne 'commander' -or $installedMeta.version -ne '12.1.0') { throw 'Pinned installed CLI package identity mismatch' }
+          Fetch-Verified 'https://registry.npmjs.org/@dailephd/my-dev-kit/-/my-dev-kit-1.15.0.tgz' "$downloads/mdk.tgz" 'a72ae443c5fedc9c72f41b5d3ebb2417ad45f7e9945c18022468af6c37f789c4'
+          New-Item -ItemType Directory -Force "$installedCliModules/@dailephd/my-dev-kit" | Out-Null
+          tar -xzf "$downloads/mdk.tgz" -C "$installedCliModules/@dailephd/my-dev-kit" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned installed CLI archive extraction failed' }
+          $installedMeta = Get-Content -Raw -LiteralPath "$installedCliModules/@dailephd/my-dev-kit/package.json" | ConvertFrom-Json
+          if ($installedMeta.name -ne '@dailephd/my-dev-kit' -or $installedMeta.version -ne '1.15.0') { throw 'Pinned installed CLI package identity mismatch' }
+          Fetch-Verified 'https://registry.npmjs.org/smol-toml/-/smol-toml-1.9.1.tgz' "$downloads/toml.tgz" '4ac8392f1918c22a4366be19047cf53aa42646077d4c711b2ef73263beefb172'
+          New-Item -ItemType Directory -Force "$installedCliModules/smol-toml" | Out-Null
+          tar -xzf "$downloads/toml.tgz" -C "$installedCliModules/smol-toml" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned installed CLI archive extraction failed' }
+          $installedMeta = Get-Content -Raw -LiteralPath "$installedCliModules/smol-toml/package.json" | ConvertFrom-Json
+          if ($installedMeta.name -ne 'smol-toml' -or $installedMeta.version -ne '1.9.1') { throw 'Pinned installed CLI package identity mismatch' }
+          Fetch-Verified 'https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.25.10.tgz' "$downloads/tree-sitter.tgz" '6636457aca5e6945fb73671362ae19c9c4e513bb516a53d58c4a2b4d12533e0f'
+          New-Item -ItemType Directory -Force "$installedCliModules/web-tree-sitter" | Out-Null
+          tar -xzf "$downloads/tree-sitter.tgz" -C "$installedCliModules/web-tree-sitter" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned installed CLI archive extraction failed' }
+          $installedMeta = Get-Content -Raw -LiteralPath "$installedCliModules/web-tree-sitter/package.json" | ConvertFrom-Json
+          if ($installedMeta.name -ne 'web-tree-sitter' -or $installedMeta.version -ne '0.25.10') { throw 'Pinned installed CLI package identity mismatch' }
+          Fetch-Verified 'https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz' "$downloads/typescript.tgz" '10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3'
+          New-Item -ItemType Directory -Force "$installedCliModules/typescript" | Out-Null
+          tar -xzf "$downloads/typescript.tgz" -C "$installedCliModules/typescript" --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned installed CLI archive extraction failed' }
+          $installedMeta = Get-Content -Raw -LiteralPath "$installedCliModules/typescript/package.json" | ConvertFrom-Json
+          if ($installedMeta.name -ne 'typescript' -or $installedMeta.version -ne '5.9.3') { throw 'Pinned installed CLI package identity mismatch' }
+          node "$installedCliModules/@dailephd/my-dev-kit/dist/cli.js" --version
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned installed CLI version smoke failed' }
           # Existing tests deliberately require task-ownership markers and log
           # parents. Provision empty fixture roots, never historical evidence.
           foreach ($n in 31..64) {
