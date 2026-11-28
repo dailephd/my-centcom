@@ -293,7 +293,7 @@ jobs:
             ["tests/contracts/sw093-reviewed-apply.test.mjs","PORTABLE_HOSTED","86e1e78cf345c6de21090f81afe79a29e5fe46df0fb092f895cea1ef78fde88f","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw094-commit-transaction.test.mjs","PORTABLE_HOSTED","bd083c3b0f97015d4500a9aeaca986c7e8d3d1581110426f2d8ff7a954458dd1","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw094-plumbing.test.mjs","PORTABLE_HOSTED","5580a352f3efcd2562a13875322d2a85684b57c4d74d292e4bb305c25aaf4230","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
-            ["tests/contracts/sw097-r1-status-watch.test.mjs","PORTABLE_HOSTED","9e070745246e9545e55fda5fbbdf6b9c0e0c879805909db14feb2065322f59e3","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
+            ["tests/contracts/sw097-r1-status-watch.test.mjs","PORTABLE_HOSTED","1acd18a17bb5fee470ff5d937901defd580010c1985391a52b00a90512bc2ed8","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw097-task-activity.test.mjs","PORTABLE_HOSTED","122861a7ea4eb8b164b92dea19f5ec02d5c495a0e52a8065388a9f57a772b618","supported Windows-hosted Node/HTTP/schema/Git/browser contracts; no unsupported containment premise"],
             ["tests/contracts/sw104-gateway.test.js","PORTABLE_HOSTED","5f4a0aec3be9df194379c7e517b68d3d6168995cf489e2e7a9be335f6f864c00","gateway service auth/disclosure with SQLite and injected execution; no native launcher"],
             ["tests/contracts/sw104-gateway.test.mjs","PORTABLE_HOSTED","f787424081fd1bce9dd4ba84e292e2504b23c7dd14e4dbb65464c60c659db92c","canonical wrapper imports pinned JS gateway contract; intentional canonical duplicate entry retained"],
@@ -365,12 +365,12 @@ jobs:
           const fs = require('node:fs'), assert = require('node:assert/strict');
           const read = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
           for (const p of ['package.json','apps/daemon/package.json','apps/extension/package.json']) {
-            const m = read(p); assert.equal(m.version,'0.3.0'); assert.equal(m.private,true);
+            const m = read(p); assert.equal(m.version,'0.4.0'); assert.equal(m.private,true);
           }
           assert.equal(read('packages/contracts/package.json').version,'0.1.0');
           assert.equal(read('packages/contracts/package.json').private,true);
-          const lock = read('package-lock.json'); assert.equal(lock.version,'0.3.0');
-          for (const p of ['', 'apps/daemon', 'apps/extension']) assert.equal(lock.packages[p].version,'0.3.0');
+          const lock = read('package-lock.json'); assert.equal(lock.version,'0.4.0');
+          for (const p of ['', 'apps/daemon', 'apps/extension']) assert.equal(lock.packages[p].version,'0.4.0');
           const rawPacks = read('.switchyard-dev/cache/release-ci/evidence/pack.json');
           assert(rawPacks && typeof rawPacks === 'object', 'Invalid npm pack inventory');
           // npm versions emit either an array or an object keyed by workspace name.
@@ -391,7 +391,7 @@ jobs:
           // The secure manifest is source-owned here; dist/manifest.json is the
           // historical fixture build, not the installed production extension.
           assert(files.includes('apps/extension/manifest.secure.json'));
-          assert.equal(read('apps/extension/manifest.secure.json').version,'0.3.0');
+          assert.equal(read('apps/extension/manifest.secure.json').version,'0.4.0');
           console.log('Private source-built distribution inventory and versions PASS; npm publication NOT_AUTHORIZED.');
           '@ | node
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

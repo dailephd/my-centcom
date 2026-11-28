@@ -20,25 +20,23 @@ discovery, attachments and optional native ChatGPT MCP are future scope.
 REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
-Distribution is private source plus source-built local Windows installation and
-an unpacked secure Chrome extension. All npm packages remain private; npm
-publication and a downloadable installer archive are not configured channels.
+The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-Repository: my-centcom; private origin https://github.com/dailephd/my-centcom.git.
+Repository: my-centcom; public origin https://github.com/dailephd/my-centcom.git.
 M00-M04 retain accepted planning/fixture scopes; v0.2.0 integration is historical.
 Release operations require a separate Global Planner authorization under Step 7;
 this document does not authorize push, PR, merge, tag or publication.
 
-## Current candidate status (SW-116)
+## Current release scope
 
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -66,7 +64,7 @@ If the contents conflict, identify the precise documents, requirement/section, a
 
 ## The product to build
 
-my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; the implemented, unreleased v0.4.0 candidate adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
+my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; the implemented, v0.4.0 release adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
 
 Key experiences:
 

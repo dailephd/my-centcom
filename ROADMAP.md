@@ -33,16 +33,16 @@ published 2026-11-12 against main commit
 Step 7. Its accepted functionality and limitations are in
 `docs/releases/v0.3.0.md`. Private source-built Windows installation and
 secure unpacked Chrome extension remain the distribution channels;
-all npm workspaces remain private and unpublished.
+development workspaces remain private. The scoped public npm distribution is separate.
 
-**Implemented candidate: v0.4.0 — ChatGPT-connected local command center (unreleased).**
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+**Current release line: v0.4.0 — ChatGPT-connected local command center.**
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -223,7 +223,7 @@ Step 4 closure accepts those minimum slices; full-system gates remain separate.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; merged to private main via PR #1 (55520f5a); not tagged or released |
+| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; merged to private main via PR #1 (55520f5a); later published retrospectively |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |

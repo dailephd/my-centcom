@@ -38,7 +38,7 @@ test('SW-097-R1 real HTTP conditional wait: idle liveness, no-run history, wake 
   const origin='chrome-extension://'+'a'.repeat(32),i=d.authority.createInstallation(origin),session=d.authority.issueInstallationSession(i.installationId,i.secret,origin);
   const headers={origin,authorization:'Bearer '+session.bearerToken,'content-type':'application/json'};
   const post=(endpoint,body,over={})=>fetch(d.url+endpoint,{method:'POST',headers:{...headers,...over},body:JSON.stringify(body)});
-  const current=await(await post('/v1/workflow/current',{schemaVersion:1})).json();assert.equal(current.run,null);assert.equal(current.daemonVersion,'0.3.0');
+  const current=await(await post('/v1/workflow/current',{schemaVersion:1})).json();assert.equal(current.run,null);assert.equal(current.daemonVersion,'0.4.0');
   const watch={schemaVersion:1,watchOnly:true,sinceRevision:current.revision,timeoutMs:750};
   const start=Date.now(),unchanged=await post('/v1/workflow/current',watch),text=await unchanged.text();
   assert.ok(Date.now()-start>=700,'a consumed POST request must not be mistaken for a disconnected response');

@@ -25,23 +25,19 @@ discovery, attachments and optional native ChatGPT MCP are future scope.
 REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
-Distribution is private source plus source-built local Windows installation and
-an unpacked secure Chrome extension. All npm packages remain private; npm
-publication and a downloadable installer archive are not configured channels.
+The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-The repository stays private. Historical v0.1.0/v0.2.0 engineering checkpoints
-retain their original evidence. v0.3.0 is published as a private-source GitHub
-Release; this does not imply npm publication, release assets or a public repo.
-## v0.4.0 implementation candidate (unreleased)
+The repository is public. v0.1.0 and v0.2.0 are retrospective source archives; v0.3.0 is the original First MVP with a separate npm Windows distribution.
+## v0.4.0
 
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -105,10 +101,10 @@ SW-116 identified and corrected release CI inventory/trigger drift in `.github/w
 
 There is no documentation-check or lint script. Documentation consistency uses source/script/schema comparisons and Git whitespace checks. Default regression uses reviewed engineering fixtures; it does not authorize production TEST or model-generated source execution. Real-CLI/model opt-in suites are outside the default root test glob.
 
-Application metadata is 0.3.0 in the root, daemon and extension packages and secure
+Application metadata is 0.4.0 in the root, daemon and extension packages and secure
 MV3 manifest. The internal contracts package remains independently versioned at
 0.1.0; the M03 fixture manifest stays at its historical 0.2.0. Native host and
-backend diagnostics report 0.3.0; schema and protocol versions are independent.
+backend diagnostics report 0.4.0; schema and protocol versions are independent.
 Zod remains exactly 4.6.7; dependency resolutions are preserved in both lockfiles.
 
 ## Installation and commands
