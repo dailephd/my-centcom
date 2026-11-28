@@ -100,9 +100,14 @@ async function packageApplication(buildRoot, stage) {
     if (!/\.(?:[cm]?js|ts)$/.test(path)) continue;
     const absolute = join(stage, path);
     const original = readFileSync(absolute, 'utf8');
-    if (!/(['"])@my-centcom\/contracts\1/.test(original)) continue;
-    const target = relative(dirname(absolute), join(stage, 'packages/contracts/dist/index.js')).split(sep).join('/');
-    writeFileSync(absolute, original.replace(/(['"])@my-centcom\/contracts\1/g, (_, quote) => quote + (target.startsWith('.') ? target : './' + target) + quote));
+    const imports = /(['"])@my-centcom\/contracts(\/diagnostics)?\1/g;
+    const transformed = original.replace(imports, (_, quote, diagnostics) => {
+      const module = diagnostics ? 'diagnostics.js' : 'index.js';
+      const target = relative(dirname(absolute), join(stage, 'packages/contracts/dist', module)).split(sep).join('/');
+      return quote + (target.startsWith('.') ? target : './' + target) + quote;
+    });
+    requireThat(!/(['"])@my-centcom\/[^'"]+\1/.test(transformed), 'Unresolved private import: ' + path);
+    if (transformed !== original) writeFileSync(absolute, transformed);
   }
   // The source-checkout guard expects repository marker files. An npm install
   // instead pins the daemon root to the installed module's own canonical tree.
