@@ -64,8 +64,21 @@ function dependencyClosure(buildRoot) {
   return dependencies;
 }
 
-function packageApplication(buildRoot, stage) {
+async function packageApplication(buildRoot, stage) {
   requireThat(process.platform === 'win32', 'Application assembly requires Windows');
+  // Match the release workflow's declaration source. The SDK stays in the
+  // build scratch tree; optional native isolation is outside this package.
+  const sdkUrl = 'https://registry.npmjs.org/@microsoft/mxc-sdk/-/mxc-sdk-1.0.1.tgz';
+  const sdkHash = '416d9607c9d4652395d95c3d9c5f5605f1f2f845da1a63228bee41b7392cef49';
+  const response = await fetch(sdkUrl, { redirect: 'error', signal: AbortSignal.timeout(60000) });
+  requireThat(response.ok, 'SDK acquisition failed: HTTP ' + response.status);
+  const sdkBytes = Buffer.from(await response.arrayBuffer());
+  requireThat(sha(sdkBytes) === sdkHash, 'Build-only SDK integrity mismatch');
+  const sdkDir = join(buildRoot, '.switchyard-dev/tools/sw087/sdk');
+  mkdirSync(sdkDir, { recursive: true });
+  const sdkArchive = join(sdkDir, 'sdk.tgz');
+  writeFileSync(sdkArchive, sdkBytes, { flag: 'wx' });
+  execFileSync('tar.exe', ['-xf', sdkArchive, '-C', sdkDir], { windowsHide: true });
   npm(buildRoot, 'ci', '--ignore-scripts');
   npm(buildRoot, 'run', 'build', '--workspace=packages/contracts');
   npm(buildRoot, 'run', 'build', '--workspace=apps/daemon');
@@ -145,7 +158,7 @@ git('archive', '--format=zip', '--output=' + archive, source, '--', ...expected)
 const capabilities = checkpoint?.[2] ?? 'Existing Windows daemon, secure native host, setup CLI and Chrome extension.';
 const limits = checkpoint
   ? 'Source-only archival checkpoint. No executable or install lifecycle hooks. Historical lockfiles may contain vulnerable dependencies.'
-  : 'Windows and Node 24 required. Setup and Chrome loading are explicit actions. Trusted CLI execution is NOT_ISOLATED. Production TEST is disabled and unverified.';
+  : 'Windows and Node 24 required. Setup and Chrome loading are explicit actions. Trusted CLI execution is NOT_ISOLATED. Production TEST is disabled and unverified. Optional native isolation tooling is outside this distribution.';
 let application = {};
 if (checkpoint) {
   cpSync(archive, join(stage, 'source.zip'));
@@ -153,7 +166,7 @@ if (checkpoint) {
   const buildRoot = join(output, 'build');
   mkdirSync(buildRoot);
   execFileSync('tar.exe', ['-xf', archive, '-C', buildRoot], { windowsHide: true });
-  application = packageApplication(buildRoot, stage);
+  application = await packageApplication(buildRoot, stage);
 }
 write(join(stage, 'package.json'), {
   name: packageName, version, description: capabilities, license: 'UNLICENSED', ...application,
