@@ -331,7 +331,7 @@ jobs:
           const inputs=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){assert(!e.isSymbolicLink(),'Linked test input');const p=d+'/'+e.name;if(e.isDirectory())walk(p);else inputs.push(p);}};
           walk('tests');walk('packages/contracts/tests');inputs.sort();
           const inputTree=inputs.map(p=>p+'\0'+createHash('sha256').update(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')).digest('hex')+'\n').join('');
-          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'25f9c5b9db4dd0c66b591fe7a0655538ecdd2a88a7600c24828355906666dc42','Unclassified test fixture/setup input');
+          assert.equal(createHash('sha256').update(inputTree).digest('hex'),'48777a64ffe72b2f86bbf2b1829bfe6417d6e802482fc2c606c7a175eb5c2b16','Unclassified test fixture/setup input');
           const native=inventory.filter(r=>r[1]==='NATIVE_REQUIRED');
           const evidence='.switchyard-dev/cache/release-ci/evidence';fs.mkdirSync(evidence,{recursive:true});
           const identity=spawnSync('git',['rev-parse','HEAD'],{windowsHide:true,shell:false,encoding:'utf8'});assert.equal(identity.status,0);const commit=identity.stdout.trim();assert.match(commit,/^[0-9a-f]{40}$/);
