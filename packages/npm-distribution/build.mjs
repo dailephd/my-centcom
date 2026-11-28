@@ -180,7 +180,7 @@ if (checkpoint) {
 write(join(stage, 'package.json'), {
   name: packageName, version, description: capabilities, license: 'UNLICENSED', ...application,
   ...(version === '0.4.0' ? { publishConfig: { access: 'public', registry: 'https://registry.npmjs.org/' } } : {}),
-  files: checkpoint ? ['source.zip', 'provenance.json'] : ['apps', 'packages/contracts', 'provenance.json'],
+  files: checkpoint ? ['source.zip', 'provenance.json'] : ['apps', 'packages/contracts', 'provenance.json', ...(version === '0.4.0' ? ['CHANGELOG.md'] : [])],
 });
 if (version === '0.4.0') {
   writeFileSync(join(stage, 'README.md'), git('show', source + ':docs/releases/v0.4.0.md'), { flag: 'wx' });
