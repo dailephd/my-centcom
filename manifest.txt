@@ -442,3 +442,15 @@ acceptance gate, not a recommendation; a change that weakens it is rejected.
  13. Bounded coding operations (SW-080, backend/test scope only): C03 projects/codingAuthority.ts defines separate project/run/operation/effect/scope/expiry-bound INSPECT, PROPOSE, APPLY, TEST, GIT_READ and COMMIT grants; C07 context/changeProposal.ts validates canonical bounded file operations and preimages, proposalRecorder.ts records through an exclusive-create MCP tool, gitEvidence.ts owns independent Git observations and explicit-path commits; C05 runs/changeApplier.ts applies only in a disposable clone with a durable recovery journal, codingWorkflowService.ts composes proposal ingest, approval, apply, tests, Git verification, separately-authorized commit and immutable Copy Result text; C06 runtime/testExecution.ts exposes only fixed, digest-pinned node-test-v1 under the restricted Windows identity with a dedicated TEMP; C09 storage/sqliteLedger.ts schema 9 owns durable grants, immutable proposals/results and hash-chained coding events. Provider-specific wording is limited to the Codex MCP adapter. Historical SW-080 boundary: not then integrated with secure daemon HTTP routes or the Chrome side panel. SW-082/088/091-094 subsequently integrated reviewed proposal/apply/commit through existing owners; production TEST remains disabled. The scripted integration harness proves backend behavior, not a real Codex proposal call or real-model coding capability. Do not treat this as ready for real-model use.
   9. Tool-policy gate (SW-071): a model-backed repository-inspection run requires a recorded toolPolicy = VERIFIED (.switchyard-dev/cache/sw071/policy-readiness.json). Status at
      SW-071: UNRESOLVED (Codex 0.167.0 built-in exec-approval layer rejected the read; cause not proven offline). No model run may be requested to discover tool permissions.
+
+======================================================================
+14. NPM DISTRIBUTION OWNERSHIP (PUBLICATION CAMPAIGN R2)
+======================================================================
+
+packages/npm-distribution/ is the release-engineering owner for npm manifest
+generation, bounded assembly and file allowlists, source provenance, runtime
+dependency and entrypoint closure, reproducible packing, consumer qualification,
+and distribution security for @dailephd/my-centcom. It uses the existing
+contracts, daemon, Windows setup/native host and extension owners.
+Generated source and distribution evidence belongs under .switchyard-dev/cache/.
+No runtime code, authorization decisions or product components are owned here.
