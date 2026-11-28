@@ -31,7 +31,7 @@ Historical milestone tables below are not a record of shipped releases. v0.3.0 p
 published 2026-11-12 against main commit
 `17b92b9a5175aecf993083c734b728baefeaadcb`). It is not awaiting
 Step 7. Its accepted functionality and limitations are in
-`docs/releases/v0.3.0.md`. Private source-built Windows installation and
+`docs/releases/v0.3.0.md`. The original source-built Windows installation and
 secure unpacked Chrome extension remain the distribution channels;
 development workspaces remain private. The scoped public npm distribution is separate.
 
@@ -303,7 +303,7 @@ These batches follow **capability-specific dependencies**, not a command to fini
 
 ### Subsequent functional increments — evidence-driven, not fixed component releases
 
-- **v0.4.0 implemented candidate, not published:** direct ChatGPT Web -> my-centcom -> reviewed CLI -> ChatGPT evidence, bounded registry and my-dev-kit/Git acceptance complete through SW-115. Separate Step 4 reconciliation, Step 5 readiness and Step 6 alignment precede authorized publication; full M12 breadth remains account-gated.
+- **v0.4.0 ChatGPT-connected local command center:** direct ChatGPT Web -> my-centcom -> reviewed CLI -> ChatGPT evidence, bounded registry and my-dev-kit/Git acceptance complete through SW-115. Full M12 breadth remains account-gated.
 - **Later second coding agent:** add verified Claude Code CLI as an adapter through C04/C06 and the existing durable Chrome workflow; do not fork the command center.
 - **Further evidence workflows:** more report discovery, broader project search, artifact shipment and planning-context handoff, when separately scoped.
 - **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.

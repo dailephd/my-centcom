@@ -109,15 +109,9 @@ Coding agents own narrow, approved inspection, implementation, tests and evidenc
 
 Never claim PASS from unsupported evidence. Keep outputs within the verified project directory. Do not start surprise GUI/terminal windows during unattended execution; report actual observed window count. Do not push, merge, tag, publish, install new software, change account settings or create a repository without specific authorization.
 
-## Current next action
+## v0.4.0 release contract
 
-v0.3.0 was published as the first functional MVP on 2026-11-12.
-The v0.4.0 Step 3 implementation is complete through SW-115, including
-read-only native snapshot-timeout recovery and its no-mutation-retry guard.
-SW-116 reconciles documentation/completeness against that code. Next is the
-separately assigned Step 5 readiness/security audit only after Step 4 passes;
-Step 6 aligns versions. No publication or installed-runtime change is authorized
-by documentation reconciliation. Preserve the historical M00/planning record.
+See [v0.4.0 Windows installation and release scope](docs/releases/v0.4.0.md).
 
 ### Historical v0.4.0 planning handoff (completed through SW-115)
 
