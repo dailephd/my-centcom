@@ -86,6 +86,43 @@ NOT_VERIFIED. The installed build matches corrected source, but writing files
 does not prove Chrome loaded them. Reload the existing extension for updated
 worker code; no new provider, tunnel or grant is implied.
 
+
+## Planned next functional increment: v0.5.0 SERVICE plugins
+
+**PLANNED — NOT IMPLEMENTED OR PUBLISHED.** The Global Planner assigned
+v0.5.0 to reusable reviewed HTTPS service integrations after separate
+v0.4.0 release completion. The existing COMMAND/AGENT plugin types,
+Codex/Chrome workflow, my-dev-kit READ/ACTION, Git READ, durable run
+ledger, single C10 MCP gateway, existing OAuth and Secure MCP Tunnel
+remain unchanged. Claude Code (M09) remains a separately planned adapter.
+
+The first integration is iworkhere.space observability: in the
+existing ChatGPT conversation ask for the last seven days of aggregate
+metrics; the existing `catalog`/`read_documentation` and `run_action`
+start an explicitly approved `external_network` operation through one
+generic bounded HTTPS driver. C03 requires a scoped revocable service
+grant plus local ACTION confirmation; C05/C09 durably record the run;
+C08/C10 validate and page the complete report. The proposed hosted
+endpoint `POST https://iworkhere-reporting.vercel.app/api/centcom/report`
+and dedicated machine credential do NOT exist as accepted/released
+capabilities yet. iworkhere owns the restricted Neon reporting logic.
+The existing iworkhere /mcp/Stytch remains a rollback path.
+
+Strict SERVICE registration and truthful HTTP receipts are separate
+from CLI executable/cwd/exit records. Reviewed fixed endpoint, TLS,
+DNS/private-destination denial, no redirects, bounded response,
+CurrentUser DPAPI credential, request deduplication, outage/UNKNOWN
+handling and per-page result reauthorization are required. No generic
+fetch, SQL, new MCP tools, new app/dashboard, standing consent or
+unattended live writes. Site telemetry/reporting remain independent
+of the local daemon; only this ChatGPT integration needs the PC online.
+
+**Authorities:** ARCHITECTURE.md (ADR-013–015, K13/K14, contracts and
+owners), project-description.txt (REQ-027–036), ROADMAP.md (SP-101–106
+batches), milestones.txt and manifest.txt (future path governance).
+No implementation, credential provisioning, deployment, push/merge,
+version bump or release is authorized merely by documentation.
+
 ## Build and noninteractive checks
 
 All workspaces are private. Build before testing; use the existing project-local toolchain and Playwright Chromium under `.switchyard-dev/tools/browsers/`. Scripts do not install the browser. Set TEMP/TMP, npm cache and PLAYWRIGHT_BROWSERS_PATH to project-local locations for contained validation.

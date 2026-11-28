@@ -49,6 +49,32 @@ current commands and security/incident/platform limits; ARCHITECTURE.md maps
 owners, contracts and evidence. Do not repeat completed feasibility probes
 from the historical planning record below.
 
+
+## Future functional increment — v0.5.0 SERVICE plugins (planning only)
+
+Global Planner architecture allocation, 2026-11-28: add a third
+versioned SERVICE plugin kind after separate v0.4.0 release completion.
+First integration is hosted iworkhere.space aggregate observability via a
+reviewed authenticated HTTPS endpoint, reached through the EXISTING
+OAuth/Secure MCP Tunnel and the same eight ChatGPT-facing tools.
+This increment does not add another gateway, service framework, local
+database, tunnel, dashboard or identity provider. C03–C11 retain owners;
+REQ-027–REQ-036, ADR-013–ADR-015 and K13/K14 are additive planned
+contracts. The old COMMAND/AGENT V1 records remain valid.
+
+Architectural authority: project-description.txt requirements,
+ARCHITECTURE.md 'Planned v0.5.0' typed service security/outcome contracts,
+ROADMAP.md v0.5.0 B1–B6 with acceptance,
+milestones.txt scoped M06/M12–M16 and manifest.txt future path owners.
+The iworkhere reporting subapplication 0.1.1 is a SEPARATE proposed
+increment; its existing /mcp/Stytch, hosted dashboard, Neon and public
+website roadmap remain intact. Planning has not provisioned/deployed
+anything, and v0.4.0 remains unreleased in verified remote history.
+Do not begin SP-101 implementation until v0.4.0 release lifecycle
+is independently completed and the actual Windows HEAD/installed
+application/SQLite schema are checked; no coder may redefine these
+frozen contracts. No publication/merge is authorized by this plan.
+
 ## Start-up reading order and authority
 
 Read these files in order before issuing implementation tasks:

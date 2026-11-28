@@ -229,6 +229,10 @@ replace the connection contracts below.
 | ADR-011 | User-approved browser dispatch and return; independent MCP grants | Installing a tool must never confer broad command execution authority. |
 | ADR-012 | No Next.js, Electron, Vercel, Docker, or vector DB in the initial critical path | Local daemon and browser integration suffice for first use. |
 
+| ADR-013 | Versioned SERVICE registration and typed non-process execution evidence | Add a discriminated internal SERVICE branch; do not weaken COMMAND/AGENT V1 executable constraints, fabricate CLI receipts or fork the gateway. |
+| ADR-014 | Finite approved HTTPS network ACTION and protected machine credential | Reviewed fixed endpoint, local scoped grant/confirmation, one audited egress intent, DPAPI credential and server-side verifier; no standing approval or generic HTTP. |
+| ADR-015 | Remote aggregate DTO and immutable service evidence | iworkhere owns query/model semantics; my-centcom validates pinned data contracts, stores bounded remote provenance and reauthorizes each result page. |
+
 Historical initial design note: source layout, Node.js version, Chrome behavior,
 Codex/Claude CLI features and remote MCP path were M00/M01 feasibility questions.
 Published v0.3.0 source and evidence supersede those initial unknowns only for
@@ -636,9 +640,248 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Tests:** denied operation visible, return exclusion honored, missing service
   visible, process exit code zero not shown as verified implementation PASS.
 
+
+## Planned v0.5.0 — reusable SERVICE plugins (architecture frozen, NOT IMPLEMENTED)
+
+**Version allocation:** v0.5.0 is the next proposed functional increment *after*
+separate v0.4.0 Step 5/6/7 closure. The legacy v0.5.0 component-per-version
+Claude/Codex assignment in ROADMAP.md is explicitly superseded; M09 Claude Code
+remains a separately preserved later obligation. No service source, deployment,
+credential, installation update or migration is asserted by this plan.
+
+**Architecture invariant:** retain C01–C11, M00–M16, K01–K12 and the existing
+eight C10 model-facing MCP tools (`catalog`, `read_documentation`,
+`check_read_access`, `run_read`, `run_action`, `get_run`, `read_result`,
+`cancel_run`). There is NO C12, new gateway, tunnel, OAuth issuer, local
+database or standalone UI. Registered SERVICE operations are reviewed catalog
+DATA, not dynamically generated MCP tools. `check_read_access` remains a
+CLI READ/CALLER_TOKEN/NOT_ISOLATED preflight, not SERVICE authorization.
+
+### Service registration, identity and catalog (REQ-027/028; ADR-013)
+
+Do NOT expand `PluginManifestV1Schema` / `PluginOperationV1Schema` to accept
+a fake executable, cwd or process policy. Preserve `PluginKindSchema`'s
+existing executable V1 meanings (`command`, `agent`),
+`InstalledCliRegistrationSchema` and `TrustedInstalledCliScopeSchema`.
+A new strict `ServicePluginRegistrationV1Schema` is paired with an internal
+discriminated `RegisteredPluginKind` = `command | agent | service` and one
+common read-only registry/catalog projection. Migration may add SERVICE rows
+but must never transform old CLI records. All unknown security-bearing fields
+and unsupported transport/auth profiles are rejected.
+
+Initial reviewed SERVICE registration: kind=service;
+`toolId=plugin.iworkhere-reporting`; projectId resolved from the ACTUAL approved
+C03 project registry (do not invent one); internal registration version 1.0.0;
+`origin=https://iworkhere-reporting.vercel.app`; method POST; path
+`/api/centcom/report`; port 443; transport `https-json-bearer-v1`;
+`credentialRef=iworkhere-reporting` plus monotonically increasing revision.
+Initially `REGISTERED`, `NOT_VERIFIED`, `enabled=false`. State progresses via
+distinct trusted REVIEW, current endpoint/contract/credential QUALIFICATION
+(fixture versus live graded separately), and explicit enablement. A mere
+manifest or catalog appearance never grants remote execution.
+
+Operation `op.iworkhere.observability-report` has a strict input with ONLY
+`range` in {24h, 7d, 30d, 90d, 180d, 1y, all}; trusted mapping creates
+`{"schemaVersion":1,"range":"7d"}` for the chosen value. Registration pins
+the response contract (`iworkhere.reporting.v1`), reviewed schema/semantic
+manifest digest, input/output schema digests, docs identity, endpoint policy,
+request mapping, credential slot/revision and limits. All registration
+fingerprints use schema-validated canonical deterministic UTF-8 serialization
+and SHA-256; reject duplicate JSON keys, noncanonical forms and unapproved
+fields. Exclude secret bytes and volatile timestamps from stable identities.
+A change in origin/path/method/request mapping/contract/policy/credential
+revision invalidates qualification and prior grants. A future conforming
+SERVICE registration requires new reviewed data, NOT vendor-specific core code.
+
+Service operation declaration:
+- `effectClass=external_network`; `remoteEffect=read_only` is domain metadata,
+  NOT an exemption from ACTION consent.
+- Deadline 30,000 ms covering response, body <=512 UTF-8 bytes, accepted
+  response <=24,576 UTF-8 bytes, whole immutable service return <=32,768 bytes;
+  preserve the public gateway's 65,536-byte transport envelope.
+- Common catalog `effects=["external_network"]` and `permissionRequired=true`.
+  The catalog `installedVersion` is the locally reviewed integration
+  registration version for SERVICE, not a remote binary or website version;
+  `identityPinned` means endpoint/policy/DTO pinning. Any new catalog fields
+  (`pluginKind` or remote read-only metadata) must be optional V1 additions,
+  with byte-compatible old COMMAND/AGENT projection.
+
+### C03 grants, local consent and effect classification (REQ-029; ADR-014)
+
+Create a distinct `ServiceNetworkGrantV1` within existing C03/C09 grant/audit
+ownership; never call `installedCliAuthority` with a SERVICE or create a fake
+`TrustedInstalledCliScope`. Bind principal ID, OAuth epoch, approved project,
+tool/operation, `external_network`/`read_only`, registration and qualification
+digests, response-contract and egress-policy digests, credential slot/revision,
+issue/expiry time, and the warning version `service-network-read-v1`.
+Initial scope is temporary <=600 seconds; each ACTION confirmation is single
+use and expires within 120 seconds or earlier grant expiry. No standing grants
+or caller-supplied approval flags.
+
+C10 verifies actual OAuth `centcom:run_action`. The trusted local C11/Chrome
+authority records an exact normalized argument/run fingerprint approval;
+remote/model arguments cannot provide or mint approval proof. Recheck epoch,
+all consent identities, qualification, expiry, revocation, ledger audit
+integrity and execution fingerprint during admission, reservation, immediately
+before egress and for EACH disclosure page. Catalog/documentation grants are
+separate from service execution grants. Credential rotation invalidates
+qualification and all earlier service grants. No arbitrary request URLs, SQL,
+headers, JSON bodies or network access are model-selectable.
+
+### C05/C06 invocation and truthful lifecycle (REQ-030/032)
+
+The existing `AuthorizedInvocationSchema`, `ExecutionDriverPort`,
+`runExecutor.ts` and `run_launches/run_outcomes` model local processes:
+cwd, security tier, executable digest, exit and supervision. Keep those
+contracts unchanged for COMMAND and AGENT. Introduce the sibling
+`AuthorizedServiceInvocationV1` containing run, authenticated principal,
+project/tool/operation, canonical arguments and digest, request fingerprint,
+grant ID, registration/qualification/policy/contract digests, credential
+revision, request-body digest and deadline. No executable, cwd, process ID,
+CALLER_TOKEN or Git baseline.
+
+One bounded SERVICE dispatcher in C05 reuses the existing
+`DurableIntentCoordinator`, all eleven lifecycle states and the C09 single
+writer. BEFORE any network socket, transactionally commit a unique
+`service_egress` receipt (runId PK) together with QUEUED->STARTING. A retry
+with identical request ID/fingerprint returns the same run; a mismatched
+payload is refused. STARTING means egress intent committed, not delivery;
+RUNNING means HTTP underway, not provider acceptance. No network request
+before durable authority/audit. No retry of SERVICE POST after timeout,
+uncertain send, restart or cancellation.
+
+Typed SERVICE outcomes are distinct from process outcome:
+`RESPONSE_VALIDATED`, `DEFINITE_PRE_EGRESS_REFUSAL`,
+`TRANSPORT_FAILURE`, `TIMEOUT_UNCERTAIN`,
+`CANCEL_UNCERTAIN` and `UNKNOWN_REMOTE_OUTCOME`. The receipt records
+attempt/response digests, HTTP status when known, bytes, local receivedAt,
+server observedAt when validated, contract/policy identities and sanitized
+failure codes. Definite pre-egress denial -> FAILED or CANCELLED as proven;
+an unconfirmed network send/timeout/restart -> UNKNOWN; cancellation may
+abort the client connection but cannot prove remote non-execution. A
+validated complete report -> COMPLETED, not independent proof the analytics
+or downstream business interpretation is scientifically correct. Do not
+record imaginary stdout, process exit, tree termination or OS isolation.
+
+### C09 additive schema and C08 service result (REQ-032/033; ADR-015)
+
+Remote checked SQLite schema is `LEDGER_SCHEMA_VERSION=19`; recheck the
+actual Windows checkout and installed database before implementation.
+Proposed additive schema 20, without rewriting old tables or rows:
+`service_registrations`, `service_qualifications`,
+`service_grant_scopes` (FK existing grant), `service_egress` (FK run_intents,
+one row per run), `service_outcomes` and `service_result_snapshots`
+(immutable sealed validated whole result with content SHA-256). Preserve
+existing run intents/events, approval challenges, CLI run launches/outcomes,
+return snapshots, historical audit and SQLite integrity. Existing C09
+single-writer transactions and immutable result ownership remain sole
+authority. Validate backward read/restart, migration rollback on failure and
+truthful downgrade refusal; take an attended verified pre-update backup
+before any installed schema migration. Never silently downgrade new records.
+
+C06 submits a bounded HTTPS response to C08 K14 for strict contract admission;
+C08 approves ONE complete response snapshot; C09 durably seals/persists
+it. Invalid, oversized, unknown-schema or partial responses yield no
+successful report. `read_result` exposes the SAME public V1 pagination
+behavior using all pages and full-text digest; page size <=4,096
+characters, with `nextCursor` only while bytes remain. Revalidate principal,
+grant, version/credential identity, tampering and disclosure authority on
+EACH page; bind cursor to run, digest, offset and authenticated principal.
+Existing gateway provenance may truthfully have projectId, contentSha256,
+freshness=NOT_VERIFIED and omit file/CLI/Git-specific attributes. Add an
+OPTIONAL strict bounded `serviceProvenance` on the existing V1 result only if
+necessary: reviewed origin/method identity, contract and response digest,
+response bytes, provider observation and local receipt UTC. Never fake file
+paths, index IDs, binary evidence or `CURRENT` Git freshness for HTTPS.
+
+### C06 finite HTTPS and protected credential (REQ-030/031)
+
+Use one generic finite Node HTTPS driver, NOT process spawn, an MCP federation
+proxy or a tool-specific iworkhere client. Only exactly reviewed public DNS
+hostnames on port 443, exact method/path, no query/fragment/userinfo/IP
+literal, redirects or user-controlled Host/proxy/headers. Normal TLS chain and
+hostname validation; reject local/private/link-local/multicast/metadata and
+IPv4-mapped IPv6 DNS results. Connect to a validated resolved public IP
+while preserving reviewed TLS SNI/hostname verification to prevent DNS
+rebinding. Reject redirect 3xx rather than forwarding the credential.
+Stream/bound body and apply the entire 30s deadline, strict UTF-8,
+duplicate-key rejection, HTTP 200 and reviewed JSON content type. Use
+sanitized error codes; do not retain raw failed response bodies. First
+version SERVICE operations have NO automatic retry.
+
+For iworkhere create one dedicated 32-byte CSPRNG secret, encoded as
+base64url bearer; store it only in CurrentUser-DPAPI protected
+`.switchyard-data/keys/service-iworkhere-reporting.dpapi` through existing
+C09 secret ownership. No secret in SQLite plain rows, tracked source, Git,
+model-visible data, diagnostics, argv, child environment or output. The
+hosted reporting server stores only a protected SHA-256 verifier digest and
+key ID, checked at constant time after strict token parsing; auth MUST occur
+before any database/query access. Reviewed wire headers only:
+`Authorization: Bearer <secret>`, `X-Centcom-Key-Id`,
+`Content-Type: application/json`, `Accept: application/json` and
+`Cache-Control: no-store`. A second verifier slot enables controlled
+rotation, but revision changes revoke previous qualification/grants.
+DPAPI protects at rest against copied blobs, NOT malware under the same
+Windows user; do not claim OS isolation.
+
+### iworkhere hosted contract and ownership (REQ-033/034/036)
+
+Existing iworkhere.space v0.4.4 owns hosted database and reporting:
+`reporting/src/lib/observability.server.ts` `observe()`,
+`dashboard/src/lib/reportingModel.ts` `validateReportingResponse()`,
+`dashboard/src/lib/reportingQuery.ts`, `range.ts` and restricted
+`observability_reporting` Neon role. A separately delivered private reporting
+subapplication increment (proposed `0.1.1` from current `0.1.0`) will add
+`POST /api/centcom/report` and machine auth inside the SAME reporting Vercel
+deployment. It delegates to existing `observe()`, not duplicated SQL.
+The current legacy `/mcp` with Stytch Live OAuth, website telemetry,
+protected dashboard and public utility roadmap remain unchanged until
+separate retirement authorization.
+
+Request JSON is strictly `{"schemaVersion":1,"range":"7d"}` with seven
+allowed ranges; response is iworkhere's existing `ReportingResponse` v1
+(up to 24,576 bytes, top-ten ranked tools/routes). The reporting owner
+validates and serializes the authoritative DTO; it exports a release-linked
+reviewed declarative schema/semantic manifest plus positive/negative
+parity vectors, pinned by SHA-256 in my-centcom. The generic driver locally
+enforces strict structure/positive fields, requested range, UTC server
+time/window, size, required limitations/health/omissions according to that
+artifact. Do not infer that a generic schema checker proves every
+server-domain semantic rule. Malformed, stale, unexpected-field or
+range-inconsistent responses fail closed.
+
+Preserve interpretation: counts are EVENTS not unique users; source can be
+raw or daily + incomplete current UTC day; typical daily p75 is NOT full
+range p75; historical tool opens may include duplicates; missing health
+is insufficient evidence, not healthy/zero activity; limitations and
+omitted rankings remain visible. No raw diagnostic/support/user records,
+SQL, private revenue or fabricated zeros move through my-centcom.
+Site ingestion, hosted Neon reporting and dashboard remain functional
+when the PC is off; only the my-centcom ChatGPT path requires the local
+daemon/tunnel.
+
+### Existing owners and implementation file contract
+
+| Owner | Scoped planned files (NOT IMPLEMENTED) |
+| --- | --- |
+| Shared contracts | `packages/contracts/src/servicePlugin.ts` [NEW], existing `index.ts` exports; `gateway.ts` optional-compatible result metadata only; preserve executable-specific `plugin.ts`/`invocation.ts` semantics. |
+| C03 | `apps/daemon/src/projects/serviceAuthority.ts` [NEW]; existing principal/grant/audit and local confirmation owners, not `installedCliAuthority.ts`. |
+| C04 | `apps/daemon/src/plugins/registry/serviceRegistration.ts` [NEW]; catalog and operation projection adapters, not another registry. |
+| C05 | `apps/daemon/src/runs/remoteOperationExecution.ts` [NEW kind dispatcher or equivalent], existing `remoteCliExecution.ts` CLI delegate, `durableIntentCoordinator.ts` and lifecycle owner. |
+| C06 | `apps/daemon/src/plugins/drivers/finiteHttpsServiceDriver.ts` [NEW]; no subprocess or process-host changes. |
+| C08 | `apps/daemon/src/artifacts/serviceReturnSnapshots.ts` [NEW or narrow existing return owner]; remote immutable result, not local-file candidate. |
+| C09 | `apps/daemon/src/storage/sqliteLedger.ts` migration and typed methods; `protectedSecrets.ts` existing DPAPI. |
+| C02/C10 | Existing `transports/http/gatewayRoutes.ts` and `transports/mcp/gatewayServer.ts` plumbing only, unchanged eight tools. |
+| C01/C11 | Existing sidepanel `main.ts` / `index.html`, worker only when required; one simple UI. |
+| Tests | `packages/contracts/tests/servicePlugin.test.ts`, `tests/contracts/sp101-service-*.test.mjs`, `tests/contracts/sp102-service-*.test.mjs`, `tests/fixtures/sp102-service-registrations.json`, `tests/fixtures/sp102-second-service.json`, `tests/vertical/sp105-service-existing-chat.probe.mjs`. |
+
+This architecture is a PLANNED future increment, not implementation
+acceptance. The exact local branch, installed daemon, schema level and
+v0.4.0 release gate must be inspected before SP-101 is dispatched.
+
 ## Common plugin contract
 
-Two kinds of plugins share a common execution interface:
+The two currently implemented executable plugin kinds share a common execution interface (SERVICE is a separately planned v0.5.0 kind defined above):
 
 - `command`: a finite declared operation with validated fields and a fixed
   argument-vector template. Arbitrary shell-string passthrough is forbidden.
@@ -739,6 +982,9 @@ exactly-once subprocess effect is claimed.
 | K10 | C08 → C09 | Stable artifact candidate | Blob bytes, hash, metadata | Durable blob first, then DB reference; partial failure not complete. |
 | K11 | C07/C08 → C01/C10 | Approved search/read or selected return | Exact evidence version, hashes, bounds, exclusions | Denied/stale/large content fails or is labeled truncated; never leak excluded cargo. |
 | K12 | C01 → ChatGPT composer | User-approved import | Selected text/files, current tab/selection fingerprint | Preparing draft ≠ message sent; attachment success requires real browser proof. |
+
+| K13 (planned v0.5.0) | C06 finite HTTPS driver -> reviewed remote service | Single fixed authenticated HTTPS POST after committed service egress and current C03 ACTION authority | Pinned origin/method/path, contract/credential revision, request digest and run | No unsafe DNS/private destination, redirect, TLS/size/time escape, duplicate send or automatic uncertain retry. |
+| K14 (planned v0.5.0) | C06 validated remote response -> C08 service-result admission | Bounded full response and typed HTTPS evidence | Result/contract SHA-256, response bytes, server/local UTC times and run | Validate full DTO before immutable C09 storage; no fake process/file/Git provenance; each C10 result page reauthorizes. |
 
 Connection implementation notes:
 

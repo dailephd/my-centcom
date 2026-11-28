@@ -92,6 +92,41 @@ SW-114; M13-M16 B5 scoped regression/recovery SW-115. M09 and full report/
 attachment/native breadth remain deferred. Existing milestone dependencies
 are unchanged; no full G6/G7/G8 PASS is assigned.
 
+
+v0.5.0 FUNCTIONAL INCREMENT — REUSABLE SERVICE PLUGINS (PLANNED; 2026-11-28)
+
+This additive allocation does NOT rename/renumber M00–M16 and does not
+supersede the later Claude Code M09 responsibility. v0.4.0's release
+workflow must close separately before execution. The older v0.5.0
+component-per-version table in ROADMAP.md is historical/nonbinding.
+
+Requirements: REQ-027–REQ-036.
+ADRs: ADR-013–ADR-015. New connections: K13 C06 -> approved HTTPS
+service and K14 C06 -> C08 validated remote response; existing K07/K09
+retain their local CLI/file meanings.
+
+M06/C04: reviewed strict SERVICE registration/catalog, independent of
+command/agent V1 and installed-CLI packaging. B1 SP-101.
+M05/C03/C05/C09: exact service grant, local ACTION approval, single
+durable egress, idempotency, uncertainty and typed service storage;
+no second ledger. B1/B2 SP-101–102.
+M07/C08/C10: truthful remote provenance, complete immutable result,
+per-page disclosure and same public eight-tool MCP schema. B2/B5.
+M13–M16: scope-limited security, browser/Windows, external hosted
+service and actual ChatGPT journey; no whole-product G6/G7/G8 claim.
+B2–B5 and separately staged release workflow B6.
+M09: deferred Claude Code CLI adapter, entirely unsatisfied by service.
+
+B1 SP-101 contracts/registry (A01).
+B2 SP-102 generic finite HTTPS + permissions/outcome/result (A02–A06,A09).
+B3 SP-103 iworkhere read-only hosted reporting endpoint (A07; separate repo).
+B4 SP-104 production service qualification and credential binding (A03–A07).
+B5 SP-105 existing ChatGPT conversation end-to-end (A08–A10).
+B6 SP-106 independent Step 4/5/6/7 and migration closure (A01–A10).
+
+Observed status: PLANNED, NOT_IMPLEMENTED.
+No change to v0.3.0 published scope or v0.4.0 accepted candidate.
+
 Document: milestones.txt
 Revision: 2026-11-15 (SW-116 reconciliation; original catalog/amendment retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.

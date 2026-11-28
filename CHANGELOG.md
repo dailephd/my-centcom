@@ -2,6 +2,16 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
 
+
+Planning note (2026-11-28; **NOT a release or implementation entry**):
+The future v0.5.0 functional increment is allocated to reviewed SERVICE
+plugin support (REQ-027–REQ-036; ADR-013–ADR-015; K13/K14) with
+iworkhere.space aggregate observability as its first integration.
+The existing eight-tool gateway, COMMAND/AGENT V1 records and component
+ownership are preserved. No service code, credentials or remote endpoint
+is claimed as implemented; v0.4.0 release readiness and publication
+remain separate. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
+
 ## [Unreleased] - v0.4.0 implementation candidate
 
 B1-B5 complete through SW-115 at ade3604; Step 4 reconciliation SW-116.
