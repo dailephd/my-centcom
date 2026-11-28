@@ -22,7 +22,8 @@ cache. Pass exactly one comma-separated source allowlist:
 The historical archives install only source and provenance. For applications
 the builder compiles the pinned daemon and contracts using the original
 workspace lockfile, rewrites their internal contracts references to packaged
-relative paths, and ships the existing extension build inputs and native
+relative paths, pins the packaged daemon to its own installed module root,
+and ships the existing extension build inputs and native
 setup assets. The existing setup command creates the installed Chrome
 extension with its per-installation public key on explicit request.
 

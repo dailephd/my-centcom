@@ -104,6 +104,15 @@ async function packageApplication(buildRoot, stage) {
     const target = relative(dirname(absolute), join(stage, 'packages/contracts/dist/index.js')).split(sep).join('/');
     writeFileSync(absolute, original.replace(/(['"])@my-centcom\/contracts\1/g, (_, quote) => quote + (target.startsWith('.') ? target : './' + target) + quote));
   }
+  // The source-checkout guard expects repository marker files. An npm install
+  // instead pins the daemon root to the installed module's own canonical tree.
+  const entry = join(stage, 'apps/daemon/dist/bootstrap/secureMain.js');
+  const runtime = readFileSync(entry, 'utf8');
+  const checkoutGuard = "pkg.name !== 'my-centcom' || !existsSync(join(root, 'manifest.txt')) || !existsSync(join(root, '.git'))";
+  const packageGuard = "pkg.name !== '@dailephd/my-centcom' || root !== canonicalExistingDir(distributionFilePath(new URL('../../../../', import.meta.url)), 'PROJECT_ROOT_INVALID')";
+  requireThat(runtime.split(checkoutGuard).length === 2, 'Unrecognized source-checkout guard');
+  writeFileSync(entry, "import { fileURLToPath as distributionFilePath } from 'node:url';\n" + runtime.replace(checkoutGuard, packageGuard));
+
   const daemonManifest = join(stage, 'apps/daemon/package.json');
   const daemon = parse(daemonManifest);
   delete daemon.dependencies['@my-centcom/contracts'];
@@ -112,7 +121,7 @@ async function packageApplication(buildRoot, stage) {
   writeFileSync(join(stage, bin), '#!/usr/bin/env node\n' + readFileSync(join(stage, bin), 'utf8'));
   const dependencies = dependencyClosure(buildRoot);
   const esbuild = parse(join(buildRoot, 'node_modules/esbuild/package.json')).version;
-  return { type: 'module', engines: { node: '>=24' }, bin: { centcom: bin }, dependencies: { ...dependencies, esbuild } };
+  return { type: 'module', engines: { node: '>=24' }, bin: { centcom: bin }, scripts: { centcom: 'node ' + bin }, dependencies: { ...dependencies, esbuild } };
 }
 
 requireThat(!extra.length && /^[0-9a-f]{40}$/.test(source ?? '') && format === '1' && outputArg,
