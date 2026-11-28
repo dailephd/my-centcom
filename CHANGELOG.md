@@ -2,7 +2,7 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
 
-## [0.4.0]
+## [0.4.0] - 2026-11-28
 
 ChatGPT-connected local command center with qualified Windows npm distribution.
 
