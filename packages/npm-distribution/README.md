@@ -1,13 +1,13 @@
 # npm distribution
 
-Run the committed builder through npm from the repository root. Use Node 24
+Run the committed builder with Node from the repository root. Set CENTCOM_NPM_CLI to the absolute path of your installed npm-cli.js. Use Node 24
 and the same npm version on repeat builds. Set TEMP, TMP, TMPDIR,
 npm_config_cache and npm_config_logs_dir to existing directories in the
 project's .switchyard-dev/cache, and set npm_config_registry to
 https://registry.npmjs.org/.
 
 ```text
-npm exec -- node packages/npm-distribution/build.mjs SOURCE_COMMIT PACKAGE_VERSION 1 SOURCE_ALLOWLIST OUTPUT_ROOT
+node packages/npm-distribution/build.mjs SOURCE_COMMIT PACKAGE_VERSION 1 SOURCE_ALLOWLIST OUTPUT_ROOT
 ```
 
 Supply the full Git commit and a new output directory beneath the project

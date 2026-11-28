@@ -25,7 +25,7 @@ function git(...args) {
 }
 
 function npm(cwd, ...args) {
-  return execFileSync(process.execPath, [realpathSync(process.env.npm_execpath), ...args], {
+  return execFileSync(process.execPath, [realpathSync(process.env.CENTCOM_NPM_CLI), ...args], {
     cwd, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
   });
 }
@@ -118,7 +118,7 @@ if (checkpoint || version === '0.3.0') {
   }
 }
 const tool = git('rev-parse', 'HEAD').toString().trim();
-requireThat(git('show', tool + ':' + toolPath).equals(readFileSync(join(repo, toolPath))),
+requireThat(git('rev-parse', tool + ':' + toolPath).equals(git('hash-object', '--path=' + toolPath, toolPath)),
   'Run a committed copy of the packaging transform');
 
 const cache = realpathSync(join(repo, '.switchyard-dev/cache'));
@@ -130,6 +130,7 @@ for (const name of ['TEMP', 'TMP', 'TMPDIR', 'npm_config_cache', 'npm_config_log
   requireThat(process.env[name] && inside(cache, realpathSync(process.env[name])), name + ' must resolve inside project cache');
 }
 requireThat(process.env.npm_config_registry === 'https://registry.npmjs.org/', 'Expected public npm registry');
+requireThat(process.env.CENTCOM_NPM_CLI && isAbsolute(process.env.CENTCOM_NPM_CLI), 'Set CENTCOM_NPM_CLI to the installed npm-cli.js path');
 const npmVersion = npm(repo, '--version').toString().trim();
 
 const tracked = git('ls-tree', '-r', source, '--', ...expected).toString().trim().split('\n');
