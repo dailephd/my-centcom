@@ -54,7 +54,7 @@ describe('SW-062 setup: install, registration consent, update, uninstall', () =>
     assert.deepEqual(m.host_permissions, ['http://127.0.0.1/*']);
     // SW-065 build identity: the build script's stamp and the daemon's source id are two implementations of ONE algorithm; they must agree, or `status`
     // would call a fresh build stale (or, worse, a stale build current). Chrome shows version_name in chrome://extensions.
-    assert.match(m.version_name, /^0\.3\.0 build [a-f0-9]{12}$/);
+    assert.match(m.version_name, /^0\.4\.0 build [a-f0-9]{12}$/);
     assert.equal(builtExtensionId(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8')), extensionSourceId(ROOT));
     assert.equal(builtExtensionId(JSON.stringify({ version: '0.3.0' })), undefined, 'a pre-SW-065 (unstamped) build is never taken for current');
     const hm = JSON.parse(fs.readFileSync(p.hostManifest, 'utf8'));
@@ -117,14 +117,14 @@ describe('SW-062 setup: install, registration consent, update, uninstall', () =>
 
 describe('SW-062 schema migration 6 -> 7 (real SQLite)', () => {
   it('a genuine v6 database keeps every row; legacy grants become LOCAL_CONFIRM; RUN_CLICK is unrepresentable for a non-read grant; grant scope is immutable', async () => {
-    const { SqliteLedger, MIGRATION_V7_SQL } = await import('../../apps/daemon/dist/storage/sqliteLedger.js');
+    const { SqliteLedger, SCHEMA_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL, MIGRATION_V5_SQL, MIGRATION_V6_SQL, MIGRATION_V7_SQL } = await import('../../apps/daemon/dist/storage/sqliteLedger.js');
     const dir = path.join(SCRATCH, `mig-${id}`); fs.mkdirSync(dir, { recursive: true });
     const f = path.join(dir, 'v6.db');
     try {
-      new SqliteLedger(f).close();
       const r = new DatabaseSync(f);
-      // shape the database back to v6 exactly (drop only the v7 artefacts), then put real v6 data in
-      r.exec('DROP TABLE coding_actions; DROP TABLE coding_results; DROP TABLE coding_events; DROP TABLE coding_proposals; DROP TABLE coding_grants; DROP TABLE execution_evidence_events; DROP TABLE execution_evidence; DROP TABLE execution_telemetry_probe; DROP TABLE return_targets; DROP TABLE return_receipts; DROP TABLE workflow_preferences; DROP TABLE capture_snapshots; DROP TABLE installations; DROP TRIGGER grants_run_click_read_only_insert; DROP TRIGGER grants_consent_immutable; ALTER TABLE grants DROP COLUMN consent_mode; PRAGMA user_version=6');
+      // Construct the historical schema itself; deleting selected current columns
+      // cannot establish a genuine v6 migration input after later migrations.
+      r.exec(SCHEMA_V1_SQL + MIGRATION_V2_SQL + MIGRATION_V3_SQL + MIGRATION_V4_SQL + MIGRATION_V5_SQL + MIGRATION_V6_SQL + '; PRAGMA user_version=6;');
       r.exec("INSERT INTO projects VALUES ('project.m','C:\\\\m','2026-01-01T00:00:00.000Z'); INSERT INTO principals VALUES ('prin.m','chrome-extension://" + 'a'.repeat(32) + "','" + 'b'.repeat(64) + "','2099-01-01T00:00:00.000Z',1); INSERT INTO grants VALUES ('grant.m','prin.m','project.m','plugin.m','op.m','read','2099-01-01T00:00:00.000Z',1)");
       r.close();
       assert.ok(MIGRATION_V7_SQL.includes('CREATE TABLE installations'));
@@ -135,7 +135,7 @@ describe('SW-062 schema migration 6 -> 7 (real SQLite)', () => {
       } finally { l.close(); }
       const c = new DatabaseSync(f);
       try {
-        assert.equal(c.prepare('PRAGMA user_version').get().user_version, 13);
+        assert.equal(c.prepare('PRAGMA user_version').get().user_version, 19);
         assert.throws(() => c.exec("UPDATE grants SET max_effect_class='destructive' WHERE grant_id='grant.m'"), /GRANT_SCOPE_IMMUTABLE/);
         assert.throws(() => c.exec("UPDATE grants SET consent_mode='RUN_CLICK' WHERE grant_id='grant.m'"), /GRANT_SCOPE_IMMUTABLE/);
       } finally { c.close(); }

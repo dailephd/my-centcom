@@ -592,7 +592,16 @@ describe('SW-046 static integration: nothing in production code reaches the new 
     for (const r of roots) if (existsSync(join(ROOT, r))) walk(join(ROOT, r));
     // SW-051: the one selected C06 driver is the single authorized consumer; bootstrap, HTTP, C03, C05, contracts and extension still are not.
     const DRIVER = join('apps', 'daemon', 'src', 'plugins', 'drivers', 'finiteCliDriver.ts');
-    assert.deepEqual(hits.filter((h) => !h.includes('verifiedCapabilityRegistry') && h !== DRIVER), [], 'only the registry comment and the selected C06 driver may mention a runtime name');
+    const GENERIC = join('apps','daemon','src','plugins','drivers','genericFiniteCommandDriver.ts');
+    const QUALIFICATION = join('apps','daemon','src','plugins','registry','installedCliQualification.ts');
+    assert.deepEqual(hits.filter((h) => !h.includes('verifiedCapabilityRegistry') && ![DRIVER,GENERIC,QUALIFICATION].includes(h)), [], 'only explicitly reviewed C06 consumers and pure qualification filename metadata may mention a runtime name; C05 still cannot');
+    const qualification=readFileSync(join(ROOT,QUALIFICATION),'utf8');
+    assert.ok(!/child_process|\bspawn\(|execFile|\bfork\(|createBoundedProcessHost\(/.test(qualification),'qualification metadata has no process capability');
+    assert.ok(!/from ['"][^'"]*runtime\//.test(qualification),'qualification metadata imports no runtime implementation');
+    const generic=readFileSync(join(ROOT,GENERIC),'utf8').replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/.*$/gm,'');
+    assert.ok(!/child_process|\bspawn\(|execFile|\bfork\(/.test(generic),'generic adapter also has no plain-spawn fallback');
+    assert.match(generic,/if\(o\.supervisor\.executionIdentity!=='CALLER_TOKEN'\)throw new Error\('GENERIC_PROFILE_IDENTITY_MISMATCH'\)/);
+    assert.equal((generic.match(/createBoundedProcessHost\(\{/g)??[]).length,1);assert.match(generic,/supervisor:o\.supervisor/);
     const driver = readFileSync(join(ROOT, DRIVER), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     assert.ok(!/child_process|\bspawn\(|execFile|\bfork\(/.test(driver), 'the driver has no process capability of its own (no plain-spawn fallback)');
     assert.match(driver, /supervisor\.executionIdentity !== 'RESTRICTED_LOW_INTEGRITY'\) \{\s*throw new DriverError\('DRIVER_CONFIG_INVALID'\)/, 'the driver refuses any supervisor that is not the restricted identity');
@@ -601,8 +610,13 @@ describe('SW-046 static integration: nothing in production code reaches the new 
   });
   it('the adapter and helper import no daemon module, and the host selects the backend only from constructor config', () => {
     const adapter = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runtime', 'windows', 'windowsJobSupervisor.ts'), 'utf8');
-    const imports = [...adapter.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
+    const identityTypes=/^(?:import|export) type \{ ExecutionIdentity \} from '@my-centcom\/contracts';\r?$/gm;
+    assert.equal([...adapter.matchAll(identityTypes)].length,2,'only the canonical erased identity import/re-export is added');
+    const imports = [...adapter.replace(identityTypes,'').matchAll(/from '([^']+)'/g)].map((m) => m[1]);
     assert.deepEqual(imports.filter((i) => !i.startsWith('node:')), []);
+    const compiledAdapter=readFileSync(join(ROOT,'apps/daemon/dist/runtime/windows/windowsJobSupervisor.js'),'utf8');
+    assert.ok(!compiledAdapter.includes('@my-centcom/contracts'),'identity vocabulary adds no runtime dependency');
+    assert.deepEqual([...compiledAdapter.matchAll(/from ['"]([^'"]+)['"]/g)].map(m=>m[1]).filter(i=>!i.startsWith('node:')),[]);
     const host = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runtime', 'boundedProcessHost.ts'), 'utf8');
     assert.ok(!/request\.supervisor|process\.env\.[A-Z_]*SUPERVIS/i.test(host));
     const cs = readFileSync(join(ROOT, 'apps', 'daemon', 'src', 'runtime', 'windows', 'supervisorMain.cs'), 'utf8');

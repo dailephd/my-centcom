@@ -1,6 +1,6 @@
 # Architecture
 
-> v0.3.0 - first MVP
+> Published baseline: v0.3.0 - first MVP
 >
 > Chrome connects to the installed local daemon and the real installed Codex CLI.
 > The accepted scope includes authenticated durable tasks, project-scoped source
@@ -20,30 +20,39 @@
 > REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 > minimum implemented slices do not establish every eventual requirement or gate.
 >
-> Distribution is private source plus source-built local Windows installation and
-> an unpacked secure Chrome extension. All npm packages remain private; npm
-> publication and a downloadable installer archive are not configured channels.
+> The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 > See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-## Current minimum implementation map - SW-098
+## Current minimum implementation map - SW-116 (v0.4.0 candidate)
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
+B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
+SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
+ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
+my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
+fixtures alone do not establish those boundaries.
+Root, daemon, extension and native host versions are 0.4.0;
+contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
+Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
+acceptance is not asserted.
 
 This table records source ownership without changing any component or connection contract. PASS evidence is scoped; full-product acceptance remains separate.
 
 | Owners | Current source and limitation |
 | --- | --- |
 | C01/C11 | `secureWorker.ts` (captureInPage/capture/capturePasted), `secureInsert.ts`, sidepanel `main.ts`/`index.html`: capture/edit/Run, contextual approval, diagnostics and unsent return. Physical formatted capture/reload PASS - USER_ATTESTED (SW-098-R1); no new independent instrumentation. |
-| C02/C03 | `secureRoutes.ts`, `workflowRoutes.ts`, `nativeHost.ts`, `pairedAuthority.ts`, `codingAuthority.ts`, `trustedCliConsent.ts`: authenticated bootstrap and independently scoped effects. |
-| C04/C05/C06 | `verifiedCapabilityRegistry.ts`, `runExecutor.ts`, `durableIntentCoordinator.ts`, `workflowService.ts`, `codingWorkflowService.ts`, `finiteCliDriver.ts`, `provisionedExecution.ts`, `boundedProcessHost.ts`: one pinned Codex adapter and durable execution. Strict isolation/production TEST unqualified. |
-| C07/C08/C09 | `projectReadService.ts`, `projectViewService.ts`, `changeProposal.ts`, `gitEvidence.ts`, `returnSnapshots.ts`, `sqliteLedger.ts` (schema 13): bounded reads, reviewed data changes, independent Git and immutable text. Broad discovery/attachments deferred. |
-| C10 | `localProjectReadServer.ts` is implemented Codex-local stdio transport. The ChatGPT-facing remote gateway is NOT implemented in v0.3.0; its bounded real-account interface is a required, account-gated v0.4.0 release gate. |
+| C02/C03 | `secureRoutes.ts`, `workflowRoutes.ts`, `nativeHost.ts`, `pairedAuthority.ts`, `codingAuthority.ts`, `trustedCliConsent.ts`, `remoteTokenVerifier.ts`, `oauthTokenVerifier.ts`, `installedCliAuthority.ts`: bootstrap, distinct OAuth principals and exact finite-CLI consent. |
+| C04/C05/C06 | `verifiedCapabilityRegistry.ts`, `runExecutor.ts`, `durableIntentCoordinator.ts`, `workflowService.ts`, `codingWorkflowService.ts`, `finiteCliDriver.ts`, `provisionedExecution.ts`, `boundedProcessHost.ts`: one pinned Codex adapter plus `installedCliRegistration.ts`/`installedCliQualification.ts`, `genericFiniteCommandDriver.ts`, `remoteCliExecution.ts` and durable finite execution. Strict isolation/production TEST unqualified. |
+| C07/C08/C09 | `projectReadService.ts`, `projectViewService.ts`, `changeProposal.ts`, `gitEvidence.ts`, `returnSnapshots.ts`, `sqliteLedger.ts` (schema 19): bounded reads, reviewed data changes, independent Git and immutable text. Broad discovery/attachments deferred. |
+| C10 | `gatewayServer.ts`, C02 `http/gatewayRoutes.ts`, C03 OAuth verifier, `bootstrap/gatewayConfiguration.ts` and C06 `runtime/tunnelLifecycle.ts`: dedicated authenticated listener/supervised tunnel with real READ/ACTION/Git acceptance. `localProjectReadServer.ts` remains distinct Codex-local stdio. |
 
 | Connection | Current minimum evidence and remaining scope |
 | --- | --- |
 | K01 | Source preview/capture implemented and automated; physical formatted capture PASS — USER_ATTESTED (SW-098-R1). |
 | K02/K03 | Sender/tab-bound worker and authenticated loopback; contract/vertical plus retained physical workflow evidence. |
-| K04 | Native ChatGPT MCP OUT_OF_SCOPE for first MVP, NOT_VERIFIED. Local Codex MCP does not close K04. |
+| K04 | ACCEPTED_REAL_PLATFORM for bounded metadata SW-109, my-dev-kit READ/ACTION SW-112-R1 and Git READ SW-114; scoped regression SW-115. Other accounts/operations need evidence. Local Codex MCP does not establish remote acceptance. |
 | K05/K06 | Scoped authorization before durable reservation/effects, deduplication and recovery; automated and retained real-run records. |
-| K07/K08 | Pinned Codex structured invocation/events with durable redacted evidence; real proposal acceptance SW-092, trusted NOT_ISOLATED. |
+| K07/K08 | Pinned Codex/generic finite invocation with durable redacted evidence; real Codex SW-092 and my-dev-kit/Git SW-112-R1/SW-114, trusted NOT_ISOLATED. |
 | K09 | Proposal/Git provenance and final-text result discovery only; general report discovery deferred. |
 | K10 | Immutable durable final-text snapshots and coding results; multi-artifact breadth deferred. |
 | K11 | Approved bounded read/selected text return, hashes and scope checks; broad search/shipment deferred. |
@@ -61,7 +70,7 @@ of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) and later published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
@@ -159,7 +168,7 @@ flowchart TB
     U[User in existing ChatGPT conversation]
     W[ChatGPT Web at chatgpt.com]
     E[Chrome MV3 extension\ncontent script, worker, side panel]
-    G[Optional account-gated\nremote MCP connection]
+    G[Authenticated remote MCP\nv0.4.0 scoped, account-gated]
     H[Loopback HTTP / MCP transport adapters]
     A[Authorization and project grants]
     C[Execution coordinator and run ledger]
@@ -224,7 +233,7 @@ Published v0.3.0 source and evidence supersede those initial unknowns only for
 the specific capabilities actually verified; Claude and native ChatGPT MCP
 remain independently unqualified.
 
-## Next functional extension — v0.4.0 (planned, not implemented)
+## v0.4.0 implemented candidate — bounded extension
 
 **Decision:** my-centcom is a command center for existing installed local
 programs. ChatGPT Web is the conversation/controller, while my-centcom is
@@ -239,13 +248,13 @@ published v0.3.0 Codex/browser behavior. Claude Code is deferred.
 
 - **K04 / C10**: one separately authenticated ChatGPT-facing remote MCP
   gateway with a small stable schema set: catalog, read_documentation,
-  run_read, run_action, get_run, read_result and cancel_run. Names are
-  proposed; contracts must be frozen/validated in packages/contracts before
-  implementation. A dynamic installed-tool catalog is DATA, not an
+  run_read, run_action, get_run, read_result, cancel_run and check_read_access.
+  Frozen V1 schemas are in packages/contracts/src/gateway.ts. A dynamic installed-tool catalog is DATA, not an
   automatically generated set of model-callable arbitrary commands.
   A connection to local loopback directly is not assumed. A supported
   tunnel/relay transport and its Windows lifecycle, identity, audit and
-  account entitlements are feasibility gates, not declared implementations.
+  account entitlements were qualified for the recorded B1-B4 scope; they
+  remain independent gates for new accounts/configurations.
   Distinguish real-account READ capability from ACTION capability and
   ChatGPT confirmation semantics; a protocol fixture does not pass K04.
 - **C02/C03**: authenticate the originating connection/principal, bind every
@@ -306,9 +315,10 @@ project/output scope, approvals, and authorization immediately before
 execution. Tool descriptions and stdout are untrusted input: they
 cannot broaden the accepted policy.
 
-Proposed stable ChatGPT-facing contracts:
-- `catalog(project_id?)`: only approved tools/operations and state;
+Implemented ChatGPT-facing contracts (every input also requires schemaVersion: 1):
+- `catalog(project_id?, cursor?, limit?)`: approved tools/operations and state;
 - `read_documentation(tool_id, section?, cursor?)`: bounded matching docs;
+- `check_read_access(project_id, tool_id, operation_id)`: nonexecuting READ readiness/category/deadline, no consent/lease/reservation/launch;
 - `run_read(tool_id, project_id, operation_id, arguments, request_id)`:
   allowed source-read-only operation;
 - `run_action(tool_id, project_id, operation_id, arguments, request_id)`:
@@ -321,6 +331,37 @@ All identifiers and parameters are validated schemas; no arbitrary
 argument supplied from a web request. Index writing is an action even
 though my-dev-kit never edits target source. No gateway operation
 implicitly grants APPLY, COMMIT, production TEST or source mutation.
+
+Tool arguments are strict objects. Bounded protocol metadata is inert, never
+merged into arguments. Limits: requests/responses 65536 bytes, catalog 50 entries,
+documentation 16384 bytes, cursors 1024 characters. Finite arguments allow at most
+32 scalar fields and must pass the reviewed operation schema. GatewayOutputs
+defines success and sanitized refusal envelopes: tool refusal can be HTTP200
+with isError; transport/auth/protocol errors have separate HTTP statuses.
+Current catalog/documentation cursors return CAPABILITY_UNAVAILABLE; read_result
+artifact_id is refused. Status/result cursors bind to run/content identity.
+An optional schema field is not proof of broad artifact discovery.
+
+OAuth scopes `centcom:catalog`, `centcom:read_documentation`, `centcom:run_read`
+and `centcom:run_action` do not replace
+local project/tool/operation/effect/disclosure grants. Reviewed, enabled, qualified
+identity/dependencies and exact current trusted CALLER_TOKEN consent are required.
+ACTION needs separate one-time approval; READ cannot approve it. check_read_access
+is point-in-time only, with effective expiry and 30-second expiring-readiness
+refusal, not launch authority. Generic finite execution is NOT_ISOLATED; no
+streaming/session/resume capability is claimed. Reviewed native-policy records
+reuse the core, while package discovery is narrowly reviewed for my-dev-kit 1.15.0,
+not arbitrary executable/help import.
+
+Exact source owners inside existing directories: C04 installedCliRegistration.ts,
+installedCliQualification.ts, gatewayCatalog.ts; C03 installedCliAuthority.ts,
+pairedAuthority.ts, oauthTokenVerifier.ts; C05 remoteCliExecution.ts,
+durableIntentCoordinator.ts, runExecutor.ts; C06 genericFiniteCommandDriver.ts,
+provisionedExecution.ts, boundedProcessHost.ts and Windows supervisor; C07
+gatewayDocumentation.ts/projectViewService.ts; C08 returnSnapshots.ts; C09
+sqliteLedger.ts (schema 19); C01 secureWorker.ts and C11 sidepanel/main.ts/index.html.
+SW-115 native snapshot-timeout recovery permits one read-only reconnect; timed-out
+mutations are not automatically replayed.
 
 ### Required real acceptance
 
@@ -337,6 +378,43 @@ Probe action eligibility distinctly from read-only tool calls. If
 ChatGPT account/remote transport is unavailable, mark the direct
 journey BLOCKED; fallback Chrome insertion is not equivalent.
 Preserve all v0.3.0 regression and security limits.
+
+Recorded acceptance: SW-109 real authenticated metadata, SW-110 local registry,
+SW-112-R1 real my-dev-kit ACTION/graph READ, SW-114 real Git READ and SW-115
+integrated scoped PASS. Process completion and model/tool/answer correctness
+remain separate; this audit implies no new live model/platform invocation.
+
+### Candidate security and evidence limits
+
+Trusted finite CLI execution requires scoped, revocable CALLER_TOKEN consent
+and reports NOT_ISOLATED. Normal Windows file/network access remains; strict
+OS filesystem isolation is not established. READ cannot authorize ACTION.
+APPLY and COMMIT need separate approval; production TEST remains disabled.
+Exit 0 is not task correctness. Uncertain effects remain UNKNOWN until
+reconciled, never blindly relaunched. CLI docs/output are untrusted data.
+
+Frontend Observer remains BLOCKED for unsupported chrome-extension URL targets.
+Separate headless MV3 Chromium acceptance passes within recorded real/emulated
+boundaries, not Observer/reference-image acceptance. The historical Lab
+output-boundary finding remains NOT READY at tool level, with its evidence-backed
+nonblocking applicability disposition retained. Real issuer-side token
+refresh/revocation was not newly physically tested in SW-115. Automated graph
+freshness remains UNKNOWN without before/after comparison; independent hashing
+established current indexed source/test contents.
+
+SW-115 operational incident: an early native CONNECT probe emitted a temporary
+Chrome-session bearer into tool output and an ignored local artifact. Saved
+artifact/helper were redacted; subsequent recorded native sessions rotated the
+same principal's stored token digest under C09 issueInstallationSession. This
+is the containment basis, not proof of erasure of the original trace, absence
+of secondary copies/misuse, or a direct old-bearer replay test. Retained traces
+remain sensitive; no credential values belong in tracked documentation. No
+OAuth/tunnel secret disclosure was established by that probe evidence.
+
+Physical reload of the user's currently loaded Chrome extension remains
+NOT_VERIFIED. The installed build matches corrected source, but writing files
+does not prove Chrome loaded them. Reload the existing extension for updated
+worker code; no new provider, tunnel or grant is implied.
 
 ## Incremental functional delivery — architecture unchanged
 
@@ -355,9 +433,15 @@ Preserve all v0.3.0 regression and security limits.
 The following are logical owners; some text retains the original proposed layout. Check the actual existing source tree and binding manifest before adding any owner or path.
 Each component owns its data and policy rather than duplicating neighbors.
 
+These owner sections retain full-product responsibilities, conceptual failure
+families and eventual tests, not claims that all target functionality is shipped.
+The current map/v0.4.0 subsection delimit implemented/accepted slices. Frozen
+wire errors/interfaces are in packages/contracts/src; conceptual failure names
+below are not an alternative implemented API.
+
 ### C01 — Chrome integration
 
-- **Proposed owner:** `apps/extension/`.
+- **Owner:** `apps/extension/`.
 - **Owns:** exact selected-message extraction; sender tab/selection binding;
   side-panel project and agent picker; user approval for dispatch, return, and
   publishing an explicit planning decision; composer preparation.
@@ -376,7 +460,7 @@ Each component owns its data and policy rather than duplicating neighbors.
 
 ### C02 — Transport adapters
 
-- **Proposed owner:** `apps/daemon/src/transports/`.
+- **Owner:** `apps/daemon/src/transports/`.
 - **Owns:** paired loopback HTTP endpoints, request parsing, health, bounded
   responses, typed transport failures, and optional separate MCP endpoint.
 - **Does not own:** plugin operation permission, tool execution, project data.
@@ -391,7 +475,7 @@ Each component owns its data and policy rather than duplicating neighbors.
 
 ### C03 — Project registry and authorization policy
 
-- **Proposed owner:** `apps/daemon/src/projects/` and `security/`.
+- **Owner:** `apps/daemon/src/projects/` and `security/`.
 - **Owns:** canonical project IDs and root identities, project grants,
   per-operation effect classes and approvals, executable exposure authorization.
 - **Does not own:** process creation or HTML UI approval widgets.
@@ -408,8 +492,8 @@ Each component owns its data and policy rather than duplicating neighbors.
 
 ### C04 — Plugin registry and capability catalog
 
-- **Proposed owner:** `apps/daemon/src/plugins/registry/`.
-- **v0.4.0 addition (planned):** existing-tool discovery, documentation-bound
+- **Owner:** `apps/daemon/src/plugins/registry/`.
+- **v0.4.0 bounded addition (implemented):** existing-tool discovery, documentation-bound
   internal registration and no-core-change onboarding of finite CLI commands;
   the external tool is not required to ship my-centcom-specific files.
 - **Owns:** validated manifest lifecycle, installed executable identity,
@@ -429,7 +513,7 @@ Each component owns its data and policy rather than duplicating neighbors.
 
 ### C05 — Execution coordinator and lifecycle
 
-- **Proposed owner:** `apps/daemon/src/runs/`.
+- **Owner:** `apps/daemon/src/runs/`.
 - **Owns:** request deduplication, per-worktree mutation lock, run/session/turn
   identity, run state machine, dispatch intent, cancellation and reconciliation.
 - **Does not own:** agent-specific protocol details, Git facts, artifact
@@ -446,8 +530,8 @@ Each component owns its data and policy rather than duplicating neighbors.
 
 ### C06 — CLI execution host and drivers
 
-- **Proposed owner:** `apps/daemon/src/plugins/drivers/` and `runtime/`.
-- **v0.4.0 addition (planned):** generic finite-command driver for reviewed
+- **Owner:** `apps/daemon/src/plugins/drivers/` and `runtime/`.
+- **v0.4.0 bounded addition (implemented):** generic finite-command driver for reviewed
   installed tools; distinct from Codex JSONL model protocol and from an
   unbounded shell or interpreter command.
 - **Owns:** verified executable invocation, structured event transport, input
@@ -473,7 +557,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C07 — Project context and Git service
 
-- **Proposed owner:** `apps/daemon/src/context/`.
+- **Owner:** `apps/daemon/src/context/`.
 - **Owns:** bounded directory listing, literal file search, exact line-range
   reads, Git baseline/current state, freshness markers, and approved planning
   decisions selected from ChatGPT.
@@ -492,7 +576,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C08 — Artifact registry and shipment service
 
-- **Proposed owner:** `apps/daemon/src/artifacts/`.
+- **Owner:** `apps/daemon/src/artifacts/`.
 - **Owns:** candidate discovery and deduplication, stable file snapshots,
   artifact roles, content hashes, manifests, and user-selected return packets.
 - **Does not own:** code file layout policy or permissions granted to plugins.
@@ -508,7 +592,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C09 — Durable storage and audit
 
-- **Proposed owner:** `apps/daemon/src/storage/`.
+- **Owner:** `apps/daemon/src/storage/`.
 - **Owns:** SQLite schema/migrations, durable registry/grants, run/event ledger,
   immutable artifact content store, atomic references and recovery.
 - **Does not own:** policy decisions, agent interpretation, browser presentation.
@@ -520,9 +604,9 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Tests:** crash at each persistence boundary, duplicate events, restart,
   missing blob, migration rollback and UNKNOWN process state.
 
-### C10 — ChatGPT-facing MCP gateway (account-gated; required for planned v0.4.0 direct journey)
+### C10 — ChatGPT-facing MCP gateway (account-gated; accepted bounded v0.4.0 direct journey)
 
-- **Proposed owner:** `apps/daemon/src/transports/mcp/`.
+- **Owner:** `apps/daemon/src/transports/mcp/`.
 - **Owns:** stable reviewed tool schemas, remote tool responses, principal
   authentication, account feature and action-eligibility negotiation.
 - **Does not own:** blanket plugin access or local CLI execution policy.
@@ -534,13 +618,13 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Security:** explicit static tool list, distinct grants and principal;
   never expose `execute_any_shell_command` or unreviewed plugin operations.
 - **Tests:** real-account read and action probes independently; protocol
-  fixtures alone do not establish ChatGPT account capability. Planned
+  fixtures alone do not establish ChatGPT account capability. Bounded
   v0.4.0 direct-journey acceptance requires this connection; when unsupported
   mark BLOCKED, never silently promote browser insertion to model access.
 
 ### C11 — Local presentation
 
-- **Proposed owner:** existing Chrome side panel; do not build a second
+- **Owner:** existing Chrome side panel; do not build a second
   dashboard for v0.4.0.
 - **Owns:** departures, approvals, arrivals, progress, plugin status and
   artifact previews; displays process outcome separately from validation.
@@ -644,7 +728,7 @@ exactly-once subprocess effect is claimed.
 | K01 | ChatGPT page → C01 content script | Explicit click/selected message | Tab binding, source locator, exact text, fingerprint | Stale selection and unsupported DOM fail closed; actual Chrome selection test. |
 | K02 | Content script → extension worker | `chrome.runtime.sendMessage` | `BrowserRequestV1`, request ID, user action binding | Reject page-forged/invalid sender; no unreviewed message dispatch. |
 | K03 | Worker → C02 loopback HTTP | Authenticated fetch to `127.0.0.1` | Protocol version, idempotency key, operation, pairing proof | Offline/timeout returns truthful result; retries reuse key. |
-| K04 | Optional ChatGPT tool → C10 | MCP over authenticated secure remote transport | MCP principal, tool ID, typed parameters | Account/tool action unsupported is BLOCKED, not silently replaced by click. |
+| K04 | Account-gated ChatGPT tool (required v0.4.0 slice) → C10 | MCP over authenticated secure remote transport | MCP principal, tool ID, typed parameters | Account/tool action unsupported is BLOCKED, not silently replaced by click. |
 | K05 | C02/C10 → C03 → C05 | Validated operation intent | Principal, project, target, current grant and input | Revalidate before effects; denied request invokes no driver. |
 | K06 | C05 → C09 | Transactional run-intent reservation | Run ID, request key, manifest digest, writer lock | Intent and approval durable before launch; conflict rejects. |
 | K07 | C05 → C06 → installed CLI | Driver invocation / structured local protocol | Authorized run, prompt ref, native session mapping | Bounded output/timeout, no duplicate unsafe spawn after uncertainty. |
@@ -847,11 +931,11 @@ See `ROADMAP.md` for milestones and their stop/advance criteria.
 | REQ-019 Live backend activity | C02, C05, C06, C07, C09, C11 | SW-097 Step 3; M13/M14 trace |
 | REQ-020 Toggle/copy diagnostics | C01/C11, C02, C09 | SW-097 Step 3; M10/M15 trace |
 | REQ-021 Capture fidelity/disclosure | C01/C11, C02 | SW-097 Step 3; M10/M15 trace |
-| REQ-022 Existing CLI discovery/internal registration (planned) | C03, C04, C06 | v0.4.0 Batches 2/4; M06/M15 |
-| REQ-023 Version-matched docs and finite command contracts (planned) | C04, C06, C07 | v0.4.0 Batches 2/3; M06/M07 |
-| REQ-024 Real ChatGPT Web gateway/READ and ACTION qualification (planned) | C10, C02, C03, C05, C09 | v0.4.0 Batches 1/3/5; M01/M12/M14 |
-| REQ-025 Same-conversation my-dev-kit local retrieval (planned) | C03, C04, C05, C06, C07, C08, C10 | v0.4.0 Batches 3/5; M06/M07/M12/M15 |
-| REQ-026 Connected Tools/Activity/Permissions and second CLI (planned) | C01, C03, C04, C06, C09, C11 | v0.4.0 Batches 2/4/5; M06/M10/M15 |
+| REQ-022 Existing CLI discovery/internal registration (implemented bounded slice) | C03, C04, C06 | v0.4.0 Batches 2/4; M06/M15 |
+| REQ-023 Version-matched docs and finite command contracts (implemented bounded slice) | C04, C06, C07 | v0.4.0 Batches 2/3; M06/M07 |
+| REQ-024 Real ChatGPT Web gateway/READ and ACTION qualification (implemented bounded slice) | C10, C02, C03, C05, C09 | v0.4.0 Batches 1/3/5; M01/M12/M14 |
+| REQ-025 Same-conversation my-dev-kit local retrieval (implemented bounded slice) | C03, C04, C05, C06, C07, C08, C10 | v0.4.0 Batches 3/5; M06/M07/M12/M15 |
+| REQ-026 Connected Tools/Activity/Permissions and second CLI (implemented bounded slice) | C01, C03, C04, C06, C09, C11 | v0.4.0 Batches 2/4/5; M06/M10/M15 |
 
 ## Open risks and decisions
 

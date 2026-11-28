@@ -627,8 +627,11 @@ async function writePlainClipboard(blob: Promise<Blob>): Promise<void> {
 let codingRefreshKey='';
 async function workflowLoop(): Promise<void> {
   for (;;) {
-    const r = await send({ type: 'GET_WORKFLOW', sinceVersion: wfVersion, waitMs: wfVersion < 0 ? 0 : 20000 });
+    const r = await send({ type: 'GET_WORKFLOW', sinceVersion: wfVersion, waitMs: wfVersion < 0 ? 0 : center?.runs.some(run=>run.cancellable) ? 2000 : 20000 });
     const v = (r as unknown as { view?: WfView }).view;
+    // Share the existing status loop and preserve compact idle renewals when no installed tools are registered.
+    if(centerLastOk&&Date.now()-centerLastOk>10000)centerConnection(true,'NOT_VERIFIED');
+    if(center?.tools.length||!r.ok||(v&&v.version!==wfVersion))void refreshCenter();
     if (r.ok && v) { wfVersion = v.version; if (!wfInFlight) { renderWorkflow(v); const key=v.run?`${v.run.runId}:${v.run.lifecycleState}:${v.activity?.cursor.split(':')[2]??''}:${v.connection}`:''; if(!v.run || v.connection==='REPAIR')codingRefreshKey=''; else if(key!==codingRefreshKey){if(await refreshCoding(v.run.runId))codingRefreshKey=key;} } }
     else { show('wf-status', 'The extension service worker is not answering.'); show('wf-detail', failureText(r)); wfVersion = -1; await sleepMs(3000); }
   }
@@ -901,3 +904,147 @@ $('copy-diagnostics').addEventListener('click',()=>{
   }).catch((e:unknown)=>{ reportFailure=(e as {message?:string}).message; throw e; });
   void writePlainClipboard(report).then(()=>show('diag-copy-status','Copied exact sanitized diagnostics. Retained offline data is labeled STALE.'),(e:unknown)=>{ const err=e as {message?:string;name?:string}; const failure=reportFailure ?? err.message; const reason=failure==='DIAGNOSTICS_TOO_LARGE'?'Diagnostic report exceeds the size limit.':failure==='DIAGNOSTICS_UNAVAILABLE'?'Diagnostic data is unavailable.':failure==='DIAGNOSTICS_READBACK_MISMATCH'?'Diagnostic report integrity failed.':err.name==='NotAllowedError'?'Clipboard permission was denied.':'Clipboard unavailable or write failed.'; show('diag-copy-status',`Copy diagnostics failed. ${reason} Nothing is claimed copied.`); }).finally(()=>{diagCopyBusy=false;$<HTMLButtonElement>('copy-diagnostics').disabled=false;});
 });
+
+// Registration controls use the existing authenticated worker. Documentation is never HTML.
+interface ConnectedTool {toolId:string;installedVersion:string;state:string;identity:string;qualification:string;enabled:boolean;projectId:string;refusal:string;documentation:string[];operations:{operationId:string;effectClass:string;qualification:string}[]}
+async function connectedTools(action='list',toolId?:string){
+  const reply=await send({type:'CONNECTED_TOOLS',action,toolId,userActivation:action!=='list'});
+  if(!reply.ok){$('tools-refusal').textContent=reply.code??'REGISTRATION_REFUSED';return;}
+  const data=(reply as WorkerReply & {data?:{tools:ConnectedTool[]}}).data;
+  if(!data||!Array.isArray(data.tools))return;
+  $('tools-list').textContent=data.tools.length?'':'No registered tools.';
+  for(const tool of data.tools){const row=document.createElement('div');
+    const text=document.createElement('pre');text.textContent=`${tool.toolId} ${tool.installedVersion} ? ${tool.state} / ${tool.identity}\n${tool.qualification}; ${tool.enabled?'enabled, exact consent still required':'disabled'}\nDocumentation: ${tool.documentation.join(', ')}\n${tool.operations.map(o=>`${o.operationId}: ${o.effectClass} / ${o.qualification}`).join('\n')}\n${tool.refusal}`;row.append(text);
+    for(const action of ['review','disable','revoke','enable']){const button=document.createElement('button');button.type='button';button.textContent=action;button.disabled=tool.state==='REVOKED';button.addEventListener('click',()=>void connectedTools(action,tool.toolId));row.append(button);}
+    $('tools-list').append(row);
+  }
+  $('tools-refusal').textContent='Trusted CLI execution is NOT_ISOLATED. Enablement alone grants no execution authority.';
+  await trustedCliReview(data.tools);
+  void refreshCenter();
+}
+$('tools-refresh').addEventListener('click',()=>void connectedTools());
+
+$('tools-discover').addEventListener('click',()=>void connectedTools('discover'));
+
+interface TrustedReview {warning:string;warningVersion:'trusted-installed-cli-caller-v1';principals:{principalId:string;label?:string}[];pending:{runId:string;principalId:string;projectId:string;toolId:string;operationId:string;fingerprint:string;arguments:unknown}[]}
+async function trustedCliReview(tools:ConnectedTool[]){
+  const response=await send({type:'TRUSTED_CLI_REVIEW',review:{schemaVersion:1,action:'list'},userActivation:false});
+  const host=$('tools-trusted');host.textContent='';if(!response.ok)return;
+  const data=(response as WorkerReply&{data?:TrustedReview}).data;if(!data||!Array.isArray(data.principals)||!Array.isArray(data.pending))return;
+  const warning=document.createElement('p');warning.textContent=data.warning;host.append(warning);
+  const selection=document.createElement('select');selection.setAttribute('aria-label','Execution principal for exact CLI consent');
+  for(const p of data.principals){const opt=document.createElement('option');opt.value=p.principalId;opt.textContent=p.label?`${p.label} (${p.principalId})`:p.principalId;selection.append(opt);}host.append(selection);
+  const label=document.createElement('label'),ack=document.createElement('input');ack.type='checkbox';label.append(ack,document.createTextNode('I understand the caller-token privileges and approve only the exact operation shown. Consent expires in ten minutes.'));host.append(label);
+  for(const tool of tools){
+    const button=document.createElement('button');button.type='button';button.textContent=`Qualify reviewed native witness: ${tool.toolId}`;button.disabled=tool.state!=='REVIEWED'||tool.qualification==='QUALIFIED';
+    button.addEventListener('click',async()=>{if(!ack.checked)return;const reply=await send({type:'TRUSTED_CLI_REVIEW',userActivation:true,review:{schemaVersion:1,action:'qualify',toolId:tool.toolId,warningVersion:data.warningVersion,acknowledged:true}});$('tools-refusal').textContent=reply.ok?'Native qualification recorded; enable and grant exact consent separately.':reply.code??'REGISTRATION_REFUSED';ack.checked=false;await connectedTools();});host.append(button);
+  }
+  for(const tool of tools)for(const op of tool.operations){
+    const button=document.createElement('button');button.type='button';button.textContent=`Consent ${op.effectClass==='read'?'READ':'ACTION'}: ${tool.projectId} / ${op.operationId}`;
+    button.disabled=!tool.enabled||op.qualification!=='QUALIFIED'||!data.principals.length;
+    button.addEventListener('click',async()=>{if(!ack.checked){$('tools-refusal').textContent='Review and acknowledge the trusted execution warning.';return;}
+      const reply=await send({type:'TRUSTED_CLI_REVIEW',userActivation:true,review:{schemaVersion:1,action:'consent',principalId:selection.value,toolId:tool.toolId,operationId:op.operationId,effectClass:op.effectClass,warningVersion:data.warningVersion,acknowledged:true}});
+      $('tools-refusal').textContent=reply.ok?'Exact operation consent recorded. ACTION still requires one-time run approval.':reply.code??'REGISTRATION_REFUSED';ack.checked=false;
+    });host.append(button);
+  }
+  for(const run of data.pending){const row=document.createElement('div'),text=document.createElement('pre');text.textContent=`Pending ACTION ${run.runId}\n${run.principalId} / ${run.projectId} / ${run.toolId} / ${run.operationId}\nArguments: ${JSON.stringify(run.arguments)}\nFingerprint: ${run.fingerprint}`;row.append(text);
+    const button=document.createElement('button');button.type='button';button.textContent='Approve this exact ACTION once';button.addEventListener('click',async()=>{if(!ack.checked)return;
+      const reply=await send({type:'TRUSTED_CLI_REVIEW',userActivation:true,review:{schemaVersion:1,action:'approve-action',principalId:run.principalId,runId:run.runId,fingerprint:run.fingerprint,acknowledged:true}});$('tools-refusal').textContent=reply.ok?'Approved and queued. Repeat the authenticated ACTION request to launch.':reply.code??'REGISTRATION_REFUSED';ack.checked=false;await trustedCliReview(tools);
+    });row.append(button);host.append(row);
+  }
+}
+
+// One command-center snapshot over the existing authenticated service; no credential reaches this view.
+interface CenterTool extends Omit<ConnectedTool,'operations'> {operations:(ConnectedTool['operations'][number]&{inputSchema:{properties:Record<string,{type:string;const?:string|number|boolean;maxLength?:number;description?:string}>;required:string[]}})[]}
+interface CenterRun {runId:string;principalId:string;access:string;projectId:string;toolId:string;operationId:string;state:string;createdAt:string;updatedAt:string;startedAt:string|null;completedAt:string|null;events:{state:string;occurredAt:string}[];cancellable:boolean;resultAvailable:boolean;error:string|null}
+interface CenterPermission {grantId:string|null;principalId:string;projectId:string;toolId:string;operationId:string;classification:string;status:string;expiresAt:string|null;tier:string;trustedConsent:boolean}
+interface CenterSnapshot {observedAt:string;principalId:string;localAuthorization:string;connection:{gateway:string;gatewayEvidence?:string;tunnel:string|{state:string;delivery:string;poll:string};delivery:string;oauth:string};projects:{projectId:string;availability:string;authorization:string}[];selectedProject:string|null;tools:CenterTool[];permissions:CenterPermission[];runs:CenterRun[]}
+let center:CenterSnapshot|undefined,centerBusy=false,centerMutation=false,centerLastOk=0,centerToolSignature='',centerRequestId:string|undefined,centerRequestPayload='';
+const centerSelect=(id:string)=>$<HTMLSelectElement>(id);
+async function centerCall(request:Record<string,unknown>,activation=false){return send({type:'COMMAND_CENTER',request:{schemaVersion:1,...request},userActivation:activation});}
+function fillCenterSelect(id:string,items:{value:string;label:string}[],preferred?:string|null){const el=centerSelect(id),old=preferred??el.value;el.replaceChildren();for(const item of items){const option=document.createElement('option');option.value=item.value;option.textContent=item.label;el.append(option);}if(items.some(i=>i.value===old))el.value=old;el.disabled=!items.length;}
+function centerOperation(){return center?.tools.filter(t=>t.projectId===centerSelect('center-project').value).flatMap(tool=>tool.operations.map(operation=>({tool,operation}))).find(v=>`${v.tool.toolId}/${v.operation.operationId}`===centerSelect('center-operation').value);}
+function renderCenterOperations(){
+  if(!center)return;const project=centerSelect('center-project').value;
+  fillCenterSelect('center-operation',center.tools.filter(t=>t.projectId===project).flatMap(t=>t.operations.map(o=>({value:`${t.toolId}/${o.operationId}`,label:`${t.toolId} / ${o.operationId} (${o.effectClass==='read'?'READ':'ACTION'})`}))));
+  renderCenterArguments();
+}
+function renderCenterArguments(){
+  const selected=centerOperation(),host=$('center-arguments');host.replaceChildren();
+  if(selected)for(const [name,spec] of Object.entries(selected.operation.inputSchema.properties)){
+    const label=document.createElement('label'),field=document.createElement('input');label.textContent=name;field.dataset.argument=name;field.dataset.kind=spec.type;
+    field.type=spec.type==='boolean'?'checkbox':spec.type==='number'||spec.type==='integer'?'number':'text';field.maxLength=Math.min(spec.maxLength??4096,4096);
+    if(spec.const!==undefined){field.value=String(spec.const);field.checked=spec.const===true;field.readOnly=true;field.disabled=true;}label.append(field);host.append(label);
+  }
+  const permitted=!!selected&&selected.tool.enabled&&selected.tool.identity==='VERIFIED'&&selected.operation.qualification==='QUALIFIED';
+  $<HTMLButtonElement>('center-run').disabled=!permitted||centerMutation||Date.now()-centerLastOk>10000;
+  fillCenterSelect('center-doc-section',(selected?.tool.documentation??[]).map(section=>({value:section,label:section})));
+  $<HTMLButtonElement>('center-doc').disabled=!selected||!selected.tool.documentation.length;
+}
+function centerConnection(stale=false,state='DISCONNECTED'){
+  if(!center){show('center-connection',`${state} - no authenticated backend observation.`);return;}
+  const tunnel=typeof center.connection.tunnel==='object'?`${center.connection.tunnel.state}; poll ${center.connection.tunnel.poll}`:center.connection.tunnel;
+  show('center-connection',`${stale?state+' / STALE':'CONNECTED'} - local daemon\nMCP gateway: ${center.connection.gateway} (${center.connection.gatewayEvidence??'NOT_VERIFIED'})\nTunnel: ${tunnel}\nRemote delivery: ${center.connection.delivery}; OAuth: ${center.connection.oauth}\nLocal authorization: ${center.localAuthorization}\nLast verified observation: ${center.observedAt}${stale?' (STALE)':''}`);
+}
+async function refreshCenter(){
+  if(centerBusy)return;centerBusy=true;
+  try{const reply=await centerCall({action:'snapshot'}),data=(reply as WorkerReply&{data?:CenterSnapshot}).data;
+    if(!reply.ok||!data||!Array.isArray(data.projects)||!Array.isArray(data.tools)||!Array.isArray(data.runs)||!Array.isArray(data.permissions)){
+      centerConnection(true,reply.code==='NOT_PAIRED'||reply.code==='SESSION_EXPIRED'||reply.code==='HTTP_FAILED'?'DISCONNECTED':'ERROR');$<HTMLButtonElement>('center-run').disabled=true;show('center-message',`Command center unavailable: ${reply.code??'INVALID_RESPONSE'}. Retained observations are STALE.`);return;
+    }
+    const previousProject=centerSelect('center-project').value;center=data;centerLastOk=Date.now();centerConnection();if($('center-message').textContent?.startsWith('Command center unavailable'))show('center-message','Connection restored; refreshed backend observations.');
+    fillCenterSelect('center-project',data.projects.map(p=>({value:p.projectId,label:`${p.projectId} - ${p.availability}`})),data.selectedProject);
+    const project=data.projects.find(p=>p.projectId===centerSelect('center-project').value);show('center-project-status',project?`${project.authorization}; project identity is approved by the daemon. No filesystem path is accepted here.`:'No approved projects.');
+    const signature=JSON.stringify(data.tools);if(signature!==centerToolSignature||previousProject!==centerSelect('center-project').value){centerToolSignature=signature;renderCenterOperations();}
+    const selected=centerOperation();$<HTMLButtonElement>('center-run').disabled=centerMutation||!selected||!selected.tool.enabled||selected.tool.identity!=='VERIFIED'||selected.operation.qualification!=='QUALIFIED';
+    const runs=$('center-runs');runs.replaceChildren();if(!data.runs.length)runs.textContent='No durable local CLI runs.';
+    for(const run of data.runs){const row=document.createElement('article'),text=document.createElement('pre');text.textContent=`${run.toolId} / ${run.operationId}\n${run.projectId} - ${run.state}\nPrincipal: ${run.principalId}; ${run.access}\nLaunch admission (not process-start proof): ${run.startedAt??'NOT_OBSERVED'}; terminal run observed: ${run.completedAt??'NOT_OBSERVED'}\n${run.events.map(e=>`${e.occurredAt} ${e.state}`).join('\n')}${run.error?`\nError status: ${run.error}`:''}`;row.append(text);
+      if(run.cancellable){const button=document.createElement('button');button.type='button';button.textContent=`Cancel ${run.runId}`;button.addEventListener('click',()=>void centerAction({action:'cancel',runId:run.runId}));row.append(button);}
+      const result=document.createElement('button');result.type='button';result.textContent=`View result ${run.runId}`;result.disabled=!run.resultAvailable;result.addEventListener('click',()=>void centerResult(run.runId));row.append(result);runs.append(row);
+    }
+    const permissions=$('center-permissions');permissions.replaceChildren();if(!data.permissions.length)permissions.textContent='No applicable local operation grants. OAuth grants no local execution permission.';
+    for(const grant of data.permissions){const row=document.createElement('div'),text=document.createElement('pre');text.textContent=`${grant.projectId} / ${grant.principalId}\n${grant.toolId} / ${grant.operationId} (${grant.classification})\nGrant: ${grant.status}; expires: ${grant.expiresAt??'none'}\nTrusted consent: ${grant.trustedConsent?'recorded':'missing'}; tier: ${grant.tier}\nACTION: separate one-time approval required.`;row.append(text);
+      if(grant.grantId){const button=document.createElement('button');button.type='button';button.textContent=`Revoke ${grant.operationId} for ${grant.principalId}`;button.addEventListener('click',()=>void centerAction({action:'revoke-grant',grantId:grant.grantId}));row.append(button);}permissions.append(row);
+    }
+  }finally{centerBusy=false;}
+}
+async function centerAction(request:Record<string,unknown>){
+  if(centerMutation)return;centerMutation=true;$<HTMLButtonElement>('center-run').disabled=true;
+  try{const reply=await centerCall(request,true);show('center-message',reply.ok?'Backend accepted the request. Activity reflects subsequent durable observations.':`Request refused: ${reply.code??'UNAVAILABLE'}. No success is claimed.`);await refreshCenter();return reply;}
+  finally{centerMutation=false;const selected=centerOperation();$<HTMLButtonElement>('center-run').disabled=!selected||!selected.tool.enabled||selected.tool.identity!=='VERIFIED'||selected.operation.qualification!=='QUALIFIED'||Date.now()-centerLastOk>10000;}
+}
+let centerResultRun:string|undefined,centerResultCursor:string|undefined,centerResultText='',centerResultBusy=false;
+async function centerResult(runId:string,next=false){
+  if(centerResultBusy)return;centerResultBusy=true;$<HTMLButtonElement>('center-result-next').disabled=true;
+  if(!next){centerResultText='';centerResultCursor=undefined;centerResultRun=runId;}
+  try{const reply=await centerCall({action:'result',runId,...(next&&centerResultCursor?{cursor:centerResultCursor}:{})});const data=(reply as WorkerReply&{data?:{text?:string;sha256?:string;provenance?:unknown;freshness?:string;nextCursor?:string}}).data;
+    if(!reply.ok||!data){show('center-result',`Result unavailable: ${reply.code??'UNAVAILABLE'}`);centerResultCursor=undefined;return;}
+    if(centerResultText.length+(data.text?.length??0)>65536){show('center-result','Result exceeds the bounded preview.');centerResultCursor=undefined;return;}
+    centerResultText+=data.text??'';centerResultCursor=data.nextCursor;
+    show('center-result',`Run: ${runId}\n${centerResultText}\nFull result SHA-256: ${data.sha256??'NOT_VERIFIED'}\nFreshness: ${data.freshness??'NOT_VERIFIED'}\nProvenance: ${JSON.stringify(data.provenance)}${data.nextCursor?'\nMore bounded result pages available.':''}`);
+  }finally{centerResultBusy=false;$('center-result-next').hidden=!centerResultCursor;$<HTMLButtonElement>('center-result-next').disabled=false;}
+}
+let centerHistoryBusy=false;
+$('center-history-find').addEventListener('click',async()=>{
+  if(centerHistoryBusy)return;centerHistoryBusy=true;$<HTMLButtonElement>('center-history-find').disabled=true;
+  const runId=input('center-history-id').value.trim();
+  try{const reply=await centerCall({action:'status',runId});const data=(reply as WorkerReply&{data?:{runId:string;state:string;projectId:string;toolId:string;operationId:string;events:unknown[]}}).data;
+    if(!reply.ok||!data||data.runId!==runId){show('center-history-state',`Saved run unavailable: ${reply.code??'INVALID_RESPONSE'}. Exact principal and operation authorization is required.`);return;}
+    show('center-history-state',JSON.stringify(data,null,2));if(data.state==='COMPLETED')await centerResult(runId);
+  }finally{centerHistoryBusy=false;$<HTMLButtonElement>('center-history-find').disabled=false;}
+});
+$('center-result-next').addEventListener('click',()=>{if(centerResultRun&&centerResultCursor)void centerResult(centerResultRun,true);});
+$('center-new-run').addEventListener('click',()=>{if(centerMutation)return;centerRequestId=undefined;centerRequestPayload='';show('center-message','A new invocation is prepared. Review the exact operation and arguments, then Run.');});
+$('center-refresh').addEventListener('click',()=>{void refreshCenter();void connectedTools();});
+$('center-project').addEventListener('change',()=>{renderCenterOperations();void centerAction({action:'select',projectId:centerSelect('center-project').value});});
+$('center-operation').addEventListener('change',renderCenterArguments);
+$('center-run').addEventListener('click',()=>{
+  const selected=centerOperation();if(!selected||centerMutation)return;
+  const args:Record<string,string|number|boolean>={};for(const field of Array.from($('center-arguments').querySelectorAll<HTMLInputElement>('input'))){const name=field.dataset.argument!;args[name]=field.dataset.kind==='boolean'?field.checked:field.type==='number'?Number(field.value):field.value;}
+  const payload={action:'run',projectId:selected.tool.projectId,toolId:selected.tool.toolId,operationId:selected.operation.operationId,arguments:args};const fingerprint=JSON.stringify(payload);
+  // Retain identity across uncertain responses. An explicit later click with the same input is a replay, not another effect.
+  if(!centerRequestId||centerRequestPayload!==fingerprint){centerRequestId='req.'+crypto.randomUUID();centerRequestPayload=fingerprint;}
+  void centerAction({...payload,requestId:centerRequestId});
+});
+$('center-doc').addEventListener('click',async()=>{const selected=centerOperation();if(!selected)return;const reply=await centerCall({action:'documentation',toolId:selected.tool.toolId,section:centerSelect('center-doc-section').value});const d=(reply as WorkerReply&{data?:{text:string;sha256:string;sourceVersion:string}}).data;show('center-doc-text',reply.ok&&d?`${d.text}\nVersion ${d.sourceVersion}; SHA-256 ${d.sha256}`:`Documentation unavailable: ${reply.code??'UNAVAILABLE'}`);});
+void refreshCenter();void connectedTools();

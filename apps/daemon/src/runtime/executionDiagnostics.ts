@@ -29,6 +29,7 @@ export const GENERIC_TEXT_RULES: readonly TextRule[] = Object.freeze([
 
 /** Provider adapters add rules that are specific to one CLI's wording. Add a Claude or custom CLI by adding a key; nothing else in the architecture changes. */
 export const PROVIDER_RULES: Readonly<Record<string, readonly TextRule[]>> = Object.freeze({
+  'generic-json-v1': Object.freeze([]),
   'codex-exec-jsonl-v1': Object.freeze([
     { id: 'codex:windows-sandbox', category: 'SANDBOX_FAILURE', test: /windows sandbox|codex-windows-sandbox|sandbox selection/i },
     { id: 'codex:tls-validation', category: 'NETWORK_OR_TLS_FAILURE', test: /tls handshake or certificate validation failed|certificate validation failed/i },
@@ -45,6 +46,7 @@ export interface ClassifierInput {
   /** Facts from the process host. NOT_LAUNCHED carries the driver/host code; FINISHED carries the observed process facts; NONE = nothing was observed. */
   observed: { kind: 'NONE' } | { kind: 'NOT_LAUNCHED'; code: string } | {
     kind: 'FINISHED'; processOutcome: string; processLaunched: boolean; exitCode: number | null; treeTerminated: boolean | null; childTokenVerified: boolean;
+    observedExecutionIdentity?: 'CALLER_TOKEN' | 'RESTRICTED_LOW_INTEGRITY' | null; callerTokenVerified?: boolean; outputValidated?: boolean;
     stdinStatus: string | null; hasFinalMessage: boolean; unparsedLines: number;
   };
   events: readonly ExecutionEvidenceEventRow[];
@@ -87,13 +89,18 @@ export function classifyExecution(i: ClassifierInput): ExecutionClassification {
     return bad ? make('EXECUTABLE_INVALID', 'OBSERVED_ERROR_TEXT', true, 'text:spawn-executable-invalid', [bad.seq], stage, bad.data)
       : make('PROCESS_START_FAILURE', 'OBSERVED_HOST_FACT', true, 'host:spawn-failed', [], stage, null);
   }
-  if (o.processOutcome === 'SUPERVISION_FAILED' || i.lifecycleState === 'UNKNOWN' || o.treeTerminated !== true || !o.childTokenVerified) {
+  const identityVerified=i.outputProfile==='generic-json-v1'
+    ? o.observedExecutionIdentity==='CALLER_TOKEN'&&o.callerTokenVerified===true&&o.childTokenVerified===false : o.childTokenVerified;
+  if (o.processOutcome === 'SUPERVISION_FAILED' || i.lifecycleState === 'UNKNOWN' || o.treeTerminated !== true || !identityVerified) {
     return make('UNKNOWN_OUTCOME', 'OBSERVED_HOST_FACT', false, 'host:supervision-not-confirmed', [], stage, null);
   }
   if (o.processOutcome === 'OUTPUT_LIMIT_EXCEEDED') return make('EVENT_PROTOCOL_ERROR', 'OBSERVED_HOST_FACT', true, 'host:output-limit', [], stage, null);
 
   if (o.exitCode === 0) {
     if (o.stdinStatus !== null && o.stdinStatus !== 'NOT_REQUESTED' && o.stdinStatus !== 'DELIVERED_EOF') return make('PROCESS_START_FAILURE', 'OBSERVED_HOST_FACT', true, `host:stdin-${o.stdinStatus.toLowerCase()}`.slice(0, 64), [], stage, null);
+    if(i.outputProfile==='generic-json-v1')return o.outputValidated===true
+      ? make(null,'OBSERVED_HOST_FACT',true,'ok:bounded-cli-json',[],stage,null)
+      : make('EVENT_PROTOCOL_ERROR','OBSERVED_HOST_FACT',true,'host:cli-output-invalid',[],stage,null);
     if (!o.hasFinalMessage) {
       const bad = textEvents.find((e) => e.kind === 'PARSER');
       return make('EVENT_PROTOCOL_ERROR', 'OBSERVED_HOST_FACT', true, 'host:exit-0-without-final-message', bad ? [bad.seq] : [], stage, bad ? bad.data : null);

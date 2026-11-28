@@ -85,6 +85,7 @@ export type ProcessHostResult = Readonly<{
 }>;
 
 export type ProcessHostErrorCode =
+  | 'LAUNCH_AUTHORIZATION_REFUSED'
   | 'CONFIG_INVALID'
   | 'LIMITS_INVALID'
   | 'REQUEST_INVALID'
@@ -433,6 +434,8 @@ interface ActiveRun {
 }
 
 export function createBoundedProcessHost(config: {
+  /** Reviewed registration literals, never part of a process request. Loader and credential hooks remain refused. */
+  reviewedEnvironment?: Readonly<Record<string,string>>;
   approvedProjectRoot: string;
   approvedExecutablePath: string;
   /** TRUSTED expected SHA-256 (64 hex digits) of the pinned executable's bytes. Never taken from a run request. */
@@ -446,6 +449,8 @@ export function createBoundedProcessHost(config: {
   stdin?: { maxBytes: number };
   /** TRUSTED (SW-068): incremental evidence sink; see ProcessObserver. */
   observer?: ProcessObserver;
+  /** Trusted synchronous last-moment admission hook; never part of a process request. */
+  beforeLaunch?: () => boolean;
 }): {
   run(request: ProcessHostRequest): Promise<ProcessHostResult>;
   cancel(runId: string): Promise<boolean>;
@@ -468,6 +473,9 @@ export function createBoundedProcessHost(config: {
   const exePinned = pinnedIdentityOf(exeCanon);
   const exeDir = trimSep(normalize(join(exeCanon, '..')));
   const trustedEnv = validateTrustedEnvironment(config.trustedEnvironment); // frozen copy; later mutation of config has no effect
+  const reviewedEnvironment=Object.freeze({...config.reviewedEnvironment});
+  if(Object.keys(reviewedEnvironment).length>16)fail('CONFIG_INVALID');
+  for(const [key,value] of Object.entries(reviewedEnvironment))if(!TRUSTED_ENV_NAME.test(key)||TRUSTED_ENV_RESERVED.has(key.toLowerCase())||/^(node_|npm_|dyld_|ld_)/i.test(key)||/token|secret|passw|credential|api_?key|bearer|approval|pairing|cookie|session/i.test(key)||typeof value!=='string'||!value||value.length>1024||CONTROL.test(value)||LONE_SURROGATE.test(value))fail('CONFIG_INVALID');
   let stdinMax = 0; // 0 = stdin not enabled
   if (config.stdin !== undefined) {
     const c = config.stdin as unknown;
@@ -484,6 +492,11 @@ export function createBoundedProcessHost(config: {
 
   /** Merges the frozen trusted entries after re-validating them against the live filesystem; a request key can never collide. */
   function withTrustedEnvironment(base: Record<string, string>): Record<string, string> {
+    for(const [key,value] of Object.entries(reviewedEnvironment)){
+      if(Object.keys(base).some(k=>k.toLowerCase()===key.toLowerCase()))return fail('ENV_INVALID');
+      base[key]=value;
+    }
+    if(supervisor&&Object.keys(base).length>8)return fail('ENV_INVALID');
     if (!trustedEnv) return base;
     const rootNow = canonicalReal(trustedEnv.root, 'dir', 'ENV_INVALID');
     if (!sameFs(rootNow, trustedEnv.root)) return fail('ENV_INVALID');
@@ -728,6 +741,9 @@ export function createBoundedProcessHost(config: {
         release(); // nothing was spawned and the id was not spent
         throw new ProcessHostError(verdict);
       }
+      let admitted=true;
+      try{if(config.beforeLaunch)admitted=config.beforeLaunch()===true;}catch{admitted=false;}
+      if(!admitted){release();throw new ProcessHostError('LAUNCH_AUTHORIZATION_REFUSED');}
       used.add(runId); // no automatic retry: an id is spent once a launch is attempted
       return launch();
     })();

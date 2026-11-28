@@ -221,3 +221,13 @@ export function verifyPrivateDataFiles(canonicalDataRoot: string): void {
     if (!fileIsPrivate(item.sddl, snap.user)) fail('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
   }
 }
+
+/** A protected root may contain safely inherited private subdirectories (keys/run).
+ * Check every descendant ACL without requiring inheritance to be disabled again. */
+export function verifyPrivateDescendant(canonicalDataRoot:string, paths:readonly string[]):void {
+  if(paths.length<1||paths.length>6)fail('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
+  for(const path of paths)if(!path.toLowerCase().startsWith((canonicalDataRoot+sep).toLowerCase()))fail('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
+  const snap=powershell('read',[canonicalDataRoot,...paths]);
+  if(snap.items.length!==paths.length+1||!directoryIsPrivate(snap.items[0].sddl,snap.user))fail('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
+  for(const item of snap.items.slice(1))if(!fileIsPrivate(item.sddl,snap.user))fail('PRODUCTION_DB_CONFIDENTIALITY_NOT_VERIFIED');
+}

@@ -1,3 +1,4 @@
+import { InstalledCliRegistrations } from '../plugins/registry/installedCliRegistration.js';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NATIVE_HOST_NAME, NativeResponseV1Schema, newCorrelationId, redactText } from '@my-centcom/contracts';
 import { startSecureDaemon, type SecureDaemon } from './secureMain.js';
+import { installedGatewayStatus, readPrivateGatewayFile } from './gatewayConfiguration.js';
 import { assertOrInitializePrivateDataRoot } from './privateDataRoot.js';
 import {
   CHROME_NATIVE_HOSTS_KEY, HOST_VERSION, HostConfigV1Schema, builtExtensionId, configMac, daemonTreeDigest, extensionIdFromPublicKeyDer, extensionSourceId, extensionTreeDigest, hostLauncherCmd,
@@ -284,6 +286,16 @@ export function status(root: string, deps: SetupDeps, dataRoot?: string): Record
   }
   const rt = runtimeRecord(p.dataRoot);
   s.daemon = rt ? `RUNNING port=${rt.port}` : 'NOT_RUNNING';
+  s.gatewayConfiguration=installedGatewayStatus(p.dataRoot);
+  s.gateway='NOT_RUNNING';s.tunnel='NOT_RUNNING';s.remoteDelivery='NOT_VERIFIED';
+  if(rt){
+    try {
+      const runtime=JSON.parse(readPrivateGatewayFile(p.dataRoot,'run/daemon.json').toString('utf8'));
+      if(runtime.pid===rt.pid&&Number.isInteger(runtime.gatewayPort))s.gateway=`RUNNING port=${runtime.gatewayPort}`;
+      const tunnel=JSON.parse(readPrivateGatewayFile(p.dataRoot,'run/tunnel-runtime.json').toString('utf8'));
+      if(tunnel.daemonPid===rt.pid&&['STARTING','LOCAL_READY','OFFLINE','STOPPED'].includes(tunnel.state))s.tunnel=tunnel.state;
+    }catch{/* stale/absent/untrusted runtime evidence is never live connection proof */}
+  }
   return s;
 }
 
@@ -542,6 +554,16 @@ export async function cli(argv: string[], deps: SetupDeps = productionSetupDeps(
         }, deps, cmd);
         deps.out(`DONE ${cmd}: load the extension once from ${r.extensionDir} (chrome://extensions -> Developer mode -> Load unpacked); its id must be ${r.extensionId}.`);
         return 0;
+      }
+      case 'register-cli': {
+        const packageRoot=val(argv,'--package-root'), projectId=val(argv,'--project'), ownerPrincipalId=val(argv,'--principal');
+        if(!packageRoot||!projectId||!ownerPrincipalId)throw new SetupError('REGISTRATION_INPUT_REQUIRED');
+        const ledger=new SqliteLedger(join(installPaths(root).dataRoot,SECURE_DB_FILE_NAME));
+        try{if(!ledger.principalIsEnabled(ownerPrincipalId)||!ledger.getProjectRoot(projectId))throw new SetupError('REGISTRATION_SCOPE_INVALID');
+          const service=new InstalledCliRegistrations(ledger);await service.recover();
+          await service.discover({packageRoot:resolve(packageRoot),executablePath:process.execPath,projectId,ownerPrincipalId});
+          deps.out('REGISTERED my-dev-kit; disabled, unqualified; review in Connected Tools');return 0;
+        }finally{ledger.close();}
       }
       case 'status': for (const [k, v] of Object.entries(status(root, deps))) deps.out(`${k}=${v}`); return 0;
       case 'diagnose': {

@@ -1,5 +1,10 @@
-﻿import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type {RemoteCliExecution} from '../../runs/remoteCliExecution.js';
+import { z } from 'zod';
+import type { InstalledCliRegistrations } from '../../plugins/registry/installedCliRegistration.js';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  InstalledCliReviewRequestSchema,
+  CommandCenterRequestSchema,
   PairCompleteRequestV1Schema,
   ApproveRunRequestV1Schema,
   CancelPendingRunRequestV1Schema,
@@ -48,6 +53,8 @@ export interface QueuedRunLauncher {
 
 /** Deliberately narrow: no driver, shell command or process host is accepted; execution is reachable only through the opaque launcher port. */
 export interface SecureDependencies {
+  installedCli?: InstalledCliRegistrations;
+  remoteCli?:RemoteCliExecution;
   authority: PairedAuthority;
   coordinator: DurableIntentCoordinator;
   ledger: SqliteLedger;
@@ -155,7 +162,7 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
 
   app.get('/health', async (_req, reply) => reply.header('cache-control', 'no-store').send({ status: 'ok' }));
 
-  const preflightPaths = ['/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
+  const preflightPaths = ['/v1/connected-tools/center', '/v1/connected-tools/trusted', '/v1/connected-tools', '/v1/pairing/complete', '/v1/runs/prepare', '/v1/runs/:runId', '/v1/runs/:runId/status', '/v1/runs/:runId/return', '/v1/runs/:runId/approve', '/v1/runs/:runId/cancel', ...(deps.workflow ? WORKFLOW_BROWSER_PATHS : [])];
   for (const path of preflightPaths) {
     app.options(path, async (req, reply) => {
       const origin = originOf(req);
@@ -171,6 +178,40 @@ export function registerSecureRoutes(app: FastifyInstance, deps: SecureDependenc
         .send();
     });
   }
+
+  app.post('/v1/connected-tools/center',async(req,reply)=>{
+    const principal=authenticate(req,reply);if(!principal)return reply;
+    const input=CommandCenterRequestSchema.safeParse(req.body);if(!input.success)return validationFail(reply,input.error);
+    if(!deps.remoteCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');
+    try{return reply.header('cache-control','no-store').send(await deps.remoteCli.commandCenter(principal.principalId,input.data));}
+    catch{return fail(reply,409,'REGISTRATION_REFUSED');}
+  });
+
+  app.post('/v1/connected-tools/trusted',async(req,reply)=>{
+    const principal=authenticate(req,reply);if(!principal)return reply;
+    const input=InstalledCliReviewRequestSchema.safeParse(req.body);if(!input.success)return validationFail(reply,input.error);
+    if(!deps.remoteCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');
+    try{
+      if(input.data.action==='qualify'){if(!deps.installedCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');await deps.installedCli.qualifyFromLocalWitness(principal.principalId,input.data.toolId);}
+      if(input.data.action==='consent')await deps.remoteCli.consent(principal.principalId,input.data);
+      if(input.data.action==='approve-action'){
+        const result=deps.remoteCli.approveAction(principal.principalId,input.data.principalId,input.data.runId,input.data.fingerprint);
+        if(result.kind!=='OK')return fail(reply,409,'APPROVAL_DENIED');
+      }
+      return reply.header('cache-control','no-store').send(deps.remoteCli.localReview(principal.principalId));
+    }catch{return fail(reply,409,'REGISTRATION_REFUSED');}
+  });
+
+  app.post('/v1/connected-tools', async(req,reply)=>{
+    const principal=authenticate(req,reply);if(!principal)return reply;
+    const parsed=z.strictObject({schemaVersion:z.literal(1),action:z.enum(['discover','list','review','disable','revoke','enable']),toolId:z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional()}).safeParse(req.body);
+    if(!parsed.success)return validationFail(reply,parsed.error);
+    if(!deps.installedCli)return fail(reply,409,'CAPABILITY_UNAVAILABLE');
+    try{if(parsed.data.action==='discover')await deps.installedCli.discoverSelected(principal.principalId);
+      else if(parsed.data.action!=='list'){if(!parsed.data.toolId)return fail(reply,400,'INVALID_PAYLOAD');await deps.installedCli.decide(principal.principalId,parsed.data.toolId,parsed.data.action);}
+      return reply.header('cache-control','no-store').send({schemaVersion:1,tools:await deps.installedCli.list(principal.principalId)});
+    }catch{return fail(reply,409,'REGISTRATION_REFUSED');}
+  });
 
   app.post('/v1/pairing/complete', async (req, reply) => {
     const origin = originOf(req);

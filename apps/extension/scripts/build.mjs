@@ -51,7 +51,7 @@ if (outArg !== undefined) {
 if (installArg !== undefined) distDir = path.join(projectRoot, '.switchyard-data', 'centcom-extension');
 
 /**
- * SW-065 build identity: a digest of every source that goes into the secure bundle. It is stamped into manifest.version_name ("0.3.0 build <12 hex>"),
+ * SW-065 build identity: a digest of every source that goes into the secure bundle. It is stamped into manifest.version_name ("<manifest version> build <12 hex>"),
  * which Chrome shows in chrome://extensions and the worker/panel report in diagnostics, so "which build actually ran" is never a guess. The SAME
  * algorithm is apps/daemon/src/bootstrap/installLayout.ts extensionSourceId(): `npm run centcom -- status` compares the installed build with the tree.
  */

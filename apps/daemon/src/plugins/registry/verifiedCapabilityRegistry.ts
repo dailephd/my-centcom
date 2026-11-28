@@ -62,6 +62,7 @@ export type RevalidationReason =
   | 'INPUT_INVALID';
 
 export interface DeclaredOperationSummary {
+  readonly inputSchemaDigest: string;
   readonly operationId: string;
   readonly name: string;
   readonly effectClass: 'read' | 'write_project' | 'external_network' | 'destructive';
@@ -307,7 +308,7 @@ function assertKeys(o: Record<string, unknown>, allowed: readonly string[]): voi
 }
 
 const TOP = ['schemaVersion', 'id', 'kind', 'name', 'version', 'description', 'state', 'operations', 'capabilities'];
-const OP = ['id', 'name', 'description', 'effectClass', 'inputSchema', 'executablePolicy', 'timeoutMs', 'outputBounds', 'projectCwdRequired', 'inputTransport'];
+const OP = ['id', 'name', 'description', 'effectClass', 'inputSchema', 'outputSchema', 'executablePolicy', 'timeoutMs', 'outputBounds', 'projectCwdRequired', 'inputTransport'];
 const INPUT_TRANSPORT = ['kind', 'maxBytes'];
 const POLICY = ['executable', 'args', 'allowShell', 'windowsHide', 'stdio'];
 const BOUNDS = ['maxOutputBytes', 'maxLineCount'];
@@ -468,6 +469,7 @@ function parseManifest(input: unknown, maxBytes: number): ParsedManifest {
 
 function summarize(m: PluginManifestV1): DeclaredOperationSummary[] {
   return Object.entries(m.operations).map(([key, op]) => ({
+    inputSchemaDigest: createHash('sha256').update(canonicalJson(op.inputSchema)).digest('hex'),
     operationId: key,
     name: op.name,
     effectClass: op.effectClass,

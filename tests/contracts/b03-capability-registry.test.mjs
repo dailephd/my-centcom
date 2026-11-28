@@ -318,9 +318,10 @@ describe('SW-042 static boundary: no process, worker, database, HTTP, host or au
     assert.doesNotMatch(dist, /child_process|boundedProcessHost|node:sqlite/);
   });
 
-  it('nothing in the daemon, bootstrap, HTTP, coordinator, process host or extension imports the registry', () => {
+  it('bootstrap and other owners have no runtime import of the raw registry; reviewed projection composition may name its type', () => {
     for (const f of ['bootstrap/secureMain.ts', 'bootstrap/main.ts', 'bootstrap/app.ts', 'transports/http/secureRoutes.ts', 'runs/durableIntentCoordinator.ts', 'projects/pairedAuthority.ts', 'storage/sqliteLedger.ts', 'runtime/boundedProcessHost.ts', 'plugins/registry/operationCatalog.ts']) {
-      assert.doesNotMatch(readFileSync(join(ROOT, 'apps', 'daemon', 'src', ...f.split('/')), 'utf8'), /verifiedCapabilityRegistry/, f);
+      const source = readFileSync(join(ROOT, 'apps', 'daemon', 'src', ...f.split('/')), 'utf8');
+      assert.doesNotMatch(source.replace(/^import type[^;]*;\r?\n/gm, ''), /verifiedCapabilityRegistry/, f);
     }
     for (const f of ['secureMain.js', 'main.js']) assert.doesNotMatch(readFileSync(join(ROOT, 'apps', 'daemon', 'dist', 'bootstrap', f), 'utf8'), /verifiedCapabilityRegistry/, f);
   });

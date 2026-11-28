@@ -1,6 +1,28 @@
 # Changelog
 
-All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
+All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
+
+## [0.4.0] - 2026-11-28
+
+ChatGPT-connected local command center with qualified Windows npm distribution.
+
+- OAuth dedicated remote MCP gateway/existing supervised tunnel, separate from
+  Chrome credentials and Codex-local stdio MCP.
+- Persistent reviewed installed-CLI/version-matched docs, generic finite
+  READ/ACTION, durable approvals/results, replay and revocation.
+- Same-conversation my-dev-kit index ACTION/graph READ and registered Git READ
+  acceptance; one Connected Tools/Activity/Permissions panel.
+- B5 native snapshot-timeout recovery is one read-only reconnect; mutations
+  are not replayed on timeout. Pending-expiry/result-revocation and Windows/
+  MV3 regression evidence pass within version scope.
+
+README.md/ARCHITECTURE.md preserve NOT_ISOLATED, disabled TEST, separate
+APPLY/COMMIT, Observer/MV3/Lab dispositions, issuer/graph/reload verification
+limits and SW-115 bearer disclosure/redaction/rotation containment limits.
+Full-product acceptance remains outside this release scope. Published entries below remain
+verbatim historical records.
+
+The repository is now public. v0.1.0 and v0.2.0 were retrospectively published as historical source archives. v0.3.0 retains its original GitHub Release and has a separately packaged npm Windows application. Distribution statements below describe their original state.
 
 ## [0.3.0] - 2026-11-12 (First MVP; GitHub Release published)
 

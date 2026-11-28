@@ -22,6 +22,11 @@ export const SecurityTierSchema = z.enum([
 ]);
 export type SecurityTier = z.infer<typeof SecurityTierSchema>;
 
+/** Requested and observed identities use one vocabulary; neither value implies isolation. */
+export const ExecutionIdentitySchema = z.enum(['CALLER_TOKEN', 'RESTRICTED_LOW_INTEGRITY']);
+export type ExecutionIdentity = z.infer<typeof ExecutionIdentitySchema>;
+export const TRUSTED_INSTALLED_CLI_CALLER = 'TRUSTED_INSTALLED_CLI_CALLER' as const;
+
 /**
  * Policy governing child process execution for command and agent plugins.
  * Invariant: Arbitrary shell-string passthrough is strictly forbidden (allowShell must be false).

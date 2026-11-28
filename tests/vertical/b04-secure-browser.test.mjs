@@ -299,9 +299,10 @@ describe('SW-054 real secure MV3 extension in headless Chromium -> real loopback
     await expectRefused('argv over 16384', await uiPrepare(panel, { op: 'op.answer', prompt: 'a'.repeat(16385) }), 'VALIDATION_FAILED');
     assert.equal(runCount(), runs, 'no intent was created by any refusal so far');
     // stdin operation: 32769 bytes is refused by the worker before the network; 32768 is accepted as a pending run
-    const reqsBefore = requests.length;
+    const dispatchRequests = () => requests.filter(r => r.url === '/v1/runs/prepare').length;
+    const reqsBefore = dispatchRequests();
     await expectRefused('stdin over 32768', await uiPrepare(panel, { op: 'op.stdin', prompt: exact(32769) }), 'INVALID_FIELD');
-    assert.equal(requests.length, reqsBefore, 'the oversize prompt never reached the daemon');
+    assert.equal(dispatchRequests(), reqsBefore, 'the oversize prompt never reached the dispatch boundary (background status polls are independent)');
     const edge = await uiPrepare(panel, { op: 'op.stdin', prompt: exact(32768) });
     assert.match(edge, /AWAITING_USER_APPROVAL$/);
     const edgeRun = runIdOf(edge);

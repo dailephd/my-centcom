@@ -39,6 +39,7 @@ export interface FinishInput {
 }
 
 export interface BeginInfo {
+  subjectKind?: 'TOOL'|'TUNNEL';
   runId: string; driver: string; outputProfile: string | null; pluginId: string; operationId: string; executableSha256: string; manifestFingerprint: string;
   /** Non-sensitive launch configuration (argv TEMPLATE, identity, tier, timeout, transport, environment variable NAMES). Never the prompt. */
   config: Record<string, unknown>;
@@ -66,7 +67,7 @@ export class ExecutionTelemetry {
       this.ledger.beginExecutionEvidence({
         runId: info.runId, correlationId, createdAt: this.iso(), driver: info.driver, outputProfile: info.outputProfile, pluginId: info.pluginId, operationId: info.operationId,
         executableSha256: info.executableSha256, manifestFingerprint: info.manifestFingerprint, configJson, lastStage: 'LAUNCH_INTENT_COMMITTED',
-      });
+      }, info.subjectKind);
     } catch { throw new TelemetryUnavailableError(); }
 
     const prompt = promptLinesOf(info.prompt);

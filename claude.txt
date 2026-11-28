@@ -19,12 +19,18 @@
 - Never write to external directories, Z:\, or temp folders outside PROJECT_ROOT.
 - Exclude local state directories (.my-dev-kit-*, .switchyard-dev/, .switchyard-data/) from Git commits.
 
+Current baseline: v0.3.0 published; v0.4.0 completed unreleased candidate
+(SW-115), documentation reconciliation SW-116. README/ARCHITECTURE describe
+bounded gateway/CLI capabilities and Observer/Lab/issuer/graph/reload limits.
+Native CONNECT returns a bearer: log selected nonsecret fields, not the
+whole response. Preserve SW-115 incident evidence and containment limits.
+
 4. VERIFICATION & REPORTING
 - Validate all changes against required contracts and verification gates.
 - Never report unperformed checks as PASS; use PASS, BLOCKED, or NOT_VERIFIED with verifiable evidence.
 - Write concluding evidence reports to .switchyard-dev/reports/ according to the required task schema.
 
-5. OPERATIONAL GOVERNANCE (DEFERS TO manifest.txt SECTIONS 6-12)
+5. OPERATIONAL GOVERNANCE (DEFERS TO manifest.txt SECTIONS 6-13)
 - Before any work, follow the mandatory intake (manifest.txt Section 6) and verify EXPECTED_BRANCH and EXPECTED_STARTING_COMMIT.
 - Before creating or modifying files, satisfy the pre-write ownership contract (Section 7) and output authorization (Section 8).
 - Respect the structure prohibitions (Section 9) and public/private boundaries (Section 10).

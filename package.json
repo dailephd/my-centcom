@@ -1,6 +1,6 @@
 {
   "name": "my-centcom",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -11,7 +11,8 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/vertical/*.test.mjs && npm test --workspace=packages/contracts",
+    "test": "node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/contracts/*.test.js tests/vertical/*.test.mjs tests/vertical/*.test.js && npm test --workspace=packages/contracts",
+    "test:security": "node --test --test-concurrency=2 tests/contracts/b02-approval-cancel.test.mjs tests/contracts/b02-control-boundary.test.mjs tests/contracts/b02-private-data-root.test.mjs tests/contracts/b02-production-data-root-boundary.test.mjs tests/contracts/b03-installed-cli-qualification.test.mjs tests/contracts/b03-process-host.test.mjs tests/contracts/b03-trusted-runtime-env.test.mjs tests/contracts/sw074-capability-issuer.test.mjs tests/contracts/sw074-project-read-mcp.test.mjs tests/contracts/sw075-revocation-and-gates.test.mjs tests/contracts/sw078-authorization.test.mjs tests/contracts/sw079-authorization.test.mjs tests/contracts/sw080-coding-authority.test.mjs tests/contracts/sw091-trusted-consent.test.mjs tests/contracts/sw093-reviewed-apply.test.mjs tests/contracts/sw094-commit-transaction.test.mjs tests/contracts/sw104-gateway.test.js tests/contracts/sw106-auth-lifecycle.test.mjs tests/contracts/sw111-r1-cli-authority.test.js tests/contracts/sw111-r1-execution-identity.test.js tests/contracts/sw111-r1-gateway-review.test.js tests/contracts/sw114-read-access.test.js",
     "test:contracts": "npm test --workspace=packages/contracts && node --test tests/contracts/*.test.mjs",
     "test:vertical": "node --test tests/vertical/*.test.mjs",
     "test:isolation": "node --test --test-concurrency=1 tests/real-cli/sw087-mxc-isolation.test.mjs",

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { CodingResultKindV1 } from '@my-centcom/contracts';
+import { InstalledCliRegistrationSchema, type InstalledCliRegistration } from '@my-centcom/contracts';
 
 /**
  * C09 durable ledger (B02-A). Sole owner of SQL and transactions.
@@ -8,7 +9,84 @@ import type { CodingResultKindV1 } from '@my-centcom/contracts';
  * Database file permissions are NOT restricted by this module (no ACL enforcement is claimed).
  */
 
-export const LEDGER_SCHEMA_VERSION = 13;
+export const LEDGER_SCHEMA_VERSION = 19;
+/** Expand only the immutable audit operation domain; preserve every historical receipt. */
+export const MIGRATION_V19_SQL = `
+CREATE TABLE gateway_audit_v19 (
+ sequence INTEGER PRIMARY KEY, principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+ operation TEXT NOT NULL CHECK(operation IN ('catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run','check_read_access')),
+ decision TEXT NOT NULL CHECK(decision IN ('ALLOW','DENY')), content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64), occurred_at TEXT NOT NULL
+);
+INSERT INTO gateway_audit_v19 SELECT sequence,principal_id,operation,decision,content_sha256,occurred_at FROM gateway_audit;
+DROP TABLE gateway_audit;
+ALTER TABLE gateway_audit_v19 RENAME TO gateway_audit;
+CREATE TRIGGER gateway_audit_immutable BEFORE UPDATE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+CREATE TRIGGER gateway_audit_no_delete BEFORE DELETE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+`;
+export const MIGRATION_V18_SQL = `CREATE TABLE command_center_preferences (
+ principal_id TEXT PRIMARY KEY REFERENCES principals(principal_id),
+ project_id TEXT NOT NULL REFERENCES projects(project_id));`;
+/** Caller-token admission is a new explicit profile; historical rows retain restricted semantics. */
+export const MIGRATION_V17_SQL = `
+CREATE TABLE run_launches_v17 (
+ run_id TEXT PRIMARY KEY REFERENCES run_intents(run_id), authorization_grant_id TEXT NOT NULL CHECK(length(authorization_grant_id)>0),
+ manifest_fingerprint TEXT NOT NULL CHECK(length(manifest_fingerprint)=64), executable_sha256 TEXT NOT NULL CHECK(length(executable_sha256)=64),
+ execution_identity TEXT NOT NULL CHECK(execution_identity IN ('RESTRICTED_LOW_INTEGRITY','CALLER_TOKEN')),
+ security_tier TEXT NOT NULL CHECK(security_tier='PATH_CHECKS_ONLY'), committed_at TEXT NOT NULL,
+ prompt_sha256 TEXT CHECK(prompt_sha256 IS NULL OR length(prompt_sha256)=64), prompt_bytes INTEGER,
+ input_transport TEXT CHECK(input_transport IS NULL OR input_transport IN ('ARGV','STDIN')),
+ code_inputs_sha256 TEXT CHECK(code_inputs_sha256 IS NULL OR length(code_inputs_sha256)=64),
+ execution_profile TEXT NOT NULL DEFAULT 'RESTRICTED_CLI', consent_binding_json TEXT,
+ CHECK((execution_identity='RESTRICTED_LOW_INTEGRITY' AND execution_profile='RESTRICTED_CLI') OR
+ (execution_identity='CALLER_TOKEN' AND execution_profile='TRUSTED_INSTALLED_CLI_CALLER' AND consent_binding_json IS NOT NULL AND json_valid(consent_binding_json) AND length(consent_binding_json) BETWEEN 2 AND 8192)));
+INSERT INTO run_launches_v17(run_id,authorization_grant_id,manifest_fingerprint,executable_sha256,execution_identity,security_tier,committed_at,prompt_sha256,prompt_bytes,input_transport,code_inputs_sha256)
+ SELECT run_id,authorization_grant_id,manifest_fingerprint,executable_sha256,execution_identity,security_tier,committed_at,prompt_sha256,prompt_bytes,input_transport,code_inputs_sha256 FROM run_launches;
+DROP TABLE run_launches;
+ALTER TABLE run_launches_v17 RENAME TO run_launches;
+ALTER TABLE run_outcomes ADD COLUMN observed_execution_identity TEXT CHECK(observed_execution_identity IS NULL OR observed_execution_identity IN ('RESTRICTED_LOW_INTEGRITY','CALLER_TOKEN'));
+ALTER TABLE run_outcomes ADD COLUMN caller_token_verified INTEGER NOT NULL DEFAULT 0 CHECK(caller_token_verified IN (0,1));
+ALTER TABLE run_outcomes ADD COLUMN output_validated INTEGER CHECK(output_validated IS NULL OR output_validated IN (0,1));
+ALTER TABLE run_outcomes ADD COLUMN effects_uncertain INTEGER CHECK(effects_uncertain IS NULL OR effects_uncertain IN (0,1));
+UPDATE run_outcomes SET observed_execution_identity='RESTRICTED_LOW_INTEGRITY' WHERE child_token_verified=1;
+ALTER TABLE grants ADD COLUMN trusted_scope_json TEXT CHECK(trusted_scope_json IS NULL OR length(trusted_scope_json)<=8192);
+CREATE TABLE return_snapshots_v17 (
+ return_id TEXT PRIMARY KEY CHECK(return_id GLOB 'ret.????????????????????????????????'), run_id TEXT NOT NULL UNIQUE REFERENCES run_intents(run_id),
+ principal_id TEXT NOT NULL REFERENCES principals(principal_id), project_id TEXT NOT NULL REFERENCES projects(project_id),
+ text_sha256 TEXT NOT NULL CHECK(length(text_sha256)=64), text_bytes INTEGER NOT NULL CHECK(text_bytes BETWEEN 1 AND 65536),
+ text_content TEXT NOT NULL CHECK(length(text_content)>0), created_at TEXT NOT NULL);
+INSERT INTO return_snapshots_v17 SELECT * FROM return_snapshots;
+DROP TRIGGER return_snapshots_no_update;
+DROP TRIGGER return_snapshots_no_delete;
+DROP TABLE return_snapshots;
+ALTER TABLE return_snapshots_v17 RENAME TO return_snapshots;
+CREATE TRIGGER return_snapshots_no_update BEFORE UPDATE ON return_snapshots BEGIN SELECT RAISE(ABORT,'RETURN_SNAPSHOT_IMMUTABLE'); END;
+CREATE TRIGGER return_snapshots_no_delete BEFORE DELETE ON return_snapshots BEGIN SELECT RAISE(ABORT,'RETURN_SNAPSHOT_IMMUTABLE'); END;
+`;
+export const MIGRATION_V16_SQL = `CREATE TABLE installed_cli_registrations (tool_id TEXT PRIMARY KEY, record_json TEXT NOT NULL CHECK(length(record_json)<=524288));`;
+/** C09 remains the single identity/grant/audit store. Remote rows carry no Chrome credential. */
+export const MIGRATION_V14_SQL = `
+CREATE TABLE principals_v14 (
+ principal_id TEXT PRIMARY KEY, exact_origin TEXT, token_sha256 TEXT UNIQUE, token_expires_at TEXT,
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+ kind TEXT NOT NULL DEFAULT 'chrome' CHECK(kind IN ('chrome','remote')),
+ issuer TEXT, subject TEXT, epoch INTEGER NOT NULL DEFAULT 0 CHECK(epoch>=0), UNIQUE(issuer,subject),
+ CHECK((kind='chrome' AND exact_origin IS NOT NULL AND exact_origin LIKE 'chrome-extension://%' AND token_sha256 IS NOT NULL AND length(token_sha256)=64 AND token_expires_at IS NOT NULL AND issuer IS NULL AND subject IS NULL)
+ OR (kind='remote' AND exact_origin IS NULL AND token_sha256 IS NULL AND token_expires_at IS NULL AND issuer IS NOT NULL AND subject IS NOT NULL))
+);
+INSERT INTO principals_v14(principal_id,exact_origin,token_sha256,token_expires_at,enabled) SELECT principal_id,exact_origin,token_sha256,token_expires_at,enabled FROM principals;
+DROP TABLE principals;
+ALTER TABLE principals_v14 RENAME TO principals;
+ALTER TABLE grants ADD COLUMN disclosure_scope TEXT CHECK(disclosure_scope IN ('catalog','read_documentation'));
+ALTER TABLE grants ADD COLUMN remote_epoch INTEGER CHECK(remote_epoch>=0);
+CREATE TRIGGER gateway_grant_scope_immutable BEFORE UPDATE OF disclosure_scope,remote_epoch ON grants BEGIN SELECT RAISE(ABORT,'GRANT_SCOPE_IMMUTABLE'); END;
+CREATE TABLE gateway_audit (
+ sequence INTEGER PRIMARY KEY, principal_id TEXT NOT NULL REFERENCES principals(principal_id),
+ operation TEXT NOT NULL CHECK(operation IN ('catalog','read_documentation','run_read','run_action','get_run','read_result','cancel_run')),
+ decision TEXT NOT NULL CHECK(decision IN ('ALLOW','DENY')), content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64), occurred_at TEXT NOT NULL
+);
+CREATE TRIGGER gateway_audit_immutable BEFORE UPDATE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+CREATE TRIGGER gateway_audit_no_delete BEFORE DELETE ON gateway_audit BEGIN SELECT RAISE(ABORT,'AUDIT_IMMUTABLE'); END;
+`;
 /** Preserve previous immutable snapshots while allowing a separately typed applied delivery. */
 export const MIGRATION_V12_SQL = `
 CREATE TABLE coding_results_v12 (
@@ -347,6 +425,24 @@ CREATE TRIGGER execution_evidence_events_no_update BEFORE UPDATE ON execution_ev
 CREATE TABLE execution_telemetry_probe (token TEXT PRIMARY KEY, written_at TEXT NOT NULL);
 `;
 
+/** Infrastructure tunnel evidence shares the existing recorder, without inventing tool runs.
+ * Tool subjects retain their FK through a generated column; old immutable events copy verbatim. */
+export const MIGRATION_V15_SQL = `
+CREATE TABLE sw106_evidence_backup AS SELECT * FROM execution_evidence;
+CREATE TABLE sw106_events_backup AS SELECT * FROM execution_evidence_events;
+DROP TABLE execution_evidence_events;
+DROP TABLE execution_evidence;
+` + MIGRATION_V8_SQL.replace('run_id TEXT PRIMARY KEY REFERENCES run_intents(run_id),', `run_id TEXT PRIMARY KEY,
+  subject_kind TEXT NOT NULL DEFAULT 'TOOL' CHECK (subject_kind IN ('TOOL','TUNNEL') AND (subject_kind='TOOL' OR (run_id GLOB 'service.tunnel.*' AND plugin_id='infrastructure.tunnel'))),
+  tool_run_id TEXT GENERATED ALWAYS AS (CASE WHEN subject_kind='TOOL' THEN run_id ELSE NULL END) VIRTUAL REFERENCES run_intents(run_id),`)
+  .replace('CREATE TABLE execution_telemetry_probe (token TEXT PRIMARY KEY, written_at TEXT NOT NULL);','') + `
+INSERT INTO execution_evidence (run_id,correlation_id,created_at,driver,output_profile,plugin_id,operation_id,executable_sha256,manifest_fingerprint,config_json,last_stage,classification_json,finalized_at)
+ SELECT * FROM sw106_evidence_backup;
+INSERT INTO execution_evidence_events SELECT * FROM sw106_events_backup;
+DROP TABLE sw106_events_backup;
+DROP TABLE sw106_evidence_backup;
+`;
+
 export interface ExecutionEvidenceHeader {
   runId: string; correlationId: string; createdAt: string; driver: string; outputProfile: string | null; pluginId: string; operationId: string;
   executableSha256: string; manifestFingerprint: string; configJson: string; lastStage: string; classificationJson: string | null; finalizedAt: string | null;
@@ -427,7 +523,9 @@ export interface LaunchRecordInput {
   authorizationGrantId: string;
   manifestFingerprint: string;
   executableSha256: string;
-  executionIdentity: 'RESTRICTED_LOW_INTEGRITY';
+  executionIdentity: 'RESTRICTED_LOW_INTEGRITY' | 'CALLER_TOKEN';
+  executionProfile?: 'RESTRICTED_CLI' | 'TRUSTED_INSTALLED_CLI_CALLER';
+  consentBindingJson?: string;
   securityTier: 'PATH_CHECKS_ONLY';
   /** SW-052 (all optional so SW-051-shaped callers still work; the executor always supplies them). */
   promptSha256?: string;
@@ -450,6 +548,10 @@ export interface RunOutcomeInput {
   exitCode: number | null;
   treeTerminated: boolean | null;
   childTokenVerified: boolean;
+  observedExecutionIdentity?: 'RESTRICTED_LOW_INTEGRITY' | 'CALLER_TOKEN' | null;
+  callerTokenVerified?: boolean;
+  outputValidated?: boolean;
+  effectsUncertain?: boolean;
   stdoutSha256: string | null;
   stdoutBytes: number | null;
   stdoutTruncated: boolean | null;
@@ -680,6 +782,29 @@ function digestEquals(aHex: string, bHex: string): boolean {
 }
 
 export class SqliteLedger {
+  installedCliRegistrations(): InstalledCliRegistration[] {
+    return (this.db.prepare('SELECT record_json FROM installed_cli_registrations ORDER BY tool_id LIMIT 256').all() as {record_json:string}[]).map(r=>InstalledCliRegistrationSchema.parse(JSON.parse(r.record_json)));
+  }
+  insertInstalledCliRegistration(value: InstalledCliRegistration): void {
+    const record=InstalledCliRegistrationSchema.parse(value);
+    this.db.prepare('INSERT INTO installed_cli_registrations(tool_id,record_json) VALUES(?,?)').run(record.toolId,JSON.stringify(record));
+  }
+  setInstalledCliState(toolId:string, state:'REVIEWED'|'DISABLED'|'REVOKED'): void {
+    this.immediate(()=>{
+      const record=this.installedCliRegistrations().find(r=>r.toolId===toolId);
+      if(!record || record.state==='REVOKED')throw new Error('REGISTRATION_REFUSED');
+      this.db.prepare('UPDATE installed_cli_registrations SET record_json=? WHERE tool_id=?').run(JSON.stringify({...record,state,enabled:state==='REVIEWED'?record.enabled:false}),toolId);
+    });
+  }
+  updateInstalledCliRegistration(value: InstalledCliRegistration): void {
+    const record=InstalledCliRegistrationSchema.parse(value);
+    const current=this.installedCliRegistrations().find(r=>r.toolId===record.toolId);
+    if(!current||current.state==='REVOKED'||current.manifestFingerprint!==record.manifestFingerprint||current.packageDigest!==record.packageDigest)throw new Error('REGISTRATION_REFUSED');
+    const mutable=new Set(['qualification','enabled','executionProfile','qualifiedOperations','dependencyDigest','dependencyFiles','qualificationEvidence']);
+    const immutable=(r:InstalledCliRegistration)=>JSON.stringify(Object.fromEntries(Object.entries(r).filter(([key])=>!mutable.has(key))));
+    if(immutable(current)!==immutable(record))throw new Error('REGISTRATION_IDENTITY_IMMUTABLE');
+    this.db.prepare('UPDATE installed_cli_registrations SET record_json=? WHERE tool_id=?').run(JSON.stringify(record),record.toolId);
+  }
   private readonly db: DatabaseSync;
   private open = true;
 
@@ -697,6 +822,8 @@ export class SqliteLedger {
       throw new Error('LEDGER_SCHEMA_TOO_NEW');
     }
     if (row.user_version < LEDGER_SCHEMA_VERSION) {
+      // SQLite table-reconstruction sequence. Check all child FKs before commit.
+      this.db.exec('PRAGMA foreign_keys=OFF');
       try {
         // One transaction: a failed migration leaves the database at its previous version, unchanged.
         this.immediate(() => {
@@ -719,6 +846,13 @@ export class SqliteLedger {
           if (from < 11) this.db.exec(MIGRATION_V11_SQL);
           if (from < 12) this.db.exec(MIGRATION_V12_SQL);
           if (from < 13) this.db.exec(MIGRATION_V13_SQL);
+          if (from < 14) this.db.exec(MIGRATION_V14_SQL);
+          if (from < 15) this.db.exec(MIGRATION_V15_SQL);
+          if (from < 16) this.db.exec(MIGRATION_V16_SQL);
+          if (from < 17) this.db.exec(MIGRATION_V17_SQL);
+          if (from < 18) this.db.exec(MIGRATION_V18_SQL);
+          if (from < 19) this.db.exec(MIGRATION_V19_SQL);
+          if (this.db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('LEDGER_FOREIGN_KEY_CHECK');
           this.db.exec(`PRAGMA user_version=${LEDGER_SCHEMA_VERSION}`);
         });
       } catch (err) {
@@ -726,6 +860,7 @@ export class SqliteLedger {
         this.open = false;
         throw err;
       }
+      this.db.exec('PRAGMA foreign_keys=ON');
     }
   }
 
@@ -739,9 +874,9 @@ export class SqliteLedger {
     if (!back || back.token !== token) throw new Error('TELEMETRY_READBACK_FAILED');
   }
 
-  beginExecutionEvidence(h: Omit<ExecutionEvidenceHeader, 'classificationJson' | 'finalizedAt'>): void {
-    this.db.prepare('INSERT INTO execution_evidence (run_id, correlation_id, created_at, driver, output_profile, plugin_id, operation_id, executable_sha256, manifest_fingerprint, config_json, last_stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(h.runId, h.correlationId, h.createdAt, h.driver, h.outputProfile, h.pluginId, h.operationId, h.executableSha256, h.manifestFingerprint, h.configJson, h.lastStage);
+  beginExecutionEvidence(h: Omit<ExecutionEvidenceHeader, 'classificationJson' | 'finalizedAt'>, subjectKind: 'TOOL'|'TUNNEL' = 'TOOL'): void {
+    this.db.prepare('INSERT INTO execution_evidence (run_id, correlation_id, created_at, driver, output_profile, plugin_id, operation_id, executable_sha256, manifest_fingerprint, config_json, last_stage, subject_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(h.runId, h.correlationId, h.createdAt, h.driver, h.outputProfile, h.pluginId, h.operationId, h.executableSha256, h.manifestFingerprint, h.configJson, h.lastStage,subjectKind);
   }
 
   /** One committed row per call (WAL): survives a crash of this process right after it returns. Also advances the last confirmed stage when `stage` is given. */
@@ -868,7 +1003,7 @@ export class SqliteLedger {
 
   findPrincipalByTokenSha256(tokenSha256: string): PrincipalRow | undefined {
     const r = this.db
-      .prepare('SELECT principal_id, exact_origin, token_sha256, token_expires_at, enabled FROM principals WHERE token_sha256 = ?')
+      .prepare("SELECT principal_id, exact_origin, token_sha256, token_expires_at, enabled FROM principals WHERE token_sha256 = ? AND kind='chrome'")
       .get(tokenSha256) as
       | { principal_id: string; exact_origin: string; token_sha256: string; token_expires_at: string; enabled: number }
       | undefined;
@@ -892,13 +1027,60 @@ export class SqliteLedger {
   }
 
   // ---- grants -------------------------------------------------------------
+  remotePrincipal(issuer: string, subject: string, epoch: number): { principalId: string; epoch: number; enabled: boolean } {
+    const principalId = `remote.${sha256Hex(JSON.stringify([issuer, subject]))}`;
+    this.db.prepare("INSERT INTO principals(principal_id,enabled,kind,issuer,subject,epoch) VALUES(?,1,'remote',?,?,?) ON CONFLICT(issuer,subject) DO NOTHING").run(principalId, issuer, subject, epoch);
+    return this.getRemotePrincipal(principalId)!;
+  }
+
+  getRemotePrincipal(principalId: string): { principalId: string; epoch: number; enabled: boolean } | undefined {
+    const r = this.db.prepare("SELECT principal_id,epoch,enabled FROM principals WHERE principal_id=? AND kind='remote'").get(principalId) as { principal_id: string; epoch: number; enabled: number } | undefined;
+    return r ? { principalId: r.principal_id, epoch: r.epoch, enabled: r.enabled === 1 } : undefined;
+  }
+
+  /** Trusted-local bounded inventory; the caller must enforce installed-tool ownership. */
+  pendingInstalledCliRuns(projectId:string,pluginId:string):RunDetail[]{
+    const rows=this.db.prepare("SELECT run_id,principal_id FROM run_intents WHERE project_id=? AND plugin_id=? AND lifecycle_state='AWAITING_USER_APPROVAL' ORDER BY created_at DESC LIMIT 51").all(projectId,pluginId) as Array<{run_id:string;principal_id:string}>;
+    if(rows.length>50)throw new Error('PENDING_RUN_BOUND');
+    return rows.map(r=>this.getRunDetailForPrincipal(r.principal_id,r.run_id)!);
+  }
+
+  /** Bounded trusted-local enrollment inventory. Never exposes subjects, tokens or Chrome identities. */
+  remotePrincipalsForIssuer(issuer: string): Array<{principalId: string; epoch: number; enabled: boolean}> {
+    const rows=this.db.prepare("SELECT principal_id,epoch,enabled FROM principals WHERE kind='remote' AND issuer=? ORDER BY principal_id LIMIT 51").all(issuer) as Array<{principal_id:string;epoch:number;enabled:number}>;
+    if(rows.length>50)throw new Error('REMOTE_PRINCIPAL_INVENTORY_BOUND');
+    return rows.map(r=>({principalId:r.principal_id,epoch:r.epoch,enabled:r.enabled===1}));
+  }
+
+  /** Trusted local revocation; old credential epochs and grants never revive. */
+  revokeRemoteEpoch(principalId: string): void {
+    this.db.prepare("UPDATE principals SET epoch=epoch+1 WHERE principal_id=? AND kind='remote'").run(principalId);
+  }
+
+  insertRemoteDisclosureGrant(g: { grantId: string; principalId: string; projectId: string; pluginId: string; scope: 'catalog' | 'read_documentation'; epoch: number; expiresAt: string }): void {
+    this.db.prepare("INSERT INTO grants(grant_id,principal_id,project_id,plugin_id,operation_id,max_effect_class,expires_at,requires_confirmation,consent_mode,disclosure_scope,remote_epoch) VALUES(?,?,?,?,?,'read',?,1,'LOCAL_CONFIRM',?,?)").run(g.grantId,g.principalId,g.projectId,g.pluginId,`gateway.${g.scope}`,g.expiresAt,g.scope,g.epoch);
+  }
+
+  remoteDisclosureGrants(principalId: string, pluginId: string, scope: 'catalog' | 'read_documentation', epoch: number, nowIso: string, projectId?: string): Array<{ grantId: string; projectId: string; expiresAt: string }> {
+    const rows = this.db.prepare("SELECT grant_id,project_id,expires_at FROM grants WHERE principal_id=? AND plugin_id=? AND operation_id=? AND disclosure_scope=? AND remote_epoch=? AND max_effect_class='read' AND expires_at>? AND (? IS NULL OR project_id=?) ORDER BY grant_id LIMIT 256").all(principalId,pluginId,`gateway.${scope}`,scope,epoch,nowIso,projectId ?? null,projectId ?? null) as Array<{ grant_id: string; project_id: string; expires_at: string }>;
+    return rows.map(r => ({ grantId: r.grant_id, projectId: r.project_id, expiresAt: r.expires_at }));
+  }
+
+  appendGatewayAudit(principalId: string, operation: string, decision: 'ALLOW' | 'DENY', contentSha256: string, occurredAt: string): void {
+    this.db.prepare('INSERT INTO gateway_audit(principal_id,operation,decision,content_sha256,occurred_at) VALUES(?,?,?,?,?)').run(principalId,operation,decision,contentSha256,occurredAt);
+  }
+
   insertGrant(g: {
     grantId: string; principalId: string; projectId: string; pluginId: string; operationId: string;
-    maxEffectClass: string; expiresAtIso: string; requiresConfirmation: boolean; consentMode?: ConsentModeName;
+    maxEffectClass: string; expiresAtIso: string; requiresConfirmation: boolean; consentMode?: ConsentModeName; trustedScopeJson?: string; remoteEpoch?: number;
   }): void {
     this.db
-      .prepare('INSERT INTO grants (grant_id, principal_id, project_id, plugin_id, operation_id, max_effect_class, expires_at, requires_confirmation, consent_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(g.grantId, g.principalId, g.projectId, g.pluginId, g.operationId, g.maxEffectClass, g.expiresAtIso, g.requiresConfirmation ? 1 : 0, g.consentMode ?? 'LOCAL_CONFIRM');
+      .prepare('INSERT INTO grants (grant_id, principal_id, project_id, plugin_id, operation_id, max_effect_class, expires_at, requires_confirmation, consent_mode, trusted_scope_json, remote_epoch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(g.grantId, g.principalId, g.projectId, g.pluginId, g.operationId, g.maxEffectClass, g.expiresAtIso, g.requiresConfirmation ? 1 : 0, g.consentMode ?? 'LOCAL_CONFIRM',g.trustedScopeJson??null,g.remoteEpoch??null);
+  }
+  getTrustedGrantScope(grantId:string): {scopeJson:string;epoch:number}|undefined {
+    const r=this.db.prepare('SELECT trusted_scope_json,remote_epoch FROM grants WHERE grant_id=? AND trusted_scope_json IS NOT NULL AND disclosure_scope IS NULL').get(grantId) as {trusted_scope_json:string;remote_epoch:number}|undefined;
+    return r?{scopeJson:r.trusted_scope_json,epoch:r.remote_epoch}:undefined;
   }
 
   /** Trusted-local revocation: deletes one stored grant. Returns true if a grant was removed. */
@@ -1118,6 +1300,25 @@ export class SqliteLedger {
   }
 
   // ---- workflow preferences (SW-062) --------------------------------------
+  /** Local principal's durable activity; never accepts a caller-supplied principal or SQL cursor. */
+  commandCenterRuns(principalId:string):RunDetail[]{
+    const rows=this.db.prepare(`SELECT r.run_id,r.principal_id FROM run_intents r WHERE EXISTS(
+      SELECT 1 FROM installed_cli_registrations c WHERE json_extract(c.record_json,'$.ownerPrincipalId')=?
+      AND json_extract(c.record_json,'$.toolId')=r.plugin_id AND json_extract(c.record_json,'$.projectId')=r.project_id)
+      ORDER BY r.created_at DESC,r.run_id DESC LIMIT 50`).all(principalId) as {run_id:string;principal_id:string}[];
+    return rows.map(r=>this.getRunDetailForPrincipal(r.principal_id,r.run_id)!);
+  }
+  commandCenterProjects(principalId:string,nowIso:string):string[]{
+    const ids=new Set(this.listActiveGrants(principalId,nowIso).map(g=>g.projectId));
+    for(const r of this.installedCliRegistrations())if(r.ownerPrincipalId===principalId&&r.state!=='REVOKED')ids.add(r.projectId);
+    return [...ids].sort().slice(0,64);
+  }
+  setCommandCenterProject(principalId:string,projectId:string):void {
+    this.db.prepare('INSERT INTO command_center_preferences(principal_id,project_id) VALUES(?,?) ON CONFLICT(principal_id) DO UPDATE SET project_id=excluded.project_id').run(principalId,projectId);
+  }
+  getCommandCenterProject(principalId:string):string|undefined {
+    return (this.db.prepare('SELECT project_id FROM command_center_preferences WHERE principal_id=?').get(principalId) as {project_id:string}|undefined)?.project_id;
+  }
 
   setPreference(principalId: string, p: { projectId: string; pluginId: string; operationId: string }, nowIso: string): void {
     this.db.prepare('INSERT INTO workflow_preferences (principal_id, project_id, plugin_id, operation_id, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(principal_id) DO UPDATE SET project_id = excluded.project_id, plugin_id = excluded.plugin_id, operation_id = excluded.operation_id, updated_at = excluded.updated_at')
@@ -1229,7 +1430,7 @@ export class SqliteLedger {
   }
 
   principalIsEnabled(principalId: string): boolean {
-    const r = this.db.prepare('SELECT enabled FROM principals WHERE principal_id = ?').get(principalId) as { enabled: number } | undefined;
+    const r = this.db.prepare("SELECT enabled FROM principals WHERE principal_id = ? AND kind='chrome'").get(principalId) as { enabled: number } | undefined;
     return r?.enabled === 1;
   }
 
@@ -1351,9 +1552,9 @@ export class SqliteLedger {
       if (plan.kind === 'LAUNCH') {
         const l = plan.launch;
         this.db
-          .prepare('INSERT INTO run_launches (run_id, authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at, prompt_sha256, prompt_bytes, input_transport, code_inputs_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .prepare('INSERT INTO run_launches (run_id, authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at, prompt_sha256, prompt_bytes, input_transport, code_inputs_sha256,execution_profile,consent_binding_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(runId, l.authorizationGrantId, l.manifestFingerprint, l.executableSha256, l.executionIdentity, l.securityTier, nowIso,
-            l.promptSha256 ?? null, l.promptBytes ?? null, l.inputTransport ?? null, l.codeInputsSha256 ?? null);
+            l.promptSha256 ?? null, l.promptBytes ?? null, l.inputTransport ?? null, l.codeInputsSha256 ?? null,l.executionProfile??'RESTRICTED_CLI',l.consentBindingJson??null);
       }
       const updated = this.getRunDetailForPrincipal(principalId, runId) as RunDetail;
       return plan.kind === 'LAUNCH' ? { kind: 'LAUNCH_COMMITTED', run: updated } : { kind: 'FAILED', run: updated };
@@ -1378,9 +1579,9 @@ export class SqliteLedger {
       const o = plan.outcome;
       const b = (v: boolean | null): number | null => (v === null ? null : v ? 1 : 0);
       this.db
-        .prepare('INSERT INTO run_outcomes (run_id, process_outcome, process_launched, exit_code, tree_terminated, child_token_verified, stdout_sha256, stdout_bytes, stdout_truncated, stderr_bytes, stderr_truncated, duration_ms, final_message, validation_status, cancellation_racing, recorded_at, stdin_status, stdin_bytes_written) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .prepare('INSERT INTO run_outcomes (run_id, process_outcome, process_launched, exit_code, tree_terminated, child_token_verified, stdout_sha256, stdout_bytes, stdout_truncated, stderr_bytes, stderr_truncated, duration_ms, final_message, validation_status, cancellation_racing, recorded_at, stdin_status, stdin_bytes_written,observed_execution_identity,caller_token_verified,output_validated,effects_uncertain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(runId, o.processOutcome, o.processLaunched ? 1 : 0, o.exitCode, b(o.treeTerminated), o.childTokenVerified ? 1 : 0, o.stdoutSha256, o.stdoutBytes,
-          b(o.stdoutTruncated), o.stderrBytes, b(o.stderrTruncated), o.durationMs, o.finalMessage, o.validationStatus, o.cancellationRacing ? 1 : 0, nowIso, o.stdinStatus ?? null, o.stdinBytesWritten ?? null);
+          b(o.stdoutTruncated), o.stderrBytes, b(o.stderrTruncated), o.durationMs, o.finalMessage, o.validationStatus, o.cancellationRacing ? 1 : 0, nowIso, o.stdinStatus ?? null, o.stdinBytesWritten ?? null,o.observedExecutionIdentity??(o.childTokenVerified?'RESTRICTED_LOW_INTEGRITY':null),o.callerTokenVerified?1:0,o.outputValidated===undefined?null:o.outputValidated?1:0,o.effectsUncertain===undefined?null:o.effectsUncertain?1:0);
       if (plan.gitAfter) this.insertGit(runId, 'AFTER', plan.gitAfter);
       return { kind: 'RECORDED' as const, run: this.getRunForPrincipal(owner, runId) as RunRow };
     });
@@ -1390,8 +1591,8 @@ export class SqliteLedger {
   getRunEvidence(runId: string): RunEvidence {
     const lifecycle = (this.db.prepare('SELECT sequence_no, state, reason, occurred_at FROM run_events WHERE run_id = ? ORDER BY sequence_no').all(runId) as Array<{ sequence_no: number; state: LifecycleStateName; reason: string | null; occurred_at: string }>)
       .map((r) => ({ sequenceNo: r.sequence_no, state: r.state, reason: r.reason, occurredAt: r.occurred_at }));
-    const l = this.db.prepare('SELECT authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at, prompt_sha256, prompt_bytes, input_transport, code_inputs_sha256 FROM run_launches WHERE run_id = ?').get(runId) as
-      | { authorization_grant_id: string; manifest_fingerprint: string; executable_sha256: string; execution_identity: 'RESTRICTED_LOW_INTEGRITY'; security_tier: 'PATH_CHECKS_ONLY'; committed_at: string; prompt_sha256: string | null; prompt_bytes: number | null; input_transport: 'ARGV' | 'STDIN' | null; code_inputs_sha256: string | null } | undefined;
+    const l = this.db.prepare('SELECT authorization_grant_id, manifest_fingerprint, executable_sha256, execution_identity, security_tier, committed_at, prompt_sha256, prompt_bytes, input_transport, code_inputs_sha256, execution_profile, consent_binding_json FROM run_launches WHERE run_id = ?').get(runId) as
+      | { authorization_grant_id: string; manifest_fingerprint: string; executable_sha256: string; execution_identity: 'RESTRICTED_LOW_INTEGRITY'|'CALLER_TOKEN'; execution_profile: LaunchRecordInput['executionProfile']; consent_binding_json:string|null; security_tier: 'PATH_CHECKS_ONLY'; committed_at: string; prompt_sha256: string | null; prompt_bytes: number | null; input_transport: 'ARGV' | 'STDIN' | null; code_inputs_sha256: string | null } | undefined;
     const sn = this.db.prepare('SELECT prompt_sha256, prompt_bytes FROM prompt_snapshots WHERE run_id = ?').get(runId) as { prompt_sha256: string; prompt_bytes: number } | undefined;
     const outputEvents = (this.db.prepare('SELECT sequence_no, event_id, event_kind, payload_json, native_session_id FROM run_output_events WHERE run_id = ? ORDER BY sequence_no').all(runId) as Array<{ sequence_no: number; event_id: string; event_kind: string; payload_json: string; native_session_id: string | null }>)
       .map((r) => ({ sequenceNo: r.sequence_no, eventId: r.event_id, eventKind: r.event_kind, payload: JSON.parse(r.payload_json) as Record<string, unknown>, nativeSessionId: r.native_session_id }));
@@ -1406,13 +1607,13 @@ export class SqliteLedger {
     };
     return {
       lifecycle,
-      launch: l && { authorizationGrantId: l.authorization_grant_id, manifestFingerprint: l.manifest_fingerprint, executableSha256: l.executable_sha256, executionIdentity: l.execution_identity, securityTier: l.security_tier, committedAt: l.committed_at,
+      launch: l && { authorizationGrantId: l.authorization_grant_id, manifestFingerprint: l.manifest_fingerprint, executableSha256: l.executable_sha256, executionIdentity: l.execution_identity, executionProfile:l.execution_profile, consentBindingJson:l.consent_binding_json??undefined, securityTier: l.security_tier, committedAt: l.committed_at,
         promptSha256: l.prompt_sha256 ?? undefined, promptBytes: l.prompt_bytes ?? undefined, inputTransport: l.input_transport ?? undefined, codeInputsSha256: l.code_inputs_sha256 },
       promptSnapshot: sn ? { sha256: sn.prompt_sha256, bytes: sn.prompt_bytes } : undefined,
       outputEvents,
       outcome: o && {
         processOutcome: String(o.process_outcome), processLaunched: o.process_launched === 1, exitCode: (o.exit_code as number | null) ?? null,
-        treeTerminated: nb(o.tree_terminated), childTokenVerified: o.child_token_verified === 1, stdoutSha256: (o.stdout_sha256 as string | null) ?? null,
+        treeTerminated: nb(o.tree_terminated), childTokenVerified: o.child_token_verified === 1, observedExecutionIdentity:(o.observed_execution_identity as RunOutcomeInput['observedExecutionIdentity'])??null, callerTokenVerified:o.caller_token_verified===1,outputValidated:o.output_validated===null?undefined:o.output_validated===1,effectsUncertain:o.effects_uncertain===null?undefined:o.effects_uncertain===1, stdoutSha256: (o.stdout_sha256 as string | null) ?? null,
         stdoutBytes: (o.stdout_bytes as number | null) ?? null, stdoutTruncated: nb(o.stdout_truncated), stderrBytes: (o.stderr_bytes as number | null) ?? null,
         stderrTruncated: nb(o.stderr_truncated), durationMs: (o.duration_ms as number | null) ?? null, finalMessage: (o.final_message as string | null) ?? null,
         validationStatus: o.validation_status as RunOutcomeInput['validationStatus'], cancellationRacing: o.cancellation_racing === 1, recordedAt: String(o.recorded_at),

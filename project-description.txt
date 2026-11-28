@@ -1,7 +1,7 @@
 my-centcom
 PROJECT DESCRIPTION
 
-v0.3.0 - first MVP (GitHub Release published 2026-11-12)
+Published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -21,20 +21,18 @@ discovery, attachments and optional native ChatGPT MCP are future scope.
 REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
-Distribution is private source plus source-built local Windows installation and
-an unpacked secure Chrome extension. All npm packages remain private; npm
-publication and a downloadable installer archive are not configured channels.
+The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Document: project-description.txt
-Revision: 2026-11-12 (planned v0.4.0 amendment; original 2026-11-04 catalog retained)
+Revision: 2026-11-15 (SW-116 reconciliation; original 2026-11-04 catalog and later scope retained)
 Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first, plugin-based bridge between ChatGPT Web and installed CLI tools
 Initial platform: Windows with Google Chrome
 Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
-0. PLANNED V0.4.0 PRODUCT OUTCOME (2026-11-12; NOT IMPLEMENTED)
+0. V0.4.0 PRODUCT OUTCOME (IMPLEMENTED CANDIDATE; NOT PUBLISHED)
 
 my-centcom is a central command service for existing installed local software,
 not only a browser-to-coding-agent relay. ChatGPT Web is the conversational
@@ -42,6 +40,21 @@ control surface; my-centcom owns local tool discovery, permission policy,
 execution, progress and evidence. A compatible installed CLI does not need a
 new package, a repository-maintained centcom manifest or a SKILL.md.
 The source package and installed executable remain unchanged.
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
+B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
+SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
+ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
+my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
+fixtures alone do not establish those boundaries.
+Root, daemon, extension and native host versions are 0.4.0;
+contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
+Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
+acceptance is not asserted.
+
+This journey remains the acceptance contract. SW-112-R1 records actual
+my-dev-kit ACTION/graph READ, SW-114 actual Git READ, SW-115 integrated scoped
+validation. Arbitrary automatic CLI/schema inference is not claimed.
 
 First user journey:
 - User connects the existing ChatGPT account to my-centcom once using a
@@ -70,7 +83,7 @@ even if target source is unchanged; source lookup can be READ. The model must
 not be allowed to change those classifications through prompt text.
 
 The ChatGPT-native MCP account/tool/transport capability is a v0.4.0 release
-prerequisite, not an already accepted feature. If unavailable, the direct
+prerequisite, accepted for the recorded account/operations in SW-109/SW-112-R1/SW-114. For an unsupported new account or transport, the direct
 journey is BLOCKED; preserve the Chrome fallback honestly without claiming
 equivalent release acceptance. Existing NOT_ISOLATED trusted CLI limits,
 separately reviewed APPLY/COMMIT, and disabled production TEST remain.
@@ -162,7 +175,7 @@ to a project-scoped context record with provenance. The coding agent receives on
 relevant explicit material; my-centcom never claims to copy hidden model context.
 
 J06 - Native tool invocation when supported:
-The planned v0.4.0 primary journey uses a configured, authenticated ChatGPT
+The implemented v0.4.0 candidate primary journey uses a configured, authenticated ChatGPT
 MCP connection to catalog and call reviewed existing-CLI operations on an
 approved project. A stable small gateway tool list is separate from dynamic
 catalog entries; no arbitrary executable or shell command is exposed. Real
@@ -190,7 +203,7 @@ REQ-015 Optional native ChatGPT retrieval/actions gated by real-account capabili
 REQ-016 Quiet Windows operation and project-local output hygiene.
 REQ-017 Deterministic validation and packaging around nondeterministic agent code.
 
-Added planned v0.4.0 requirements (not implemented or v0.3.0 release claims):
+Added v0.4.0 requirements (bounded implemented/accepted slices; not v0.3.0 release claims):
 REQ-022 Discover and register existing compatible installed CLIs without
         installing/repackaging the target tool or requiring files added to it.
 REQ-023 Provide version-associated bounded CLI/help/documentation discovery
@@ -352,8 +365,8 @@ account-gated acceptance claims. If unsupported, they remain BLOCKED or
 NOT_VERIFIED; a browser-assisted substitute must not be called equivalent.
 
 v0.3.0 accepted one real Codex adapter and selected text return, not both
-agents, general plugin onboarding or automatic report discovery. The planned
-v0.4.0 increment instead targets existing-CLI discovery, a real ChatGPT-facing
+agents, general plugin onboarding or automatic report discovery. The implemented,
+v0.4.0 release adds bounded existing-CLI discovery, a real ChatGPT-facing
 gateway, bounded my-dev-kit retrieval and simplified command-center UI. Claude
 Code integration remains a separate later increment. This amendment does not
 waive the full-product requirements above.
@@ -362,10 +375,12 @@ waive the full-product requirements above.
 
 Historical planning state (2026-11-04): DESIGN ONLY. That planning baseline alone
 did not evidence an implementation, CLI compatibility, Chrome end-to-end test or
-real-account native MCP acceptance; newer bounded v0.3.0 evidence is summarized
+real-account native MCP acceptance; newer bounded v0.3.0/v0.4.0-candidate evidence is summarized
 at the top of this document and in docs/releases/v0.3.0.md.
 
-Open evidence:
+Historical open-evidence list from the 2026-11-04 planning baseline (retained,
+not a current instruction to repeat completed probes). Current acceptance and
+limits are in section 0, README.md and ARCHITECTURE.md:
 - Verify/create the my-centcom repository and inspect its actual worktree.
 - Verify installed Node.js, Chrome, Claude Code and Codex versions/interfaces.
 - Verify native ChatGPT MCP read and action eligibility using the current account.

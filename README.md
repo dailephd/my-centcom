@@ -2,7 +2,7 @@
 
 my-centcom is a Windows-first local bridge from an existing ChatGPT Web conversation in Chrome to installed CLI tools. v0.3.0 implements one selected Codex adapter through the shared registry and process host.
 
-## v0.3.0
+## Published baseline: v0.3.0
 
 v0.3.0 - first MVP, GitHub Release published 2026-11-12 from main commit
 `17b92b9a5175aecf993083c734b728baefeaadcb`.
@@ -25,20 +25,62 @@ discovery, attachments and optional native ChatGPT MCP are future scope.
 REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
-Distribution is private source plus source-built local Windows installation and
-an unpacked secure Chrome extension. All npm packages remain private; npm
-publication and a downloadable installer archive are not configured channels.
+The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-The repository stays private. Historical v0.1.0/v0.2.0 engineering checkpoints
-retain their original evidence. v0.3.0 is published as a private-source GitHub
-Release; this does not imply npm publication, release assets or a public repo.
-The next planned v0.4.0 increment connects ChatGPT Web directly to already
-installed, approved local CLI tools through a single my-centcom gateway. It
-adds internal tool discovery, bounded documentation and execution, my-dev-kit
-as the first real use case, and a second CLI to demonstrate generality.
-The current release does NOT yet provide this experience. Claude Code
-remains a future adapter. See ROADMAP.md for the full staged plan.
+The repository is public. v0.1.0 and v0.2.0 are retrospective source archives; v0.3.0 is the original First MVP with a separate npm Windows distribution.
+## v0.4.0
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
+B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
+SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
+ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
+my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
+fixtures alone do not establish those boundaries.
+Root, daemon, extension and native host versions are 0.4.0;
+contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
+Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
+acceptance is not asserted.
+
+The OAuth MCP gateway and existing supervised Secure MCP Tunnel connect an
+existing ChatGPT conversation to reviewed installed CLIs. Persistent internal
+registration, version-matched docs, generic finite execution, durable results,
+replay/revocation and Connected Tools/Activity/Permissions are implemented.
+Real my-dev-kit index ACTION/graph READ and a second registered Git READ have
+scoped same-conversation acceptance. No external tool package, second dashboard
+or new composition root is required.
+
+### Candidate security and evidence limits
+
+Trusted finite CLI execution requires scoped, revocable CALLER_TOKEN consent
+and reports NOT_ISOLATED. Normal Windows file/network access remains; strict
+OS filesystem isolation is not established. READ cannot authorize ACTION.
+APPLY and COMMIT need separate approval; production TEST remains disabled.
+Exit 0 is not task correctness. Uncertain effects remain UNKNOWN until
+reconciled, never blindly relaunched. CLI docs/output are untrusted data.
+
+Frontend Observer remains BLOCKED for unsupported chrome-extension URL targets.
+Separate headless MV3 Chromium acceptance passes within recorded real/emulated
+boundaries, not Observer/reference-image acceptance. The historical Lab
+output-boundary finding remains NOT READY at tool level, with its evidence-backed
+nonblocking applicability disposition retained. Real issuer-side token
+refresh/revocation was not newly physically tested in SW-115. Automated graph
+freshness remains UNKNOWN without before/after comparison; independent hashing
+established current indexed source/test contents.
+
+SW-115 operational incident: an early native CONNECT probe emitted a temporary
+Chrome-session bearer into tool output and an ignored local artifact. Saved
+artifact/helper were redacted; subsequent recorded native sessions rotated the
+same principal's stored token digest under C09 issueInstallationSession. This
+is the containment basis, not proof of erasure of the original trace, absence
+of secondary copies/misuse, or a direct old-bearer replay test. Retained traces
+remain sensitive; no credential values belong in tracked documentation. No
+OAuth/tunnel secret disclosure was established by that probe evidence.
+
+Physical reload of the user's currently loaded Chrome extension remains
+NOT_VERIFIED. The installed build matches corrected source, but writing files
+does not prove Chrome loaded them. Reload the existing extension for updated
+worker code; no new provider, tunnel or grant is implied.
 
 ## Build and noninteractive checks
 
@@ -49,36 +91,51 @@ All workspaces are private. Build before testing; use the existing project-local
 | `npm run build` | Build all workspace build scripts. |
 | `npm run typecheck` | Typecheck all workspace typecheck scripts. |
 | `npm test` | Node contracts/vertical tests with two concurrent files, then contracts-package tests; child processes retain normal CPU availability. |
-| `node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/vertical/*.test.mjs` | Same root regression cases with bounded concurrency; run the contracts workspace separately afterward. |
+| `node --test --test-concurrency=2 tests/contracts/*.test.mjs tests/contracts/*.test.js tests/vertical/*.test.mjs tests/vertical/*.test.js` | Same root regression cases with bounded concurrency; run the contracts workspace separately afterward. |
 | `npm test --workspace=packages/contracts` | Shared schema/contract tests. |
-| `npm run test:contracts` | Shared contracts plus root contract tests. |
+| `npm run test:contracts` | Shared contracts plus root `*.test.mjs` entries; not the complete canonical `.js`/vertical command. |
 | `npm run test:vertical` | Existing vertical test glob; fixture/headless evidence, not physical acceptance. |
 | `npm run test:isolation` | Separate opt-in isolation qualification; excluded from default regression. Existing failures remain. |
 
+SW-116 identified and corrected release CI inventory/trigger drift in `.github/workflows/release-ci.yml`: all 89 current test entrypoints (including JavaScript) have reviewed ownership/hashes, the fixture-tree pin is current, and v0.4.0 feature/release push triggers are included. Portable/native separation and mandatory exact-candidate native qualification remain in force. Local validation does not claim a new hosted run or release readiness.
+
 There is no documentation-check or lint script. Documentation consistency uses source/script/schema comparisons and Git whitespace checks. Default regression uses reviewed engineering fixtures; it does not authorize production TEST or model-generated source execution. Real-CLI/model opt-in suites are outside the default root test glob.
 
-Application metadata is 0.3.0 in the root, daemon and extension packages and secure
+Application metadata is 0.4.0 in the root, daemon and extension packages and secure
 MV3 manifest. The internal contracts package remains independently versioned at
 0.1.0; the M03 fixture manifest stays at its historical 0.2.0. Native host and
-backend diagnostics report 0.3.0; schema and protocol versions are independent.
+backend diagnostics report 0.4.0; schema and protocol versions are independent.
 Zod remains exactly 4.6.7; dependency resolutions are preserved in both lockfiles.
 
 ## Installation and commands
 
-The existing entry is `npm run centcom -- <command>` (`apps/daemon/dist/bootstrap/setup.js`). Installation changes require explicit user consent. Build from the source checkout; npm tarballs do not contain the runtime distribution. The default extension build is the historical fixture; setup builds the secure extension with its installation key.
+The existing entry is `npm run centcom -- <command>` (`apps/daemon/dist/bootstrap/setup.js`). Installation/project/operation changes are trusted local administration; only `--register-native-host --consent` changes the native-host registry entry. Build from the source checkout; npm tarballs do not contain the runtime distribution. The default extension build is the historical fixture; setup builds the secure extension with its installation key.
 
 | Command | Behavior |
 | --- | --- |
 | `plan` | Read-only installation plan; default with no command. |
 | `install --create-scratch-project --dev-smoke-benign --register-native-host --consent` | Consented development setup with disposable project and benign reference operation; registers one HKCU native-host value. Load the unpacked extension once as instructed. Not genuine model acceptance. |
 | `install --approved-project-root <git-repo> --operation <plugin>/<operation>` | Register an approved project/operation; registration does not prove qualification or grant every effect. |
-| `update` | Re-pin an existing installation, preserving grants without widening them. |
+| `update` | Requires the daemon stopped. Rebuild/re-pin existing installation; without new operation arguments, preserves grants. Reload the unpacked extension afterward. |
+| `register-cli --package-root <reviewed-package> --project <project-id> --principal <local-principal-id>` | Trusted local discovery of approved my-dev-kit 1.15.0; persists disabled/unqualified registration. Review, qualification, enablement and consent stay separate. Not arbitrary executable import. |
 | `status` | Redacted installation/build inventory. |
 | `selftest` | Isolated benign native-host/workflow check; not signed-in Chrome, inference or security qualification. |
 | `confirm` | Attended TTY confirmation for a pending operation requiring it. |
-| `diagnose [<run-id>|<correlation-id>|latest]` | Redacted export to the existing local diagnostics directory; not raw logs. |
+| `diagnose [<run-id>|<correlation-id>|latest] [--data-root <dir>]` | Redacted export to the existing local diagnostics directory; not raw logs. |
 | `stage-codex [--source <path>]` / `stage-ca` | Verify/stage reviewed Codex 0.167.0 tree / reviewed Node CA bundle; never a silent CLI upgrade. |
 | `stop` / `uninstall [--consent]` | Stop the daemon / revoke and remove the installation; consent controls native-host registry removal. |
+
+CLI handling returns exit 0 on completed command handling and 1 on setup/stage/
+diagnostic failure or failing selftest. Exit 0 is not a per-run approval verdict:
+`confirm` can complete with NOT_CONFIRMED or REFUSED, and `stop` can complete
+when already stopped. `plan` is the no-command default; `confirm` needs an
+attended TTY. Other install
+inputs are `--approved-project-root`, `--project-id`, repeated
+`--operation <plugin>/<operation>`, `--grant-days`, `--create-scratch-project`
+and `--dev-smoke-benign`. New operation arguments can issue grants and are not
+a preservation-only update. `selftest` uses a disposable benign fixture, not
+live model acceptance. `status` local readiness is not proof of ChatGPT delivery.
+Native `PING`/`CONNECT` are framed messages, not setup subcommands.
 
 The selected Codex implementation uses finite `exec --json --ephemeral --sandbox read-only` with prompt input on stdin and structured output, not terminal scraping or a direct vendor API substitute. Reviewed model/catalog and local MCP configuration are pinned by the existing C06 adapter; model-visible tool filtering and the CLI sandbox flag are not proof of strict OS isolation. SW-092 genuine proposal evidence used gpt-6.1-sol with explicit trusted consent. Genuine model inference is separate from the default regression suite.
 
@@ -95,19 +152,31 @@ The default daemon entry `node apps/daemon/dist/bootstrap/main.js` starts the se
 | C01/C11 | MV3 capture/worker/side panel, simplified task UI, diagnostics, approved return. |
 | C02 | Authenticated loopback and native bootstrap adapters. |
 | C03 | Project identity, scoped grants and revocable trusted consent. |
-| C04 | Verified capability registry; broad self-service onboarding deferred. |
+| C04 | Verified registry/persistent reviewed finite CLI registrations; arbitrary self-service onboarding deferred. |
 | C05 | Durable coordination, workflow and reviewed coding effects. |
-| C06 | Pinned Codex adapter/shared bounded host; strict isolation unqualified, TEST disabled. |
+| C06 | Codex plus generic finite-command driver/shared Windows host; strict isolation unqualified, TEST disabled. |
 | C07 | Run-scoped bounded project read/view, proposal validation and independent Git evidence. |
 | C08 | Immutable selected final text; general report discovery/multi-artifact shipment deferred. |
-| C09 | SQLite schema 13, durable history, protected captures and audit/telemetry. |
-| C10 | ChatGPT-facing remote gateway NOT implemented in v0.3.0; bounded real-account MCP access is required for planned v0.4.0 and remains eligibility-gated. Codex-local stdio MCP is a separate implemented adapter. |
+| C09 | SQLite schema 19, persistent registrations, durable history, protected captures and immutable audit/telemetry. |
+| C10 | OAuth remote gateway implemented/accepted in v0.4.0 candidate; dedicated listener/supervised tunnel, distinct remote principal. Codex-local stdio MCP remains separate. New accounts/operations need eligibility and exact grants. |
 
-The planned v0.4.0 changes include existing-CLI onboarding and a real
-ChatGPT-facing MCP connection, which are NOT implemented in v0.3.0.
-Claude Code, general report discovery, attachments and additional adapters
-remain later increments. Original REQ-001–017 and added REQ-018–026 remain
-the target requirements; minimum implemented slices do not pass every
-full milestone. C01–C11, K01–K12 and M00–M16 are retained. The detailed connection and requirement evidence matrix is in the private local SW-098 report.
+Original REQ-001 through REQ-017 and added REQ-018 through REQ-026 remain governed by project-description.txt.
+Bounded REQ-022-026 slices are implemented. Claude Code, arbitrary automatic
+onboarding, general report discovery, attachments and full artifact shipment
+remain DEFERRED. REQ-001-026/C01-C11/K01-K12/M00-M16 retain eventual obligations.
+Architecture maps current source and evidence; detailed private acceptance is
+retained in SW-115.
+
+### Remote MCP contract
+
+Fixed V1 tools: catalog, read_documentation, check_read_access, run_read,
+run_action, get_run, read_result, cancel_run. Registrations change catalog DATA,
+not this list. Every input requires schemaVersion: 1; unknown tool-argument
+fields refuse. Exact fields/bounds/refusals and capability limits are in
+ARCHITECTURE.md and packages/contracts/src/gateway.ts. OAuth scopes do not
+replace local project/tool/effect/disclosure grants or trusted consent.
+check_read_access only observes READ readiness/deadline: no consent, lease,
+reservation or execution. my-dev-kit index-status (dry-run) and index-refresh
+are conservatively ACTION; search/lookup/slice/source are READ.
 
 Authoritative reading order: [START_HERE.md](START_HERE.md). Product/architecture/delivery authority remains [project-description.txt](project-description.txt), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [manifest.txt](manifest.txt), [milestones.txt](milestones.txt), and the decomposition workflow. Coding agents also read AGENTS.md/agents.txt and CLAUDE.md/claude.txt. Release notes: [v0.3.0](docs/releases/v0.3.0.md) and the historical [v0.2.0](docs/releases/v0.2.0.md). Reports, caches and runtime evidence remain private, project-local and excluded from Git.
