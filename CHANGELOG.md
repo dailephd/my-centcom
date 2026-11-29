@@ -11,6 +11,12 @@ The existing eight-tool gateway, COMMAND/AGENT V1 records and component
 ownership are preserved. No service code, credentials or remote endpoint
 is claimed as implemented; v0.4.0 was published on 2026-11-28. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
 
+Planning note (2026-11-29; **NOT a release or implementation entry**):
+User allocates v0.4.1 to Chrome + Firefox desktop compatibility, shared
+browser core, independent native enrollment and signed Firefox distribution
+(REQ-037–044; ADR-016–018; FX-101–106). v0.5.0 SERVICE follows; its contracts
+are preserved. No browser support, source change or release is claimed.
+
 ## [0.4.0] - 2026-11-28
 
 ChatGPT-connected local command center with qualified Windows npm distribution.

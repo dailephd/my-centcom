@@ -14,7 +14,7 @@ This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Current status reviewed:** 2026-11-29 (v0.4.0 published on 2026-11-28; v0.5.0 SERVICE planning reconciled with the released baseline; implementation not started). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
+- **Current status reviewed:** 2026-11-29 (v0.4.0 published on 2026-11-28; v0.4.1 cross-browser compatibility planned before v0.5.0 SERVICE; implementation not started). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); at that historical checkpoint no tag, npm publication, public distribution, or GitHub Release had occurred; retrospective publication followed on 2026-11-28. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
@@ -36,7 +36,7 @@ secure unpacked Chrome extension remain the distribution channels;
 development workspaces remain private. The scoped public npm distribution is separate.
 
 **Current release line: v0.4.0 — ChatGPT-connected local command center.**
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -316,9 +316,61 @@ These batches follow **capability-specific dependencies**, not a command to fini
 Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
 
 
+### Planned v0.4.1 — Chrome + Firefox compatibility (2026-11-29)
+
+**PLANNED / NOT IMPLEMENTED.** Next compatibility release after published
+v0.4.0 and before v0.5.0 SERVICE. First real outcome: in an existing signed-in
+Firefox ChatGPT conversation on Windows, select/paste task, review in
+familiar sidebar, run approved installed Codex operation, observe activity,
+review immutable result and explicitly insert unsent draft in original
+composer. Chrome remains supported concurrently with same daemon and
+existing native MCP gateway. Preserve all v0.5.0 requirements/contracts.
+
+Frozen design: ADR-016–018, REQ-037–044, C01/C02/C03/C09/C11, existing
+K01/K02/K03/K12 and unchanged C04–C10 semantics. Exact minimum Firefox
+version, add-on ID, runtime Origin and lifecycle capability are FX-101
+outputs, not invented facts. No proposal approval gate for ordinary
+implementation; return genuine architecture conflicts to Planner.
+
+| Batch | Implementation and acceptance |
+| --- | --- |
+| B1 / FX-101 | Actual Windows release/installed identity and Chrome baseline; real Firefox APIs, sender/Origin/documentId, native args/launcher, stable ID/profile UUID, signing and job lifetime probes. Pin supported version/toolchain and add-on ID. F01: positive/negative benign feasibility, no production install/live model; unsupported conditions BLOCKED. |
+| B2 / FX-102 | C01/C11 typed browser port, two manifests/build targets, background/sidebar adapters, shared capture/paste/review/insert/diagnostics. F02/F03: both browsers' real document/race/gesture/sender/error fixture tests, Chrome unchanged; no local CLI execution in browser fixture. |
+| B3 / FX-103 | C02/C03/C09/setup: Firefox host config, attended exact UUID enrollment, separate native manifest/registry, protected secret, exact origin/bearer, one daemon, silent independent start, targeted install/update/revoke/repair. F04/F05: Windows auth/registry/concurrency/lifecycle, preserve Chrome grants/state, zero unexpected GUI. |
+| B4 / FX-104 | Integrate shared UI + daemon + approved benign fixture in real Chrome/Firefox, package parity and regression. F02–F06: equivalent task/permissions/activity/results, denial/revocation, recovery and no automatic mutation replay. Pin XPI candidate and privacy/signing requirements. |
+| B5 / FX-105 | Attended signed-in Firefox and Chrome ChatGPT/Codex journeys; capture/paste, approved run, immutable result, unsent insertion/readback, close/reload/restart, one daemon; separate direct my-dev-kit/Git MCP regression. F06/F07: physical acceptance; no unauthorized source mutation, APPLY/COMMIT or publication. |
+| B6 / FX-106 | Separate Step 4 documentation, Step 5 security/readiness, Step 6 packaging/signing, Step 7 individually authorized publication. F08: exact-source hosted portable CI, Windows-native and signed Firefox persistent install/restart evidence; scoped npm/GitHub release. |
+
+Acceptance gates:
+- F01: real pinned Firefox API/native arguments/Origin/sender/job-lifetime
+  feasibility; explicit BLOCKED when unsupported.
+- F02: one core, two manifests, equivalent UX, no expanded permissions,
+  default Chrome install unchanged.
+- F03: wrong sender/frame/tab/window/origin, expired capture, navigation
+  race, nonempty draft, bad readback and unsupported editor refuse safely;
+  never send a ChatGPT message automatically.
+- F04: independent principal/config MAC/DPAPI secrets; wrong browser/
+  profile/manifest/add-on ID/origin, expired/revoked token denied; no
+  credential disclosure or cross-browser grant reuse.
+- F05: one daemon; Firefox host exit does not kill it; silent independent
+  startup/reconnect/concurrency; browser uninstall preserves the other;
+  zero unexpected visible windows.
+- F06: durable run/approval/result identity, no duplicate mutations,
+  equivalent diagnostics, existing CLI/MCP and disabled TEST regressions.
+- F07: actual Windows Chrome and Firefox, existing ChatGPT conversations,
+  reviewed Codex, approved unsent exact return; actual loaded builds,
+  eviction/reload/restart evidence; account/permission failures BLOCKED.
+- F08: qualified npm package and Mozilla-signed Firefox XPI, persistent
+  ordinary Firefox install/restart, privacy declaration, artifact provenance
+  and authorized publication; no whole-product acceptance inferred.
+
+v0.5.0 follows released v0.4.1; before SP-101 reconcile actual installed
+runtime/schema. Historical version mappings remain nonbinding. This
+planning does not authorize implementation, signing or publication.
+
 ### Planned v0.5.0 — reusable SERVICE plugin support (2026-11-28 architecture allocation)
 
-**PLANNED / NOT IMPLEMENTED.** With v0.4.0 published on 2026-11-28,
+**PLANNED / NOT IMPLEMENTED.** After the v0.4.1 compatibility release,
 v0.5.0 adds a reviewed
 `service` plugin kind alongside executable `command`/`agent`.
 This is an evidence-driven functional increment, NOT the historical
@@ -374,7 +426,7 @@ missing audit before network, duplicate uncertain POST, service result
 after revocation, stale contract/credential, incomplete result page
 called complete, or old command/agent regression. Return correction
 to the Global Planner instead of adding a competing subsystem.
-v0.4.0 publication is complete; before SP-101 verify the actual local checkout,
+v0.4.0 publication is complete; v0.4.1 release must precede SP-101. Verify the actual local checkout,
 installed-runtime identity and ledger schema. Current MCP catalog connectivity
 is unresolved (HTTP 429 probe); do not infer a product defect or acceptance.
 
