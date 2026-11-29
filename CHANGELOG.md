@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Distribution follows the private source-built application policy; npm publication is not a configured channel.
+All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
 
 
 Planning note (2026-11-28; **NOT a release or implementation entry**):
@@ -9,14 +9,11 @@ plugin support (REQ-027–REQ-036; ADR-013–ADR-015; K13/K14) with
 iworkhere.space aggregate observability as its first integration.
 The existing eight-tool gateway, COMMAND/AGENT V1 records and component
 ownership are preserved. No service code, credentials or remote endpoint
-is claimed as implemented; v0.4.0 release readiness and publication
-remain separate. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
+is claimed as implemented; v0.4.0 was published on 2026-11-28. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
 
-## [Unreleased] - v0.4.0 implementation candidate
+## [0.4.0] - 2026-11-28
 
-B1-B5 complete through SW-115 at ade3604; Step 4 reconciliation SW-116.
-v0.3.0 remains published. This is not a v0.4.0 release note or version bump;
-package/host metadata stays 0.3.0 pending separately authorized Step 6.
+ChatGPT-connected local command center with qualified Windows npm distribution.
 
 - OAuth dedicated remote MCP gateway/existing supervised tunnel, separate from
   Chrome credentials and Codex-local stdio MCP.
@@ -31,8 +28,10 @@ package/host metadata stays 0.3.0 pending separately authorized Step 6.
 README.md/ARCHITECTURE.md preserve NOT_ISOLATED, disabled TEST, separate
 APPLY/COMMIT, Observer/MV3/Lab dispositions, issuer/graph/reload verification
 limits and SW-115 bearer disclosure/redaction/rotation containment limits.
-No whole-product or release-readiness claim. Published entries below remain
+Full-product acceptance remains outside this release scope. Published entries below remain
 verbatim historical records.
+
+The repository is now public. v0.1.0 and v0.2.0 were retrospectively published as historical source archives. v0.3.0 retains its original GitHub Release and has a separately packaged npm Windows application. Distribution statements below describe their original state.
 
 ## [0.3.0] - 2026-11-12 (First MVP; GitHub Release published)
 

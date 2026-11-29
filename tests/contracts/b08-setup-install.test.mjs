@@ -54,7 +54,7 @@ describe('SW-062 setup: install, registration consent, update, uninstall', () =>
     assert.deepEqual(m.host_permissions, ['http://127.0.0.1/*']);
     // SW-065 build identity: the build script's stamp and the daemon's source id are two implementations of ONE algorithm; they must agree, or `status`
     // would call a fresh build stale (or, worse, a stale build current). Chrome shows version_name in chrome://extensions.
-    assert.match(m.version_name, /^0\.3\.0 build [a-f0-9]{12}$/);
+    assert.match(m.version_name, /^0\.4\.0 build [a-f0-9]{12}$/);
     assert.equal(builtExtensionId(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8')), extensionSourceId(ROOT));
     assert.equal(builtExtensionId(JSON.stringify({ version: '0.3.0' })), undefined, 'a pre-SW-065 (unstamped) build is never taken for current');
     const hm = JSON.parse(fs.readFileSync(p.hostManifest, 'utf8'));

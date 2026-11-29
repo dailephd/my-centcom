@@ -21,9 +21,7 @@ discovery, attachments and optional native ChatGPT MCP are future scope.
 REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
-Distribution is private source plus source-built local Windows installation and
-an unpacked secure Chrome extension. All npm packages remain private; npm
-publication and a downloadable installer archive are not configured channels.
+The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Historical minimum-slice snapshot (SW-098/SW-098-R1; published v0.3.0 scope retained):
@@ -75,13 +73,15 @@ v0.4.0 milestone allocation (original 2026-11-12 goals retained; implemented min
   6 release prep, 7 separately authorized publication, 8 next version.
 - This allocation is implemented/accepted only in bounded B1-B5 slices; the full-product catalog below retains future obligations.
 
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -128,7 +128,7 @@ Observed status: PLANNED, NOT_IMPLEMENTED.
 No change to v0.3.0 published scope or v0.4.0 accepted candidate.
 
 Document: milestones.txt
-Revision: 2026-11-15 (SW-116 reconciliation; original catalog/amendment retained)
+Revision: 2026-11-29 (v0.5.0 SERVICE planning and v0.4.0 publication reconciled; prior evidence retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->

@@ -20,25 +20,25 @@ discovery, attachments and optional native ChatGPT MCP are future scope.
 REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 minimum implemented slices do not establish every eventual requirement or gate.
 
-Distribution is private source plus source-built local Windows installation and
-an unpacked secure Chrome extension. All npm packages remain private; npm
-publication and a downloadable installer archive are not configured channels.
+The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-Repository: my-centcom; private origin https://github.com/dailephd/my-centcom.git.
+Repository: my-centcom; public origin https://github.com/dailephd/my-centcom.git.
 M00-M04 retain accepted planning/fixture scopes; v0.2.0 integration is historical.
 Release operations require a separate Global Planner authorization under Step 7;
 this document does not authorize push, PR, merge, tag or publication.
 
-## Current candidate status (SW-116)
+## Current release scope
 
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -69,9 +69,10 @@ milestones.txt scoped M06/M12–M16 and manifest.txt future path owners.
 The iworkhere reporting subapplication 0.1.1 is a SEPARATE proposed
 increment; its existing /mcp/Stytch, hosted dashboard, Neon and public
 website roadmap remain intact. Planning has not provisioned/deployed
-anything, and v0.4.0 remains unreleased in verified remote history.
+anything. v0.4.0 publication was completed on 2026-11-28; local installed
+runtime and schema verification remain required.
 Do not begin SP-101 implementation until v0.4.0 release lifecycle
-is independently completed and the actual Windows HEAD/installed
+is confirmed complete and the actual Windows HEAD/installed
 application/SQLite schema are checked; no coder may redefine these
 frozen contracts. No publication/merge is authorized by this plan.
 
@@ -80,7 +81,7 @@ frozen contracts. No publication/merge is authorized by this plan.
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-026 (original requirements plus SW-097/v0.4.0 additions; the prior REQ-021 endpoint is retained within this expanded catalog).
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-036 (REQ-027–REQ-036 are planned SERVICE requirements; existing REQ-001–REQ-026 remain in force).
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.
@@ -92,7 +93,7 @@ If the contents conflict, identify the precise documents, requirement/section, a
 
 ## The product to build
 
-my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; the implemented, unreleased v0.4.0 candidate adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
+my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; the implemented, v0.4.0 release adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
 
 Key experiences:
 
@@ -137,15 +138,9 @@ Coding agents own narrow, approved inspection, implementation, tests and evidenc
 
 Never claim PASS from unsupported evidence. Keep outputs within the verified project directory. Do not start surprise GUI/terminal windows during unattended execution; report actual observed window count. Do not push, merge, tag, publish, install new software, change account settings or create a repository without specific authorization.
 
-## Current next action
+## v0.4.0 release contract
 
-v0.3.0 was published as the first functional MVP on 2026-11-12.
-The v0.4.0 Step 3 implementation is complete through SW-115, including
-read-only native snapshot-timeout recovery and its no-mutation-retry guard.
-SW-116 reconciles documentation/completeness against that code. Next is the
-separately assigned Step 5 readiness/security audit only after Step 4 passes;
-Step 6 aligns versions. No publication or installed-runtime change is authorized
-by documentation reconciliation. Preserve the historical M00/planning record.
+See [v0.4.0 Windows installation and release scope](docs/releases/v0.4.0.md).
 
 ### Historical v0.4.0 planning handoff (completed through SW-115)
 

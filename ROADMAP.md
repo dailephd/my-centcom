@@ -14,9 +14,9 @@ This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Current status reviewed:** 2026-11-15 (SW-116: v0.3.0 published; v0.4.0 implementation candidate complete through SW-115; documentation/completeness separate from readiness). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
+- **Current status reviewed:** 2026-11-29 (v0.4.0 published on 2026-11-28; v0.5.0 SERVICE planning reconciled with the released baseline; implementation not started). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); at that historical checkpoint no tag, npm publication, public distribution, or GitHub Release had occurred; retrospective publication followed on 2026-11-28. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -31,18 +31,20 @@ Historical milestone tables below are not a record of shipped releases. v0.3.0 p
 published 2026-11-12 against main commit
 `17b92b9a5175aecf993083c734b728baefeaadcb`). It is not awaiting
 Step 7. Its accepted functionality and limitations are in
-`docs/releases/v0.3.0.md`. Private source-built Windows installation and
+`docs/releases/v0.3.0.md`. The original source-built Windows installation and
 secure unpacked Chrome extension remain the distribution channels;
-all npm workspaces remain private and unpublished.
+development workspaces remain private. The scoped public npm distribution is separate.
 
-**Implemented candidate: v0.4.0 — ChatGPT-connected local command center (unreleased).**
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+**Current release line: v0.4.0 — ChatGPT-connected local command center.**
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -223,7 +225,7 @@ Step 4 closure accepts those minimum slices; full-system gates remain separate.
 | M01 | Real Chrome, CLI, account and Windows probes | M00 | Feasibility evidence | PASS (SW-003) |
 | M02 | Architecture, ownership and connection contracts | M00/M01 | G1 | PASS (SW-005) |
 | M03 | Minimal runnable Chrome-to-fake-driver skeleton | M02 | G2 | PASS (SW-006) |
-| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; merged to private main via PR #1 (55520f5a); not tagged or released |
+| M04 | Critical positive and negative connection tests | M03 | G3 | PASS on feature/v0.2.0 (SW-007, corrected by SW-008, gaps closed by SW-010); G3 accepted by Global Planner for the bounded fixture scope; merged to private main via PR #1 (55520f5a); later published retrospectively |
 | M05 | Durable service, permissions, run lifecycle | M04 | G4/G5 | NOT_STARTED |
 | M06 | Installable custom CLI command plugin | M05 | G4/G5 | NOT_STARTED |
 | M07 | Bounded local project search, Git and context | M05 | G4/G5 | NOT_STARTED |
@@ -303,7 +305,7 @@ These batches follow **capability-specific dependencies**, not a command to fini
 
 ### Subsequent functional increments — evidence-driven, not fixed component releases
 
-- **v0.4.0 implemented candidate, not published:** direct ChatGPT Web -> my-centcom -> reviewed CLI -> ChatGPT evidence, bounded registry and my-dev-kit/Git acceptance complete through SW-115. Separate Step 4 reconciliation, Step 5 readiness and Step 6 alignment precede authorized publication; full M12 breadth remains account-gated.
+- **v0.4.0 ChatGPT-connected local command center:** direct ChatGPT Web -> my-centcom -> reviewed CLI -> ChatGPT evidence, bounded registry and my-dev-kit/Git acceptance complete through SW-115. Full M12 breadth remains account-gated.
 - **Later second coding agent:** add verified Claude Code CLI as an adapter through C04/C06 and the existing durable Chrome workflow; do not fork the command center.
 - **Further evidence workflows:** more report discovery, broader project search, artifact shipment and planning-context handoff, when separately scoped.
 - **Trusted CLI extensibility:** register, verify, enable and invoke new installed command tools without modifying core owners.
@@ -316,15 +318,15 @@ Do not assign later versions merely to fill a schedule. Each functional release 
 
 ### Planned v0.5.0 — reusable SERVICE plugin support (2026-11-28 architecture allocation)
 
-**PLANNED / NOT IMPLEMENTED.** After separate v0.4.0 readiness,
-release preparation and authorized publication, v0.5.0 adds a reviewed
+**PLANNED / NOT IMPLEMENTED.** With v0.4.0 published on 2026-11-28,
+v0.5.0 adds a reviewed
 `service` plugin kind alongside executable `command`/`agent`.
 This is an evidence-driven functional increment, NOT the historical
 superseded v0.5.0 Codex+Claude component allocation. Preserve M09
 (Claude Code) as its own later driver obligation; do not treat the new
 service work as satisfying it. No second MCP gateway/tunnel/IdP,
 plugin framework, durable coordinator, SQLite ledger, model-facing
-tool, user dashboard, or npm distribution.
+tool, user dashboard, or separate npm distribution.
 
 **First real user outcome:** in the user's existing ChatGPT conversation,
 ask for iworkhere.space observability for the last seven days.
@@ -372,8 +374,9 @@ missing audit before network, duplicate uncertain POST, service result
 after revocation, stale contract/credential, incomplete result page
 called complete, or old command/agent regression. Return correction
 to the Global Planner instead of adding a competing subsystem.
-No implementation of v0.5.0 before the actual v0.4.0 release gate
-and local installed-runtime identity are reconciled.
+v0.4.0 publication is complete; before SP-101 verify the actual local checkout,
+installed-runtime identity and ledger schema. Current MCP catalog connectivity
+is unresolved (HTTP 429 probe); do not infer a product defect or acceptance.
 
 ### Unchanged component ownership and revised milestone allocation
 
@@ -469,7 +472,7 @@ decision. M12 must not be treated as a replacement for the primary Chrome-assist
 - **Acceptance gate:** Gate G2 (`WALKING_SKELETON_RUNNABLE`) and Gate G3 (`CRITICAL_CONNECTIONS_VERIFIED`).
 - **Expected verification evidence:** Automated test suite exercising K01, K02, K03, K05, K07, K08 with fake driver; error responses for invalid tokens and malformed payloads; verified end-to-end event flow.
 - **Relationship to previous and next versions:** Succeeds v0.1.0; proves architectural wiring before v0.3.0 replaces stubs with durable storage and plugin runtime.
-- **Acceptance status:** G2 PASS and G3 accepted PASS (bounded fixture scope). Pre-correction baseline at `feature/v0.2.0` `77dab0c`: 106 unique passing tests (83 node-runner tests, which include the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips. Corrected candidate (SW-013, `6e8a39b` and `cf97d96`): 123 unique passing tests (100 node-runner, including the 22 vertical tests, plus 23 contracts-package), 0 failures, 0 skips; build and typecheck exit 0; `npm audit` 0 vulnerabilities when observed. Stage 5: the first audit (SW-012) returned NEEDS_CORRECTION; the rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP for candidate `7d1d5c4`. Release preparation (SW-016): `CHANGELOG.md`, `docs/releases/v0.2.0.md`. Internal implementation candidate; not published or released.
+- **Acceptance status:** G2 PASS and G3 accepted PASS (bounded fixture scope). Pre-correction baseline at `feature/v0.2.0` `77dab0c`: 106 unique passing tests (83 node-runner tests, which include the 22 headless-Chromium vertical tests, plus 23 contracts-package tests), 0 failures, 0 skips. Corrected candidate (SW-013, `6e8a39b` and `cf97d96`): 123 unique passing tests (100 node-runner, including the 22 vertical tests, plus 23 contracts-package), 0 failures, 0 skips; build and typecheck exit 0; `npm audit` 0 vulnerabilities when observed. Stage 5: the first audit (SW-012) returned NEEDS_CORRECTION; the rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP for candidate `7d1d5c4`. Release preparation (SW-016): `CHANGELOG.md`, `docs/releases/v0.2.0.md`. Originally an internal implementation checkpoint, later published retrospectively.
 
 ---
 

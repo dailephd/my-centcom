@@ -20,20 +20,20 @@
 > REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
 > minimum implemented slices do not establish every eventual requirement or gate.
 >
-> Distribution is private source plus source-built local Windows installation and
-> an unpacked secure Chrome extension. All npm packages remain private; npm
-> publication and a downloadable installer archive are not configured channels.
+> The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
 > See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
-## Current minimum implementation map - SW-116 (v0.4.0 candidate)
+## Current minimum implementation map — v0.4.0 release (SW-116 evidence retained)
 
-v0.4.0 is an IMPLEMENTED, TESTED candidate, not a published release.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
+v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries. v0.3.0 remains published.
-Root/daemon/extension/host versions stay 0.3.0 until separate Step 6 alignment;
+fixtures alone do not establish those boundaries.
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -72,7 +72,7 @@ of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
 - **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) but not tagged or released; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) and later published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
 - **Authority:** `project-description.txt`, `milestones.txt`, and
@@ -239,7 +239,7 @@ Published v0.3.0 source and evidence supersede those initial unknowns only for
 the specific capabilities actually verified; Claude and native ChatGPT MCP
 remain independently unqualified.
 
-## v0.4.0 implemented candidate — bounded extension (not published)
+## v0.4.0 released implementation — bounded extension
 
 **Decision:** my-centcom is a command center for existing installed local
 programs. ChatGPT Web is the conversation/controller, while my-centcom is
@@ -669,7 +669,7 @@ common read-only registry/catalog projection. Migration may add SERVICE rows
 but must never transform old CLI records. All unknown security-bearing fields
 and unsupported transport/auth profiles are rejected.
 
-Initial reviewed SERVICE registration: kind=service;
+Planned initial reviewed SERVICE registration: kind=service;
 `toolId=plugin.iworkhere-reporting`; projectId resolved from the ACTUAL approved
 C03 project registry (do not invent one); internal registration version 1.0.0;
 `origin=https://iworkhere-reporting.vercel.app`; method POST; path
