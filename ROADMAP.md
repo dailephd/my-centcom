@@ -14,9 +14,9 @@ This document is the ordered implementation roadmap for **my-centcom**, the
 local-first bridge between the user's existing ChatGPT Web conversation in
 Chrome and installed CLI programs, including Claude Code and Codex.
 
-- **Current status reviewed:** 2026-11-15 (SW-116: v0.3.0 published; v0.4.0 implementation candidate complete through SW-115; documentation/completeness separate from readiness). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
+- **Current status reviewed:** 2026-11-29 (v0.4.0 published on 2026-11-28; v0.5.0 SERVICE planning reconciled with the released baseline; implementation not started). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); no tag, npm publication, public distribution, or GitHub Release has occurred. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
+- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); at that historical checkpoint no tag, npm publication, public distribution, or GitHub Release had occurred; retrospective publication followed on 2026-11-28. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
 - **Source of product requirements:** `project-description.txt`.
 - **Source of detailed architecture:** `ARCHITECTURE.md`.
 - **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
@@ -36,13 +36,15 @@ secure unpacked Chrome extension remain the distribution channels;
 development workspaces remain private. The scoped public npm distribution is separate.
 
 **Current release line: v0.4.0 — ChatGPT-connected local command center.**
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
 fixtures alone do not establish those boundaries.
-Root, daemon, extension and native host versions are 0.4.0;
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -312,6 +314,69 @@ These batches follow **capability-specific dependencies**, not a command to fini
 - **Later stabilization (version unassigned):** complete the declared supported product's security, compatibility, installation and acceptance scope before considering a v1.0.0 release. Intermediate functional releases remain in v0.x.x.
 
 Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
+
+
+### Planned v0.5.0 — reusable SERVICE plugin support (2026-11-28 architecture allocation)
+
+**PLANNED / NOT IMPLEMENTED.** With v0.4.0 published on 2026-11-28,
+v0.5.0 adds a reviewed
+`service` plugin kind alongside executable `command`/`agent`.
+This is an evidence-driven functional increment, NOT the historical
+superseded v0.5.0 Codex+Claude component allocation. Preserve M09
+(Claude Code) as its own later driver obligation; do not treat the new
+service work as satisfying it. No second MCP gateway/tunnel/IdP,
+plugin framework, durable coordinator, SQLite ledger, model-facing
+tool, user dashboard, or separate npm distribution.
+
+**First real user outcome:** in the user's existing ChatGPT conversation,
+ask for iworkhere.space observability for the last seven days.
+The existing OAuth C10 catalog/docs and `run_action`, current scoped
+`external_network` consent and local ACTION approval, C05/C09 durable
+intent, generic C06 finite HTTPS driver and C08 validated full-result
+pagination return the aggregate report to the same conversation. The
+existing hosted iworkhere reporting service/Neon reader executes all
+business logic. Site telemetry/dashboard continue with the PC off,
+while ChatGPT access via my-centcom requires the local daemon/tunnel.
+
+**Frozen architecture:** ADR-013..015, REQ-027..036, K13/K14,
+`ServicePluginRegistrationV1` (separate from existing executable V1),
+`ServiceNetworkGrantV1`, `AuthorizedServiceInvocationV1`, truthful
+network outcomes, proposed additive C09 schema 20 only after verifying
+installed schema 19, reviewed HTTPS egress and a pinned iworkhere
+`ReportingResponse` schema/semantic manifest. See ARCHITECTURE.md
+'Planned v0.5.0' and manifest.txt path ownership. Fixed model input
+`range` in [24h,7d,30d,90d,180d,1y,all]; no generic URL/SQL.
+The existing eight C10 tools and `check_read_access` CLI meaning stay
+unchanged. SERVICE calls are ACTION even for read-only hosted queries.
+
+**Implementation batches (separately scoped tasks and acceptance):**
+
+| Batch | Owner and required work | Acceptance before next batch |
+| --- | --- | --- |
+| B1 / SP-101 | my-centcom C04/C09/shared: strict service contracts, reviewed/disabled registration, single common catalog and compatible migration; no network | A01: old V1 CLI records unchanged; two strict service fixtures; rollback/startup and disabled admission proven |
+| B2 / SP-102 | my-centcom C03/C05/C06/C08/C09/C10/C11: generic bounded HTTPS, exact grants and ACTION approval, DPAPI slot, service run/response outcomes and UI; fixture-only | A02-A06/A09: two unrelated service registrations share driver; adversarial egress, credential, dedup/restart, result/revocation, all CLI/Codex regressions pass |
+| B3 / SP-103 | Separate iworkhere.space reporting project: existing observe() behind authenticated `POST /api/centcom/report`; export reviewed DTO manifest/test vectors, no database reimplementation | A07: all seven ranges, strict DTO, credential denial before query, legacy /mcp/site/dashboard unchanged; preview tested, no automatic production deploy |
+| B4 / SP-104 | Both projects: explicitly authorized hosted deployment and key verifier, trusted local DPAPI provisioning, real registration/qualification and seven live ranges | A03-A07: exact endpoint/contract/credential identities, bounded verified results, no secret leaks, deterministic fixture parity and truthful moving-window differences |
+| B5 / SP-105 | Existing ChatGPT Chat: catalog/docs, real ACTION+local confirmation, `get_run`, all `read_result` pages; outage/cancel/revocation and existing CLI acceptance | A08-A10: real same-chat report, no second iworkhere login, no duplicate effects, old MCP fallback, site independence while daemon offline |
+| B6 / SP-106 | Separate Step 4 documentation, Step 5 full security/readiness, Step 6 preparation and individually authorized Step 7 publication per repo | Full A01-A10 with exact source/installed/hosted evidence, migration rollback and historic limitations intact. No automatic connector retirement |
+
+**Companion release allocation:** iworkhere public website is currently
+v0.4.4; private `reporting/package.json` is 0.1.0. Proposed reporting
+subapplication compatibility increment 0.1.1 is separate from the site's
+planned v0.5.0 Developer & Text Utility Suite and v0.6.0 program;
+check that project's actual metadata and release authority before
+bumping it. Existing `/mcp`/Stytch stays until independent user
+authorization to retire it AFTER a qualified replacement. No secret
+provisioning or live deployment follows from this roadmap.
+
+**First failed gates:** false process receipt, unsafe/dynamic egress,
+missing audit before network, duplicate uncertain POST, service result
+after revocation, stale contract/credential, incomplete result page
+called complete, or old command/agent regression. Return correction
+to the Global Planner instead of adding a competing subsystem.
+v0.4.0 publication is complete; before SP-101 verify the actual local checkout,
+installed-runtime identity and ledger schema. Current MCP catalog connectivity
+is unresolved (HTTP 429 probe); do not infer a product defect or acceptance.
 
 ### Unchanged component ownership and revised milestone allocation
 

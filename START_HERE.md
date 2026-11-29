@@ -30,13 +30,15 @@ this document does not authorize push, PR, merge, tag or publication.
 
 ## Current release scope
 
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
 fixtures alone do not establish those boundaries.
-Root, daemon, extension and native host versions are 0.4.0;
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -47,12 +49,39 @@ current commands and security/incident/platform limits; ARCHITECTURE.md maps
 owners, contracts and evidence. Do not repeat completed feasibility probes
 from the historical planning record below.
 
+
+## Future functional increment — v0.5.0 SERVICE plugins (planning only)
+
+Global Planner architecture allocation, 2026-11-28: add a third
+versioned SERVICE plugin kind after separate v0.4.0 release completion.
+First integration is hosted iworkhere.space aggregate observability via a
+reviewed authenticated HTTPS endpoint, reached through the EXISTING
+OAuth/Secure MCP Tunnel and the same eight ChatGPT-facing tools.
+This increment does not add another gateway, service framework, local
+database, tunnel, dashboard or identity provider. C03–C11 retain owners;
+REQ-027–REQ-036, ADR-013–ADR-015 and K13/K14 are additive planned
+contracts. The old COMMAND/AGENT V1 records remain valid.
+
+Architectural authority: project-description.txt requirements,
+ARCHITECTURE.md 'Planned v0.5.0' typed service security/outcome contracts,
+ROADMAP.md v0.5.0 B1–B6 with acceptance,
+milestones.txt scoped M06/M12–M16 and manifest.txt future path owners.
+The iworkhere reporting subapplication 0.1.1 is a SEPARATE proposed
+increment; its existing /mcp/Stytch, hosted dashboard, Neon and public
+website roadmap remain intact. Planning has not provisioned/deployed
+anything. v0.4.0 publication was completed on 2026-11-28; local installed
+runtime and schema verification remain required.
+Do not begin SP-101 implementation until v0.4.0 release lifecycle
+is confirmed complete and the actual Windows HEAD/installed
+application/SQLite schema are checked; no coder may redefine these
+frozen contracts. No publication/merge is authorized by this plan.
+
 ## Start-up reading order and authority
 
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-026 (original requirements plus SW-097/v0.4.0 additions; the prior REQ-021 endpoint is retained within this expanded catalog).
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-036 (REQ-027–REQ-036 are planned SERVICE requirements; existing REQ-001–REQ-026 remain in force).
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.

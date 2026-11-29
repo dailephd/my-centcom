@@ -31,13 +31,15 @@ See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 The repository is public. v0.1.0 and v0.2.0 are retrospective source archives; v0.3.0 is the original First MVP with a separate npm Windows distribution.
 ## v0.4.0
 
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
 fixtures alone do not establish those boundaries.
-Root, daemon, extension and native host versions are 0.4.0;
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -82,6 +84,43 @@ NOT_VERIFIED. The installed build matches corrected source, but writing files
 does not prove Chrome loaded them. Reload the existing extension for updated
 worker code; no new provider, tunnel or grant is implied.
 
+
+## Planned next functional increment: v0.5.0 SERVICE plugins
+
+**PLANNED — NOT IMPLEMENTED OR PUBLISHED.** The Global Planner assigned
+v0.5.0 to reusable reviewed HTTPS service integrations after separate
+v0.4.0 release completion. The existing COMMAND/AGENT plugin types,
+Codex/Chrome workflow, my-dev-kit READ/ACTION, Git READ, durable run
+ledger, single C10 MCP gateway, existing OAuth and Secure MCP Tunnel
+remain unchanged. Claude Code (M09) remains a separately planned adapter.
+
+The first integration is iworkhere.space observability: in the
+existing ChatGPT conversation ask for the last seven days of aggregate
+metrics; the existing `catalog`/`read_documentation` and `run_action`
+start an explicitly approved `external_network` operation through one
+generic bounded HTTPS driver. C03 requires a scoped revocable service
+grant plus local ACTION confirmation; C05/C09 durably record the run;
+C08/C10 validate and page the complete report. The proposed hosted
+endpoint `POST https://iworkhere-reporting.vercel.app/api/centcom/report`
+and dedicated machine credential do NOT exist as accepted/released
+capabilities yet. iworkhere owns the restricted Neon reporting logic.
+The existing iworkhere /mcp/Stytch remains a rollback path.
+
+Strict SERVICE registration and truthful HTTP receipts are separate
+from CLI executable/cwd/exit records. Reviewed fixed endpoint, TLS,
+DNS/private-destination denial, no redirects, bounded response,
+CurrentUser DPAPI credential, request deduplication, outage/UNKNOWN
+handling and per-page result reauthorization are required. No generic
+fetch, SQL, new MCP tools, new app/dashboard, standing consent or
+unattended live writes. Site telemetry/reporting remain independent
+of the local daemon; only this ChatGPT integration needs the PC online.
+
+**Authorities:** ARCHITECTURE.md (ADR-013–015, K13/K14, contracts and
+owners), project-description.txt (REQ-027–036), ROADMAP.md (SP-101–106
+batches), milestones.txt and manifest.txt (future path governance).
+No implementation, credential provisioning, deployment, push/merge,
+version bump or release is authorized merely by documentation.
+
 ## Build and noninteractive checks
 
 All workspaces are private. Build before testing; use the existing project-local toolchain and Playwright Chromium under `.switchyard-dev/tools/browsers/`. Scripts do not install the browser. Set TEMP/TMP, npm cache and PLAYWRIGHT_BROWSERS_PATH to project-local locations for contained validation.
@@ -109,7 +148,7 @@ Zod remains exactly 4.6.7; dependency resolutions are preserved in both lockfile
 
 ## Installation and commands
 
-The existing entry is `npm run centcom -- <command>` (`apps/daemon/dist/bootstrap/setup.js`). Installation/project/operation changes are trusted local administration; only `--register-native-host --consent` changes the native-host registry entry. Build from the source checkout; npm tarballs do not contain the runtime distribution. The default extension build is the historical fixture; setup builds the secure extension with its installation key.
+The existing entry is `npm run centcom -- <command>` (`apps/daemon/dist/bootstrap/setup.js`). Installation/project/operation changes are trusted local administration; only `--register-native-host --consent` changes the native-host registry entry. For source development, build from the checkout. The published v0.4.0 Windows npm package contains the qualified runtime distribution; see docs/releases/v0.4.0.md for package installation. The default extension build is the historical fixture; setup builds the secure extension with its installation key.
 
 | Command | Behavior |
 | --- | --- |

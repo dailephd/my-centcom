@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-15 (SW-116 factual status reconciliation; existing ownership/history preserved)
+# Revision: 2026-11-29 (v0.5.0 SERVICE planning reconciled with v0.4.0 publication; SW-116 history preserved)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -9,7 +9,7 @@
 
 Project Name: my-centcom
 Legacy Paths: the physical ignored directories .switchyard-dev/ and .switchyard-data/ and the historical file switchyard-v3-first-task.txt keep their names as compatibility paths; "Switchyard" was the earlier project codename.
-Current release line: v0.4.0 Windows application, public source and scoped npm distribution. See docs/releases/v0.4.0.md for capabilities and evidence limits.
+Current release line: v0.4.0 Windows application (published 2026-11-28), public source and scoped npm distribution. v0.5.0 SERVICE is planned only. See docs/releases/v0.4.0.md for capabilities and evidence limits.
 Historical status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (PR #2 merged into it at 819285d8; PR #1 merged into private main at 55520f5a; later tagged and published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 integrated it into private main. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. This describes the historical v0.2.0 baseline only; current v0.3.0 minimum slices are implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
@@ -34,8 +34,8 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-026; bounded REQ-022-026 candidate slices implemented)
-ARCHITECTURE.md                                         Authoritative Document  Logical components (C01–C11) & connections (K01–K12)
+project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-036; REQ-027-036 SERVICE planned only)
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned)
 ROADMAP.md                                              Authoritative Document  Milestones (M00–M16) & version delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
@@ -235,6 +235,67 @@ versioned payload types, event models, and plugin manifest interfaces.
     production TEST DISABLED remain; no new automatic installations/publication.
   This records existing IMPLEMENTED ownership, not authority for an agent to
     edit arbitrary files, create new top-level owners or change release state.
+
+
+[PLANNED v0.5.0 SERVICE PLUGIN OWNERSHIP — NO SOURCE CODE IMPLEMENTED]
+These additive paths are PLANNER-APPROVED FOR FUTURE BOUNDED SP-101–SP-105
+TASKS ONLY, after actual checkout, installed schema and v0.4.0 release
+gate preflight. Their listing does not authorize immediate editing,
+credential provisioning, database migration, deployment or publication.
+
+SHARED/SCHEMA  packages/contracts/src/servicePlugin.ts (new strict SERVICE
+               registration/grant/invocation/outcome), index.ts exports;
+               existing plugin.ts, invocation.ts, gateway.ts stay
+               backward-compatible for COMMAND/AGENT and eight MCP tools.
+               packages/contracts/tests/servicePlugin.test.ts.
+C04/REGISTRY   apps/daemon/src/plugins/registry/serviceRegistration.ts;
+               existing gatewayCatalog.ts/operationCatalog.ts and registry
+               adapter functions; no second registry or CLI alteration.
+C03/AUTH       apps/daemon/src/projects/serviceAuthority.ts; existing
+               OAuth principal and local consent infrastructure;
+               installedCliAuthority.ts retains CLI-only semantics.
+C05/RUNS       apps/daemon/src/runs/remoteOperationExecution.ts
+               (bounded kind-aware dispatcher OR equivalent narrow owner);
+               existing remoteCliExecution.ts, durableIntentCoordinator.ts,
+               runExecutor.ts retain native CLI behavior.
+C06/DRIVER     apps/daemon/src/plugins/drivers/finiteHttpsServiceDriver.ts;
+               no process wrapper, arbitrary fetch, new port or generic shell.
+C08/ARTIFACTS  apps/daemon/src/artifacts/serviceReturnSnapshots.ts
+               (or bounded addition to existing returnSnapshots.ts).
+C09/STORAGE    apps/daemon/src/storage/sqliteLedger.ts (proposed schema
+               19 -> 20 only after actual verification), protectedSecrets.ts.
+C02/C10       existing transports/http/gatewayRoutes.ts and
+               transports/mcp/gatewayServer.ts; wiring only; keep eight tools.
+C01/C11       existing sidepanel/main.ts and index.html, worker as needed;
+               no new dashboard or unreviewed Chrome permissions.
+TEST OWNERS    packages/contracts/tests/servicePlugin.test.ts,
+               tests/contracts/sp101-service-registration.test.mjs,
+               tests/contracts/sp101-service-migration.test.mjs,
+               tests/contracts/sp102-service-authority.test.mjs,
+               tests/contracts/sp102-service-egress.test.mjs,
+               tests/contracts/sp102-service-lifecycle.test.mjs,
+               tests/contracts/sp102-service-result.test.mjs,
+               tests/contracts/sp102-service-credential.test.mjs,
+               tests/contracts/sp102-service-gateway.test.mjs,
+               tests/contracts/sp102-service-ui.test.mjs,
+               tests/fixtures/sp102-service-registrations.json,
+               tests/fixtures/sp102-second-service.json,
+               tests/vertical/sp105-service-existing-chat.probe.mjs.
+
+K13: reviewed C06 -> external HTTPS-only approved public service.
+K14: validated C06 -> C08 immutable remote response admission.
+Old K01–K12 owners/meanings unchanged; no new C12 or second MCP gateway.
+
+Only supported future secure local SERVICE credential file under EXISTING
+private data root: .switchyard-data/keys/service-iworkhere-reporting.dpapi.
+Generated task evidence remains .switchyard-dev/reports/ and
+.switchyard-dev/cache/; historical local data and older service credentials
+must remain protected. Service secrets/Neon passwords/raw private reports
+must never enter Git, model-visible artifacts, process argv/env, CLI
+registrations, plaintext SQLite rows or diagnostic output.
+iworkhere reporting endpoint/credential-verifier changes belong ONLY to
+dailephd/iworkhere.space and its separate project governance.
+No new root directories are approved.
 
 ======================================================================
 5. PROJECT-LOCAL GENERATED DESTINATIONS (UNTRACKED LOCAL STATE)

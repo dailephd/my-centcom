@@ -32,7 +32,7 @@ Product class: Local-first, plugin-based bridge between ChatGPT Web and installe
 Initial platform: Windows with Google Chrome
 Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
-0. V0.4.0 PRODUCT OUTCOME (IMPLEMENTED CANDIDATE; NOT PUBLISHED)
+0. V0.4.0 PRODUCT OUTCOME (PUBLISHED 2026-11-28)
 
 my-centcom is a central command service for existing installed local software,
 not only a browser-to-coding-agent relay. ChatGPT Web is the conversational
@@ -41,13 +41,15 @@ execution, progress and evidence. A compatible installed CLI does not need a
 new package, a repository-maintained centcom manifest or a SKILL.md.
 The source package and installed executable remain unchanged.
 
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
 SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
 ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
 my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
 fixtures alone do not establish those boundaries.
-Root, daemon, extension and native host versions are 0.4.0;
+Released root, daemon, extension and native host versions are 0.4.0;
 contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
 Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
 acceptance is not asserted.
@@ -219,6 +221,29 @@ REQ-026 Expose Connected Tools, Activity and Permissions with standing
         diagnostics and revocation; register a second existing CLI to prove
         generality without core-source changes.
 
+Planned v0.5.0 SERVICE requirements (architecture frozen 2026-11-28;
+NOT IMPLEMENTED; subordinate to completion of the v0.4.0 release lifecycle):
+REQ-027 Register a third, strictly versioned SERVICE plugin kind without
+        weakening COMMAND/AGENT executable manifests or existing records.
+REQ-028 Qualify a reusable finite HTTPS driver using two different reviewed
+        service fixtures and no application-specific core execution code.
+REQ-029 Require exact principal/epoch/project/service/operation grants,
+        separately approved local network ACTION consent, expiry and revocation.
+REQ-030 Enforce pinned HTTPS egress, TLS/DNS/redirect/proxy defenses, finite
+        request/response bounds and strict response admission.
+REQ-031 Protect dedicated service credentials with CurrentUser DPAPI and
+        server-side verification; support revocation/rotation without disclosure.
+REQ-032 Record durable service intent/egress/uncertainty and immutable results
+        without fabricating CLI subprocess, filesystem or Git evidence.
+REQ-033 Preserve iworkhere's authoritative aggregate reporting contract,
+        seven ranges, provenance, health limitations and omitted counts.
+REQ-034 Prove real existing-ChatGPT-conversation service reporting through the
+        existing eight-tool MCP gateway and full result pagination.
+REQ-035 Preserve my-dev-kit READ/ACTION, Git READ, Codex/Chrome, UI, consent,
+        production TEST refusal and all previously qualified plugin behavior.
+REQ-036 Keep website telemetry/hosted reporting independent of the local PC;
+        retain legacy iworkhere MCP rollback until separately authorized retirement.
+
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
 
@@ -252,11 +277,21 @@ External Systems
 
 7. PLUGIN MODEL
 
-Two plugin kinds are supported:
+Current executable plugin kinds are:
 COMMAND plugin: bounded, declared, finite CLI operation with validated inputs,
 fixed argument construction, effect class, output type and limits.
 AGENT plugin: long-running or session-capable CLI with prompt submission,
 structured events, approval handling, completion and cancellation when supported.
+
+Planned v0.5.0 third kind (not implemented):
+SERVICE plugin: finite, reviewed, authenticated HTTPS operations against fixed
+approved public service endpoints. It is not a CLI wrapper, agent, arbitrary
+fetch/SQL tool or second MCP gateway. A separate strict ServicePluginRegistrationV1
+contract and discriminated internal projection retain the old executable-bound
+PluginManifestV1 and InstalledCliRegistration schemas unchanged. SERVICE uses
+the existing run_action gateway operation for external_network effects, requiring
+a service-specific grant and a local ACTION confirmation. The service's hosted
+read-only query does not remove the network effect or confer automatic consent.
 
 Each registered plugin advertises its actual capabilities. Unsupported operations
 must return CAPABILITY_UNSUPPORTED; they must not be simulated silently.
@@ -273,6 +308,16 @@ verified finite exec/JSON stdin profile through C06, not app-server):
 An observed session is not automatically an injectable/managed session.
 All native interfaces and versions must be verified on the host before freezing
 their concrete implementations.
+
+Version-scoped first SERVICE integration: iworkhere.space aggregate observability.
+Existing ChatGPT Chat -> the ONE OAuth/MCP/tunnel connection -> my-centcom
+authorized HTTPS driver -> existing iworkhere reporting service -> existing
+restricted Neon reader -> durable validated result in the SAME conversation.
+The site, telemetry collection, dashboard and database remain hosted and work
+without this local machine. The new endpoint POST /api/centcom/report and the
+dedicated machine credential are future implementation; the published
+iworkhere /mcp and Stytch remain intact as rollback. No direct DB access, remote
+write operations, standing network grants or second dashboard is in scope.
 
 8. DETERMINISM AND CONTEXT ECONOMY
 

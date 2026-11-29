@@ -2,6 +2,15 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
 
+
+Planning note (2026-11-28; **NOT a release or implementation entry**):
+The future v0.5.0 functional increment is allocated to reviewed SERVICE
+plugin support (REQ-027–REQ-036; ADR-013–ADR-015; K13/K14) with
+iworkhere.space aggregate observability as its first integration.
+The existing eight-tool gateway, COMMAND/AGENT V1 records and component
+ownership are preserved. No service code, credentials or remote endpoint
+is claimed as implemented; v0.4.0 was published on 2026-11-28. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
+
 ## [0.4.0] - 2026-11-28
 
 ChatGPT-connected local command center with qualified Windows npm distribution.
