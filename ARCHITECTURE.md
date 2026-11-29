@@ -25,7 +25,7 @@
 
 ## Current minimum implementation map — v0.4.0 release (SW-116 evidence retained)
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -641,10 +641,142 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
   visible, process exit code zero not shown as verified implementation PASS.
 
 
+## Planned v0.4.1 — cross-browser extension compatibility (NOT IMPLEMENTED)
+
+User-directed allocation, 2026-11-29: Windows Chrome + Firefox desktop
+compatibility before v0.5.0 SERVICE. REQ-037–044; ADR-016–018; FX-101–106.
+One shared extension core, one daemon, one ledger, one C10 gateway/tunnel/
+OAuth issuer. Preserve C01–C11, K01–K14 (K13/K14 SERVICE remain planned),
+M00–M16, COMMAND/AGENT behavior and all eight MCP tools. No new plugin kind,
+dashboard, service implementation, Claude adapter, mobile or non-Windows
+support in this increment.
+
+### ADR-016 — browser adapters, common security and UX
+
+C01/C11 own a thin typed browser port with explicit Chrome and Firefox
+implementations. Keep one shared capture/preview/paste/approval/result UI,
+diagnostics, polling, reconnect, run orchestration and insertion policy.
+Separate MV3 manifests/build outputs: Chrome retains side_panel,
+service_worker and key-derived ID; Firefox uses sidebar_action
+(open_at_install false), nonpersistent background.scripts and
+browser_specific_settings.gecko with a stable reviewed add-on ID.
+Use top-level listeners and normalize Promise/callback/error, injection
+results, sender validation and sidebar/window association. Preserve activeTab
+and explicit toolbar gesture; opening sidebar alone does not authorize
+capture. Only https://chatgpt.com is a production capture origin. No broad
+host permissions, persistent page capture, startup sidebar or duplicated UI.
+Require Firefox's actual documentId/documentIds API; choose strict_min_version
+at least 140 and high enough for all required APIs based on FX-101 probes.
+No fabricated document IDs or frame-only fallback. Verify active tab/window,
+top frame, exact URL/origin, browser document ID, isolated-world nonce,
+capture digest and immutable return identity. Retain nonce/URL checks inside
+insertion, refuse stale or navigation-raced documents, nonempty drafts and
+unsupported editors, and require exact readback. Context loss invalidates
+transient selection/approval handles; recover durable history from daemon
+and rebind return only by existing explicit policy. Never auto-submit or
+replay mutations.
+
+### ADR-017 — native identity and independent browser enrollment
+
+Keep Chrome HostConfigV1, existing key-derived ID, manifest/launcher/HKCU
+registration and existing ledger rows compatible. Add a strict versioned
+Firefox host config: browser discriminator, stable Gecko add-on ID, exact
+enrolled moz-extension://UUID origin, pinned native manifest/launcher/
+runtime identities, DPAPI CurrentUser installation secret and config MAC.
+Gecko ID is not profile UUID. One selected Firefox profile per Windows
+installation in v0.4.1; another profile or UUID change requires attended
+local enrollment/repair. Trusted setup obtains exact runtime origin from
+the actual installed add-on, with local confirmation/profile selection;
+CONNECT cannot supply or replace identity, and a web caller cannot enroll.
+Validate Firefox browser-supplied native manifest path and add-on ID against
+reviewed config. Native host manifest allows exactly that add-on ID.
+Browser-side sender validation requires runtime ID, exact own sidebar
+URL/origin and top-level context; missing required evidence refuses.
+Keep native framing/bounds and PING/CONNECT semantics, no generic shell
+or arbitrary paths/commands. Firefox registry:
+HKCU\Software\Mozilla\NativeMessagingHosts\com.my_centcom.bridge.
+Separate Firefox manifest, launcher and protected config from Chrome;
+verify Firefox executable launcher requirements during FX-101.
+Firefox uses allowed_extensions; Chrome uses allowed_origins. Do not
+overwrite or remove the other browser's registration.
+
+C02/C03/C09: extend exact origin grammar for canonical enrolled Firefox
+UUIDs, then require exact ledger principal/origin match and bearer.
+CORS only approved exact origin, never wildcard or Origin:null. Probe actual
+Firefox privileged loopback fetch Origin and sender metadata; if existing
+origin+bearer contract cannot be satisfied, BLOCKED to Planner rather than
+relax authentication or spoof Origin. Separate browser principals and
+short-lived memory-only bearers; new Firefox grants start unissued; never
+clone Chrome grants, tokens, approvals or identity. Keep DPAPI/HMAC, rotation,
+expiry/revocation, audit and denial; never log secret or bearer. Both
+browsers use one daemon/data root concurrently, no cross-principal run
+approval or composer binding. Preserve existing project registration and
+history subject to principal/disclosure policy. Remote OAuth grants remain
+separate and unchanged. Prefer schema 19 unchanged; any required additive
+migration needs Planner adjudication, backup, rollback and compatibility
+tests; do not consume planned SERVICE schema migration.
+
+### ADR-018 — lifecycle, Windows setup and distribution
+
+Firefox Windows native messaging may terminate the native-host Job object
+and descendants when the connection closes. Chrome's existing ShellExecute/
+Start-Process path does not establish Firefox daemon survival. Baseline:
+Firefox connects to independently started verified daemon. Add trusted
+local silent start command via existing bounded startup owner. If stopped,
+Firefox returns clear offline/start instruction. No second daemon/service/
+scheduled task. Optional automatic Firefox cold-start only with separately
+qualified native launch mechanism that preserves Windows containment,
+no inherited pipes, single startup lock/runtime record, no unexpected GUI
+and daemon survival after Firefox/native-host exit. No containment bypass,
+unreviewed launcher or mock-based acceptance. Chrome on-demand startup
+unchanged. Test simultaneous connections, eviction, disconnect, restart,
+single-instance startup and no mutation replay.
+
+Extend existing plan/install/update/status/selftest/diagnose/uninstall
+with explicit browser targets chrome/firefox/both where meaningful; default
+Chrome behavior compatible. Trusted local start is not a model-facing tool.
+Attended explicit browser consent for registration/enrollment/repair.
+Per-browser uninstall revokes only its installation and removes only owned
+registry/artifacts; preserve other browser config/grants and shared ledger.
+No automatic browser launch or profile edits. Separate target build outputs
+and fingerprints; preserve Chrome version_name stamp, Firefox immutable
+packaged build metadata (do not assume version_name support).
+Verify source/package/installed/physically loaded identity independently.
+Use project-local pinned tools and caches, same Windows npm release process.
+
+Firefox production distribution requires Mozilla-signed XPI on ordinary
+Firefox Release. Plan unlisted/self-distributed signing, separately
+authorized signing/submission/distribution, no signing secret in repository
+or diagnostics; no disabling signature enforcement. Temporary loading is
+development-only, never persistent acceptance. Pin web-ext tooling and
+candidate build provenance; verify actual data-collection/transmission
+declarations and privacy/consent policy before AMO submission, including
+local ChatGPT text/return handling; no unsupported 'none' claim.
+Physical signed installation and restart are release gates. No auto AMO
+submission, publication or Chrome distribution change.
+
+### Evidence boundary and references
+
+Mozilla design inputs reviewed 2026-11-29:
+- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging
+- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests
+- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background
+- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/sidebarAction
+- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Work_with_documentId
+- https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/
+- https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/
+
+These are design inputs, not runtime evidence. Preserve NOT_ISOLATED,
+production TEST disabled, separate APPLY/COMMIT and all v0.4.0 limitations.
+Frontend Observer extension-target limitation remains; engine-only or mocked
+tests cannot substitute for physical Firefox/Chrome extension acceptance.
+Existing MCP catalog HTTP 429 is unresolved independently, not Firefox
+evidence. See ROADMAP.md FX-101–FX-106 / F01–F08.
+
 ## Planned v0.5.0 — reusable SERVICE plugins (architecture frozen, NOT IMPLEMENTED)
 
 **Version allocation:** v0.5.0 is the next proposed functional increment *after*
-separate v0.4.0 Step 5/6/7 closure. The legacy v0.5.0 component-per-version
+separate v0.4.1 compatibility release closure. The legacy v0.5.0 component-per-version
 Claude/Codex assignment in ROADMAP.md is explicitly superseded; M09 Claude Code
 remains a separately preserved later obligation. No service source, deployment,
 credential, installation update or migration is asserted by this plan.
@@ -877,7 +1009,7 @@ daemon/tunnel.
 
 This architecture is a PLANNED future increment, not implementation
 acceptance. The exact local branch, installed daemon, schema level and
-v0.4.0 release gate must be inspected before SP-101 is dispatched.
+v0.4.1 release gate must be inspected before SP-101 is dispatched.
 
 ## Common plugin contract
 

@@ -30,7 +30,7 @@ this document does not authorize push, PR, merge, tag or publication.
 
 ## Current release scope
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -49,6 +49,19 @@ current commands and security/incident/platform limits; ARCHITECTURE.md maps
 owners, contracts and evidence. Do not repeat completed feasibility probes
 from the historical planning record below.
 
+
+## Next functional increment — v0.4.1 Firefox compatibility (planning only)
+
+Windows Firefox desktop support alongside Chrome, one shared extension
+core and daemon. ADR-016–018, REQ-037–044, FX-101–FX-106, F01–F08.
+Chrome retains existing installation and on-demand startup. Firefox uses
+its own enrolled profile origin, native host registration and protected
+principal. Silent independent daemon startup is initially supported;
+automatic Firefox startup only if qualified. Signed XPI and physical
+Chrome/Firefox acceptance are release gates. No browser support is
+claimed implemented yet. v0.5.0 SERVICE follows unchanged.
+
+Start FX-101 after actual Windows preflight. No SP-101 before v0.4.1 release closure. Read browser-specific ARCHITECTURE.md, ROADMAP.md and manifest.txt sections. No invented compatibility evidence or relaxed authentication.
 
 ## Future functional increment — v0.5.0 SERVICE plugins (planning only)
 
@@ -71,7 +84,7 @@ increment; its existing /mcp/Stytch, hosted dashboard, Neon and public
 website roadmap remain intact. Planning has not provisioned/deployed
 anything. v0.4.0 publication was completed on 2026-11-28; local installed
 runtime and schema verification remain required.
-Do not begin SP-101 implementation until v0.4.0 release lifecycle
+Do not begin SP-101 implementation until v0.4.1 release lifecycle
 is confirmed complete and the actual Windows HEAD/installed
 application/SQLite schema are checked; no coder may redefine these
 frozen contracts. No publication/merge is authorized by this plan.
@@ -81,7 +94,7 @@ frozen contracts. No publication/merge is authorized by this plan.
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-036 (REQ-027–REQ-036 are planned SERVICE requirements; existing REQ-001–REQ-026 remain in force).
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-044 (REQ-027–036 SERVICE and REQ-037–044 browser compatibility planned; existing REQ-001–026 remain in force).
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.

@@ -41,7 +41,7 @@ execution, progress and evidence. A compatible installed CLI does not need a
 new package, a repository-maintained centcom manifest or a SKILL.md.
 The source package and installed executable remain unchanged.
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -222,7 +222,7 @@ REQ-026 Expose Connected Tools, Activity and Permissions with standing
         generality without core-source changes.
 
 Planned v0.5.0 SERVICE requirements (architecture frozen 2026-11-28;
-NOT IMPLEMENTED; subordinate to completion of the v0.4.0 release lifecycle):
+NOT IMPLEMENTED; subordinate to completion of the v0.4.1 release lifecycle):
 REQ-027 Register a third, strictly versioned SERVICE plugin kind without
         weakening COMMAND/AGENT executable manifests or existing records.
 REQ-028 Qualify a reusable finite HTTPS driver using two different reviewed
@@ -243,6 +243,25 @@ REQ-035 Preserve my-dev-kit READ/ACTION, Git READ, Codex/Chrome, UI, consent,
         production TEST refusal and all previously qualified plugin behavior.
 REQ-036 Keep website telemetry/hosted reporting independent of the local PC;
         retain legacy iworkhere MCP rollback until separately authorized retirement.
+
+Planned v0.4.1 cross-browser requirements (2026-11-29; NOT IMPLEMENTED;
+before v0.5.0 SERVICE; IDs additive, no renumbering):
+REQ-037 Windows Chrome and Firefox desktop through one shared extension
+        core and thin browser-specific adapters/builds.
+REQ-038 Consistent sidebar task UX, explicit capture/paste, preview,
+        activity, permissions, diagnostics and unsent result return.
+REQ-039 Exact origin/sender/tab/window/document/nonce/digest and gesture
+        authorization; refuse stale/unsupported insertion.
+REQ-040 Separate browser native manifest/launcher/registry and enrolled
+        exact-origin principals, protected secrets and no grant reuse.
+REQ-041 One daemon/ledger, silent startup, verified Firefox host-exit
+        survival, recovery and no mutation replay.
+REQ-042 Browser-targeted installation/update/status/repair/uninstall,
+        preserving Chrome installation, project data and grants.
+REQ-043 Physical Windows Chrome/Firefox qualification and preservation of
+        v0.4.0 CLI/MCP/security/consent/production TEST limitations.
+REQ-044 Qualified Chrome package and Mozilla-signed persistent Firefox
+        XPI under existing authorized release procedure.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.

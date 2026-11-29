@@ -31,7 +31,7 @@ See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 The repository is public. v0.1.0 and v0.2.0 are retrospective source archives; v0.3.0 is the original First MVP with a separate npm Windows distribution.
 ## v0.4.0
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.5.0 SERVICE remains planned, not implemented. Installed Windows runtime identity and schema must still be verified before SP-101.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -85,11 +85,24 @@ does not prove Chrome loaded them. Reload the existing extension for updated
 worker code; no new provider, tunnel or grant is implied.
 
 
-## Planned next functional increment: v0.5.0 SERVICE plugins
+## Planned next functional increment: v0.4.1 Firefox compatibility
+
+**PLANNED — NOT IMPLEMENTED OR PUBLISHED.** Windows Firefox desktop support alongside Chrome, one shared extension
+core and daemon. ADR-016–018, REQ-037–044, FX-101–FX-106, F01–F08.
+Chrome retains existing installation and on-demand startup. Firefox uses
+its own enrolled profile origin, native host registration and protected
+principal. Silent independent daemon startup is initially supported;
+automatic Firefox startup only if qualified. Signed XPI and physical
+Chrome/Firefox acceptance are release gates. No browser support is
+claimed implemented yet. v0.5.0 SERVICE follows unchanged.
+
+See ARCHITECTURE.md and ROADMAP.md for contracts and acceptance. Current v0.4.0 extension remains Chrome-only.
+
+## Subsequent planned functional increment: v0.5.0 SERVICE plugins
 
 **PLANNED — NOT IMPLEMENTED OR PUBLISHED.** The Global Planner assigned
 v0.5.0 to reusable reviewed HTTPS service integrations after separate
-v0.4.0 release completion. The existing COMMAND/AGENT plugin types,
+v0.4.1 compatibility release completion. The existing COMMAND/AGENT plugin types,
 Codex/Chrome workflow, my-dev-kit READ/ACTION, Git READ, durable run
 ledger, single C10 MCP gateway, existing OAuth and Secure MCP Tunnel
 remain unchanged. Claude Code (M09) remains a separately planned adapter.
