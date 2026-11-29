@@ -66,7 +66,7 @@ Start FX-101 after actual Windows preflight. No SP-101 before v0.4.1 release clo
 ## Future functional increment — v0.5.0 SERVICE plugins (planning only)
 
 Global Planner architecture allocation, 2026-11-28: add a third
-versioned SERVICE plugin kind after separate v0.4.0 release completion.
+versioned SERVICE plugin kind after separate v0.4.1 compatibility release completion.
 First integration is hosted iworkhere.space aggregate observability via a
 reviewed authenticated HTTPS endpoint, reached through the EXISTING
 OAuth/Secure MCP Tunnel and the same eight ChatGPT-facing tools.

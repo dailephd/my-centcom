@@ -270,7 +270,7 @@ RELEASE  docs/releases/v0.4.1.md [future release preparation only];
 
 [PLANNED v0.5.0 SERVICE PLUGIN OWNERSHIP — NO SOURCE CODE IMPLEMENTED]
 These additive paths are PLANNER-APPROVED FOR FUTURE BOUNDED SP-101–SP-105
-TASKS ONLY, after actual checkout, installed schema and v0.4.0 release
+TASKS ONLY, after actual checkout, installed schema and v0.4.1 release
 gate preflight. Their listing does not authorize immediate editing,
 credential provisioning, database migration, deployment or publication.
 
