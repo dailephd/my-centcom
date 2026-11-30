@@ -1,6 +1,242 @@
 # Architecture
 
-> Published baseline: v0.3.0 - first MVP
+## Three-surface architecture — 2026-11-30 planned amendment
+
+COMMAND, AGENT and SERVICE are first-class capability and user surfaces of one
+my-centcom application. COMMAND exposes the complete qualified native tool
+interface; AGENT manages coding tasks and supported sessions; SERVICE connects
+to approved authenticated endpoints. The existing ChatGPT conversation is the
+planning surface. C01/C11 supplies local configuration, authority and activity.
+No separate plugin framework, second coordinator, gateway or dashboard is added.
+
+Release allocation: v0.5.0 delivers full COMMAND/AGENT development through
+AG-102–AG-110; v0.6.0 delivers SERVICE through SP-101–SP-106. Existing requirement,
+component, connection and SERVICE identifiers retain their meanings except for
+the explicit authority amendment below. ROADMAP.md owns dependency order and
+acceptance; project-description.txt adds REQ-045–060.
+
+**Evidence boundary:** this document amendment starts from GitHub main
+`80262187c9aa84c3b3c06d04fe33e8ef6b243c54`, with released v0.4.0 and schema 19.
+Later local browser/schema-20, always-on startup/recovery, and AG-101 at
+`13f642e` are reported work, not source/runtime verification by this task.
+AG-101's reported acceptance covers inspection dispatch/result retrieval with
+per-run approval and one-hour enrollment. AG-102 reconciles that source before
+extending it. User-deferred Firefox composer acceptance remains unverified and
+blocks only its corresponding claim; it is not a prerequisite for native MCP
+contracts or development execution. New profiles and full package coverage are
+planned, not enabled by this document.
+
+### ADR-019 — one common envelope, three native capability contracts
+
+C04 owns a versioned discriminated catalog projection with shared identity,
+registration revision, qualification revision, documentation identity, operation
+input/output schema digests, declared effects, scope, limits and capabilities.
+A kind-specific payload retains its actual execution semantics:
+
+| Kind | Native contract | Lifecycle and result |
+| --- | --- | --- |
+| COMMAND | Pinned executable/entrypoint and validated argv, bounded stdin/structured configuration, artifact references, or a reviewed adapter to the tool's documented library/guarded local HTTP interface. | One-shot job or explicitly managed host. Preserve exit/signal, tool verdict, structured output and files. A persistent view server has an owned lifetime, health and shutdown; starting it does not prove a completed domain operation. |
+| AGENT | Pinned installed agent/model compatibility and native task/session protocol; prompt/context references, execution profile, native approval mapping and advertised session capabilities. | Distinct session, turn and run IDs; events, pending decisions, final response, changes and artifacts. Observed sessions are not automatically managed/injectable sessions. |
+| SERVICE | Strict ServicePluginRegistrationV1 with reviewed endpoint/method/path, request/response contract, credential reference/revision and finite transport policy. | Typed HTTP/network receipt and validated remote snapshot. No fabricated executable, cwd, stdout, exit code, Git provenance or OS-isolation claim. |
+
+Executable V1 records remain valid; add a projection/version rather than making
+executable fields optional to accommodate SERVICE. Documentation informs the
+reviewed adapter and inventory; it never authorizes execution or changes policy.
+Registration, qualification, enablement and permission remain separate states.
+An upstream package needs no new manifest, SKILL.md, wrapper repository or copied
+implementation. Conforming new tools/services use registry data; genuine native
+protocol differences belong in a small C06 adapter, not product-specific core
+branches.
+
+The current eight C10 MCP tools remain the compatible foundation. Catalog data
+advertises capabilities; it does not dynamically create one tool per operation.
+AG-103 evaluates whether optional V1 fields or a versioned additive interface is
+needed for structured inputs, session control, event cursors and binary artifacts.
+Do not force these through lossy stdout, pretend they already fit V1, or enforce
+an arbitrary eight-tool ceiling. Preserve current `check_read_access` CLI meaning.
+Unknown protocol versions and unsupported operations fail explicitly.
+
+### ADR-020 — independent scope, approval and lifetime
+
+C03 is the single policy decision owner; C09 persists grants and C11 obtains
+trusted user choices. A new versioned execution-grant projection binds principal
+and authorization epoch, project/root identity, plugin/operation set, identity
+and qualification digests, permitted effects/resources/network, access profile,
+approval policy, issued time, optional expiry, revocation state and disclosure
+scope. SERVICE adds endpoint/contract/credential revision. Native agent approval
+flags are an adapter mapping, not the authorization source.
+
+- **Inspect:** registered reads and explicitly approved generated evidence/cache
+  destinations. It does not authorize source edits, running target-project code,
+  dependency installation or arbitrary browser/network actions.
+- **Development (default):** editing and running builds/tests in approved
+  projects, with scoped tools, output locations, dependency installation/network
+  and local Git operations recorded in the grant. It enables a real implementation
+  workflow without per-command approval once that authority exists.
+- **Full access / YOLO:** explicit trusted host access and native no-prompt mode
+  where actually supported. State actual filesystem/network/process reach. It is
+  not an isolated project-only sandbox merely because the cwd is a project.
+
+Approval is separately **Ask each time**, **Ask when outside scope (default)**,
+or **Never ask within granted scope**. C03 evaluates each request against the
+recorded scope. Ask-each-time adds an exact single-use invocation confirmation;
+Ask-when-outside-scope admits in-scope requests and requests new authority for
+scope changes; Never-ask refuses a scope violation without minting authority.
+The UI shows effective provider constraints when a native mode cannot implement
+the chosen mapping. No unsupported native permission mode is silently emulated.
+
+Execution grants default to **12 hours**, with **1h, 4h, 12h, 24h, 7d, Never**.
+Never is an explicit null expiry, not an artificially distant date. Grants survive
+restart/reconnect and new conversations for the same principal/unchanged scope;
+reconnect does not extend expiry. Registration lifetime, OAuth/session-token
+lifetime, execution deadline and retention remain independent. Revocation,
+principal/epoch changes, executable/operation/policy changes and SERVICE
+endpoint/contract/credential changes invalidate affected authority and
+qualification. The current authenticated session must still be valid.
+
+This is an explicit amendment of REQ-029 and ADR-014: SERVICE adopts the same
+12h/default and Never options and can use standing scoped authority. Its network
+ACTION classification, fixed endpoint/operation/contract and protected credential
+rules are unchanged. The former 600-second cap and blanket prohibition on
+standing SERVICE grants are superseded. The 120-second single-use confirmation
+remains an Ask-each-time challenge, bounded by any earlier grant expiry; it is not
+the lifetime of standing authorization. Model calls never supply approval proof.
+
+C03 checks authority at admission, before an effect, at session continuation and
+before each result/artifact disclosure. Revocation stops future actions and
+requests cancellation where supported; it cannot undo completed writes or prove
+that a sent remote request did not execute. The response must say what actually
+stopped and what remains uncertain. Long-lived consent never means unbounded
+runtime/output. Destructive work, remote Git mutations, deployment/publication,
+paid providers and sensitive disclosure need included scope; Development alone
+does not imply all of them.
+
+The old inspection/MCP-only experiment profiles retain their restrictions and
+immutable evidence. AG-102 adds separately qualified development profiles that
+permit edits, tests and native tools under their recorded authority. Existing
+TEST-disabled behavior and historical one-use authorization counters are not
+silently changed. For an unconfined process, resource policy controls admission
+and disclosure but does not prevent every OS access; advertise NOT_ISOLATED.
+If a task requires actual confinement, qualification must prove it or refuse.
+
+### ADR-021 — complete native interfaces and ecosystem responsibilities
+
+C04's version-associated coverage inventory is the parity authority: command/
+API/HTTP operation, flags/structured fields, documentation revision, execution
+identity, effect/resource classification, output contract, limits, lifecycle and
+qualification evidence. Status is PLANNED, IMPLEMENTED_NOT_VERIFIED, QUALIFIED or
+BLOCKED with a concrete cause. Full coverage requires every supported documented
+entry to be accounted for and qualified, or an explicit scope revision for a
+real upstream/platform limitation. A successful smoke call is not full parity.
+
+C06 validates argv without shell-string interpolation. Large prompts/JSON,
+finite JSONL streams, native configuration files and binary/media inputs use
+bounded stdin or immutable C08 references materialized into approved task paths,
+with hashes and cleanup/retention policy. No arbitrary model-selected executable,
+environment or URL is admitted. A library adapter loads the pinned reviewed
+package through the existing host; a guarded HTTP adapter binds a specific
+managed loopback tool instance and its native authorization/contract. Local
+Observer HTTP is COMMAND integration; it does not weaken SERVICE's public HTTPS
+egress policy. Checkout-only build/test/benchmark scripts stay separate approved
+project operations, not fabricated installed CLI subcommands.
+
+| Package | Critical behavior to preserve |
+| --- | --- |
+| Kit | All nine commands and supported selectors/inputs; index and generated-output writes; source/index identity, ambiguity, partial coverage, context adequacy and graph freshness. Source retrieval is static evidence, not runtime verification. |
+| Orchestrator | All eight commands/seven modes, native stages, semantic continuity, JSON inspection and library consumers. The CLI manages workflow state, prompts, gates and corrections. ChatGPT/my-centcom/agents execute the external work; no automatic mark-complete bypass or fabricated judge PASS. |
+| Lab | All command families and eight experiments; library/stage-context APIs, source audits and evidence receipts; project-contained explicit workspace, exact audit Kit dependency and per-command output rules. Target-code capture and real-provider campaigns declare those effects; deterministic campaigns are not real-agent performance. Incomplete mandatory audit coverage remains exit 2 even with fail-on none. |
+| Observer | All commands plus bounded-context/static-correlation APIs, annotation and Visual changes guarded HTTP/UI workflows. Baseline/reference approval remains a distinct authorized semantic action. Preserve check PASS/FAIL/REVIEW_REQUIRED/BLOCKED, partial observations and incomparable comparisons; declared state metadata does not configure actual browser state. |
+
+Artifacts are not interchangeable just because they are JSON. Kit static candidates
+need the documented Observer adapter; Observer bounded context differs from check
+JSON and uses the documented Orchestrator consumer. Lab certification/import does
+not overwrite Orchestrator's verdict. A deliberately selected tutorial image can
+be a reference; tutorial assertions and authentication state do not transfer with
+it. Tool/source coverage must not promise Observer support for extension URLs
+that the native tool rejects. Exact package coverage is specified in ROADMAP.md.
+
+Source references inspected on 2026-11-30 (not assertions about Windows installs):
+
+- [Kit 1.16.1 commands](https://github.com/dailephd/my-dev-kit/blob/636e00ac6dde4fa8100a02b23ecd00c7ccdab047/docs/COMMANDS.md).
+- [Orchestrator 1.7.0 commands](https://github.com/dailephd/my-dev-kit-orchestrator/blob/b9b5288af2600b84b29b28edd69470927ad6676c/docs/COMMANDS.md).
+- [Lab 0.11.1 commands](https://github.com/dailephd/my-dev-kit-lab/blob/b3e89a73e8798d9444c4da97fc59e777b7807ebd/docs/COMMANDS.md).
+- [Observer 0.10.1 commands](https://github.com/dailephd/my-frontend-observer/blob/ad18f1830b3c26d25f08ff1edcf60b724dfcc575/docs/COMMANDS.md).
+- [Canonical ecosystem workflows](https://github.com/dailephd/my-dev-kit/blob/636e00ac6dde4fa8100a02b23ecd00c7ccdab047/docs/ECOSYSTEM_DEVELOPMENT_WORKFLOWS.md).
+
+Package-local current interfaces take precedence over stale version examples in
+the cross-package guide. Actual installed help/schema and executable identity are
+qualified before enabling operations; remote main is not installed-version proof.
+
+### ADR-022 — durable jobs, sessions, artifacts and recovery
+
+C05 remains the only coordinator; C09 the only durable ledger. Every invocation
+has request/idempotency identity, explicit context/input digests, grant reference,
+operation identity and durable intent before an effect. Identical retries return
+the existing run; different input under the same key is refused. An agent session
+contains ordered turns with separate run identities. Persist native session
+handles securely; resume is offered only when the adapter can revalidate native
+state. Never turn a lost turn into a fresh mutating run automatically.
+
+Events carry run/session/turn identity, monotonic per-run sequence, observation
+time and sanitized type/payload. C10 provides bounded cursor-based retrieval;
+streaming is optional, with durable polling/reconnect required. Distinguish native
+approval waiting, running, cancellation requested and terminal state. A late
+progress event cannot erase Stop. Finite job deadlines, provider/host timeouts and
+output limits are explicit; a 12-hour grant is not a 12-hour process timeout.
+
+C05 serializes cooperating writers per canonical worktree. Parallel read jobs are
+permitted when their declared effects allow them; tests or tools that write output
+must declare it. External uncoordinated edits are detected through preimages/Git
+observations, not assumed impossible. Managed tool hosts acquire/release their
+own resource leases. Crash recovery retains known events and marks unprovable
+process/remote outcomes UNKNOWN. Safe status reads can reconnect/retry; uncertain
+mutations and SERVICE POSTs are not silently replayed.
+
+C08 discovers declared outputs and bounded authorized child-generated artifacts,
+checks stability/path/disclosure policy and creates immutable snapshots with run,
+producer, media type, byte size, digest and native role. C09 owns storage; C10
+exposes complete bounded pages or supported binary/resource references. Content
+larger than a transport page remains retrievable with explicit cursors; overflow
+is not silently labeled complete. Expired retention, missing blobs and unsupported
+binary return are explicit. Do not send credentials or raw private logs as artifacts.
+C07 supplies source/Git evidence; SERVICE supplies its own remote provenance.
+
+Result envelopes separate **admission**, **process or transport outcome**,
+**agent turn/task outcome**, **native domain verdict** and **verification evidence**.
+Exit zero, HTTP 200, a final assistant message or a completed coordinator state
+alone does not mean the requested work passed. Surface controls display these
+facts without averaging Kit, Lab, Observer and Orchestrator into a synthetic PASS.
+
+The existing bootstrap/tunnel ownership provides silent Windows sign-in startup,
+health/reconnect and crash recovery without an open browser. C11 shows actual
+connection state, effective authority and last confirmed activity; diagnostics
+are reversible and copyable. Physical logon/sleep/resume evidence is required
+for those claims. The three surface views share the existing UI; hosted SERVICE
+servers continue independently when the local machine is off.
+
+### Planned ownership and acceptance trace
+
+| Contract/responsibility | Existing owner and affected connection | Delivery/acceptance |
+| --- | --- | --- |
+| Three-kind catalog, parity inventory, qualified native adapters | C04 registry; C06 drivers/runtime; shared packages/contracts; K06/K07/K08 | AG-103–107; SP-101/102; REQ-045–047/055/059 |
+| Scope/profile/approval/lifetime and native mapping | C03 projects; C09 storage; C11 trusted controls; K03/K04/K05 | AG-102; SP-102; REQ-048–051 |
+| Task/session/turn lifecycle and events | C05 runs; C06 adapters; C09 ledger; K05–K08 | AG-102/103/108; REQ-052/058 |
+| Context, results and artifacts | C07 context; C08 artifacts; C09 storage; C10 MCP; K09–K11/K14 | AG-103–108/110; SP-105; REQ-053–055/060 |
+| Surface UX and always-on service | C01/C11 existing extension; C02/bootstrap; C06 tunnel lifecycle; C09 | AG-102–110; SP-102/105; REQ-056/057 |
+| SERVICE endpoint, protected credential and remote outcomes | Existing C03–C11 plus K13/K14; hosted code belongs to iworkhere | SP-101–106; REQ-027–036/050/051/060; A01–A10 |
+
+Use existing owner files when the reconciled local implementation already has
+the capability. manifest.txt names the allowed future owner areas; each bounded
+implementation task resolves exact files and tests after source verification.
+Allocate the next additive ledger migration from the reconciled actual version,
+not the obsolete planned number 20. Preserve old registrations, grants, runs,
+artifacts and audit history, and qualify failed-migration rollback/downgrade refusal.
+No application implementation, installed-state migration or deployment is performed
+by this architectural amendment.
+
+## Historical v0.3.0 baseline
+
+> Historical published baseline: v0.3.0 - first MVP
 >
 > Chrome connects to the installed local daemon and the real installed Codex CLI.
 > The accepted scope includes authenticated durable tasks, project-scoped source
@@ -25,7 +261,7 @@
 
 ## Current minimum implementation map — v0.4.0 release (SW-116 evidence retained)
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). This map describes that source/release baseline. The 2026-11-30 amendment above separates reported local work and planned v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -71,7 +307,7 @@ refreshable repository evidence, discovery of generated reports, selective retur
 of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
+- **Document revision:** 2026-11-30 (three-surface amendment; earlier M02/SW-011/SW-014 evidence preserved).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) and later published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
@@ -230,8 +466,12 @@ replace the connection contracts below.
 | ADR-012 | No Next.js, Electron, Vercel, Docker, or vector DB in the initial critical path | Local daemon and browser integration suffice for first use. |
 
 | ADR-013 | Versioned SERVICE registration and typed non-process execution evidence | Add a discriminated internal SERVICE branch; do not weaken COMMAND/AGENT V1 executable constraints, fabricate CLI receipts or fork the gateway. |
-| ADR-014 | Finite approved HTTPS network ACTION and protected machine credential | Reviewed fixed endpoint, local scoped grant/confirmation, one audited egress intent, DPAPI credential and server-side verifier; no standing approval or generic HTTP. |
+| ADR-014 | Finite approved HTTPS network ACTION and protected machine credential; authority amended 2026-11-30 | Reviewed fixed endpoint, scoped durable grant and selected approval policy under ADR-020, audited egress, DPAPI credential and server-side verifier; no generic HTTP. |
 | ADR-015 | Remote aggregate DTO and immutable service evidence | iworkhere owns query/model semantics; my-centcom validates pinned data contracts, stores bounded remote provenance and reauthorizes each result page. |
+| ADR-019 | Three surfaces, common typed capability envelope | Preserve kind-specific native contracts and one registry/gateway/UI; compatible additive MCP evolution. |
+| ADR-020 | Scope, approval and lifetime are independent | Qualified Inspect/Development/Full access profiles, 12h default and revocable Never grants across all three surfaces. |
+| ADR-021 | Complete version-qualified native interfaces | Inventory all commands/inputs/artifacts and documented APIs; preserve ecosystem responsibilities without package-side manifests. |
+| ADR-022 | One durable job/session/artifact lifecycle | Reuse coordinator/ledger, explicit concurrency and uncertainty, immutable evidence and truthful native verdicts. |
 
 Historical initial design note: source layout, Node.js version, Chrome behavior,
 Codex/Claude CLI features and remote MCP path were M00/M01 feasibility questions.
@@ -554,7 +794,8 @@ below are not an alternative implemented API.
   Claude Code through verified structured print mode and optional native hooks
   for observing independently launched interactive sessions.
 - **Security:** verified command/argv; no ambient unrestricted command strings;
-  no dangerous permission-bypass flags; bounded output and process-tree cleanup.
+  native permission controls only through the explicitly qualified ADR-020 profile;
+  never silently broaden authority; bounded output and process-tree cleanup.
 - **Tests:** CLI conformance on real Windows binaries, invalid frames,
   unapproved tool permission requests, crash, cancellation and timeout.
 
@@ -641,10 +882,11 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
   visible, process exit code zero not shown as verified implementation PASS.
 
 
-## Planned v0.4.1 — cross-browser extension compatibility (NOT IMPLEMENTED)
+## v0.4.1 cross-browser contract — local implementation reported; acceptance incomplete
 
 User-directed allocation, 2026-11-29: Windows Chrome + Firefox desktop
-compatibility before v0.5.0 SERVICE. REQ-037–044; ADR-016–018; FX-101–106.
+compatibility. REQ-037–044; ADR-016–018; FX-101–106 remain. The 2026-11-30
+roadmap supersedes its former prerequisite over later native MCP work.
 One shared extension core, one daemon, one ledger, one C10 gateway/tunnel/
 OAuth issuer. Preserve C01–C11, K01–K14 (K13/K14 SERVICE remain planned),
 M00–M16, COMMAND/AGENT behavior and all eight MCP tools. No new plugin kind,
@@ -712,9 +954,10 @@ expiry/revocation, audit and denial; never log secret or bearer. Both
 browsers use one daemon/data root concurrently, no cross-principal run
 approval or composer binding. Preserve existing project registration and
 history subject to principal/disclosure policy. Remote OAuth grants remain
-separate and unchanged. Prefer schema 19 unchanged; any required additive
+separate. The GitHub baseline is schema 19; local schema 20 is reported. Reconcile
+the actual schema before allocating any further additive
 migration needs Planner adjudication, backup, rollback and compatibility
-tests; do not consume planned SERVICE schema migration.
+tests; SERVICE uses the next verified migration, not a reserved schema number.
 
 ### ADR-018 — lifecycle, Windows setup and distribution
 
@@ -773,20 +1016,22 @@ tests cannot substitute for physical Firefox/Chrome extension acceptance.
 Existing MCP catalog HTTP 429 is unresolved independently, not Firefox
 evidence. See ROADMAP.md FX-101–FX-106 / F01–F08.
 
-## Planned v0.5.0 — reusable SERVICE plugins (architecture frozen, NOT IMPLEMENTED)
+## Planned v0.6.0 — reusable SERVICE plugins (NOT IMPLEMENTED; authority amended)
 
-**Version allocation:** v0.5.0 is the next proposed functional increment *after*
-separate v0.4.1 compatibility release closure. The legacy v0.5.0 component-per-version
-Claude/Codex assignment in ROADMAP.md is explicitly superseded; M09 Claude Code
-remains a separately preserved later obligation. No service source, deployment,
-credential, installation update or migration is asserted by this plan.
+**Version allocation (2026-11-30):** v0.6.0 follows the qualified COMMAND/AGENT
+development foundation. The former v0.5.0 SERVICE assignment and blanket Firefox
+release prerequisite are superseded. SP-101/SP-102 contract and fixture work can
+follow AG-102/103 prerequisites; hosted rollout uses SP-103–105. M09 remains the
+independent Claude obligation in AG-108. No service source, credential, deployment,
+installation update or migration is asserted by this plan.
 
 **Architecture invariant:** retain C01–C11, M00–M16, K01–K12 and the existing
-eight C10 model-facing MCP tools (`catalog`, `read_documentation`,
+eight compatible C10 V1 model-facing MCP tools (`catalog`, `read_documentation`,
 `check_read_access`, `run_read`, `run_action`, `get_run`, `read_result`,
 `cancel_run`). There is NO C12, new gateway, tunnel, OAuth issuer, local
 database or standalone UI. Registered SERVICE operations are reviewed catalog
-DATA, not dynamically generated MCP tools. `check_read_access` remains a
+DATA, not dynamically generated MCP tools. ADR-019 permits reviewed additive
+session/artifact interfaces when needed. `check_read_access` remains a
 CLI READ/CALLER_TOKEN/NOT_ISOLATED preflight, not SERVICE authorization.
 
 ### Service registration, identity and catalog (REQ-027/028; ADR-013)
@@ -846,13 +1091,17 @@ ownership; never call `installedCliAuthority` with a SERVICE or create a fake
 tool/operation, `external_network`/`read_only`, registration and qualification
 digests, response-contract and egress-policy digests, credential slot/revision,
 issue/expiry time, and the warning version `service-network-read-v1`.
-Initial scope is temporary <=600 seconds; each ACTION confirmation is single
-use and expires within 120 seconds or earlier grant expiry. No standing grants
-or caller-supplied approval flags.
+ADR-020 supersedes the original temporary-only policy: duration defaults to
+12 hours with 1h/4h/12h/24h/7d/Never choices. Persist standing scopes under the
+selected approval policy; Never remains revocable and identity-bound. Ask-each-time
+uses a single-use exact ACTION confirmation expiring within 120 seconds or any
+earlier grant expiry. Other policies admit matching calls under standing authority.
+Caller/model-supplied approval flags are never accepted.
 
 C10 verifies actual OAuth `centcom:run_action`. The trusted local C11/Chrome
-authority records an exact normalized argument/run fingerprint approval;
-remote/model arguments cannot provide or mint approval proof. Recheck epoch,
+authority records a scoped grant and, when the selected policy requires it, an
+exact normalized argument/run fingerprint confirmation; remote/model arguments
+cannot provide or mint approval proof. Recheck epoch,
 all consent identities, qualification, expiry, revocation, ledger audit
 integrity and execution fingerprint during admission, reservation, immediately
 before egress and for EACH disclosure page. Catalog/documentation grants are
@@ -897,9 +1146,9 @@ record imaginary stdout, process exit, tree termination or OS isolation.
 
 ### C09 additive schema and C08 service result (REQ-032/033; ADR-015)
 
-Remote checked SQLite schema is `LEDGER_SCHEMA_VERSION=19`; recheck the
-actual Windows checkout and installed database before implementation.
-Proposed additive schema 20, without rewriting old tables or rows:
+The checked GitHub baseline has `LEDGER_SCHEMA_VERSION=19`; later local schema
+20 is reported. Reconcile actual source and installed database, then allocate
+the next additive migration without rewriting old tables or rows:
 `service_registrations`, `service_qualifications`,
 `service_grant_scopes` (FK existing grant), `service_egress` (FK run_intents,
 one row per run), `service_outcomes` and `service_result_snapshots`
@@ -1003,17 +1252,18 @@ daemon/tunnel.
 | C06 | `apps/daemon/src/plugins/drivers/finiteHttpsServiceDriver.ts` [NEW]; no subprocess or process-host changes. |
 | C08 | `apps/daemon/src/artifacts/serviceReturnSnapshots.ts` [NEW or narrow existing return owner]; remote immutable result, not local-file candidate. |
 | C09 | `apps/daemon/src/storage/sqliteLedger.ts` migration and typed methods; `protectedSecrets.ts` existing DPAPI. |
-| C02/C10 | Existing `transports/http/gatewayRoutes.ts` and `transports/mcp/gatewayServer.ts` plumbing only, unchanged eight tools. |
+| C02/C10 | Existing `transports/http/gatewayRoutes.ts` and `transports/mcp/gatewayServer.ts`; preserve eight-tool V1 compatibility and ADR-019 evolution. |
 | C01/C11 | Existing sidepanel `main.ts` / `index.html`, worker only when required; one simple UI. |
 | Tests | `packages/contracts/tests/servicePlugin.test.ts`, `tests/contracts/sp101-service-*.test.mjs`, `tests/contracts/sp102-service-*.test.mjs`, `tests/fixtures/sp102-service-registrations.json`, `tests/fixtures/sp102-second-service.json`, `tests/vertical/sp105-service-existing-chat.probe.mjs`. |
 
 This architecture is a PLANNED future increment, not implementation
-acceptance. The exact local branch, installed daemon, schema level and
-v0.4.1 release gate must be inspected before SP-101 is dispatched.
+acceptance. Inspect the exact local branch, installed daemon/schema and
+AG-102/103 contract prerequisites before SP-101/SP-102; Firefox deferral does
+not waive any SERVICE qualification or block independent contract work.
 
 ## Common plugin contract
 
-The two currently implemented executable plugin kinds share a common execution interface (SERVICE is a separately planned v0.5.0 kind defined above):
+The two currently implemented executable plugin kinds share a common execution interface (SERVICE is a separately planned v0.6.0 kind defined above):
 
 - `command`: a finite declared operation with validated fields and a fixed
   argument-vector template. Arbitrary shell-string passthrough is forbidden.
@@ -1115,8 +1365,8 @@ exactly-once subprocess effect is claimed.
 | K11 | C07/C08 → C01/C10 | Approved search/read or selected return | Exact evidence version, hashes, bounds, exclusions | Denied/stale/large content fails or is labeled truncated; never leak excluded cargo. |
 | K12 | C01 → ChatGPT composer | User-approved import | Selected text/files, current tab/selection fingerprint | Preparing draft ≠ message sent; attachment success requires real browser proof. |
 
-| K13 (planned v0.5.0) | C06 finite HTTPS driver -> reviewed remote service | Single fixed authenticated HTTPS POST after committed service egress and current C03 ACTION authority | Pinned origin/method/path, contract/credential revision, request digest and run | No unsafe DNS/private destination, redirect, TLS/size/time escape, duplicate send or automatic uncertain retry. |
-| K14 (planned v0.5.0) | C06 validated remote response -> C08 service-result admission | Bounded full response and typed HTTPS evidence | Result/contract SHA-256, response bytes, server/local UTC times and run | Validate full DTO before immutable C09 storage; no fake process/file/Git provenance; each C10 result page reauthorizes. |
+| K13 (planned v0.6.0) | C06 finite HTTPS driver -> reviewed remote service | Single fixed authenticated HTTPS POST after committed service egress and current C03 ACTION authority | Pinned origin/method/path, contract/credential revision, request digest and run | No unsafe DNS/private destination, redirect, TLS/size/time escape, duplicate send or automatic uncertain retry. |
+| K14 (planned v0.6.0) | C06 validated remote response -> C08 service-result admission | Bounded full response and typed HTTPS evidence | Result/contract SHA-256, response bytes, server/local UTC times and run | Validate full DTO before immutable C09 storage; no fake process/file/Git provenance; each C10 result page reauthorizes. |
 
 Connection implementation notes:
 

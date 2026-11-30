@@ -1,9 +1,41 @@
 # Changelog
 
-All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
+All notable changes to my-centcom (Switchyard) are recorded here. Release entries describe implemented and verified behavior only; planning notes below are explicitly separate. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
 
+Planning note (2026-11-30; **NOT a release or implementation entry**):
+The roadmap now delivers complete COMMAND and AGENT development workflows in
+v0.5.0 (AG-101–110), followed by reusable SERVICE integration in v0.6.0
+(retained SP-101–106, REQ-027–036, ADR-013–015 and K13/K14). Planned
+REQ-045–060 and ADR-019–022 define the complete surfaces and shared controls.
+AG-102 is next after reconciling reported local AG-101/browser/runtime work.
+AG-101 at local `13f642e` is reported accepted only for inspection with per-run
+approval and one-hour enrollment; it was not source-verified by this edit.
+Reported local schema 20 must be reconciled with the inspected GitHub schema 19
+before another migration is allocated. Remaining Firefox composer acceptance is
+user-deferred and limits only that claim; no v0.4.1 release is asserted.
 
-Planning note (2026-11-28; **NOT a release or implementation entry**):
+The planned three surfaces share the existing control interface, gateway and run
+ownership. The complete tool integrations cover Kit, Orchestrator, Lab and Observer
+without package-side manifests, including supported library/HTTP capabilities.
+Codex/Claude tasks and sessions, structured inputs, jobs, artifacts and native
+results receive explicit acceptance. Existing eight-tool V1 compatibility is
+preserved; reviewed additive schemas/tools may support the broader workflows.
+
+Planned permission controls separate Inspect / Development (default) / explicit
+Full access or YOLO, approval policy, and grant duration. Ask when outside scope
+is the default approval policy; Ask each time and Never ask within granted scope
+are available. Execution grants across COMMAND, AGENT and SERVICE default to
+12 hours, with 1 hour, 4 hours, 12 hours, 24 hours, 7 days and revocable Never.
+This replaces the earlier SERVICE ten-minute/per-call-only proposal while
+preserving endpoint/credential scope, ACTION classification, typed HTTP receipts
+and uncertain-send handling. Grant duration is separate from OAuth and task timeout.
+
+Earlier planning notes below are retained as history. Their version allocation,
+Firefox dependency and SERVICE consent timing are superseded by the 2026-11-30
+plan in ROADMAP.md and ARCHITECTURE.md. No runtime code, installed permission,
+endpoint, credential or release was changed by this documentation update.
+
+Historical planning note (2026-11-28; **NOT a release or implementation entry**):
 The future v0.5.0 functional increment is allocated to reviewed SERVICE
 plugin support (REQ-027–REQ-036; ADR-013–ADR-015; K13/K14) with
 iworkhere.space aggregate observability as its first integration.
@@ -11,7 +43,7 @@ The existing eight-tool gateway, COMMAND/AGENT V1 records and component
 ownership are preserved. No service code, credentials or remote endpoint
 is claimed as implemented; v0.4.0 was published on 2026-11-28. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
 
-Planning note (2026-11-29; **NOT a release or implementation entry**):
+Historical planning note (2026-11-29; **NOT a release or implementation entry**):
 User allocates v0.4.1 to Chrome + Firefox desktop compatibility, shared
 browser core, independent native enrollment and signed Firefox distribution
 (REQ-037–044; ADR-016–018; FX-101–106). v0.5.0 SERVICE follows; its contracts

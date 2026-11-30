@@ -19,11 +19,18 @@
 - Never write to external directories, Z:\, or temp folders outside PROJECT_ROOT.
 - Exclude local state directories (.my-dev-kit-*, .switchyard-dev/, .switchyard-data/) from Git commits.
 
-Current baseline: v0.3.0 published; v0.4.0 completed unreleased candidate
-(SW-115), documentation reconciliation SW-116. README/ARCHITECTURE describe
-bounded gateway/CLI capabilities and Observer/Lab/issuer/graph/reload limits.
-Native CONNECT returns a bearer: log selected nonsecret fields, not the
-whole response. Preserve SW-115 incident evidence and containment limits.
+Current documentation baseline (2026-11-30): v0.4.0 published on 2026-11-28;
+inspected GitHub main 80262187 uses schema 19. Local browser/runtime schema 20
+and AG-101 at 13f642e are reported separately, not source-verified by this
+roadmap edit. Reconcile the actual checkout, installed identity and schema
+before dependent implementation. The remaining Firefox composer acceptance
+is user-deferred and limits only that claim. AG-102 is next; v0.5.0 plans the
+complete COMMAND/AGENT development workflow, including Claude at AG-108/M09;
+v0.6.0 retains the SERVICE rollout. Read START_HERE/ROADMAP/ARCHITECTURE for
+current scope, shared permissions and evidence-qualified status. Preserve
+Observer/Lab/issuer/graph/reload limitations in their recorded scopes.
+Native CONNECT returns a bearer: log selected nonsecret fields, not the whole
+response. Preserve SW-115 incident evidence and containment limits.
 
 4. VERIFICATION & REPORTING
 - Validate all changes against required contracts and verification gates.

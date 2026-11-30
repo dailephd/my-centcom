@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-29 (v0.4.1 browser compatibility and v0.5.0 SERVICE planning; history preserved)
+# Revision: 2026-11-30 (COMMAND/AGENT v0.5.0 and SERVICE v0.6.0; history preserved)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -9,7 +9,7 @@
 
 Project Name: my-centcom
 Legacy Paths: the physical ignored directories .switchyard-dev/ and .switchyard-data/ and the historical file switchyard-v3-first-task.txt keep their names as compatibility paths; "Switchyard" was the earlier project codename.
-Current release line: v0.4.0 Windows application (published 2026-11-28), public source and scoped npm distribution. v0.4.1 browser compatibility then v0.5.0 SERVICE are planned only. See docs/releases/v0.4.0.md for capabilities and evidence limits.
+Current source/release baseline: GitHub main 80262187c9aa84c3b3c06d04fe33e8ef6b243c54, v0.4.0 Windows application (published 2026-11-28), public source and scoped npm distribution. Source ledger schema is 19. Local v0.4.1/schema20, always-on startup/recovery and AG-101 at13f642e are reported, not source/runtime-verified by this documentation task. AG-101 covers inspection dispatch/result retrieval, not development authority. Reconcile actual local source, installed runtime and evidence before implementation. Firefox composer acceptance is user-deferred, not PASS; it does not block independent native MCP work. Planned v0.5.0 delivers COMMAND/AGENT development; v0.6.0 delivers SERVICE. See ROADMAP.md for the dated schedule and docs/releases/v0.4.0.md for the released contract.
 Historical status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (PR #2 merged into it at 819285d8; PR #1 merged into private main at 55520f5a; later tagged and published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 integrated it into private main. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. This describes the historical v0.2.0 baseline only; current v0.3.0 minimum slices are implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
@@ -34,9 +34,9 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements (REQ-001-REQ-044; REQ-027-036 SERVICE and REQ-037-044 browser compatibility planned only)
-ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned)
-ROADMAP.md                                              Authoritative Document  Milestones (M00–M16) & version delivery plan
+project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-060; new surface/policy/coverage requirements planned, source and local receipts distinguished
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–022 three-surface contracts
+ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
 manifest.txt                                            Governance Contract     Binding repository structure & path ownership
@@ -237,9 +237,83 @@ versioned payload types, event models, and plugin manifest interfaces.
     edit arbitrary files, create new top-level owners or change release state.
 
 
-[PLANNED v0.4.1 CROSS-BROWSER OWNERSHIP — NO SOURCE CODE IMPLEMENTED]
-Future FX-101–FX-105 paths only; no implicit edits, install or signing.
-Verify actual source and return ownership conflicts to Planner.
+[PLANNED v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–060]
+COMMAND, AGENT and SERVICE are views and typed capability branches in existing
+C01–C11 owners. ADR-019–022 defines common contracts. AG-102 is next after local
+source/installed-state reconciliation; AG-103 supplies reusable inputs/jobs/
+artifacts and SERVICE-compatible contracts; AG-104–107 integrate all four native
+ecosystem tools; AG-108 qualifies Codex/Claude sessions; AG-109 consolidates UI;
+AG-110 qualifies the development release. This is planned structural allocation,
+not a claim that those source changes exist or permission to run a model now.
+
+SHARED  packages/contracts/src/ remains the sole schema owner. Extend existing
+        gateway.ts, installedCli.ts, plugin.ts, invocation.ts, lifecycle.ts,
+        events.ts and artifacts.ts through compatible projections. Bounded new
+        files surfaceCapability.ts, executionPolicy.ts and sessionControl.ts
+        are allowed only if reconciled local source has no canonical equivalent.
+        Preserve executable V1 and strict SERVICE-specific records. Optional
+        fields/versioned additive MCP interfaces may cover sessions/artifacts;
+        the existing eight V1 tools are a compatibility floor, not a ceiling.
+C03     apps/daemon/src/projects/ existing authorization, codingAuthority.ts,
+        installedCliAuthority.ts and trusted consent owners: durable profile/
+        scope/approval/lifetime policy. New policy helpers stay in this owner,
+        not the UI/driver. Do not use executable-only scope as fake SERVICE scope.
+C04     apps/daemon/src/plugins/registry/ existing registration, qualification,
+        gatewayCatalog.ts and operation projection: complete version-associated
+        capability inventory. No second registry, remote arbitrary registration
+        execution or upstream package manifest requirement.
+C05     apps/daemon/src/runs/ existing durableIntentCoordinator.ts, runExecutor.ts,
+        remoteCliExecution.ts and workflowService.ts: jobs, managed hosts,
+        session/turn coordination, worktree writers and recovery. A session
+        adapter delegates to this coordinator; it must not create a second one.
+C06     apps/daemon/src/plugins/drivers/ and runtime/: complete argv/stdin/config
+        transport, explicit native library/guarded loopback-HTTP adapters,
+        qualified Codex/Claude modes and supervised managed tool hosts. No
+        duplicate Kit/Lab/Orchestrator/Observer business logic. Provider-specific
+        mappings stay here. A new Claude adapter belongs to this driver owner.
+C07     apps/daemon/src/context/ existing source/Git/context services: independent
+        freshness and verified explicit context references, no hidden chat access.
+C08     apps/daemon/src/artifacts/ existing returnSnapshots.ts and artifact owner:
+        immutable file/media snapshots, bounded discovery of declared/child
+        outputs, pagination/resource references and disclosure policy checks.
+C09     apps/daemon/src/storage/sqliteLedger.ts and protectedSecrets.ts: one
+        ledger for durable grants, sessions, events and artifacts. Reconcile
+        reported schema20 and AG-101 first; allocate next additive migration
+        from actual verified source/database, never reserve20 again.
+C02/C10 existing transports/http/gatewayRoutes.ts, transports/mcp/gatewayServer.ts
+        and bootstrap composition: compatible typed admission, event/session/
+        artifact access. Preserve OAuth/Secure MCP Tunnel and native account gates.
+C01/C11 existing sidepanel/main.ts/index.html, background worker and shared browser
+        adapters: COMMAND tools/jobs, AGENT tasks/sessions, SERVICE connections/
+        operations; shared Projects, Activity, Permissions and diagnostics.
+        Ship usable controls with each batch; AG-109 is consolidation, no new app.
+BOOT    existing bootstrap/setup.ts, installLayout.ts, native/bootstrap and
+        runtime/tunnelLifecycle.ts own silent logon startup, reconnect, health
+        and recovery. Reuse reported local always-on work after reconciliation.
+TESTS   packages/contracts/tests/, tests/contracts/, tests/vertical/ and
+        tests/real-cli/ remain owners. Future bounded ag102- through ag110-
+        fixtures/tests verify actual behavior, not mirrored implementation.
+        Real Windows/ChatGPT/native interfaces need evidence distinct from mocks.
+PRIVATE .switchyard-dev/reports/, tools/, cache/, qualification/ and existing
+        .switchyard-data/ owners retain generated state. No new root directories.
+
+Grant UI/contract: Inspect, Development(default), Full access/YOLO; independent
+Ask each time / Ask when outside scope(default) / Never ask within granted scope;
+12h execution-grant default and 1h/4h/12h/24h/7d/Never choices across all surfaces.
+Never is revocable and identity-bound. Registration, authentication, grant,
+process deadline and retention have separate lifetimes. A task still requires
+its actual effect/scope authority; NOT_ISOLATED remains truthful where applicable.
+Historical profiles/fixtures/receipts are not silently converted to this policy.
+
+The exact implementation task must verify local owners and list the final file
+set before edits. These owner allocations do not authorize implementations,
+Windows setup, deployment, credential provisioning or publication in this
+documentation task. Runtime governance and external action authority remain.
+
+[v0.4.1 CROSS-BROWSER OWNERSHIP — LOCAL IMPLEMENTATION REPORTED; ACCEPTANCE INCOMPLETE]
+Original FX-101–FX-105 path allocation retained; verify reported local files
+before adding anything. No implicit install/signing or completed Firefox claim.
+User-deferred Firefox acceptance does not block unrelated native MCP work.
 C01/C11  apps/extension/src/browser/{port.ts,chrome.ts,firefox.ts} [NEW];
          existing background/secureWorker.ts, sidepanel/main.ts/index.html
          and content owners shared, no duplicated UI or orchestration.
@@ -252,7 +326,8 @@ C02/C03  apps/daemon/src/bootstrap/{installLayout.ts,setup.ts,secureMain.ts},
          projects/pairedAuthority.ts; strict Firefox config/manifest and
          verified launcher in existing native/bootstrap ownership.
 C09      existing storage/sqliteLedger.ts/protected secret owner only
-         if necessary; schema 19 by default; no SERVICE migration.
+         if necessary; reconcile source19/local20 before any migration; SERVICE
+         uses the next verified additive schema, not a reserved number.
 TESTS    tests/contracts/fx101-browser-capabilities.test.mjs,
          fx102-browser-adapters.test.mjs, fx103-browser-installation.test.mjs,
          fx103-native-identity.test.mjs, fx103-lifecycle.test.mjs;
@@ -268,16 +343,17 @@ RELEASE  docs/releases/v0.4.1.md [future release preparation only];
          signed XPI and npm artifacts under existing release ownership.
          No signing credentials, raw browser captures or secrets in Git.
 
-[PLANNED v0.5.0 SERVICE PLUGIN OWNERSHIP — NO SOURCE CODE IMPLEMENTED]
+[PLANNED v0.6.0 SERVICE PLUGIN OWNERSHIP — NO SOURCE CODE IMPLEMENTED]
 These additive paths are PLANNER-APPROVED FOR FUTURE BOUNDED SP-101–SP-105
-TASKS ONLY, after actual checkout, installed schema and v0.4.1 release
-gate preflight. Their listing does not authorize immediate editing,
+TASKS ONLY, after actual checkout/installed-schema reconciliation and the
+AG-102/103 authority/contract prerequisites in ROADMAP.md. Their listing does not authorize immediate editing,
 credential provisioning, database migration, deployment or publication.
 
 SHARED/SCHEMA  packages/contracts/src/servicePlugin.ts (new strict SERVICE
                registration/grant/invocation/outcome), index.ts exports;
                existing plugin.ts, invocation.ts, gateway.ts stay
-               backward-compatible for COMMAND/AGENT and eight MCP tools.
+               backward-compatible for COMMAND/AGENT and the eight V1 MCP tools;
+               ADR-019 permits reviewed additive session/artifact interfaces.
                packages/contracts/tests/servicePlugin.test.ts.
 C04/REGISTRY   apps/daemon/src/plugins/registry/serviceRegistration.ts;
                existing gatewayCatalog.ts/operationCatalog.ts and registry
@@ -293,10 +369,11 @@ C06/DRIVER     apps/daemon/src/plugins/drivers/finiteHttpsServiceDriver.ts;
                no process wrapper, arbitrary fetch, new port or generic shell.
 C08/ARTIFACTS  apps/daemon/src/artifacts/serviceReturnSnapshots.ts
                (or bounded addition to existing returnSnapshots.ts).
-C09/STORAGE    apps/daemon/src/storage/sqliteLedger.ts (proposed schema
-               19 -> 20 only after actual verification), protectedSecrets.ts.
+C09/STORAGE    apps/daemon/src/storage/sqliteLedger.ts (next additive schema
+               after actual source/installed-state reconciliation), protectedSecrets.ts.
 C02/C10       existing transports/http/gatewayRoutes.ts and
-               transports/mcp/gatewayServer.ts; wiring only; keep eight tools.
+               transports/mcp/gatewayServer.ts; preserve eight-tool V1 compatibility
+               and shared ADR-019 interface evolution.
 C01/C11       existing sidepanel/main.ts and index.html, worker as needed;
                no new dashboard or unreviewed Chrome permissions.
 TEST OWNERS    packages/contracts/tests/servicePlugin.test.ts,
@@ -480,6 +557,17 @@ as NOT_VERIFIED or NOT_IMPLEMENTED; fixture tests never establish real-adapter c
 ======================================================================
 13. EXECUTION OBSERVABILITY (MANDATORY BEFORE ANY EXTERNAL EXECUTION; SW-068)
 ======================================================================
+
+Applicability amendment (2026-11-30): the profile-specific restrictions and
+one-use experiment authorizations below retain their original scope and evidence.
+AG-102 introduces separately qualified development profiles and durable scoped
+authority under ADR-020. Once implemented/qualified, the selected approval policy
+governs routine in-scope executions; historical experiment counters and receipts
+stay immutable. The shipped inspection/TEST-disabled profiles remain unchanged
+until that separate path is delivered. Telemetry before effects, redaction,
+truthful verdicts, revocation and evidence integrity remain mandatory for every
+profile. This amendment is not a runtime permission grant or an instruction to
+bypass an existing enforcement control.
 
 No operation that starts an external CLI (Codex, Claude Code, or any custom driver) may be enabled, provisioned or launched unless ALL of the following hold. This is an
 acceptance gate, not a recommendation; a change that weakens it is rejected.

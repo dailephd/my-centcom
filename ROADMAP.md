@@ -1,31 +1,194 @@
 # Roadmap
 
-> Published baseline v0.3.0 - first MVP: one Codex adapter, Chrome-assisted dispatch, durable tasks,
-> reviewed proposal/apply/local-commit and immutable unsent result return. Trusted
-> CLI mode is explicitly consented and NOT_ISOLATED; strict OS isolation remains
-> unestablished and production TEST disabled/unqualified. Broader adapter, plugin,
-> artifact discovery and native ChatGPT MCP requirements remain future scope.
-> The original roadmap order and full-product gates below are preserved.
-> Release contract and limitations: docs/releases/v0.3.0.md.
+## Current roadmap — 2026-11-30
 
-## Scope and status
+my-centcom is the user's command center in an existing ChatGPT conversation.
+Its three surfaces are **COMMAND**, **AGENT**, and **SERVICE**. They share one
+authenticated MCP gateway, registry, authority model, coordinator, result store
+and local interface. Each surface has its own native capabilities and evidence.
+The target is complete, version-qualified access to the development ecosystem,
+with no routine manual prompt dispatch or result copying.
 
-This document is the ordered implementation roadmap for **my-centcom**, the
-local-first bridge between the user's existing ChatGPT Web conversation in
-Chrome and installed CLI programs, including Claude Code and Codex.
+### Evidence and release boundaries
 
-- **Current status reviewed:** 2026-11-29 (v0.4.0 published on 2026-11-28; v0.4.1 cross-browser compatibility planned before v0.5.0 SERVICE; implementation not started). The 2026-11-05 functional-first amendment and v0.2.0 history remain preserved below.
-- **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Historical v0.2.0 implementation status (see current v0.3.0 note above):** M00 (G0) verified PASS; M01 feasibility closure verified PASS (with account and composer exclusions preserved); M02 contract baseline implemented and verified in `packages/contracts/` (Gate G1 PASS); M03 walking skeleton implemented and verified in `apps/daemon/`, `apps/extension/`, and `tests/` (Gate G2 PASS). M04 critical connection corrections and tests are implemented on `feature/v0.2.0` (tasks SW-007, SW-008, SW-009 audit, SW-010 gap closure); Gate G3 is accepted PASS by the Global Planner for the bounded fixture-based M04 scope only (recorded in `SW-010-v020-final-hygiene.txt`), not for production capabilities. v0.2.0 is an internally verified fixture-based checkpoint: `release/v0.2.0` was pushed for private PR #1, and was later merged: PR #2 into `release/v0.2.0` at 819285d8 and PR #1 into private main at 55520f5a (SW-020/SW-021 local evidence, not hosted CI or independent review); at that historical checkpoint no tag, npm publication, public distribution, or GitHub Release had occurred; retrospective publication followed on 2026-11-28. Full M05-M16 acceptance is not established; current minimum slices are recorded above.
-- **Source of product requirements:** `project-description.txt`.
-- **Source of detailed architecture:** `ARCHITECTURE.md`.
-- **Original milestone inventory:** `milestones.txt` (M00–M16; retained).
-- **Process authority:** `software-component-decomposition-workflow-reviewed.txt`
-  (2026-10-12).
+The GitHub baseline reviewed for this amendment is main
+`80262187c9aa84c3b3c06d04fe33e8ef6b243c54`; its recorded application release is
+v0.4.0. Its checked ledger source declares schema 19. Later Windows work was
+reported in the project conversation: shared Chrome/Firefox support and schema
+20, browser-independent startup/tunnel recovery, and AG-101 direct MCP Codex
+execution/result retrieval at local commit `13f642e`. AG-101 has reported
+same-chat acceptance for inspection, with per-run approval and one-hour
+enrollment. That is not development execution or persistent-session acceptance.
+This documentation task did not inspect those local commits or the installed
+Windows runtime. Reconcile their exact source and retained evidence before
+extending them; preserve completed work instead of implementing it again.
 
-Historical milestone tables below are not a record of shipped releases. v0.3.0 publication is verified separately by its GitHub Release. No new publication, push, tag, merge, installer registration, account change or deployment is authorized by a roadmap milestone; each milestone advances only on observed evidence.
+Firefox composer acceptance was deferred by the user and remains unverified.
+That blocks the corresponding Firefox claim, not unrelated native MCP work.
+Physical Windows sign-in and sleep/resume behavior must retain their own
+observed or unverified status. No new application release follows from this plan.
 
-## Active version boundary — 2026-11-12
+### Scheduling decision and supersession
+
+- **v0.4.1 compatibility work:** retain FX-101–FX-106, F01–F08 and the local
+  implementation record; reconcile incomplete acceptance without claiming release.
+- **v0.5.0 development command center:** complete COMMAND and AGENT through
+  AG-102–AG-110, building on the reported AG-101 foundation. Codex and Claude,
+  the four ecosystem packages, jobs, artifacts and usable controls are in scope.
+- **v0.6.0 SERVICE:** retain SP-101–SP-106, A01–A10, REQ-027–036,
+  ADR-013–015 and K13/K14, including iworkhere reporting as the first live
+  integration. Shared contracts and fixture work can advance as soon as their
+  actual dependencies are ready; hosted qualification follows development acceptance.
+
+This dated decision supersedes the 2026-11-28 assignment of my-centcom v0.5.0
+to SERVICE and the 2026-11-29 rule that all later work wait for Firefox release
+closure. Historical release records and M00–M16/C01–C11 identities remain.
+Version targets describe useful product increments, not fabricated delivery dates.
+The iworkhere site's own version roadmap is a separate project's authority.
+
+### What each surface delivers
+
+| Surface | User and ChatGPT operations | Local controls and native evidence |
+| --- | --- | --- |
+| COMMAND | Discover installed tools and matching docs; invoke every supported command/flag/configuration and approved native API; follow jobs and retrieve reports/media/artifacts. Initial scope: Kit, Orchestrator, Lab, Observer and authorized Git operations. | Tools, capability coverage, inputs, job progress/cancel, outputs and native verdict. Command jobs and managed tool hosts have explicit lifetimes. |
+| AGENT | Submit development tasks to installed Codex or Claude; provide explicit project/context; follow events; continue/resume supported sessions; retrieve changes, results and artifacts. | Agent/model capabilities, task/session history, pending native decisions, permissions, changes, result and cancel. Provider-specific controls are qualified independently. |
+| SERVICE | Discover registered connections and operations; make authenticated service calls; retrieve complete validated results and provenance. First live service: iworkhere aggregate observability. | Connection/qualification/credential status, operation inputs, grant scope, recent calls, failures and results. Hosted availability is distinct from local gateway connectivity. |
+
+These are views within C01/C11's existing application. Projects, Activity,
+Permissions and diagnostics remain shared. A normal task must not require typing
+internal operation IDs, copying prompts between agents, or opening a terminal.
+Useful controls ship with each vertical slice; AG-109 consolidates them rather
+than postponing every interface change until the end.
+
+### Shared authority and lifetime policy
+
+C03/C09 own three independent settings; C11 presents them in plain language.
+
+| Setting | Planned contract |
+| --- | --- |
+| Access profile and scope | **Inspect:** project reads and explicitly allowed generated evidence/cache writes, without project-source edits or target-code execution. **Development (default):** approved project editing, tests/builds, tools and explicitly scoped dependency installation/local Git commits. **Full access / YOLO:** explicit trusted host access with actual OS reach disclosed. Paths, tools, operations, network and effects are recorded separately. |
+| Approval policy | **Ask each time**; **Ask when outside scope (default)**; **Never ask within granted scope**. Existing authority admits routine in-scope work. An out-of-scope request is paused for a new grant, or refused under Never ask; it never silently expands authority. |
+| Grant duration | **12 hours by default**; options **1 hour, 4 hours, 12 hours, 24 hours, 7 days, Never**. Never has no time expiry but is still revoked or invalidated by relevant principal, executable, capability, policy, endpoint or credential changes. |
+
+Registration persists until removal. Grants survive daemon restart and new
+conversations for the same authenticated principal and unchanged scope; reconnect
+never resets their clock. OAuth/session/credential expiry, grant expiry, execution
+deadline and artifact retention are separate. The UI shows the effective cause of
+denial or renewal. A long-lived grant does not eliminate platform authentication.
+
+This policy applies to all three surfaces. It deliberately amends SERVICE
+REQ-029/ADR-014: remove the former 600-second/no-standing-grant restriction.
+Ask-each-time still creates a single-use exact invocation confirmation, with its
+short challenge lifetime; standing authority permits matching calls without a
+fresh local confirmation. SERVICE remains a network ACTION, with exact endpoint,
+operation, contract and credential scope. The model never mints its own grant.
+
+Generated files are writes; tests, package installation, real-provider experiments,
+browser actions and remote calls declare their actual effects. Neither a label
+nor a provider approval flag establishes an OS sandbox. A process with ambient
+host access is NOT_ISOLATED. Git push/merge, publication, destructive changes and
+external writes require their own included authority, not an implication from
+Development. Historical inspection profiles, one-use experiment receipts and
+production TEST refusals remain unchanged until separately qualified new profiles
+implement this policy; do not retrofit old acceptance claims.
+
+### Ordered development batches — v0.5.0
+
+AG identifiers are delivery tasks within preserved M milestones, not replacement
+components or per-task releases. Direct implementation is the default once the
+affected contract is ready; unresolved interfaces receive bounded investigation.
+
+| Task | Prerequisite | Deliverable and exit evidence |
+| --- | --- | --- |
+| AG-101 | Existing authenticated gateway and Codex | **Reported locally accepted:** direct MCP dispatch and result retrieval at `13f642e`, inspection only. Reconcile exact source/receipt during AG-102 intake; do not rebrand it as development acceptance. |
+| AG-102 | Reconcile GitHub/local/installed baseline and AG-101 | Development execution with structured prompt/context, the three profile/approval/duration controls, persisted grants, real supervised Codex edits/tests and durable results/cancel. From this existing ChatGPT chat, perform one bounded authorized edit and actual verification, receive diff/result, and perform a second in-scope operation without another approval under the default policy. Verify 12h/default and Never persistence, expiry/revocation, changed identity, restart and no duplicate dispatch. Basic permission UI and a direct MCP path ship here. |
+| AG-103 | AG-102 authority; existing C04/C05/C06/C08/C10 | Versioned three-kind capability contract, complete typed command inputs (argv/stdin/config/artifact refs), native API/guarded HTTP adapters, managed jobs/hosts, events, artifacts and MCP compatibility. Demonstrate a structured-input operation, bounded long job, artifact return and two registrations through common owners. No target-package repackaging. |
+| AG-104 | AG-103 | Full installed Kit command/flag/input/output inventory and qualification. Index/read/context/audit/graph/view behavior and provenance reach ChatGPT. Writes and partial/ambiguous/stale evidence remain visible. |
+| AG-105 | AG-103; Kit context ready from AG-104 | Full Orchestrator CLI/library coverage and external workflow coordination. Demonstrate a real stage-to-agent-to-evidence-to-gate cycle; blocked readiness and native correction routing remain effective. Orchestrator itself does not execute agents or tests. |
+| AG-106 | AG-103; qualified Kit dependency for source audits | Full Lab families, eight experiment plugins, campaigns, structured/library inputs, reports/media and evidence. Distinguish fixture, target-code and paid-provider execution; preserve exact dependency/output rules, incomplete-audit exit and native certification limits. |
+| AG-107 | AG-103; actual browser/runtime qualification | Full Observer commands plus bounded-context library and existing guarded HTTP/UI annotation/Visual changes workflows. Qualify capture/check, explicit approval, correction and immutable artifacts on supported loopback targets. An unsupported extension URL remains unsupported; no invented CLI. |
+| AG-108 | AG-102/103; actual native CLI capabilities | Independently qualify Claude and Codex task/session capabilities: submit, event/result, follow-up, resume/reconnect and cancel where advertised. Preserve native session identity and distinguish process, turn and task outcomes. Unsupported capabilities are explicit; no direct model-API replacement. |
+| AG-109 | Surfaces delivered progressively in AG-102–108 | Consolidate COMMAND/AGENT and the SERVICE configuration/availability view in one existing UI, with shared Projects/Activity/Permissions, live console, reversible diagnostics and Copy. SERVICE is visibly planned/unavailable until qualified; no fake live results. |
+| AG-110 | AG-104–109 and shared authority/recovery qualified | Real Windows/existing-ChatGPT development journey, complete coverage inventory, native outcomes/artifacts, revocation/reconnect/cancel/concurrency and old-journey regressions. Close version-scoped implementation acceptance, then separate documentation, readiness, release preparation and explicitly authorized publication. No live SERVICE claim. |
+
+AG-104, AG-106, AG-107 and AG-108 may progress in parallel after their actual
+prerequisites pass; AG-105 needs qualified Kit context for its integrated gate.
+SP-101 can follow AG-103 contract freeze; SP-102 follows AG-102/103 authority and
+SP-101. SP-103's separately owned hosted contract can progress independently once
+frozen. SP-104/105 require the qualified local foundation and the declared
+v0.5.0 development acceptance; they need not wait for an unrelated Firefox test.
+A dependency is an evidence requirement, not a reason to repeat completed work.
+
+### Full functionality and package coverage
+
+Each integration owns a version-associated inventory in C04 registration and
+qualification data: native command/API/HTTP operation, all supported flags and
+structured fields, documentation and executable identities, effects, scope,
+limits, output/artifact shapes, cancellation/recovery semantics and evidence.
+Every entry is marked PLANNED, IMPLEMENTED_NOT_VERIFIED, QUALIFIED or BLOCKED
+with a concrete cause. Full coverage cannot be claimed while documented operations
+are silently omitted. A genuine upstream/platform limit requires an explicit
+scope decision; an arbitrary-shell escape hatch does not establish parity.
+Checkout-only maintainer scripts are separately registered project operations,
+never invented installed CLI commands. Existing documentation drives adapters;
+upstream packages need no new manifest, SKILL.md or wrapper project.
+
+| Package reference baseline | Required inventory |
+| --- | --- |
+| Kit 1.16.1 | index, search, lookup, source, slice, view, data-model, context, graph-diff; all selectors/flags, structured requests and finite audit stdin; indexes, context, graphs and view artifacts. |
+| Orchestrator 1.7.0 | init, start, status, prompt, list, mark, check, export; all seven modes, native/supplemental artifacts, semantic continuity, JSON inspection, telemetry and documented bounded Observer consumer. |
+| Lab 0.11.1 | security validate; audit; experiment list/describe/run/controlled; report render/compare-prompts; plots; gallery; demo; tutorial; evidence import/capture/certify; eight plugins and supported library strategies/receipts. |
+| Observer 0.10.1 | init, capture, check, observe, compare, approve-baseline, save-change-contract, evaluate-contract, import-reference, approve-reference, evaluate-reference-fidelity, view; inputs/media, bounded context/static correlation and project-aware guarded HTTP/UI operations. |
+
+These are source-reference versions, not asserted Windows installations.
+AG-102/103 records the actual installed tool/version and matching docs; upgrades
+invalidate affected qualification. Pinned primary references appear in
+ARCHITECTURE.md. Kit's ecosystem guide owns cross-package workflow semantics;
+my-centcom executes and transports the qualified interfaces without recreating
+the four products' business logic or converting their artifacts indiscriminately.
+
+### Acceptance for each release and all three surfaces
+
+**v0.5.0 outcome:** the user asks in this existing ChatGPT chat to implement the
+next authorized feature using the standardized workflow. ChatGPT inspects with
+Kit, obtains Orchestrator stages, dispatches an approved agent, uses relevant
+Lab/Observer checks, follows corrections and receives the diff, tests, native
+verdicts and complete artifacts. Each package's full coverage is qualified
+independently; one representative journey alone does not prove every option.
+No routine prompt/result relay or visible development-tool popups is required.
+
+**v0.6.0 outcome:** the same gateway and UI additionally obtain the requested
+live iworkhere report through SERVICE and complete a representative authorized
+workflow using COMMAND, AGENT and SERVICE. Prove all seven reporting ranges,
+two unrelated generic-driver fixtures, credential rotation/revocation, full
+result pagination and host/site independence, under A01–A10 and SP-101–106 below.
+Do not require every real development task to call a service unnecessarily.
+
+For both, distinguish admission, process/transport, agent turn and native domain
+verdicts. Exercise durable grants, worktree writer conflicts, cancellation,
+restart/tunnel reconnect, bounded output and unknown outcomes. At sign-in, the
+local daemon/tunnel starts silently without a browser; physical sign-in,
+crash recovery and sleep/resume need actual Windows evidence. Reconnection can
+retry safe status reads; it must never replay an uncertain edit or remote POST.
+Preserve v0.3.0/v0.4.0 accepted journeys and explicitly retained limitations.
+M00–M16 and whole-product G6/G7/G8 are not all marked complete by either scoped
+release. Publication/deployment remains an independently authorized operation.
+
+**Next executable task: AG-102.** First reconcile the local AG-101/browser/
+always-on commits, installed runtime and schema with this GitHub baseline and
+preserve the actual worktree. Then implement and qualify the bounded development
+path and grant UI. AG-102 must make subsequent authorized roadmap tasks directly
+executable through my-centcom, with their results returned here; it must not
+produce another manual nine-prompt relay as the operating model.
+
+## Historical foundation and preserved release contracts
+
+The sections below retain earlier product and release evidence. The dated
+2026-11-30 roadmap above governs future scheduling and permission design.
+Product authority is project-description.txt; architecture is ARCHITECTURE.md;
+M00–M16 traceability is milestones.txt; paths remain governed by manifest.txt.
+
+## Released v0.4.0 contract and original plan — 2026-11-12
 
 **Released baseline:** v0.3.0 is the published First MVP (GitHub Release
 published 2026-11-12 against main commit
@@ -36,7 +199,7 @@ secure unpacked Chrome extension remain the distribution channels;
 development workspaces remain private. The scoped public npm distribution is separate.
 
 **Current release line: v0.4.0 — ChatGPT-connected local command center.**
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). This section records its released scope. The 2026-11-30 roadmap above governs reported local work and future COMMAND/AGENT/SERVICE delivery.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -316,15 +479,17 @@ These batches follow **capability-specific dependencies**, not a command to fini
 Do not assign later versions merely to fill a schedule. Each functional release must identify an observable user outcome and preserve all previously accepted journeys.
 
 
-### Planned v0.4.1 — Chrome + Firefox compatibility (2026-11-29)
+### v0.4.1 compatibility contract — local implementation reported; acceptance incomplete
 
-**PLANNED / NOT IMPLEMENTED.** Next compatibility release after published
-v0.4.0 and before v0.5.0 SERVICE. First real outcome: in an existing signed-in
+**Evidence qualification (2026-11-30):** implementation is reported locally,
+not verified in this GitHub source baseline or asserted released. Remaining
+Firefox composer acceptance is user-deferred. The original target outcome: in an existing signed-in
 Firefox ChatGPT conversation on Windows, select/paste task, review in
 familiar sidebar, run approved installed Codex operation, observe activity,
 review immutable result and explicitly insert unsent draft in original
 composer. Chrome remains supported concurrently with same daemon and
-existing native MCP gateway. Preserve all v0.5.0 requirements/contracts.
+existing native MCP gateway. Preserve the SERVICE requirements/contracts now
+allocated to v0.6.0 and the new development requirements.
 
 Frozen design: ADR-016–018, REQ-037–044, C01/C02/C03/C09/C11, existing
 K01/K02/K03/K12 and unchanged C04–C10 semantics. Exact minimum Firefox
@@ -364,53 +529,74 @@ Acceptance gates:
   ordinary Firefox install/restart, privacy declaration, artifact provenance
   and authorized publication; no whole-product acceptance inferred.
 
-v0.5.0 follows released v0.4.1; before SP-101 reconcile actual installed
-runtime/schema. Historical version mappings remain nonbinding. This
-planning does not authorize implementation, signing or publication.
+The 2026-11-30 dependency plan supersedes the former Firefox release
+prerequisite for native MCP development and SERVICE contracts. F01–F08 still
+govern Firefox claims. Verify actual installed runtime/schema and preserve local
+work; this document does not assert signing or publication completion.
 
-### Planned v0.5.0 — reusable SERVICE plugin support (2026-11-28 architecture allocation)
+### Planned v0.6.0 — reusable SERVICE plugin support (2026-11-30 allocation)
 
-**PLANNED / NOT IMPLEMENTED.** After the v0.4.1 compatibility release,
-v0.5.0 adds a reviewed
+**PLANNED / NOT IMPLEMENTED.** Following the qualified development foundation,
+v0.6.0 adds a reviewed
 `service` plugin kind alongside executable `command`/`agent`.
 This is an evidence-driven functional increment, NOT the historical
-superseded v0.5.0 Codex+Claude component allocation. Preserve M09
-(Claude Code) as its own later driver obligation; do not treat the new
-service work as satisfying it. No second MCP gateway/tunnel/IdP,
-plugin framework, durable coordinator, SQLite ledger, model-facing
-tool, user dashboard, or separate npm distribution.
+superseded component-per-version allocation. M09 is delivered by the
+independently qualified Claude work in AG-108, not by SERVICE. Preserve one MCP
+gateway/tunnel/IdP, plugin registry, coordinator, SQLite ledger and local UI.
+The eight V1 gateway tools remain compatible; reviewed additive interfaces may
+serve sessions/artifacts without one new MCP tool per registered operation.
 
 **First real user outcome:** in the user's existing ChatGPT conversation,
 ask for iworkhere.space observability for the last seven days.
 The existing OAuth C10 catalog/docs and `run_action`, current scoped
-`external_network` consent and local ACTION approval, C05/C09 durable
+`external_network` grant and its selected approval policy, C05/C09 durable
 intent, generic C06 finite HTTPS driver and C08 validated full-result
 pagination return the aggregate report to the same conversation. The
 existing hosted iworkhere reporting service/Neon reader executes all
 business logic. Site telemetry/dashboard continue with the PC off,
 while ChatGPT access via my-centcom requires the local daemon/tunnel.
 
-**Frozen architecture:** ADR-013..015, REQ-027..036, K13/K14,
+**Retained architecture with explicit policy amendment:** ADR-013..015,
+REQ-027..036, K13/K14, and shared ADR-019..022 / REQ-045..060,
 `ServicePluginRegistrationV1` (separate from existing executable V1),
 `ServiceNetworkGrantV1`, `AuthorizedServiceInvocationV1`, truthful
-network outcomes, proposed additive C09 schema 20 only after verifying
-installed schema 19, reviewed HTTPS egress and a pinned iworkhere
+network outcomes, the next additive C09 migration allocated only after
+reconciling actual source/installed schema, reviewed HTTPS egress and a pinned iworkhere
 `ReportingResponse` schema/semantic manifest. See ARCHITECTURE.md
-'Planned v0.5.0' and manifest.txt path ownership. Fixed model input
+'Planned v0.6.0' and manifest.txt path ownership. Fixed model input
 `range` in [24h,7d,30d,90d,180d,1y,all]; no generic URL/SQL.
-The existing eight C10 tools and `check_read_access` CLI meaning stay
-unchanged. SERVICE calls are ACTION even for read-only hosted queries.
+The existing eight C10 V1 tools and `check_read_access` CLI meaning stay
+backward-compatible. SERVICE calls are ACTION even for read-only hosted queries.
 
 **Implementation batches (separately scoped tasks and acceptance):**
 
 | Batch | Owner and required work | Acceptance before next batch |
 | --- | --- | --- |
 | B1 / SP-101 | my-centcom C04/C09/shared: strict service contracts, reviewed/disabled registration, single common catalog and compatible migration; no network | A01: old V1 CLI records unchanged; two strict service fixtures; rollback/startup and disabled admission proven |
-| B2 / SP-102 | my-centcom C03/C05/C06/C08/C09/C10/C11: generic bounded HTTPS, exact grants and ACTION approval, DPAPI slot, service run/response outcomes and UI; fixture-only | A02-A06/A09: two unrelated service registrations share driver; adversarial egress, credential, dedup/restart, result/revocation, all CLI/Codex regressions pass |
+| B2 / SP-102 | my-centcom C03/C05/C06/C08/C09/C10/C11: generic bounded HTTPS, exact durable grants/selected approval policy, DPAPI slot, service run/response outcomes and UI; fixture-only | A02-A06/A09: 12h/Never and ask-each-time/standing policies, two unrelated service registrations share driver; adversarial egress, credential, dedup/restart, result/revocation, all CLI/Codex regressions pass |
 | B3 / SP-103 | Separate iworkhere.space reporting project: existing observe() behind authenticated `POST /api/centcom/report`; export reviewed DTO manifest/test vectors, no database reimplementation | A07: all seven ranges, strict DTO, credential denial before query, legacy /mcp/site/dashboard unchanged; preview tested, no automatic production deploy |
 | B4 / SP-104 | Both projects: explicitly authorized hosted deployment and key verifier, trusted local DPAPI provisioning, real registration/qualification and seven live ranges | A03-A07: exact endpoint/contract/credential identities, bounded verified results, no secret leaks, deterministic fixture parity and truthful moving-window differences |
-| B5 / SP-105 | Existing ChatGPT Chat: catalog/docs, real ACTION+local confirmation, `get_run`, all `read_result` pages; outage/cancel/revocation and existing CLI acceptance | A08-A10: real same-chat report, no second iworkhere login, no duplicate effects, old MCP fallback, site independence while daemon offline |
+| B5 / SP-105 | Existing ChatGPT Chat: catalog/docs, real ACTION under the selected grant policy, `get_run`, all `read_result` pages; outage/cancel/revocation and existing CLI acceptance | A08-A10: real same-chat report, no second iworkhere login, no duplicate effects, old MCP fallback, site independence while daemon offline |
 | B6 / SP-106 | Separate Step 4 documentation, Step 5 full security/readiness, Step 6 preparation and individually authorized Step 7 publication per repo | Full A01-A10 with exact source/installed/hosted evidence, migration rollback and historic limitations intact. No automatic connector retirement |
+
+**SERVICE acceptance register (A01–A10, retained IDs made explicit):**
+
+| Gate | Owner / batch | Required evidence |
+| --- | --- | --- |
+| A01 — Registration and compatibility | C04/C09/shared; SP-101 | Strict service records, two unrelated fixture registrations, disabled/unqualified admission refusal, unchanged executable V1 records and compatible migration/restart/rollback. |
+| A02 — Scoped authority and approval | C03/C09/C11; SP-102 | Exact principal/project/operation/endpoint/contract/credential binding; 12h default and Never with expiry/revocation/invalidation; all three approval policies; repeated in-scope standing calls need no new confirmation, out-of-scope calls never self-authorize. |
+| A03 — Credential lifecycle | C03/C06/C09 and hosted owner; SP-102/104 | Protected local secret and hosted verifier; authentication before query; credential rotation invalidates old qualification/grants; no secret in catalog, model output, argv, artifacts or diagnostics. |
+| A04 — Finite egress | C06; SP-102/104 | Reviewed HTTPS destination/method/path, public-IP/TLS validation, redirect/proxy/unsafe-DNS rejection, bounded request/response/time and no model-selectable generic URL or SQL. |
+| A05 — Durable network outcomes | C05/C06/C09; SP-102/105 | Intent/egress audit before network, request deduplication, correct pre-send refusal versus uncertain send, cancel/timeout/restart classification and no automatic replay of uncertain POST. |
+| A06 — Complete validated results | C08/C09/C10; SP-102/104/105 | Entire authoritative DTO validated before immutable snapshot; bounded pages reconstruct its digest; each page reauthorizes; malformed, partial, stale or tampered responses are not successful reports; truthful remote provenance. |
+| A07 — Reporting parity | iworkhere owner and C06/C08; SP-103/104 | Seven supported ranges, pinned schema/semantic vectors, existing observe() delegation, real moving-window qualifications and retained limitations/health/omissions; no duplicated database model or fabricated zero counts. |
+| A08 — Existing-chat outcome | C10/C11 plus actual platform; SP-105 | Live authenticated report returns completely to this existing ChatGPT Chat without prompt/result relay or a second iworkhere login. Actual account/authentication failures remain visible. |
+| A09 — Cross-surface regression | C01–C11; SP-102/105/106 | COMMAND/AGENT journeys, legacy grants and eight-tool V1 remain valid; new service policy cannot broaden another principal/tool's authority; preserved legacy TEST refusals and separately qualified development execution both behave as declared. |
+| A10 — Independence and recovery | C02/C05/C06/C09 and hosted owner; SP-105/106 | Hosted ingestion/reporting/dashboard continue when the PC is offline; local unavailable/expired/revoked states are truthful; reconnect restores safe observation without duplicate effects; one representative authorized workflow composes all three surfaces. |
+
+SP-106 closes each gate using exact-source, installed and hosted evidence.
+Fixture PASS does not replace the real boundaries assigned to SP-104/SP-105.
+These gates define the v0.6.0 scope, not automatic whole-product G6/G7/G8 PASS.
 
 **Companion release allocation:** iworkhere public website is currently
 v0.4.4; private `reporting/package.json` is 0.1.0. Proposed reporting
@@ -426,9 +612,10 @@ missing audit before network, duplicate uncertain POST, service result
 after revocation, stale contract/credential, incomplete result page
 called complete, or old command/agent regression. Return correction
 to the Global Planner instead of adding a competing subsystem.
-v0.4.0 publication is complete; v0.4.1 release must precede SP-101. Verify the actual local checkout,
-installed-runtime identity and ledger schema. Current MCP catalog connectivity
-is unresolved (HTTP 429 probe); do not infer a product defect or acceptance.
+SP-101/SP-102 follow the actual shared-contract/authority prerequisites above;
+SP-104/SP-105 require the qualified development foundation. Verify actual local
+checkout, installed runtime, ledger schema and current MCP connectivity. The
+prior HTTP 429 probe is historical evidence, not a claim about current availability.
 
 ### Unchanged component ownership and revised milestone allocation
 
@@ -448,7 +635,10 @@ is unresolved (HTTP 429 probe); do not infer a product defect or acceptance.
 
 ### Privacy and integration
 
-Keep **dailephd/my-centcom PRIVATE unless separately authorized**. The v0.3.0 GitHub Release is already published; its publication does not authorize public repository visibility, npm publishing, a new tag/release, deployment or additional distribution channels. A visibility change needs a sensitive-data audit and explicit authorization.
+The repository is already public. Keep private runtime records, credentials,
+local reports and generated state out of tracked source and distribution.
+This roadmap does not change visibility or authorize a new package, tag, release,
+deployment or distribution channel.
 
 
 ## Historical component-per-version plan (superseded for scheduling; retained intact)
