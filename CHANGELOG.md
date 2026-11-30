@@ -30,6 +30,13 @@ This replaces the earlier SERVICE ten-minute/per-call-only proposal while
 preserving endpoint/credential scope, ACTION classification, typed HTTP receipts
 and uncertain-send handling. Grant duration is separate from OAuth and task timeout.
 
+Planning correction (AG-102-R6; not a release): ordinary Development uses an
+explicitly approved existing-account trusted-local agent with qualified native
+child sandboxing and honest NOT_ISOLATED host disclosure. Separate Windows
+worker provisioning is optional, not the first development acceptance gate.
+Preserve existing inspection/isolated profiles, worker implementation and
+scoped-grant defaults. No new production permission or credential change.
+
 Earlier planning notes below are retained as history. Their version allocation,
 Firefox dependency and SERVICE consent timing are superseded by the 2026-11-30
 plan in ROADMAP.md and ARCHITECTURE.md. No runtime code, installed permission,

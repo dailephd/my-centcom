@@ -159,6 +159,13 @@ Ask when outside scope and 12 hours. Also support Inspect, explicit Full
 access / YOLO, Ask each time and Never ask within granted scope, plus
 1h/4h/12h/24h/7d/Never duration. All surfaces use the same policy dimensions;
 SERVICE retains its distinct endpoint/network/credential authorization.
+First usable path (AG-102-R6): explicitly approved trusted-local agent execution
+with the existing account, installation and provider sign-in, qualified native
+child sandbox and truthful NOT_ISOLATED host disclosure. Reuse R3/R4 backend
+and preserve optional isolated worker infrastructure; R5 provisioning is not a
+dependency. Do not use YOLO as a fallback or admit a project requiring actual
+host isolation to this profile. This changes delivery order and expected
+guarantees, not historical qualification or existing runtime permission.
 Gate: a real existing-chat development task writes and verifies a disposable
 approved project, returns its evidence without manual relay, and exercises
 scope refusal, approval reuse, expiry/Never, invalidation and revocation.

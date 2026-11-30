@@ -75,6 +75,16 @@ mandatory-per-call-only proposal. SERVICE still declares external_network ACTION
 and binds exact endpoint, credential, operation and policy identity. Never ask
 does not authorize an operation outside the granted scope.
 
+### Ordinary development execution — AG-102-R6
+
+Offer trusted-local development using the existing Windows user, installed
+agent and sign-in, after explicit local acknowledgment of the NOT_ISOLATED
+host and its potential access to owner credentials. Qualify the native child
+sandbox and all execution effects. Preserve the optional separate-account worker
+implementation but suspend R5's attended setup as a mandatory prerequisite.
+Do not grant trusted-local execution to projects requiring host isolation or
+fall back automatically to YOLO. This is a planned correction, not activation.
+
 ### Planned delivery order
 
 **v0.5.0:** retain AG-101's bounded reported foundation; AG-102 development execution

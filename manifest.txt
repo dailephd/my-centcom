@@ -303,6 +303,13 @@ Ask each time / Ask when outside scope(default) / Never ask within granted scope
 Never is revocable and identity-bound. Registration, authentication, grant,
 process deadline and retention have separate lifetimes. A task still requires
 its actual effect/scope authority; NOT_ISOLATED remains truthful where applicable.
+Execution arrangement is independent of access/approval/duration. Offer the
+existing-account trusted-local native-agent arrangement first after explicit
+local trust consent; disclose NOT_ISOLATED host reach including owner credentials.
+Optional separate-account isolation uses the existing C06/C03/C09 owners and
+must be separately qualified. Do not require worker provisioning for ordinary
+trusted-local development, change historical isolation claims, forward control-plane
+secrets or use unrestricted native execution as an automatic fallback.
 Historical profiles/fixtures/receipts are not silently converted to this policy.
 
 The exact implementation task must verify local owners and list the final file

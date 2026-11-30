@@ -138,6 +138,17 @@ The planned shared permission model separates three decisions:
   7 days and Never options for all three surfaces. Never means no time expiry;
   revocation, identity changes, scope checks and authentication still apply.
 
+Ordinary approved Development uses the existing installed/authenticated agent
+under an explicitly trusted-local execution arrangement with qualified native
+child sandboxing where supported. This is the default offered arrangement, not
+an automatic grant: the owner must acknowledge actual host access including
+potential owner-only/DPAPI data access. The host is NOT_ISOLATED. Actual host
+credential isolation is an optional separately qualified worker capability,
+not a mandatory account creation or second sign-in prerequisite. Projects
+requiring isolation must not use the trusted-local arrangement. YOLO remains
+distinct and explicit. Existing access, approval, lifetime and native effect
+controls are unchanged.
+
 Grants persist across daemon restarts and later conversations where the same
 authenticated principal remains authorized. Registration lifetime, OAuth/token
 lifetime, permission duration, task deadline and artifact retention are separate.

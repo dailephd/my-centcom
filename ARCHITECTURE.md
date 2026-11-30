@@ -119,6 +119,38 @@ silently changed. For an unconfined process, resource policy controls admission
 and disclosure but does not prevent every OS access; advertise NOT_ISOLATED.
 If a task requires actual confinement, qualification must prove it or refuse.
 
+### ADR-020 clarification — trusted local is the ordinary development path
+
+Development scope and execution isolation are independent. For an explicitly
+approved personal development project, the ordinary Windows execution arrangement
+is trusted local: reuse the owner's existing installed and authenticated agent
+with its supported native workspace sandbox, where qualified. A separate Windows
+account, vault entry, second provider sign-in and isolated-worker provisioning
+are not prerequisites for this path. Initial local approval must disclose that
+the agent host runs with the owner's privileges and may access owner-only files,
+DPAPI-protected data and other account-accessible resources. Native child-command
+sandboxing does not isolate the agent host. Report NOT_ISOLATED and the actual
+qualified child boundary separately. Do not claim control-plane credential
+isolation for this profile or pass control-plane secrets to the agent.
+
+Keep authenticated admission, exact scoped grants, identity/qualification,
+telemetry, cancellation, result disclosure and revocation enforcement. Use the
+provider-supported native launch arrangement; a compatible lifecycle supervisor
+need not impose a second sandbox. The default is not unrestricted native command
+execution. A project requiring actual host/credential separation must refuse
+trusted-local admission and use a separately qualified isolated worker. Preserve
+the optional isolated-worker backend and launcher without requiring its setup
+during ordinary development. Full access / YOLO remains a distinct explicit
+opt-in, never an automatic fallback. Do not weaken any historical isolated or
+inspection profile or treat this design decision as a runtime permission grant.
+
+Reported local AG-102-R2 showed native Codex MXC fixture edits/tests and cleanup
+under the owner's identity, but not host credential isolation; the nested
+restricted identity did not initialize MXC. R3/R4 reported a development backend
+and optional worker launcher; R5 stopped at uncompleted worker provisioning.
+These reports are not release or production acceptance. Qualify the distinct
+trusted-local path against its actual guarantees before activation.
+
 ### ADR-021 — complete native interfaces and ecosystem responsibilities
 
 C04's version-associated coverage inventory is the parity authority: command/

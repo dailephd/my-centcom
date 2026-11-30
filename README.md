@@ -72,6 +72,18 @@ These labels are planned controls, not new flags in the released CLI. Profiles
 must disclose the actual enforcement boundary; a label does not establish OS
 isolation.
 
+### Ordinary development setup — planned correction
+
+Use the existing Windows account and installed, signed-in coding agents for
+explicitly approved trusted-local development. Qualify the agent's native
+child sandbox where supported; the agent host is NOT_ISOLATED and may access
+other resources of the same Windows account, including owner credentials.
+Separate-account isolation is optional and requires independent qualification
+and setup only when selected or required by project policy. Full access / YOLO
+is distinct and never automatic. The initial trust decision, scoped grants,
+native capability checks and revocation remain necessary; routine authorized
+work needs no separate account or additional provider sign-in.
+
 ## Published baseline: v0.4.0
 
 v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution;

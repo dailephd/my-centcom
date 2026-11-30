@@ -92,6 +92,21 @@ Development. Historical inspection profiles, one-use experiment receipts and
 production TEST refusals remain unchanged until separately qualified new profiles
 implement this policy; do not retrofit old acceptance claims.
 
+### AG-102 execution correction — trusted local first
+
+Ordinary approved development uses the user's existing installed, authenticated
+agent and its supported native sandbox, with explicit initial trusted-local
+consent and truthful NOT_ISOLATED host disclosure. Separate Windows worker
+provisioning is optional, not a dependency of AG-102's first usable development
+slice. Preserve reported R3/R4 worker and development backend work. Suspend R5's
+mandatory separate account, credential and provider sign-in steps. AG-102-R6
+qualifies trusted-local dispatch, actual edits/tests, trusted local Git, complete
+report retrieval and repeat in-scope execution, using the existing authority
+and runtime owners. Do not claim host credential isolation or use YOLO as an
+automatic fallback. Projects requiring host isolation remain unavailable until
+a separately qualified worker is explicitly selected. The first real existing-chat
+development gate, 12-hour default and revocable Never option remain unchanged.
+
 ### Ordered development batches — v0.5.0
 
 AG identifiers are delivery tasks within preserved M milestones, not replacement
