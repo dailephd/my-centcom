@@ -1,10 +1,11 @@
 # Architecture
 
-## Three-surface architecture — 2026-11-30 planned amendment
+## Three-surface architecture — 2026-12-02 planned amendment
 
 COMMAND, AGENT and SERVICE are first-class capability and user surfaces of one
 my-centcom application. COMMAND exposes the complete qualified native tool
-interface; AGENT manages coding tasks and supported sessions; SERVICE connects
+interface; AGENT manages general tasks, independent instances, supported
+sessions and bounded multi-agent collaboration; SERVICE connects
 to approved authenticated endpoints. The existing ChatGPT conversation is the
 planning surface. C01/C11 supplies local configuration, authority and activity.
 No separate plugin framework, second coordinator, gateway or dashboard is added.
@@ -13,18 +14,24 @@ Release allocation: v0.5.0 delivers full COMMAND/AGENT development through
 AG-102–AG-110; v0.6.0 delivers SERVICE through SP-101–SP-106. Existing requirement,
 component, connection and SERVICE identifiers retain their meanings except for
 the explicit authority amendment below. ROADMAP.md owns dependency order and
-acceptance; project-description.txt adds REQ-045–060.
+acceptance; project-description.txt adds REQ-045–062.
 
-**Evidence boundary:** this document amendment starts from GitHub main
-`80262187c9aa84c3b3c06d04fe33e8ef6b243c54`, with released v0.4.0 and schema 19.
-Later local browser/schema-20, always-on startup/recovery, and AG-101 at
-`13f642e` are reported work, not source/runtime verification by this task.
-AG-101's reported acceptance covers inspection dispatch/result retrieval with
-per-run approval and one-hour enrollment. AG-102 reconciles that source before
-extending it. User-deferred Firefox composer acceptance remains unverified and
-blocks only its corresponding claim; it is not a prerequisite for native MCP
-contracts or development execution. New profiles and full package coverage are
-planned, not enabled by this document.
+**Evidence boundary:** GitHub main 80262187 represents published v0.4.0
+(schema 19 in that source). PR #9 is the three-surface documentation
+proposal; reported browser/schema-20, always-on, AG-101 and later local
+Development receipts are distinct from published and installed identities.
+Deferred Firefox composer acceptance limits only that claim.
+
+MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
+evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
+successful contracts.build and daemon.build receipts. It preserves validated
+changed-file inventory on patch-capture failure and blocks incomplete commits.
+Large-patch retention/retrieval, real line-ending regression, restart retrieval
+and revocation remain unverified. The retained commit does not prove current
+worktree state or installed activation.
+
+New team, full-package and notification capabilities remain planned.
+Reconcile actual schema/runtime identity before implementation.
 
 ### ADR-019 — one common envelope, three native capability contracts
 
@@ -55,6 +62,40 @@ needed for structured inputs, session control, event cursors and binary artifact
 Do not force these through lossy stdout, pretend they already fit V1, or enforce
 an arbitrary eight-tool ceiling. Preserve current `check_read_access` CLI meaning.
 Unknown protocol versions and unsupported operations fail explicitly.
+
+#### General agent identities (REQ-052/061)
+
+C04/C06 own qualified provider adapters (installed executable/version,
+native protocol and capabilities). Agent instance = logical participant with
+distinct ID, role, context references, narrowed grant, limits and native
+session references. Two instances of one provider have independent native
+session identities. Session = provider conversation; turn = interaction;
+run = tracked execution attempt. A native session is not a filesystem
+checkpoint. Team = bounded objective, members, tasks/dependencies, protocol
+revision, context/evidence references, aggregate limits and review reference.
+Collaboration protocol = small versioned configuration for roles, routing,
+dependencies, rounds/delegation, completion and limits, not a general
+workflow language. Extend C05 rather than add another orchestration engine.
+
+```mermaid
+flowchart TD
+    U[User] <-->|Objective and decision| P[ChatGPT planner and evaluator]
+    P <-->|Authenticated MCP| G[C10 gateway]
+    G --> A[C03 authorization]
+    A --> C[C05 unified coordinator: tasks, teams, protocols, review]
+    C --- R[C04 registry]
+    C --- X[C07 context]
+    C --- E[C08 immutable artifacts and messages]
+    C --- D[C09 durable ledger]
+    C --> H[C06 qualified execution adapters]
+    H --> CMD[COMMAND: Kit, Orchestrator, Lab, Observer, project tests]
+    H --> AG[AGENT: independent Codex and Claude instances]
+    H --> SVC[SERVICE: reviewed remote operations]
+    C -. Qualified review return .-> G
+    C --> UI[C01/C02/C11 existing activity and controls]
+```
+
+The dashed return path is planned and surface-dependent. No fourth surface.
 
 ### ADR-020 — independent scope, approval and lifetime
 
@@ -151,6 +192,16 @@ and optional worker launcher; R5 stopped at uncompleted worker provisioning.
 These reports are not release or production acceptance. Qualify the distinct
 trusted-local path against its actual guarantees before activation.
 
+#### Team scope and objective boundary
+
+C03 narrows member authority to the intersection of current principal,
+objective and member scopes; no union or model-minted grant. Recheck launch,
+continuation, recipient-specific message disclosure, artifact retrieval and
+delivery. Bound concurrency, turns, delegation, deadline and aggregate
+resources, including native descendants (unsupported controls explicit).
+Declared internal rounds/corrections may proceed within approved objective
+without routine approvals. The next objective requires the user's decision.
+
 ### ADR-021 — complete native interfaces and ecosystem responsibilities
 
 C04's version-associated coverage inventory is the parity authority: command/
@@ -178,6 +229,15 @@ project operations, not fabricated installed CLI subcommands.
 | Orchestrator | All eight commands/seven modes, native stages, semantic continuity, JSON inspection and library consumers. The CLI manages workflow state, prompts, gates and corrections. ChatGPT/my-centcom/agents execute the external work; no automatic mark-complete bypass or fabricated judge PASS. |
 | Lab | All command families and eight experiments; library/stage-context APIs, source audits and evidence receipts; project-contained explicit workspace, exact audit Kit dependency and per-command output rules. Target-code capture and real-provider campaigns declare those effects; deterministic campaigns are not real-agent performance. Incomplete mandatory audit coverage remains exit 2 even with fail-on none. |
 | Observer | All commands plus bounded-context/static-correlation APIs, annotation and Visual changes guarded HTTP/UI workflows. Baseline/reference approval remains a distinct authorized semantic action. Preserve check PASS/FAIL/REVIEW_REQUIRED/BLOCKED, partial observations and incomparable comparisons; declared state metadata does not configure actual browser state. |
+
+my-centcom owns general-purpose execution and collaboration. Orchestrator
+owns software stages, prompts, readiness, artifacts, native gates and
+correction routing, not agent processes. Kit owns static evidence; Lab owns
+its native experiment/trial runtime, audits and assurance; Observer owns
+browser/visual evidence, and its guarded viewer remains managed COMMAND.
+Project tests/CI own application verification. Both orchestrators remain
+independently usable. Preserve native semantics, ECO contracts and version
+qualification; do not create mandatory mutual dependencies.
 
 Artifacts are not interchangeable just because they are JSON. Kit static candidates
 need the documented Observer adapter; Observer bounded context differs from check
@@ -246,6 +306,82 @@ are reversible and copyable. Physical logon/sleep/resume evidence is required
 for those claims. The three surface views share the existing UI; hosted SERVICE
 servers continue independently when the local machine is off.
 
+#### Bounded collaboration and supervised review (REQ-061/062)
+
+C05 schedules ready tasks, dependencies and protocol transitions, explicit
+recipient routing, resource/worktree leases and review/decision state. C06
+maps instances to qualified native sessions/processes. C07 binds frozen
+context/workspace/candidate identity. C08 retains immutable authorized
+messages, findings, evidence and evaluations. C09 stores relationships,
+ordered message metadata, consumption cursors and review/delivery receipts.
+C10 provides typed control/read and qualified return; C11 displays activity,
+interventions and decisions. C02 retains subscriptions and catch-up. Use
+existing owners and typed additive records, no second coordinator, ledger,
+broker, supervisor, workspace manager, daemon or dashboard. Messages bind
+team/task/author/recipient, ordering and immutable content reference;
+duplicate delivery cannot duplicate a turn or edit. Content is data, not
+authority. Authorized user-visible messages are C08 artifacts, separate
+from redacted diagnostic telemetry. No hidden reasoning or exactly-once
+external effects are promised.
+
+First vertical slice: two independent Codex workers receive frozen inputs,
+produce separate scoped outputs, optionally critique once each. Max two
+concurrent workers, four worker turns, one critique round, zero delegation
+depth; finite deadline and aggregate resource budget. ChatGPT synthesizes
+without a third native worker. Where resume is unqualified, use explicitly
+new finite turns/sessions with retained context. Later qualify same protocol
+with Claude, then sequential/debate/delegation presets as needed.
+Scientific work needs no Orchestrator; agreement is not scientific validation.
+Analysis-code execution requires actual effects. Software work uses one
+cooperating writer per canonical worktree, with reviewers/tests bound to exact
+candidate. Tests/builds/caches/ports have declared effects/leases. Parallel
+reads only where qualified. Separate editable worktrees optional later;
+preserve current exclusion until replacement qualified. Detect external edits.
+
+**Evidence/recovery.** C07/C08/C09 retain exact scoped raw patch bytes,
+encoding, byte count, digest, changed paths, run and candidate identity
+independently of C10 transport limits; preserve small inline compatibility.
+Normalized display is not authoritative evidence. Preserve inventory and
+failed verification with explicit incomplete/overflow/missing/expired state.
+Commit requires complete durably retained scoped evidence, successful
+required verification of same candidate and current commit authority.
+Reconcile postcommit identity independently. Dirty recovery binds prior
+run/intent, canonical root, branch/base, policy/qualification, permitted
+paths/statuses, content/preimage digests, index state and current authority/
+exclusion. Renewed grants permit separately revalidated recovery, not
+rewriting prior authority. Unknown ownership, competing process or mismatch
+blocks continuation; no automatic reset, stash, clean or replay. Native
+resume is not filesystem recovery. Use existing update/startup owners
+and verify installed identity after activation.
+
+**Planner return.** Distinguish execution terminal/intervention state, evidence availability,
+review request, delivery/receipt, planner evaluation, user notification and
+next decision. C05 requests review on success, failure, cancellation,
+stall/approval intervention or incomplete evidence; C09 durably stores
+transitions and available artifact references (blob durability first).
+C10 delivers minimal authorized identity/revision/evidence references to a
+qualified planner target. The planner rereads authoritative current state,
+retrieves accessible evidence and evaluates/recommends. C11 presents the
+outcome and user decision. Retry notification delivery and safe reads, never
+execution; deduplicate by subject/event revision, preserve later Stop, and
+never treat HTTP receipt as evaluation/notification. Unknown delivery stays
+explicit. Declared bounded internal rounds are allowed; no new objective
+without user decision.
+
+Existing get_run/read_result permit active-turn supervision; a bounded wait
+would project the same run state, not add another supervisor.
+[MCP Events](https://developers.openai.com/plugins/build/mcp-events) documents
+Work, desktop Cloud chats and dots, not proven ordinary-chat wake-up. MCP
+progress/task handles do not alone start another turn. Scheduled checks are
+a delayed fallback. Qualify the exact selected target before building
+notification plumbing; do not silently switch surfaces, use a paid API
+reviewer or auto-submit browser messages. Acceptance: a real harmless task
+whose initiating interaction ends causes automatic evidence retrieval,
+evaluation and notification with a recommendation without a user check
+message; then stop for user decision. Test failure/incomplete evidence,
+duplicates, reconnect and revocation. Ordinary-chat continuation remains
+NOT_VERIFIED; local completion or callback receipt does not pass it.
+
 ### Planned ownership and acceptance trace
 
 | Contract/responsibility | Existing owner and affected connection | Delivery/acceptance |
@@ -255,6 +391,8 @@ servers continue independently when the local machine is off.
 | Task/session/turn lifecycle and events | C05 runs; C06 adapters; C09 ledger; K05–K08 | AG-102/103/108; REQ-052/058 |
 | Context, results and artifacts | C07 context; C08 artifacts; C09 storage; C10 MCP; K09–K11/K14 | AG-103–108/110; SP-105; REQ-053–055/060 |
 | Surface UX and always-on service | C01/C11 existing extension; C02/bootstrap; C06 tunnel lifecycle; C09 | AG-102–110; SP-102/105; REQ-056/057 |
+| Agent teams, scoped communication and protocol execution | C05 primary; C03/C04/C06–C11; K05–K11 | AG-103/108/109/110; REQ-061 |
+| Review/evaluation/notification/decision | C05/C09 transitions; C10 delivery; C03 authority; C11 presentation | AG-103/109/110; REQ-062 |
 | SERVICE endpoint, protected credential and remote outcomes | Existing C03–C11 plus K13/K14; hosted code belongs to iworkhere | SP-101–106; REQ-027–036/050/051/060; A01–A10 |
 
 Use existing owner files when the reconciled local implementation already has
@@ -339,7 +477,7 @@ refreshable repository evidence, discovery of generated reports, selective retur
 of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Document revision:** 2026-11-30 (three-surface amendment; earlier M02/SW-011/SW-014 evidence preserved).
+- **Document revision:** 2026-12-02 (collaboration/review amendment; historical evidence preserved).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) and later published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
@@ -793,7 +931,9 @@ below are not an alternative implemented API.
 
 - **Owner:** `apps/daemon/src/runs/`.
 - **Owns:** request deduplication, per-worktree mutation lock, run/session/turn
-  identity, run state machine, dispatch intent, cancellation and reconciliation.
+  identity, independent instances, team/tasks, protocol/message routing,
+  resource leases, review/decision, run state machine, dispatch intent,
+  cancellation and reconciliation.
 - **Does not own:** agent-specific protocol details, Git facts, artifact
   classification, persistent storage implementation.
 - **Inputs:** authorized invocation, chosen driver capability, prompt reference.
@@ -873,6 +1013,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 - **Owner:** `apps/daemon/src/storage/`.
 - **Owns:** SQLite schema/migrations, durable registry/grants, run/event ledger,
+  team/task/session relationships, message delivery and review records,
   immutable artifact content store, atomic references and recovery.
 - **Does not own:** policy decisions, agent interpretation, browser presentation.
 - **Inputs:** validated metadata mutations, content blobs, event append.
@@ -906,7 +1047,8 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 - **Owner:** existing Chrome side panel; do not build a second
   dashboard for v0.4.0.
 - **Owns:** departures, approvals, arrivals, progress, plugin status and
-  artifact previews; displays process outcome separately from validation.
+  artifact previews, team activity, recommendation and next decision; displays
+  process outcome separately from validation and notification.
 - **Does not own:** durable truth, file policy, run transitions, CLI semantics.
 - **Outputs:** explicit user selection or approval, never a forged proof of
   successful ChatGPT submission.

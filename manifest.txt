@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-11-30 (COMMAND/AGENT v0.5.0 and SERVICE v0.6.0; history preserved)
+# Revision: 2026-12-02 (bounded collaboration/review; version allocations preserved)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -34,7 +34,7 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-060; new surface/policy/coverage requirements planned, source and local receipts distinguished
+project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-062; new surface/policy/coverage requirements planned, source and local receipts distinguished
 ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–022 three-surface contracts
 ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
@@ -237,10 +237,10 @@ versioned payload types, event models, and plugin manifest interfaces.
     edit arbitrary files, create new top-level owners or change release state.
 
 
-[PLANNED v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–060]
+[PLANNED v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–062]
 COMMAND, AGENT and SERVICE are views and typed capability branches in existing
-C01–C11 owners. ADR-019–022 defines common contracts. AG-102 is next after local
-source/installed-state reconciliation; AG-103 supplies reusable inputs/jobs/
+C01–C11 owners. ADR-019–022 defines common contracts. Preserve MON-04 and
+MON-05-R1; remaining MON-05 evidence and MON-06 recovery precede team work; AG-103 supplies reusable inputs/jobs/
 artifacts and SERVICE-compatible contracts; AG-104–107 integrate all four native
 ecosystem tools; AG-108 qualifies Codex/Claude sessions; AG-109 consolidates UI;
 AG-110 qualifies the development release. This is planned structural allocation,
@@ -287,6 +287,27 @@ C01/C11 existing sidepanel/main.ts/index.html, background worker and shared brow
         adapters: COMMAND tools/jobs, AGENT tasks/sessions, SERVICE connections/
         operations; shared Projects, Activity, Permissions and diagnostics.
         Ship usable controls with each batch; AG-109 is consolidation, no new app.
+PLANNED COLLABORATION/REVIEW (REQ-061/062; not implementation authority):
+SHARED  packages/contracts/src/: typed instance/session/turn/run/team/protocol,
+        message and review refs; extend canonical schemas after source review.
+C03/C04 existing policy/registry: narrowed member grants, recipient disclosure,
+        aggregate resource scope, qualified provider/session capabilities.
+C05     existing runs/: task/dependency scheduling, bounded protocol, routing,
+        leases, terminal/intervention review and next decision.
+C06     existing drivers/runtime/: independent native sessions/processes.
+C07/C08 existing context/ and artifacts/: frozen candidate identity, exact
+        scoped patch bytes, immutable authorized messages/evaluations/evidence.
+C09     existing storage/: typed relationships, delivery/review receipts,
+        atomic refs and recovery; allocate actual next compatible migration.
+C02/C10 existing transports/: qualified authenticated delivery/cursor catch-up,
+        additive control/read; no assumed ordinary-chat wake-up.
+C01/C11 existing UI: team activity, interventions, recommendation and decision.
+TESTS   existing contracts/vertical/real-cli owners: exact candidate, large
+        artifact, same/mixed provider, scope, restart/cancel/revocation,
+        actual planner return (not fixture PASS).
+PRIVATE existing project-local data/report/cache owners; no new root, daemon,
+        ledger, broker, workspace fleet, dashboard or composition root.
+        Redacted telemetry separate from authorized C08 message contents.
 BOOT    existing bootstrap/setup.ts, installLayout.ts, native/bootstrap and
         runtime/tunnelLifecycle.ts own silent logon startup, reconnect, health
         and recovery. Reuse reported local always-on work after reconciliation.

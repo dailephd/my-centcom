@@ -94,12 +94,12 @@ journey is BLOCKED; preserve the Chrome fallback honestly without claiming
 equivalent release acceptance. Existing NOT_ISOLATED trusted CLI limits,
 separately reviewed APPLY/COMMIT, and disabled production TEST remain.
 
-0A. ACTIVE THREE-SURFACE DIRECTION (2026-11-30)
+0A. ACTIVE THREE-SURFACE DIRECTION (2026-12-02)
 
 The product exposes three first-class surfaces through one authenticated MCP
 connection and one local controls interface. COMMAND covers installed development
-tools and their native workflows. AGENT covers managed Codex and Claude coding
-sessions. SERVICE covers reviewed authenticated remote operations. Shared owners
+tools and their native workflows. AGENT covers independent Codex/Claude
+instances, sessions and bounded domain-independent teams. SERVICE covers reviewed authenticated remote operations. Shared owners
 C01-C11 retain registration, authority, durable execution and evidence; each kind
 keeps its native input, lifecycle and outcome contracts.
 
@@ -113,15 +113,16 @@ dependencies pass. The 2026-11-28 v0.5.0 SERVICE allocation and blanket
 v0.4.1-release prerequisite are superseded for scheduling. Existing requirement,
 ADR, connection, milestone and SP/FX identities are preserved.
 
-Evidence boundary: the reviewed GitHub source baseline is
-80262187c9aa84c3b3c06d04fe33e8ef6b243c54, with ledger schema 19. Reports describe
-local v0.4.1/always-on work, schema 20 and AG-101 at local commit 13f642e;
-AG-101's reported accepted scope is inspection-only Codex invocation and result
-retrieval. Those local receipts were not verified against this GitHub source
-baseline. Firefox composer acceptance is deferred. Before implementation,
-reconcile actual checkout, installed daemon, executable identities, grants and
-database schema; choose the next compatible migration instead of reserving
-schema 20 again. Reported local success does not establish released support.
+Evidence boundary: published main 80262187, PR #9, local source and installed
+runtime are distinct. Preserve reported browser/schema-20, always-on, AG-101
+and deferred Firefox limits. MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
+evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
+successful contracts.build and daemon.build receipts. It preserves validated
+changed-file inventory on patch-capture failure and blocks incomplete commits.
+Large-patch retention/retrieval, real line-ending regression, restart retrieval
+and revocation remain unverified. The retained commit does not prove current
+worktree state or installed activation.
+Reconcile actual schema before migrations.
 
 The planned shared permission model separates three decisions:
 - Access profile and scope: Inspect permits project reads and explicitly approved
@@ -285,6 +286,17 @@ status. Inspecting or revoking a grant is direct. Operation IDs, raw schemas and
 diagnostics are available when needed, not required for routine use. Live daemon
 activity, Show/Hide diagnostics and Copy diagnostics remain accessible.
 
+J10 - General agent collaboration:
+An authorized research, analytical or development objective uses independent
+same/mixed-provider instances, bounded tasks, communication and artifacts.
+Software staging is optional and owned by Orchestrator.
+
+J11 - Supervised completion and decision:
+After dispatch the user need not watch the console. Completion/failure/
+intervention triggers evaluation and notification with recommended next action.
+The user decides the next objective; approved internal rounds need no routine
+approval. Ordinary-chat after-turn continuation remains NOT_VERIFIED.
+
 5. REQUIRED CAPABILITIES
 
 REQ-001 Preserve existing ChatGPT account and current conversation.
@@ -387,26 +399,40 @@ REQ-051 Persist valid scoped grants across restarts and later conversations;
         enforce revocation, principal/epoch checks and executable, registration,
         capability, endpoint, contract and credential identity invalidation.
 REQ-052 Independently qualify Codex and Claude session start, event collection,
-        continuation, resume, cancellation and capability/version limits.
+        continuation, resume, cancellation and capability/version limits. Distinct
+        logical instances retain independent native session identities.
 REQ-053 Provide durable jobs/sessions, bounded events, complete paginated results
-        and retrievable artifacts with identity, retention and disclosure policy.
+        and retrievable artifacts with identity, retention and disclosure policy,
+        including immutable collaboration messages/evaluations, ordered cursors
+        and explicit incomplete evidence.
 REQ-054 Preserve ecosystem ownership: ChatGPT plans, agents implement, Kit
-        retrieves static evidence, Orchestrator governs stages, Lab evaluates
-        experiments/audits and Observer observes/evaluates supported browser state.
+        retrieves static evidence, Orchestrator governs software stages, Lab owns
+        native experiments/audits/assurance, Observer owns browser evidence.
+        Project tests/CI own application verification; my-centcom coordinates
+        general execution/collaboration without duplicating domain runtimes.
 REQ-055 Preserve native verdicts, completeness, provenance and uncertainty;
         transport success, exit 0 and a screenshot do not establish task correctness.
 REQ-056 Present simple COMMAND/AGENT/SERVICE controls in the existing local UI,
         with progressive diagnostics and no routine IDs or manual dispatch relay.
 REQ-057 Operate silently at Windows sign-in, reconnect and recover after runtime
         or tunnel failure; qualify actual startup and record zero unwanted windows.
-REQ-058 Coordinate mutating worktrees, cancellation and recovery; preserve unknown
-        outcomes and never automatically replay an uncertain local or remote effect.
+REQ-058 Coordinate mutating worktrees, declared resource effects, cancellation
+        and exact candidate-bound recovery; preserve unknown outcomes and never
+        automatically replay an uncertain local or remote effect.
 REQ-059 Preserve supported V1 behavior while extending MCP schemas additively or
         through explicit version negotiation; reuse installed tool interfaces and
         never require upstream packages to author my-centcom manifests.
 REQ-060 Prove full development in the existing ChatGPT chat for v0.5.0, then a
         combined COMMAND/AGENT/SERVICE journey for v0.6.0, with no manual relay
         and without promoting version-scoped acceptance to global gate completion.
+
+REQ-061 Coordinate bounded, domain-independent agent teams using distinct
+        instances, scoped communication/artifacts, task dependencies, finite
+        protocols and aggregate resource limits through existing C05.
+REQ-062 Durably request review on completion, failure or intervention (including
+        incomplete evidence); qualify planner evaluation and user notification,
+        distinguish delivery/evaluation/notification and await the user's
+        decision before a new objective.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
@@ -599,6 +625,10 @@ Version-scoped acceptance for the active roadmap:
 - v0.6.0 / SP-105: the same control plane completes a combined three-surface
   journey and the seven-range iworkhere reporting contract, with full result
   pagination, authority reuse/revocation, outage/cancellation and old-tool regression.
+- REQ-061/062 require independent teams and evaluated notification after the
+  initiating interaction ends, failure/incomplete evidence included, then user
+  decision. Ordinary-chat return is independently NOT_VERIFIED; process
+  completion cannot pass it.
 - Shared checks cover the 12-hour/Never policy, restart/reconnect, worktree
   contention, native failures, invalidated identities, bounded output and truthful
   unknown outcomes. Real Windows tests record VISIBLE_WINDOW_OR_GUI_POPUP_COUNT=0.

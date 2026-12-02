@@ -24,8 +24,10 @@ inspected GitHub main 80262187 uses schema 19. Local browser/runtime schema 20
 and AG-101 at 13f642e are reported separately, not source-verified by this
 roadmap edit. Reconcile the actual checkout, installed identity and schema
 before dependent implementation. The remaining Firefox composer acceptance
-is user-deferred and limits only that claim. AG-102 is next; v0.5.0 plans the
-complete COMMAND/AGENT development workflow, including Claude at AG-108/M09;
+is user-deferred and limits only that claim. Preserve MON-04 and MON-05-R1;
+finish MON-05 evidence then MON-06 recovery. v0.5.0 plans the
+complete COMMAND/AGENT development workflow and bounded teams, including
+Claude at AG-108/M09;
 v0.6.0 retains the SERVICE rollout. Read START_HERE/ROADMAP/ARCHITECTURE for
 current scope, shared permissions and evidence-qualified status. Preserve
 Observer/Lab/issuer/graph/reload limitations in their recorded scopes.
@@ -47,3 +49,8 @@ response. Preserve SW-115 incident evidence and containment limits.
 6. EXECUTION OBSERVABILITY (manifest.txt Section 13)
 - Before enabling or launching any external CLI: telemetry must be initialized and writable (it fails closed), stdout/stderr/lifecycle are captured incrementally and redacted, failures
   carry a taxonomy category and a correlation id (`npm run centcom -- diagnose`), and the failure-injection tests must pass for the driver. Do not weaken them.
+
+Team/review boundary: existing C05 and C03/C06-C11 owners, no second ledger.
+Independent sessions, current grants, exact candidate evidence, one writer.
+Request review on failure/incomplete evidence; user decides next objective.
+Ordinary-chat continuation NOT_VERIFIED.

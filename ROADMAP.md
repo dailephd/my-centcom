@@ -1,27 +1,28 @@
 # Roadmap
 
-## Current roadmap — 2026-11-30
+## Current roadmap — 2026-12-02
 
 my-centcom is the user's command center in an existing ChatGPT conversation.
 Its three surfaces are **COMMAND**, **AGENT**, and **SERVICE**. They share one
 authenticated MCP gateway, registry, authority model, coordinator, result store
 and local interface. Each surface has its own native capabilities and evidence.
 The target is complete, version-qualified access to the development ecosystem,
-with no routine manual prompt dispatch or result copying.
+with no routine prompt/result relay or console watching. General collaboration
+and evaluated completion notifications are planned; the user decides each new objective.
 
 ### Evidence and release boundaries
 
-The GitHub baseline reviewed for this amendment is main
-`80262187c9aa84c3b3c06d04fe33e8ef6b243c54`; its recorded application release is
-v0.4.0. Its checked ledger source declares schema 19. Later Windows work was
-reported in the project conversation: shared Chrome/Firefox support and schema
-20, browser-independent startup/tunnel recovery, and AG-101 direct MCP Codex
-execution/result retrieval at local commit `13f642e`. AG-101 has reported
-same-chat acceptance for inspection, with per-run approval and one-hour
-enrollment. That is not development execution or persistent-session acceptance.
-This documentation task did not inspect those local commits or the installed
-Windows runtime. Reconcile their exact source and retained evidence before
-extending them; preserve completed work instead of implementing it again.
+Published GitHub main 80262187 (v0.4.0, source schema 19), PR #9 planning,
+local source and installed runtime are distinct. Preserve reported browser,
+always-on and AG-101 work and later native Development receipts.
+
+MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
+evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
+successful contracts.build and daemon.build receipts. It preserves validated
+changed-file inventory on patch-capture failure and blocks incomplete commits.
+Large-patch retention/retrieval, real line-ending regression, restart retrieval
+and revocation remain unverified. The retained commit does not prove current
+worktree state or installed activation.
 
 Firefox composer acceptance was deferred by the user and remains unverified.
 That blocks the corresponding Firefox claim, not unrelated native MCP work.
@@ -51,7 +52,7 @@ The iworkhere site's own version roadmap is a separate project's authority.
 | Surface | User and ChatGPT operations | Local controls and native evidence |
 | --- | --- | --- |
 | COMMAND | Discover installed tools and matching docs; invoke every supported command/flag/configuration and approved native API; follow jobs and retrieve reports/media/artifacts. Initial scope: Kit, Orchestrator, Lab, Observer and authorized Git operations. | Tools, capability coverage, inputs, job progress/cancel, outputs and native verdict. Command jobs and managed tool hosts have explicit lifetimes. |
-| AGENT | Submit development tasks to installed Codex or Claude; provide explicit project/context; follow events; continue/resume supported sessions; retrieve changes, results and artifacts. | Agent/model capabilities, task/session history, pending native decisions, permissions, changes, result and cancel. Provider-specific controls are qualified independently. |
+| AGENT | Submit general tasks to independent Codex or Claude instances; coordinate bounded teams; provide explicit project/context; follow events; continue/resume supported sessions; retrieve changes, results and artifacts. | Agent/model capabilities, task/session history, pending native decisions, permissions, changes, result and cancel. Provider-specific controls are qualified independently. |
 | SERVICE | Discover registered connections and operations; make authenticated service calls; retrieve complete validated results and provenance. First live service: iworkhere aggregate observability. | Connection/qualification/credential status, operation inputs, grant scope, recent calls, failures and results. Hosted availability is distinct from local gateway connectivity. |
 
 These are views within C01/C11's existing application. Projects, Activity,
@@ -126,6 +127,34 @@ affected contract is ready; unresolved interfaces receive bounded investigation.
 | AG-109 | Surfaces delivered progressively in AG-102–108 | Consolidate COMMAND/AGENT and the SERVICE configuration/availability view in one existing UI, with shared Projects/Activity/Permissions, live console, reversible diagnostics and Copy. SERVICE is visibly planned/unavailable until qualified; no fake live results. |
 | AG-110 | AG-104–109 and shared authority/recovery qualified | Real Windows/existing-ChatGPT development journey, complete coverage inventory, native outcomes/artifacts, revocation/reconnect/cancel/concurrency and old-journey regressions. Close version-scoped implementation acceptance, then separate documentation, readiness, release preparation and explicitly authorized publication. No live SERVICE claim. |
 
+### Collaboration and supervision within existing AG batches
+
+REQ-061/062 extend ADR-019–022, not a parallel MA roadmap. Preserve accepted
+AG-102 minimum, MON-04 and R1; remaining authority/parity/acceptance stay open.
+
+| Order | Existing allocation | Acceptance |
+| --- | --- | --- |
+| 1 | MON-05 / AG-103: durable large evidence | Real CRLF/large raw patch, size/hash/pages, restart, revocation; incomplete capture/retention refuses commit. |
+| 2 | MON-06 / AG-102/103: exact candidate recovery | Prior candidate and current authority revalidated; unknown or conflicting state refused without reset/replay. |
+| 3 | MON-07/08 / AG-102/103/109: verification, activation and native output | Resolve junction EPERM and stale Git failure-snapshot test oracle where applicable; preserve failed checks, qualify silent update/start and sanitized output; no repeat of MON-04. |
+| 4 | AG-103/108: same-provider team | Two independent Codex workers, max two concurrent/four turns/one critique round/no delegation, finite deadline/resources, distinct outputs, durable messaging, cancel/recovery, MCP access, activity/review. ChatGPT synthesis; scientific work independent of Orchestrator. |
+| 5 | AG-108: mixed-provider team | Same protocol with independently qualified Codex and Claude; explicit native session limits. |
+| 6 | AG-105 plus relevant AG-104/106/107: software collaboration | One writer, same-candidate verification, optional Orchestrator native stages/gates, independent project tests and native verdicts. |
+| 7 | AG-109/110: extend justified protocols, consolidate and accept | Scientific/analytical and development journeys, authority, concurrency, Windows, recovery and actual user decisions; full native package parity remains separate. |
+
+Qualify actual planner-return surface in parallel at intake, before
+notification-specific plumbing. Failure/incomplete evidence still requests
+review. Delivery, evaluation, notification and decision are distinct.
+Demonstrate automatic evaluated recommendation after initiating interaction
+ends, without manual check; stop for user decision. Active-turn wait/poll,
+local completion and callback receipt are insufficient. If unsupported,
+record BLOCKED/NOT_VERIFIED and present supported alternatives for user
+choice; independent execution work continues. No silent surface switch or
+browser auto-submit. Each working slice includes permissions, persistence,
+progress, cancellation, evidence and review. No new framework, blanket
+transport-limit increase or repeated completed work. v0.5.0/v0.6.0 and all
+AG/SP obligations remain.
+
 AG-104, AG-106, AG-107 and AG-108 may progress in parallel after their actual
 prerequisites pass; AG-105 needs qualified Kit context for its integrated gate.
 SP-101 can follow AG-103 contract freeze; SP-102 follows AG-102/103 authority and
@@ -170,7 +199,9 @@ Kit, obtains Orchestrator stages, dispatches an approved agent, uses relevant
 Lab/Observer checks, follows corrections and receives the diff, tests, native
 verdicts and complete artifacts. Each package's full coverage is qualified
 independently; one representative journey alone does not prove every option.
-No routine prompt/result relay or visible development-tool popups is required.
+No routine prompt/result relay, console watching or visible development-tool
+popups is required. Team and planner-return acceptance are distinct from
+execution/application verification.
 
 **v0.6.0 outcome:** the same gateway and UI additionally obtain the requested
 live iworkhere report through SERVICE and complete a representative authorized
@@ -189,12 +220,11 @@ Preserve v0.3.0/v0.4.0 accepted journeys and explicitly retained limitations.
 M00–M16 and whole-product G6/G7/G8 are not all marked complete by either scoped
 release. Publication/deployment remains an independently authorized operation.
 
-**Next executable task: AG-102.** First reconcile the local AG-101/browser/
-always-on commits, installed runtime and schema with this GitHub baseline and
-preserve the actual worktree. Then implement and qualify the bounded development
-path and grant UI. AG-102 must make subsequent authorized roadmap tasks directly
-executable through my-centcom, with their results returned here; it must not
-produce another manual nine-prompt relay as the operating model.
+**Next executable task: finish MON-05.** Verify actual local/installed
+identity and preserve R1. Finish remaining MON-05 durable large Git evidence retention/retrieval,
+then MON-06 exact failed-candidate recovery. Qualify actual planner-return
+surface independently before notification-specific implementation.
+No new objective without user decision.
 
 ## Historical foundation and preserved release contracts
 

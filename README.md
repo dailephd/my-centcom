@@ -5,16 +5,20 @@ conversation to installed tools, coding agents and authenticated services. Its
 roadmap provides three coordinated surfaces: **COMMAND**, **AGENT** and **SERVICE**,
 through one MCP gateway, one local daemon and the existing control interface.
 
-## Current status and roadmap — 2026-11-30
+## Current status and roadmap — 2026-12-02
 
 The inspected GitHub source baseline is main `80262187`; the latest recorded
 application release is **v0.4.0**, published on 2026-11-28. That source uses SQLite
-schema 19. Recent local work is reported separately: shared Chrome/Firefox support
-and schema 20, independent daemon startup and tunnel recovery, and **AG-101** direct
-MCP Codex dispatch/result retrieval at local commit `13f642e`. AG-101 is reported
-accepted for inspection with per-run approval and one-hour enrollment. Its local
-source and acceptance record were not independently revalidated by this roadmap
-edit; development execution and persistent sessions are not established by it.
+schema 19. Local browser/schema-20, always-on and AG-101 work remain distinct from
+published and installed identities.
+
+MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
+evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
+successful contracts.build and daemon.build receipts. It preserves validated
+changed-file inventory on patch-capture failure and blocks incomplete commits.
+Large-patch retention/retrieval, real line-ending regression, restart retrieval
+and revocation remain unverified. The retained commit does not prove current
+worktree state or installed activation.
 
 The user deferred the remaining Firefox composer acceptance. That limits the
 Firefox claim; it does not block the development roadmap. No v0.4.1 release is
@@ -23,8 +27,7 @@ changes before implementation or allocating another database migration.
 
 The 2026-11-30 plan supersedes the earlier scheduling allocation:
 
-- **v0.5.0 — complete COMMAND and AGENT development workflow:** AG-102 is the
-  immediate next implementation batch; AG-101 through AG-110 retain the direct
+- **v0.5.0 — complete COMMAND and AGENT development workflow:** remaining MON-05 evidence and MON-06 recovery precede team execution; AG-101 through AG-110 retain the direct
   agent foundation and deliver permissions, complete tool integrations, sessions,
   the control interface and end-to-end acceptance.
 - **v0.6.0 — reusable SERVICE integration:** retain SP-101 through SP-106,
@@ -42,7 +45,8 @@ do not implement, install or release these capabilities.
   artifacts. The target includes the full documented functionality of my-dev-kit,
   Orchestrator, Lab and Frontend Observer, including supported library/HTTP
   interfaces when a capability has no CLI command.
-- **AGENT:** select Codex or Claude Code, submit development tasks, follow or resume
+- **AGENT:** select independent Codex or Claude Code instances, submit general
+  tasks or bounded team objectives, follow or resume
   supported sessions, handle approval requests and retrieve final results, changes
   and artifacts in the same ChatGPT conversation.
 - **SERVICE:** manage connections and credential status, select reviewed operations,
@@ -147,13 +151,28 @@ does not assert the identity of the user's currently loaded extension.
 
 ## v0.5.0 development sequence — planned
 
-After reconciling AG-101, **AG-102** enables development execution and grant
-controls. **AG-103** establishes the shared complete-integration contract.
-**AG-104–107** integrate Kit, Orchestrator, Lab and Observer respectively;
-**AG-108** adds Claude Code and supported persistent sessions; **AG-109** completes
-the coordinated surfaces; **AG-110** proves the whole development journey and
-release readiness. Each batch includes its usable controls and evidence; final
-UI polish is not a reason to defer a batch's usable workflow.
+Preserve AG-101/AG-102 bounded native execution, MON-04 and R1.
+Finish remaining MON-05 durable large Git evidence retention/retrieval,
+then MON-06 exact failed-candidate recovery. Qualify actual planner-return
+surface independently before notification-specific implementation.
+AG-103/108 deliver same/mixed-provider teams, AG-104–107 native package
+coverage, AG-105 optional software stages, AG-109 UI and AG-110 acceptance.
+Each slice includes permissions, persistence, progress, cancellation,
+evidence and review.
+
+my-centcom owns general-purpose execution and collaboration. Orchestrator
+owns software stages, prompts, readiness, artifacts, native gates and
+correction routing, not agent processes. Kit owns static evidence; Lab owns
+its native experiment/trial runtime, audits and assurance; Observer owns
+browser/visual evidence, and its guarded viewer remains managed COMMAND.
+Project tests/CI own application verification. Both orchestrators remain
+independently usable. Preserve native semantics, ECO contracts and version
+qualification; do not create mandatory mutual dependencies.
+
+Evaluate available evidence after each objective, notify with a recommendation
+and await user decision. Failure/incomplete evidence also requests review.
+Automatic ordinary-chat continuation remains NOT_VERIFIED; qualify actual
+target before notification implementation.
 
 Full coverage includes structured/configuration input, long jobs, artifacts,
 native verdicts, Lab code/provider execution and Observer's guarded HTTP/library
@@ -193,7 +212,7 @@ of the local daemon; only this ChatGPT integration needs the PC online.
 
 **Authorities:** ARCHITECTURE.md (ADR-013–015, K13/K14, contracts and
 owners, plus shared ADR-019–022), project-description.txt (REQ-027–036 and planned
-REQ-045–060), ROADMAP.md (AG-101–110 and SP-101–106), milestones.txt and manifest.txt.
+REQ-045–062), ROADMAP.md (AG-101–110 and SP-101–106), milestones.txt and manifest.txt.
 No implementation, credential provisioning, deployment, push/merge,
 version bump or release is authorized merely by documentation.
 

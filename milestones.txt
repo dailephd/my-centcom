@@ -136,7 +136,7 @@ paths may progress independently. No full-product gate advanced.
 
 v0.5.0 FUNCTIONAL INCREMENT — COMPLETE COMMAND AND AGENT DEVELOPMENT
 
-Requirements: REQ-045-060, existing REQ-001-026 and compatible browser
+Requirements: REQ-045-062, existing REQ-001-026 and compatible browser
 preservation obligations. Shared design includes SERVICE from the start;
 real hosted SERVICE qualification belongs to v0.6.0. No upstream package
 must add a my-centcom manifest, duplicate its implementation or accept a
@@ -149,7 +149,7 @@ against reviewed GitHub baseline 80262187. Preserve its receipt and reconcile
 source/installed identity before relying on it. It does not establish edits,
 tests, full development permissions, Claude or persistent sessions.
 
-AG-102 — Usable development execution and permissions (IMMEDIATE NEXT).
+AG-102 — Usable development execution and permissions (bounded execution evidenced; recovery/authority scope open).
 Depends on: reconciled AG-101/runtime identities and current native MCP path.
 Owners: M05/M08/M10/M12; C01/C03/C05/C06/C09/C10/C11.
 Deliver: structured Codex task dispatch for approved edits, tests, dependency
@@ -227,7 +227,7 @@ Gate: supported real browser state produces native verdicts and artifacts;
 declared state is not presented as applied state, and unsupported extension
 targets stay unsupported. Source implementation remains the agent's job.
 
-AG-108 — Independently qualified Codex/Claude sessions.
+AG-108 — Independently qualified Codex/Claude instances, sessions and teams.
 Depends on: AG-102/103; does not delay AG-102's initial usable Codex path.
 Owners: M08/M09/M11/M12; C03-C06/C08-C11.
 Deliver: real Claude adapter plus independently qualified Codex/Claude session
@@ -311,7 +311,7 @@ ROADMAP.md defines the individual SERVICE acceptance gates A01-A10 and their
 required evidence. SERVICE status remains PLANNED, NOT_IMPLEMENTED. Shared fixtures do not prove
 hosted or existing-chat acceptance. No historical release scope is rewritten.
 
-REQUIREMENT-TO-DELIVERY MAP — NEW REQ-045-060
+REQUIREMENT-TO-DELIVERY MAP — NEW REQ-045-062
 
 REQ-045 -> M02/M06; shared contracts, C03-C06/C09/C10; AG-103, SP-101/A01.
 REQ-046 -> M06/M07; C04/C06/C07/C08/C10; AG-104-107, AG-110 parity gate.
@@ -329,6 +329,31 @@ REQ-057 -> M05/M14; C02/C05/C09; AG-110 real Windows gate, FX-103/F05 retained.
 REQ-058 -> M05/M13; C03/C05/C06/C09; AG-103/110, SP-102/105/A04/A05/A09.
 REQ-059 -> M02/M06/M12; shared contracts, C04/C06/C10; AG-103, SP-101/102/A01/A10.
 REQ-060 -> M13-M16; C01-C11; AG-110 full development, SP-105/A08-A10 all surfaces.
+REQ-061 -> M05/M08/M09/M12/M15; C05 primary, C03/C04/C06-C11 support;
+           AG-103/108/109/110 independent same/mixed-provider teams.
+REQ-062 -> M05/M12/M15; C05/C09 review state, C10 delivery, C03 authority,
+           C11 presentation; AG-103/109/110 actual planner-return acceptance.
+
+2026-12-02 continuation:
+MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
+evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
+successful contracts.build and daemon.build receipts. It preserves validated
+changed-file inventory on patch-capture failure and blocks incomplete commits.
+Large-patch retention/retrieval, real line-ending regression, restart retrieval
+and revocation remain unverified. The retained commit does not prove current
+worktree state or installed activation.
+Finish remaining MON-05 durable large Git evidence retention/retrieval,
+then MON-06 exact failed-candidate recovery. Qualify actual planner-return
+surface independently before notification-specific implementation.
+AG-103/108: two independent Codex workers, distinct outputs, bounded rounds/
+turns/concurrency/resources, recipient authorization, duplicate/restart/
+cancel/revocation and synthesis; then mixed providers.
+AG-105: one writer, same-candidate verification and native Orchestrator gates
+when staged. Project tests/CI own verification. Scientific work independent.
+AG-110: terminal/intervention -> review -> evaluation -> notification -> user
+decision after initiating interaction ends. Incomplete evidence triggers
+review; duplicate delivery never repeats execution. Ordinary chat return
+NOT_VERIFIED; receipt alone insufficient. ROADMAP.md owns ordering.
 
 Document: milestones.txt
 Revision: 2026-11-30 (three surfaces, AG-101-110, shared grants and v0.6.0 SERVICE; prior evidence retained)

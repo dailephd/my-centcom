@@ -57,7 +57,9 @@ inspection/per-run-approval/one-hour scope. This roadmap edit did not verify
 those local sources. Reconcile actual Windows HEAD, installed identity and
 schema before dependent work; do not allocate SERVICE migration 20 by assumption.
 The user deferred remaining Firefox composer acceptance; preserve that limit
-without making it a gate for unrelated development. AG-102 is the next batch.
+without making it a gate for unrelated development. Preserve MON-04 and
+MON-05-R1; finish remaining MON-05 evidence then MON-06 recovery. ROADMAP.md
+owns current scope; local commit does not establish installed activation.
 Use START_HERE/ROADMAP/ARCHITECTURE for current scope and authorization design;
 historical planning is not an instruction to restart accepted probes. Preserve
 Observer/Lab and issuer/graph/reload evidence limits in their recorded scopes.
@@ -71,7 +73,7 @@ residual sensitive-trace limitations.
 - Any background or child process execution must use appropriate Windows creation flags (e.g. CREATE_NO_WINDOW / detached execution) to ensure VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
 
 7. TEST & VERIFICATION DISCIPLINE
-- Requirements REQ-001–REQ-060 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–060 retain their own evidence. No planning assignment establishes full-product acceptance.
+- Requirements REQ-001–REQ-062 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–062 retain their own evidence. No planning assignment establishes full-product acceptance.
 - Cross-component behavior must be validated through real production composition paths; use controlled test doubles only at declared component boundaries during unit/contract verification.
 - Never report unperformed verification as PASS. Use PASS, BLOCKED, or NOT_VERIFIED strictly based on recorded commands and observed evidence.
 - If a platform capability (e.g. ChatGPT account MCP support or Windows Job Object containment) is unverified, record it truthfully as NOT_VERIFIED.
@@ -99,3 +101,8 @@ residual sensitive-trace limitations.
 - Observability is mandatory BEFORE external execution: durable, incremental, redacted execution evidence; fail closed when it cannot be written; the shared failure taxonomy; the
   failure-injection harness. A real CLI operation may not be enabled, and a real model-backed run may not be requested, until manifest.txt Section 13 holds for it.
 - Never request a model-backed run merely to learn whether logging works.
+- C05 owns teams, protocols, message routing and review/decision. Reuse
+  existing scope, session, candidate, artifact, persistence and transport
+  owners. One writer per worktree; no uncertain replay. Incomplete evidence
+  triggers review. Internal rounds stay in scope; user decides next objective.
+  Ordinary-chat return NOT_VERIFIED; no second supervisor or auto-submit.
