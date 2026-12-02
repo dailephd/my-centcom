@@ -115,14 +115,34 @@ ADR, connection, milestone and SP/FX identities are preserved.
 
 Evidence boundary: published main 80262187, PR #9, local source and installed
 runtime are distinct. Preserve reported browser/schema-20, always-on, AG-101
-and deferred Firefox limits. MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
-evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
-successful contracts.build and daemon.build receipts. It preserves validated
-changed-file inventory on patch-capture failure and blocks incomplete commits.
-Large-patch retention/retrieval, real line-ending regression, restart retrieval
-and revocation remain unverified. The retained commit does not prove current
-worktree state or installed activation.
+and deferred Firefox limits. Preserved local checkpoints (retained reports, not a fresh local inspection):
+- MON-04 accepted lifecycle monitoring. MON-05-R1 (8d3d9b7) preserves
+  changed-path inventory and refuses incomplete patch commits. MON-05-R2
+  (538d43c) adds bounded durable storage; its storage fixture passed during
+  AG-108-MODEL-R3. Capture/commit-gate and remote retrieval remain open.
+- AG-108-MODEL-R1/R2 recovered exact eight-file candidate at
+  a386c381efc4729edc80f462b570ae0734d13698 with clean worktree and sealed
+  verification. Legacy installed finalizer reproduced 405,147-byte sterile
+  patch versus 25,848-byte ordinary patch, over its 32,768-byte limit.
+  Historical preflight refusal cause remains unknown. Manual recovery does
+  not establish automated dirty-candidate recovery.
+- AG-108-MODEL-R3 made no source changes; fresh builds, typecheck, both
+  browser builds and 92 completed-rerun tests passed; native discovery
+  blocked. Installed v0.4.0/schema20 reported; older finalizer, stale Chrome
+  bundle, Firefox NOT_ENROLLED at that sample. Local tunnel OFFLINE and
+  successful authenticated remote catalog are separate observations.
+- AG-108-MODEL-R4 instructions issued with corrected native qualification
+  requirements; no R4 result or activation received here.
+Revalidate actual source, installed identity, grants and provider before
+dependent work. Do not repeat accepted work without a changed candidate
+or specific remaining acceptance reason.
 Reconcile actual schema before migrations.
+
+Current target: primary native MCP and shared Chrome/Firefox admin sidebar.
+C07 native READ over approved roots/reports works without agent/index. Retire
+exclusive old relay UI/backend only after AG-109-C replacement, consumers,
+history and rollback gates; preserve safety and prior evidence. Unsupported
+MCP remains BLOCKED, not automatic browser submission. ROADMAP.md owns order.
 
 The planned shared permission model separates three decisions:
 - Access profile and scope: Inspect permits project reads and explicitly approved
@@ -300,20 +320,29 @@ approval. Ordinary-chat after-turn continuation remains NOT_VERIFIED.
 5. REQUIRED CAPABILITIES
 
 REQ-001 Preserve existing ChatGPT account and current conversation.
-REQ-002 Browser-assisted dispatch from selected ChatGPT responses.
-REQ-003 Project-root-scoped file and folder search, preview and reading.
+REQ-002 Historical browser-assisted dispatch until AG-109-C qualified
+        retirement; v0.5.0 primary native MCP and local administrative UI.
+REQ-003 Native MCP READ over explicitly authorized roots: bounded list/find/
+        literal search/metadata/text pages, stable digests, cross-root only
+        within grants, secret/private exclusions and path/race protection.
+        No index/agent dependency, default drive-wide access or filesystem writes.
 REQ-004 Git-aware change observation and evidence freshness.
 REQ-005 Real Claude Code CLI and Codex CLI drivers behind a shared plugin contract.
 REQ-006 Register, verify, enable and disable custom installed CLI tools.
 REQ-007 Normalized run identity, status, events, final response and provenance.
-REQ-008 Discover reports generated both by agents and their child processes.
-REQ-009 User-approved selection of return cargo to ChatGPT.
+REQ-008 Discover approved reports from agents, child processes and local
+        manual tasks; retrieve in chat without filename, index, agent or upload.
+REQ-009 Current authorized bounded artifact/file disclosure to ChatGPT with
+        explicit selection where required, provenance and per-page revocation.
+        Manual composer relay is historical.
 REQ-010 Versioned explicit project planning-context handoff.
 REQ-011 Stable external artifact roles and paths, independent of agent naming choices.
 REQ-012 Persisted history with recovery and truthful failure/unknown states.
 REQ-013 Least-privilege operations, validated arguments and per-project grants.
-REQ-014 Browser-to-local transport that does not expose unrestricted shell access.
-REQ-015 Optional native ChatGPT retrieval/actions gated by real-account capability.
+REQ-014 Authenticated local admin and remote MCP transport, no unrestricted
+        shell; retain enrollment and recovery.
+REQ-015 Primary native ChatGPT MCP retrieval/actions gated by real-account
+        capability and local authority; unsupported path BLOCKED.
 REQ-016 Quiet Windows operation and project-local output hygiene.
 REQ-017 Deterministic validation and packaging around nondeterministic agent code.
 
@@ -355,7 +384,8 @@ REQ-033 Preserve iworkhere's authoritative aggregate reporting contract,
 REQ-034 Prove real existing-ChatGPT-conversation service reporting through the
         existing eight-tool MCP gateway and full result pagination.
 REQ-035 Preserve my-dev-kit READ/ACTION, Git READ, Codex/Chrome, UI, consent,
-        legacy production TEST refusal and all previously qualified plugin behavior;
+        legacy production TEST refusal and all qualified nonretired plugin behavior;
+        AG-109-C supersedes only explicitly retired workflows, not shared safety;
         new development execution requires its own qualified AG-102 authority.
 REQ-036 Keep website telemetry/hosted reporting independent of the local PC;
         retain legacy iworkhere MCP rollback until separately authorized retirement.
@@ -364,10 +394,10 @@ v0.4.1 cross-browser requirements (2026-11-29; local progress reported,
 not source-verified here; Firefox composer deferred; IDs preserved):
 REQ-037 Windows Chrome and Firefox desktop through one shared extension
         core and thin browser-specific adapters/builds.
-REQ-038 Consistent sidebar task UX, explicit capture/paste, preview,
-        activity, permissions, diagnostics and unsent result return.
-REQ-039 Exact origin/sender/tab/window/document/nonce/digest and gesture
-        authorization; refuse stale/unsupported insertion.
+REQ-038 Consistent shared admin sidebar, activity, tools, access and results;
+        capture/paste/preview/unsent return historical until qualified retirement.
+REQ-039 Exact origin/sender/principal/gesture authorization for retained
+        browser actions; historical tab/document insertion safety until retirement.
 REQ-040 Separate browser native manifest/launcher/registry and enrolled
         exact-origin principals, protected secrets and no grant reuse.
 REQ-041 One daemon/ledger, silent startup, verified Firefox host-exit
@@ -400,13 +430,15 @@ REQ-051 Persist valid scoped grants across restarts and later conversations;
         capability, endpoint, contract and credential identity invalidation.
 REQ-052 Independently qualify Codex and Claude session start, event collection,
         continuation, resume, cancellation and capability/version limits. Distinct
-        logical instances retain independent native session identities. Expose all
-        native account-selectable models and each model's supported reasoning
-        efforts dynamically to MCP and existing UI; per-task/instance overrides
-        are optional. Default means native provider resolution without override,
+        logical instances retain independent native session identities. Expose complete
+        qualified native picker models and model-specific supported efforts to
+        MCP and UI; catalog observation is not entitlement/fresh remote proof.
+        Per-task/instance overrides are optional. Default means native provider resolution without override,
         never a hardcoded model or effort. Revalidate explicit choices, refuse
         unsupported combinations without silent substitution, and retain
-        requested versus provider-confirmed effective settings or explicit unknown.
+        requested, provider-resolved and actual confirmed settings or explicit unknown.
+        Separately qualify discovery/exec; actual provider refusal retained;
+        unavailable effective metadata is not a functional selection failure.
 REQ-053 Provide durable jobs/sessions, bounded events, complete paginated results
         and retrievable artifacts with identity, retention and disclosure policy,
         including immutable collaboration messages/evaluations, ordered cursors
@@ -418,16 +450,20 @@ REQ-054 Preserve ecosystem ownership: ChatGPT plans, agents implement, Kit
         general execution/collaboration without duplicating domain runtimes.
 REQ-055 Preserve native verdicts, completeness, provenance and uncertainty;
         transport success, exit 0 and a screenshot do not establish task correctness.
-REQ-056 Present simple COMMAND/AGENT/SERVICE controls in the existing local UI,
-        with progressive diagnostics and no routine IDs or manual dispatch relay.
+REQ-056 Shared Chrome/Firefox admin sidebar: Activity (initial), Tools (three
+        kinds), Access, Settings; live console, history, roots/grants, lifecycle,
+        interventions and diagnostics. No routine IDs or prompt/result relay.
+        AG-109-C removes exclusive obsolete UI/backend after replacement,
+        consumer, historical access, security and rollback acceptance.
 REQ-057 Operate silently at Windows sign-in, reconnect and recover after runtime
         or tunnel failure; qualify actual startup and record zero unwanted windows.
 REQ-058 Coordinate mutating worktrees, declared resource effects, cancellation
         and exact candidate-bound recovery; preserve unknown outcomes and never
         automatically replay an uncertain local or remote effect.
-REQ-059 Preserve supported V1 behavior while extending MCP schemas additively or
-        through explicit version negotiation; reuse installed tool interfaces and
-        never require upstream packages to author my-centcom manifests.
+REQ-059 Preserve supported MCP V1 via compatible additions/negotiation;
+        reuse installed interfaces, no upstream manifests. Retire superseded
+        browser-local contracts only after replacement/consumer/migration and
+        rollback checks; preserve historical receipts.
 REQ-060 Prove full development in the existing ChatGPT chat for v0.5.0, then a
         combined COMMAND/AGENT/SERVICE journey for v0.6.0, with no manual relay
         and without promoting version-scoped acceptance to global gate completion.

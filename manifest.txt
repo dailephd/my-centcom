@@ -240,7 +240,8 @@ versioned payload types, event models, and plugin manifest interfaces.
 [PLANNED v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–062]
 COMMAND, AGENT and SERVICE are views and typed capability branches in existing
 C01–C11 owners. ADR-019–022 defines common contracts. Preserve MON-04 and
-MON-05-R1; remaining MON-05 evidence and MON-06 recovery precede team work; AG-103 supplies reusable inputs/jobs/
+MON-05-R1/R2 and recovered AG-108-MODEL candidate. Review R4, then AG-103-FS
+and remaining MON-05/06/07/08 before expanding teams; AG-103 supplies reusable inputs/jobs/
 artifacts and SERVICE-compatible contracts; AG-104–107 integrate all four native
 ecosystem tools; AG-108 qualifies Codex/Claude sessions; AG-109 consolidates UI;
 AG-110 qualifies the development release. This is planned structural allocation,
@@ -271,8 +272,11 @@ C06     apps/daemon/src/plugins/drivers/ and runtime/: complete argv/stdin/confi
         qualified Codex/Claude modes and supervised managed tool hosts. No
         duplicate Kit/Lab/Orchestrator/Observer business logic. Provider-specific
         mappings stay here. A new Claude adapter belongs to this driver owner.
-C07     apps/daemon/src/context/ existing source/Git/context services: independent
-        freshness and verified explicit context references, no hidden chat access.
+C07     apps/daemon/src/context/ existing projectReadService.ts primitives:
+        canonical root/path/handle safety, bounded list/find/text search,
+        metadata/reads and provenance. C10 remote READ uses C03 principal/root
+        grants, not agent token. Explicit report subroot, secret/state exclusions;
+        no new filesystem server or writes.
 C08     apps/daemon/src/artifacts/ existing returnSnapshots.ts and artifact owner:
         immutable file/media snapshots, bounded discovery of declared/child
         outputs, pagination/resource references and disclosure policy checks.
@@ -283,10 +287,14 @@ C09     apps/daemon/src/storage/sqliteLedger.ts and protectedSecrets.ts: one
 C02/C10 existing transports/http/gatewayRoutes.ts, transports/mcp/gatewayServer.ts
         and bootstrap composition: compatible typed admission, event/session/
         artifact access. Preserve OAuth/Secure MCP Tunnel and native account gates.
-C01/C11 existing sidepanel/main.ts/index.html, background worker and shared browser
-        adapters: COMMAND tools/jobs, AGENT tasks/sessions, SERVICE connections/
-        operations; shared Projects, Activity, Permissions and diagnostics.
-        Ship usable controls with each batch; AG-109 is consolidation, no new app.
+C01/C11 existing sidepanel/main.ts/index.html, background worker/shared browser
+        adapters: Activity (initial), Tools (COMMAND/AGENT/SERVICE), Access,
+        Settings. AG-109-A consumer inventory, B admin UI, C retire exclusive
+        old relay UI/backend/contracts/permissions after replacement/history/
+        security/rollback. Trace secureWorker/secureInsert/workflowRoutes/
+        secureRoutes/workflowService/codingWorkflowService actual consumers.
+        Preserve shared authorization, native bootstrap, verification, evidence,
+        recovery. No second app; progressive controls per slice.
 PLANNED COLLABORATION/REVIEW (REQ-061/062; not implementation authority):
 SHARED  packages/contracts/src/: typed instance/session/turn/run/team/protocol,
         message and review refs; extend canonical schemas after source review.

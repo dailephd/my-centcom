@@ -22,13 +22,27 @@ proposal; reported browser/schema-20, always-on, AG-101 and later local
 Development receipts are distinct from published and installed identities.
 Deferred Firefox composer acceptance limits only that claim.
 
-MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
-evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
-successful contracts.build and daemon.build receipts. It preserves validated
-changed-file inventory on patch-capture failure and blocks incomplete commits.
-Large-patch retention/retrieval, real line-ending regression, restart retrieval
-and revocation remain unverified. The retained commit does not prove current
-worktree state or installed activation.
+Preserved local checkpoints (retained reports, not a fresh local inspection):
+- MON-04 accepted lifecycle monitoring. MON-05-R1 (8d3d9b7) preserves
+  changed-path inventory and refuses incomplete patch commits. MON-05-R2
+  (538d43c) adds bounded durable storage; its storage fixture passed during
+  AG-108-MODEL-R3. Capture/commit-gate and remote retrieval remain open.
+- AG-108-MODEL-R1/R2 recovered exact eight-file candidate at
+  a386c381efc4729edc80f462b570ae0734d13698 with clean worktree and sealed
+  verification. Legacy installed finalizer reproduced 405,147-byte sterile
+  patch versus 25,848-byte ordinary patch, over its 32,768-byte limit.
+  Historical preflight refusal cause remains unknown. Manual recovery does
+  not establish automated dirty-candidate recovery.
+- AG-108-MODEL-R3 made no source changes; fresh builds, typecheck, both
+  browser builds and 92 completed-rerun tests passed; native discovery
+  blocked. Installed v0.4.0/schema20 reported; older finalizer, stale Chrome
+  bundle, Firefox NOT_ENROLLED at that sample. Local tunnel OFFLINE and
+  successful authenticated remote catalog are separate observations.
+- AG-108-MODEL-R4 instructions issued with corrected native qualification
+  requirements; no R4 result or activation received here.
+Revalidate actual source, installed identity, grants and provider before
+dependent work. Do not repeat accepted work without a changed candidate
+or specific remaining acceptance reason.
 
 New team, full-package and notification capabilities remain planned.
 Reconcile actual schema/runtime identity before implementation.
@@ -77,48 +91,48 @@ Collaboration protocol = small versioned configuration for roles, routing,
 dependencies, rounds/delegation, completion and limits, not a general
 workflow language. Extend C05 rather than add another orchestration engine.
 
-#### Provider-native model and reasoning controls (REQ-052; priority AG-108-MODEL)
+#### Provider-native selection (REQ-052; AG-108-MODEL)
 
-C04 discovers the complete eligible model catalog and model-specific reasoning
-efforts from the installed provider, its authenticated account and effective
-configuration. C06 owns the native discovery/launch adapter and actual execution
-evidence. No maintained model IDs, static effort enumeration or assumption
-that every effort applies to every model. For Codex, qualify the installed
-version's native model-list mechanism (the upstream app-server model/list
-protocol advertises model, default and supported-effort metadata); do not
-replace the current finite CLI driver or introduce another daemon solely for
-discovery. Claude uses its own independently qualified native mechanisms.
-Retain provider identifiers and effort values exactly, including newly
-advertised values; distinguish hidden, unavailable and unverified entries.
-Expose all account-selectable models and each model's supported efforts,
-following native pagination, access constraints and capability freshness.
-Do not infer availability from a public API list or an old cached catalog.
+C04 exposes complete native model picker options and model-specific reasoning
+efforts; C06 separately qualifies discovery and execution. Codex 0.167.0
+app-server model/list does not support exec's --ignore-user-config/--ignore-rules.
+Do not require identical unrelated configuration arguments. Qualify discovery
+startup effects, same relevant authenticated account and provider routing;
+no unapproved tools/MCP/turns or project mutations, no secret disclosure.
+Normal native provider-managed auth/cache updates require explicit scoped
+authority, never arbitrary agent writes. Preserve exec isolation flags, native
+sandbox and existing launch authority. No new execution backend for a selector.
 
-The shared AGENT invocation and each independent instance accept optional
-model and reasoning-effort overrides. The initial selection for both is
-Provider default: omission of the corresponding native override, not a
-literal model or effort string. For Codex this follows the installed Codex
-CLI's current effective defaults, including its own configuration and future
-updates. Native defaults are not rewritten. Optional explicit preferences
-are separate from the default; per-task and per-instance choices are scoped.
-Changing model refreshes its effort choices; an unsupported or stale explicit
-combination refuses launch rather than silently substitutes a different
-model/effort. Bind capability snapshot, provider executable/config/account
-identity and requested selections to admitted intent; revalidate at launch.
-Use typed native argument/config overrides without arbitrary command strings.
-Do not expand grants, enable hidden models or bypass provider policy.
+Follow all native pages and picker visibility/availability semantics. Preserve
+exact native identifiers and effort values; distinguish observation time,
+complete/incomplete catalog, remote/cache/bundled/unknown origin when evidenced,
+and actual entitlement. A native picker entry does not guarantee entitlement
+or fresh remote fetch; actual provider acceptance/refusal is authoritative.
+Do not demand unsupported attestation, fake fetch freshness, promote hidden or
+unavailable models, or probe every model with inference. Refuse known account/
+routing mismatches, stale identity, incomplete catalog and invalid explicit
+choices. Refresh for relevant provider/account/config changes; no hardcoded list.
 
-C10 exposes capability discovery and typed selection to ChatGPT; C11 presents
-the same dynamic choices in the existing AGENT sidebar, including Provider
-default, refresh/freshness and effective values. C09 records immutable
-requested versus provider-confirmed effective model and effort, provenance
-and explicit unknown/unavailable states, including native fallback or change
-when observed. A requested model or catalog default is not proof of the
-actual model used. Explicit choices and default omission require real
-installed-provider acceptance; validate model-specific effort options,
-pagination, stale selections, provider upgrades, receipt attribution and
-unchanged existing authority/verification. Historical runs with unobserved
-settings remain unknown. No credential contents in the catalog or receipts.
+Default for model and effort is omission of each native override. The
+qualified native invocation resolves its effective defaults, which can differ
+from interactive user config. Never pin a default slug/effort or rewrite config.
+Typed optional task/instance overrides map to qualified native arguments
+(Codex --model=<id> and separate -c with safely TOML-quoted effort).
+Effort-only needs independently established compatible model; otherwise
+require explicit model or omit effort. Bind capability revision and requested
+settings to admission/intent; revalidate at launch. No silent substitution
+or retry using another model. Native default change alone does not require
+grant renewal; real identity/policy drift follows normal invalidation.
+
+C10 exposes capability/selection; C11 uses the same dependent selectors.
+C09 distinguishes requested, omitted, provider-resolved session configuration,
+actual provider-confirmed execution settings and observed reroute/mismatch.
+Current exec JSONL lacks confirmed model/effort; argv, catalog defaults,
+token counts and agent self-report are not actual execution evidence.
+Functional acceptance needs complete native catalog, real default and
+explicit benign native execution, verified argv, outcome, installed activation
+and authenticated MCP acceptance. Unsupported actual-setting evidence is
+separately NOT_VERIFIED/UNKNOWN, not a functional selection failure.
 
 ```mermaid
 flowchart TD
@@ -425,6 +439,78 @@ message; then stop for user decision. Test failure/incomplete evidence,
 duplicates, reconnect and revocation. Ordinary-chat continuation remains
 NOT_VERIFIED; local completion or callback receipt does not pass it.
 
+#### Native filesystem READ (AG-103-FS; REQ-003/008/009/013/024/053/055/059)
+
+Reuse C07 projectReadService.ts path validation, canonical walking and
+handle-bound read primitives. localProjectReadServer.ts is the agent-local
+stdio adapter; keep its run-scoped authority distinct from C10 remote caller
+authority. Register intrinsic daemon READ through C04/C10's existing catalog
+and compatible typed contracts, not a fake installed CLI or another server.
+C03 binds current principal/grant/root/operation. No agent invocation,
+clean-worktree gate, index dependency, arbitrary shell or filesystem write.
+
+Expose authorized roots, bounded directory pages, filename/type/time discovery,
+literal text search, file metadata/digest and UTF-8 text ranges/pages. Operation
+names are determined from actual canonical contracts. Explicit registered
+canonical roots and separate read grants; registration alone is not permission.
+Cross-root search only over granted roots; extra directories may be registered
+read-only. No default whole-drive/home access. Explicitly allow approved report
+subroot .switchyard-dev/reports/ and file types, not all private state.
+Credentials, .git internals, caches and private runtime DB stay excluded;
+logs via redacted diagnostics/approved artifacts. Reuse C08 for stable
+authorized snapshots and C09 for minimal metadata audit, not raw secret logs.
+Reauthorize every page and after read; bind cursor to principal/root/query/
+content version/digest. Bound depth, count, bytes, time, retention; expose
+incomplete/stale/denied states. Reject traversal, junction/reparse/symlink
+escape, unsafe Windows aliases/ADS/device/UNC paths unless separately
+qualified, nonregular files, changed file identity and races. Listing/search/
+metadata must not disclose excluded paths. Later media use existing artifact
+handling only with actual connector support. Local Windows path is not an
+attachment. Kit remains graph/static retrieval; repair its READ registration
+independently. First gate: same ordinary chat finds and reads full actual report
+without known filename, index, agent or upload; restart/revocation/unrelated
+principal, race, bounds and secret denial tests.
+
+#### Administrative sidebar and legacy retirement (AG-109-A/B/C)
+
+ChatGPT MCP is the primary execution/retrieval path; the existing shared
+Chrome/Firefox extension is the local administrative/observability interface.
+Work continues without browser. Activity is initial; four navigation sections:
+- Activity: truthful connection/task/team states, progress and actual sanitized
+  console, requested/confirmed settings, pending decisions/cancel/intervention,
+  searchable history and results; Show/Hide diagnostics and Copy remain.
+- Tools: COMMAND/AGENT/SERVICE capability/config views, dynamic provider
+  model/effort options, visibly unavailable/planned capabilities; no routine
+  prompt editor or internal operation IDs.
+- Access: projects/approved roots, effective grants, profile/approval/duration,
+  contextual consent and revocation. Only trusted operator changes authority.
+- Settings: actual daemon/tunnel/browser/loaded bundle status, startup and
+  supported repair/update/stop, diagnostic export. No obsolete workflow dump.
+
+A: define UI/state contract and inventory actual frontend, worker, daemon
+route/service/schema, ledger, permission and test consumers. B: consolidate
+existing sidebar; progressive controls ship with each qualified backend.
+C: retire capture/paste/ID-dispatch/test-only forms, duplicate approval-code UI,
+proposal-copy/apply/commit wizard, manual result insertion/rebinding and relay
+copy controls plus exclusively superseded backend. Trace actual consumers of
+secureWorker, secureInsert, sidepanel, secureRoutes, workflowRoutes,
+workflowService, codingWorkflowService, contracts/storage/tests; a file name
+does not prove exclusivity. Remove exclusive handlers/helpers and unused
+browser permissions, not merely hide them. Preserve native enrollment/repair,
+trusted consent, last usable recovery route, shared authorization, admission/
+idempotency, Git/verification safety, cancellation, immutable history and
+artifacts; keep existing production TEST refusal. Retain diagnostics clipboard.
+No new daemon/dashboard; do not delete historical DB evidence.
+
+Retire only after actual replacement ordinary-chat and loaded Chrome/Firefox
+admin paths pass, including reconnect, local intervention/revocation, history,
+upgrade/rollback and no remaining supported consumers. Explicitly disposition
+old clients/routes and unused content-script/host/scripting permissions.
+No blind downgrade. Historical capture/composer acceptance remains recorded,
+but is not required for v0.5.0 after qualified retirement. Preserve necessary
+compatibility until then, not a permanent duplicate workflow. Unsupported
+MCP stays BLOCKED, not automatic browser submission. No retroactive PASS.
+
 ### Planned ownership and acceptance trace
 
 | Contract/responsibility | Existing owner and affected connection | Delivery/acceptance |
@@ -433,7 +519,8 @@ NOT_VERIFIED; local completion or callback receipt does not pass it.
 | Scope/profile/approval/lifetime and native mapping | C03 projects; C09 storage; C11 trusted controls; K03/K04/K05 | AG-102; SP-102; REQ-048–051 |
 | Task/session/turn lifecycle and events | C05 runs; C06 adapters; C09 ledger; K05–K08 | AG-102/103/108; REQ-052/058 |
 | Context, results and artifacts | C07 context; C08 artifacts; C09 storage; C10 MCP; K09–K11/K14 | AG-103–108/110; SP-105; REQ-053–055/060 |
-| Surface UX and always-on service | C01/C11 existing extension; C02/bootstrap; C06 tunnel lifecycle; C09 | AG-102–110; SP-102/105; REQ-056/057 |
+| Native file/report READ | C07 primitives, C03 grants, C04/C10 projection, C08/C09 evidence, C11 roots; K11 | AG-103-FS; REQ-003/008/009/013/024/053/055/059 |
+| Admin UX, retirement and always-on | C01/C11, C02/bootstrap, C03/C05/C06/C09, actual legacy consumers | AG-109-A/B/C, AG-110; SP-102/105; REQ-002/014/015/026/037–044/056/057/059 |
 | Agent teams, scoped communication and protocol execution | C05 primary; C03/C04/C06–C11; K05–K11 | AG-103/108/109/110; REQ-061 |
 | Review/evaluation/notification/decision | C05/C09 transitions; C10 delivery; C03 authority; C11 presentation | AG-103/109/110; REQ-062 |
 | SERVICE endpoint, protected credential and remote outcomes | Existing C03–C11 plus K13/K14; hosted code belongs to iworkhere | SP-101–106; REQ-027–036/050/051/060; A01–A10 |
@@ -580,37 +667,31 @@ existing ChatGPT account and active conversation.
 my-centcom's authoritative responsibilities are:
 
 - Register projects, CLI plugins, supported operations, and explicit grants.
-- Accept user-approved instructions from the ChatGPT Chrome extension.
+- Accept authorized instructions primarily through ChatGPT MCP; preserve
+  historical browser relay until qualified retirement.
 - Dispatch work to managed CLI processes and observe structured outcomes.
 - Retrieve bounded local files and Git observations for project review.
 - Collect final responses and generated reports without manual path hunting.
 - Maintain durable runs, events, evidence references, and selected shipments.
-- Expose only reviewed, eligible operations to an optional ChatGPT MCP gateway.
+- Expose only reviewed eligible operations to the account-gated MCP gateway.
 
 ChatGPT retains responsibility for planning and analysis. CLI agents retain
 responsibility for reasoning and coding. Git and the filesystem retain authority
 for actual repository and file contents. my-centcom must distinguish observed
 facts from model-produced statements and test verdicts.
 
-### Required distinction: two ChatGPT integration lanes
+### Integration lanes and planned supersession
 
-**Lane A — Chrome-assisted user actions (required).** A Chrome Manifest V3
-extension selects a message from the signed-in `chatgpt.com` page. After a
-local confirmation it delivers the text to my-centcom. The extension can also
-prepare a user-selected return packet for the same tab's composer. This lane
-does **not** make arbitrary my-centcom operations callable by ChatGPT's model.
+Primary target: native ChatGPT MCP with real account/transport capability and
+current local authority. The existing chat is the planner; extension is admin.
+A cloud tool cannot be assumed to reach localhost.
 
-**Lane B — native ChatGPT tools (optional, account-gated).** An authenticated
-MCP endpoint exposes bounded, reviewed project search/read operations. CLI
-dispatch tools are exposed only if the actual account/workspace permits action
-tools, and if local user authorization is satisfied. A cloud ChatGPT tool
-cannot be assumed to connect directly to `127.0.0.1`; a supported secure remote
-transport and its own principal authentication are required. Native read and
-native action must each be tested using the current account.
-
-Neither lane grants access to hidden ChatGPT reasoning, undisclosed context, or
-private browser session credentials. Only explicitly selected conversation text
-and retrievable project data can form my-centcom's project context.
+Historical compatibility lane: browser capture/paste, dispatch and unsent
+composer return in earlier releases. Retain supported consumers until
+AG-109-C replacement/retirement acceptance; no permanent second primary
+workflow or automatic submission. Preserve historical evidence and shared
+security, not obsolete code after retirement. Neither lane grants hidden
+chat state or private browser credentials.
 
 ## System overview
 
@@ -898,7 +979,11 @@ The current map/v0.4.0 subsection delimit implemented/accepted slices. Frozen
 wire errors/interfaces are in packages/contracts/src; conceptual failure names
 below are not an alternative implemented API.
 
-### C01 — Chrome integration
+### C01 — Shared browser integration
+
+The AG-109 admin target supersedes routine browser relay after qualified
+retirement. The following capture-specific obligations apply to existing
+supported historical consumers until then.
 
 - **Owner:** `apps/extension/`.
 - **Owns:** exact selected-message extraction; sender tab/selection binding;
@@ -1020,9 +1105,9 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 ### C07 — Project context and Git service
 
 - **Owner:** `apps/daemon/src/context/`.
-- **Owns:** bounded directory listing, literal file search, exact line-range
-  reads, Git baseline/current state, freshness markers, and approved planning
-  decisions selected from ChatGPT.
+- **Owns:** bounded directory listing, file discovery, literal text search,
+  metadata, line/page reads, Git and canonical root/handle evidence. AG-103-FS
+  reuses local read primitives for separately authorized remote callers.
 - **Does not own:** the user's hidden chat state, agent implementation decisions,
   browser UI, immutable artifact packaging.
 - **Inputs:** authorized project, search query or path/range, optional known
@@ -1087,8 +1172,8 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C11 — Local presentation
 
-- **Owner:** existing Chrome side panel; do not build a second
-  dashboard for v0.4.0.
+- **Owner:** existing shared Chrome/Firefox sidebar; four sections under
+  AG-109. No second dashboard.
 - **Owns:** departures, approvals, arrivals, progress, plugin status and
   artifact previews, team activity, recommendation and next decision; displays
   process outcome separately from validation and notification.

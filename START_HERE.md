@@ -10,13 +10,13 @@ and reusable SERVICE integrations in **v0.6.0**. This allocation supersedes the
 Firefox release before unrelated development. Existing requirement, component,
 connection and milestone identities remain intact.
 
-**Next implementation objective:** First deliver AG-108-MODEL, the narrow Codex model/effort discovery,
-selection and receipt slice across AG-102/103/108 (AG-109 UI consolidation
-later; usable controls ship with this slice). Then resume MON-05-R3 integration
-and verification, followed by MON-06 exact failed-candidate recovery.
-Independently qualify ordinary-chat planner return before notification plumbing.
-Preserve local MON-05-R1/R2. Provider default omits model/effort overrides;
-explicit choices come from the current native catalog.
+**Current objective:** review/finish the already-issued AG-108-MODEL-R4.
+Do not duplicate dispatch. If materially blocked, record the exact constraint
+and obtain the user's decision before advancing independent work. Next
+prioritize AG-103-FS, MON-05-R3, MON-06 and remaining MON-07/08. AG-109-A
+UI design and retirement inventory may proceed at intake. Complete a robust
+single-agent workflow before expanding team concurrency. ROADMAP.md owns
+dependency order; stop for user decision between objectives.
 [ROADMAP.md](ROADMAP.md) owns sequencing/acceptance;
 [ARCHITECTURE.md](ARCHITECTURE.md) owns interfaces and permissions.
 
@@ -35,7 +35,9 @@ explicit choices come from the current native catalog.
   composer acceptance. It remains unverified and limits that claim only; no
   v0.4.1 release is asserted. Preserve REQ-037–044/ADR-016–018/FX-101–106 evidence
   and shared Chrome functionality without restarting completed work by default.
-- **Local checkpoint:** MON-04 accepted; MON-05-R1 local 8d3d9b7, mandatory builds passed. Large evidence, exact recovery and installed activation remain open.
+- **Local checkpoint:** MON-04 accepted; MON-05-R1/R2 8d3d9b7/538d43c, R2 storage
+  fixture passed R3. AG-108-MODEL recovered a386c38; R3 baseline passed but
+  discovery blocked, R4 result pending. Full capture/retrieval/recovery open.
 - **Planned:** remaining AG-102–110 and SP-101–106 capabilities below. Qualify the actual
   installed versions and reconcile local changes before assigning the next
   additive migration; do not reuse schema 20 for SERVICE by assumption.
@@ -58,7 +60,9 @@ tag, publication, deployment or account change.
 - **SERVICE:** connections, credential status, reviewed operations, remote activity
   and validated results. The first integration remains iworkhere observability.
 
-C11 presents these alongside shared Projects, Permissions, Activity and diagnostics.
+C11 presents Activity (initial), Tools (three kinds), Access (roots/grants),
+Settings (maintenance). C07 native READ independent of agent/index. Ordinary
+MCP work; qualified AG-109-C retirement of exclusive old relay UI/backend.
 Keep one registry projection, coordinator, result ownership and gateway. Existing
 packages need no new package-side manifest, SKILL.md or repackaging. Preserve the
 eight V1 MCP contracts while allowing reviewed additive schemas/tools required by
@@ -93,13 +97,11 @@ fall back automatically to YOLO. This is a planned correction, not activation.
 
 ### Planned delivery order
 
-**v0.5.0:** preserve accepted minimums; finish MON-05/06 before parallel
-mutable work. AG-103/108 qualify independent same/mixed-provider teams;
-AG-104–107 retain native coverage, AG-105 optional software stages,
-AG-109 controls, AG-110 actual journeys. REQ-045–062 and ADR-019–022 govern.
-Each slice includes permission, progress, cancellation, persistence, evidence
-and review. Ordinary-chat automatic evaluation/notification NOT_VERIFIED;
-qualify actual target and stop for user decision before a new objective.
+**v0.5.0:** review R4, then AG-103-FS, remaining MON-05/06/07/08, single-agent
+AG-103/104/105, same/mixed teams and full AG-104–107 coverage, AG-109-B/C and
+AG-110. AG-109-A design/inventory early. Actual ordinary-chat after-turn
+notification feasibility independent; NOT_VERIFIED until qualified, explicit
+user scope decision to defer. ROADMAP.md owns dependencies.
 
 **v0.6.0:** preserve SP-101–106, REQ-027–036, ADR-013–015 and K13/K14 with the
 amended shared permissions. Contract/fixture work may start when the shared

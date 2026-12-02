@@ -12,13 +12,27 @@ application release is **v0.4.0**, published on 2026-11-28. That source uses SQL
 schema 19. Local browser/schema-20, always-on and AG-101 work remain distinct from
 published and installed identities.
 
-MON-04 lifecycle monitoring was accepted. MON-05 diagnosed CRLF-inflated Git
-evidence and retention limits. MON-05-R1 retained local commit 8d3d9b7 and
-successful contracts.build and daemon.build receipts. It preserves validated
-changed-file inventory on patch-capture failure and blocks incomplete commits.
-Large-patch retention/retrieval, real line-ending regression, restart retrieval
-and revocation remain unverified. The retained commit does not prove current
-worktree state or installed activation.
+Preserved local checkpoints (retained reports, not a fresh local inspection):
+- MON-04 accepted lifecycle monitoring. MON-05-R1 (8d3d9b7) preserves
+  changed-path inventory and refuses incomplete patch commits. MON-05-R2
+  (538d43c) adds bounded durable storage; its storage fixture passed during
+  AG-108-MODEL-R3. Capture/commit-gate and remote retrieval remain open.
+- AG-108-MODEL-R1/R2 recovered exact eight-file candidate at
+  a386c381efc4729edc80f462b570ae0734d13698 with clean worktree and sealed
+  verification. Legacy installed finalizer reproduced 405,147-byte sterile
+  patch versus 25,848-byte ordinary patch, over its 32,768-byte limit.
+  Historical preflight refusal cause remains unknown. Manual recovery does
+  not establish automated dirty-candidate recovery.
+- AG-108-MODEL-R3 made no source changes; fresh builds, typecheck, both
+  browser builds and 92 completed-rerun tests passed; native discovery
+  blocked. Installed v0.4.0/schema20 reported; older finalizer, stale Chrome
+  bundle, Firefox NOT_ENROLLED at that sample. Local tunnel OFFLINE and
+  successful authenticated remote catalog are separate observations.
+- AG-108-MODEL-R4 instructions issued with corrected native qualification
+  requirements; no R4 result or activation received here.
+Revalidate actual source, installed identity, grants and provider before
+dependent work. Do not repeat accepted work without a changed candidate
+or specific remaining acceptance reason.
 
 The user deferred the remaining Firefox composer acceptance. That limits the
 Firefox claim; it does not block the development roadmap. No v0.4.1 release is
@@ -52,8 +66,9 @@ do not implement, install or release these capabilities.
 - **SERVICE:** manage connections and credential status, select reviewed operations,
   inspect service activity and retrieve validated results with remote provenance.
 
-All three use the existing C11 interface with shared Projects, Permissions,
-Activity and diagnostics. No package-side manifest, new SKILL.md or repackaging is
+All three appear in Tools of the shared C11 admin sidebar: Activity (initial),
+Tools, Access (projects/roots/grants), Settings. Native C07 filesystem READ
+is independent of agent/index. No package-side manifest, new SKILL.md or repackaging is
 required from an existing tool. Internal adapters and registration preserve each
 tool's semantics and report unsupported capabilities explicitly.
 
@@ -151,18 +166,19 @@ does not assert the identity of the user's currently loaded extension.
 
 ## v0.5.0 development sequence — planned
 
-Preserve AG-101/AG-102 bounded native execution, MON-04 and MON-05-R1/R2.
-First deliver AG-108-MODEL, the narrow Codex model/effort discovery,
-selection and receipt slice across AG-102/103/108 (AG-109 UI consolidation
-later; usable controls ship with this slice). Then resume MON-05-R3 integration
-and verification, followed by MON-06 exact failed-candidate recovery.
-Independently qualify ordinary-chat planner return before notification plumbing.
-Model and reasoning effort choices follow the provider-native eligible catalog;
-Provider default omits overrides, including after Codex updates.
-AG-103/108 deliver same/mixed-provider teams, AG-104–107 native package
-coverage, AG-105 optional software stages, AG-109 UI and AG-110 acceptance.
-Each slice includes permissions, persistence, progress, cancellation,
-evidence and review.
+**Current objective:** review/finish the already-issued AG-108-MODEL-R4.
+Do not duplicate dispatch. If materially blocked, record the exact constraint
+and obtain the user's decision before advancing independent work. Next
+prioritize AG-103-FS, MON-05-R3, MON-06 and remaining MON-07/08. AG-109-A
+UI design and retirement inventory may proceed at intake. Complete a robust
+single-agent workflow before expanding team concurrency. ROADMAP.md owns
+dependency order; stop for user decision between objectives.
+
+Provider default omits overrides; discovery and execution separately qualified.
+Actual setting evidence remains UNKNOWN when unsupported. Single-agent flow
+precedes team expansion. Remove exclusive old relay frontend/backend only
+after replacement acceptance, not another Settings dump. Each slice includes
+current authority, evidence, cancellation and appropriate installed acceptance.
 
 my-centcom owns general-purpose execution and collaboration. Orchestrator
 owns software stages, prompts, readiness, artifacts, native gates and

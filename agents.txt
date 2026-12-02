@@ -57,9 +57,12 @@ inspection/per-run-approval/one-hour scope. This roadmap edit did not verify
 those local sources. Reconcile actual Windows HEAD, installed identity and
 schema before dependent work; do not allocate SERVICE migration 20 by assumption.
 The user deferred remaining Firefox composer acceptance; preserve that limit
-without making it a gate for unrelated development. Preserve MON-04 and
-MON-05-R1; finish remaining MON-05 evidence then MON-06 recovery. ROADMAP.md
-owns current scope; local commit does not establish installed activation.
+without making it a gate for unrelated development. Preserve MON-04, MON-05-R1/R2
+and AG-108-MODEL recovery a386c38. ROADMAP.md owns sequence: R4 review, FS,
+remaining MON evidence/recovery, single-agent, teams, UI/retirement. No duplicate
+dispatch or next objective without user decision. Local commit not activation.
+C07 remote READ uses current root/principal grants, not agent token. Retire
+exclusive old UI/backend only after consumer/replacement/history/rollback gates.
 Use START_HERE/ROADMAP/ARCHITECTURE for current scope and authorization design;
 historical planning is not an instruction to restart accepted probes. Preserve
 Observer/Lab and issuer/graph/reload evidence limits in their recorded scopes.

@@ -24,8 +24,11 @@ inspected GitHub main 80262187 uses schema 19. Local browser/runtime schema 20
 and AG-101 at 13f642e are reported separately, not source-verified by this
 roadmap edit. Reconcile the actual checkout, installed identity and schema
 before dependent implementation. The remaining Firefox composer acceptance
-is user-deferred and limits only that claim. Preserve MON-04 and MON-05-R1;
-finish MON-05 evidence then MON-06 recovery. v0.5.0 plans the
+is user-deferred and limits only that claim. Preserve MON-04, MON-05-R1/R2
+and recovered AG-108-MODEL candidate a386c38. Follow ROADMAP.md: review R4,
+FS, MON evidence/recovery, single-agent, teams, admin UI/retirement.
+C07 remote READ uses separate root/principal authority; retire exclusive
+old relay after replacement, consumer, history and rollback gates. v0.5.0 plans the
 complete COMMAND/AGENT development workflow and bounded teams, including
 Claude at AG-108/M09;
 v0.6.0 retains the SERVICE rollout. Read START_HERE/ROADMAP/ARCHITECTURE for
