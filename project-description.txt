@@ -400,7 +400,13 @@ REQ-051 Persist valid scoped grants across restarts and later conversations;
         capability, endpoint, contract and credential identity invalidation.
 REQ-052 Independently qualify Codex and Claude session start, event collection,
         continuation, resume, cancellation and capability/version limits. Distinct
-        logical instances retain independent native session identities.
+        logical instances retain independent native session identities. Expose all
+        native account-selectable models and each model's supported reasoning
+        efforts dynamically to MCP and existing UI; per-task/instance overrides
+        are optional. Default means native provider resolution without override,
+        never a hardcoded model or effort. Revalidate explicit choices, refuse
+        unsupported combinations without silent substitution, and retain
+        requested versus provider-confirmed effective settings or explicit unknown.
 REQ-053 Provide durable jobs/sessions, bounded events, complete paginated results
         and retrievable artifacts with identity, retention and disclosure policy,
         including immutable collaboration messages/evaluations, ordered cursors

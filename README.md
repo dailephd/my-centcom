@@ -151,10 +151,14 @@ does not assert the identity of the user's currently loaded extension.
 
 ## v0.5.0 development sequence — planned
 
-Preserve AG-101/AG-102 bounded native execution, MON-04 and R1.
-Finish remaining MON-05 durable large Git evidence retention/retrieval,
-then MON-06 exact failed-candidate recovery. Qualify actual planner-return
-surface independently before notification-specific implementation.
+Preserve AG-101/AG-102 bounded native execution, MON-04 and MON-05-R1/R2.
+First deliver AG-108-MODEL, the narrow Codex model/effort discovery,
+selection and receipt slice across AG-102/103/108 (AG-109 UI consolidation
+later; usable controls ship with this slice). Then resume MON-05-R3 integration
+and verification, followed by MON-06 exact failed-candidate recovery.
+Independently qualify ordinary-chat planner return before notification plumbing.
+Model and reasoning effort choices follow the provider-native eligible catalog;
+Provider default omits overrides, including after Codex updates.
 AG-103/108 deliver same/mixed-provider teams, AG-104–107 native package
 coverage, AG-105 optional software stages, AG-109 UI and AG-110 acceptance.
 Each slice includes permissions, persistence, progress, cancellation,

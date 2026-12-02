@@ -292,6 +292,11 @@ SHARED  packages/contracts/src/: typed instance/session/turn/run/team/protocol,
         message and review refs; extend canonical schemas after source review.
 C03/C04 existing policy/registry: narrowed member grants, recipient disclosure,
         aggregate resource scope, qualified provider/session capabilities.
+        C04/C06 own dynamic native model/effort discovery and launch mapping;
+        shared existing AGENT schemas carry optional selections (omitted means
+        native default); C05 validates intent, C09 retains requested/effective
+        receipt, C10 exposes it, C11 uses existing AGENT controls. No hardcoded
+        model list, separate process host or config rewrite.
 C05     existing runs/: task/dependency scheduling, bounded protocol, routing,
         leases, terminal/intervention review and next decision.
 C06     existing drivers/runtime/: independent native sessions/processes.

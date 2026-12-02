@@ -24,6 +24,12 @@ Large-patch retention/retrieval, real line-ending regression, restart retrieval
 and revocation remain unverified. The retained commit does not prove current
 worktree state or installed activation.
 
+MON-05-R2 completed a storage increment at local 538d43c; contracts and daemon
+builds passed, but its newly authored focused runtime test was not executed.
+Exact Git capture/commit-gate wiring, MCP artifact exposure and large-patch
+acceptance remain open; preserve R1 and R2 without claiming installed activation.
+
+
 Firefox composer acceptance was deferred by the user and remains unverified.
 That blocks the corresponding Firefox claim, not unrelated native MCP work.
 Physical Windows sign-in and sleep/resume behavior must retain their own
@@ -127,6 +133,21 @@ affected contract is ready; unresolved interfaces receive bounded investigation.
 | AG-109 | Surfaces delivered progressively in AG-102–108 | Consolidate COMMAND/AGENT and the SERVICE configuration/availability view in one existing UI, with shared Projects/Activity/Permissions, live console, reversible diagnostics and Copy. SERVICE is visibly planned/unavailable until qualified; no fake live results. |
 | AG-110 | AG-104–109 and shared authority/recovery qualified | Real Windows/existing-ChatGPT development journey, complete coverage inventory, native outcomes/artifacts, revocation/reconnect/cancel/concurrency and old-journey regressions. Close version-scoped implementation acceptance, then separate documentation, readiness, release preparation and explicitly authorized publication. No live SERVICE claim. |
 
+### Priority correction — AG-108-MODEL
+
+Before the next MON-05 integration run, expose provider-native model discovery,
+model-specific reasoning efforts, optional overrides and requested/effective
+receipts. Default means omission and follows the installed native CLI; never
+hardcode the current Codex model or effort. C04/C06 discover and qualify,
+C03/C05 bind and validate the selection, C09 retains evidence, C10 exposes the
+MCP contract, C11 supplies the existing sidebar controls. Codex first, Claude
+under its existing AG-108 qualification; no new provider runtime required.
+Acceptance: current authenticated catalog and complete pages, all selectable
+models/efforts, default invocation with no override, real explicit selection,
+unsupported/stale combination refusal, update/account change refresh, actual
+resolved receipt or explicit unknown, no silent fallback, no new routine approval.
+Qualification and installed activation remain separate from source builds.
+
 ### Collaboration and supervision within existing AG batches
 
 REQ-061/062 extend ADR-019–022, not a parallel MA roadmap. Preserve accepted
@@ -134,7 +155,8 @@ AG-102 minimum, MON-04 and R1; remaining authority/parity/acceptance stay open.
 
 | Order | Existing allocation | Acceptance |
 | --- | --- | --- |
-| 1 | MON-05 / AG-103: durable large evidence | Real CRLF/large raw patch, size/hash/pages, restart, revocation; incomplete capture/retention refuses commit. |
+| 0 | AG-108-MODEL / AG-102/103/108: provider-native model and effort | Dynamic eligible catalog, omitted defaults, explicit task/instance settings, actual receipts, MCP and sidebar, real installed Codex qualification. |
+| 1 | MON-05-R3 / AG-103: remaining durable large evidence integration | Real CRLF/large raw patch, size/hash/pages, restart, revocation; incomplete capture/retention refuses commit. |
 | 2 | MON-06 / AG-102/103: exact candidate recovery | Prior candidate and current authority revalidated; unknown or conflicting state refused without reset/replay. |
 | 3 | MON-07/08 / AG-102/103/109: verification, activation and native output | Resolve junction EPERM and stale Git failure-snapshot test oracle where applicable; preserve failed checks, qualify silent update/start and sanitized output; no repeat of MON-04. |
 | 4 | AG-103/108: same-provider team | Two independent Codex workers, max two concurrent/four turns/one critique round/no delegation, finite deadline/resources, distinct outputs, durable messaging, cancel/recovery, MCP access, activity/review. ChatGPT synthesis; scientific work independent of Orchestrator. |
@@ -220,10 +242,12 @@ Preserve v0.3.0/v0.4.0 accepted journeys and explicitly retained limitations.
 M00–M16 and whole-product G6/G7/G8 are not all marked complete by either scoped
 release. Publication/deployment remains an independently authorized operation.
 
-**Next executable task: finish MON-05.** Verify actual local/installed
-identity and preserve R1. Finish remaining MON-05 durable large Git evidence retention/retrieval,
-then MON-06 exact failed-candidate recovery. Qualify actual planner-return
-surface independently before notification-specific implementation.
+**Next executable task: AG-108-MODEL.** Preserve completed MON-05 increments.
+First deliver AG-108-MODEL, the narrow Codex model/effort discovery,
+selection and receipt slice across AG-102/103/108 (AG-109 UI consolidation
+later; usable controls ship with this slice). Then resume MON-05-R3 integration
+and verification, followed by MON-06 exact failed-candidate recovery.
+Independently qualify ordinary-chat planner return before notification plumbing.
 No new objective without user decision.
 
 ## Historical foundation and preserved release contracts

@@ -227,6 +227,14 @@ Gate: supported real browser state produces native verdicts and artifacts;
 declared state is not presented as applied state, and unsupported extension
 targets stay unsupported. Source implementation remains the agent's job.
 
+AG-108-MODEL — Priority Codex-native model/effort control slice (REQ-052).
+Deliver before MON-05-R3 within AG-102/103/108: C04/C06 native catalog, exact
+model-specific efforts, optional omitted defaults and typed overrides, C03/C05
+scope validation, C09 requested/effective receipt, C10 MCP and C11 sidebar.
+Gate: complete current eligible catalog, default/explicit launches, invalid or
+stale rejection, update/account refresh and truthful effective evidence; preserve
+R1/R2. Claude follows native qualification in AG-108. No fixed IDs or effort list.
+
 AG-108 — Independently qualified Codex/Claude instances, sessions and teams.
 Depends on: AG-102/103; does not delay AG-102's initial usable Codex path.
 Owners: M08/M09/M11/M12; C03-C06/C08-C11.
@@ -320,7 +328,8 @@ REQ-048 -> M08/M12; C03/C05/C06/C08/C09/C10; AG-102 real development gate.
 REQ-049 -> M05/M10; C01/C03/C06/C09/C11; AG-102, SP-102/A02.
 REQ-050 -> M05; C03/C09/C11; AG-102, SP-102/A02 duration/expiry checks.
 REQ-051 -> M05/M14; C03/C04/C05/C09/C10; AG-102/110, SP-102/105/A02/A03/A05/A06/A09.
-REQ-052 -> M08/M09; C03-C06/C08-C10; AG-108 independent real-provider gates.
+REQ-052 -> M08/M09; C03-C06/C08-C11; AG-108-MODEL priority Codex model/effort
+           gate and AG-108 independent real-provider gates.
 REQ-053 -> M05/M07/M11; C05/C08/C09/C10; AG-103/108, SP-102/105/A06/A08/A09.
 REQ-054 -> M06/M07/M15; C04-C08/C10; AG-104-107/110 native workflow gate.
 REQ-055 -> M07/M11/M15; C06/C07/C08/C10; AG-104-110, SP-102/105/A06-A10.

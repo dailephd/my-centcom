@@ -77,6 +77,49 @@ Collaboration protocol = small versioned configuration for roles, routing,
 dependencies, rounds/delegation, completion and limits, not a general
 workflow language. Extend C05 rather than add another orchestration engine.
 
+#### Provider-native model and reasoning controls (REQ-052; priority AG-108-MODEL)
+
+C04 discovers the complete eligible model catalog and model-specific reasoning
+efforts from the installed provider, its authenticated account and effective
+configuration. C06 owns the native discovery/launch adapter and actual execution
+evidence. No maintained model IDs, static effort enumeration or assumption
+that every effort applies to every model. For Codex, qualify the installed
+version's native model-list mechanism (the upstream app-server model/list
+protocol advertises model, default and supported-effort metadata); do not
+replace the current finite CLI driver or introduce another daemon solely for
+discovery. Claude uses its own independently qualified native mechanisms.
+Retain provider identifiers and effort values exactly, including newly
+advertised values; distinguish hidden, unavailable and unverified entries.
+Expose all account-selectable models and each model's supported efforts,
+following native pagination, access constraints and capability freshness.
+Do not infer availability from a public API list or an old cached catalog.
+
+The shared AGENT invocation and each independent instance accept optional
+model and reasoning-effort overrides. The initial selection for both is
+Provider default: omission of the corresponding native override, not a
+literal model or effort string. For Codex this follows the installed Codex
+CLI's current effective defaults, including its own configuration and future
+updates. Native defaults are not rewritten. Optional explicit preferences
+are separate from the default; per-task and per-instance choices are scoped.
+Changing model refreshes its effort choices; an unsupported or stale explicit
+combination refuses launch rather than silently substitutes a different
+model/effort. Bind capability snapshot, provider executable/config/account
+identity and requested selections to admitted intent; revalidate at launch.
+Use typed native argument/config overrides without arbitrary command strings.
+Do not expand grants, enable hidden models or bypass provider policy.
+
+C10 exposes capability discovery and typed selection to ChatGPT; C11 presents
+the same dynamic choices in the existing AGENT sidebar, including Provider
+default, refresh/freshness and effective values. C09 records immutable
+requested versus provider-confirmed effective model and effort, provenance
+and explicit unknown/unavailable states, including native fallback or change
+when observed. A requested model or catalog default is not proof of the
+actual model used. Explicit choices and default omission require real
+installed-provider acceptance; validate model-specific effort options,
+pagination, stale selections, provider upgrades, receipt attribution and
+unchanged existing authority/verification. Historical runs with unobserved
+settings remain unknown. No credential contents in the catalog or receipts.
+
 ```mermaid
 flowchart TD
     U[User] <-->|Objective and decision| P[ChatGPT planner and evaluator]

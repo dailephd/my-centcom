@@ -10,9 +10,13 @@ and reusable SERVICE integrations in **v0.6.0**. This allocation supersedes the
 Firefox release before unrelated development. Existing requirement, component,
 connection and milestone identities remain intact.
 
-**Next implementation objective:** Finish remaining MON-05 durable large Git evidence retention/retrieval,
-then MON-06 exact failed-candidate recovery. Qualify actual planner-return
-surface independently before notification-specific implementation.
+**Next implementation objective:** First deliver AG-108-MODEL, the narrow Codex model/effort discovery,
+selection and receipt slice across AG-102/103/108 (AG-109 UI consolidation
+later; usable controls ship with this slice). Then resume MON-05-R3 integration
+and verification, followed by MON-06 exact failed-candidate recovery.
+Independently qualify ordinary-chat planner return before notification plumbing.
+Preserve local MON-05-R1/R2. Provider default omits model/effort overrides;
+explicit choices come from the current native catalog.
 [ROADMAP.md](ROADMAP.md) owns sequencing/acceptance;
 [ARCHITECTURE.md](ARCHITECTURE.md) owns interfaces and permissions.
 
