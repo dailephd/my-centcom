@@ -1,7 +1,7 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
-Published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
+Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -73,7 +73,10 @@ v0.4.0 milestone allocation (original 2026-11-12 goals retained; implemented min
   6 release prep, 7 separately authorized publication, 8 next version.
 - This allocation is implemented/accepted only in bounded B1-B5 slices; the full-product catalog below retains future obligations.
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution;
+main release merge `28bd1d1`). The active 2026-11-30 allocation is v0.5.0
+COMMAND/AGENT development followed by v0.6.0 SERVICE. v0.4.1 compatibility
+evidence is tracked separately; no new release is established by this roadmap.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -89,11 +92,34 @@ acceptance is not asserted.
 Current slices: M01/M12 B1 OAuth/remote SW-109; M06 B2 docs/registry SW-110;
 M05/M06/M07 B3 finite my-dev-kit ACTION/READ SW-112-R1; M10/M11 B4 Git/UI
 SW-114; M13-M16 B5 scoped regression/recovery SW-115. M09 and full report/
-attachment/native breadth remain deferred. Existing milestone dependencies
-are unchanged; no full G6/G7/G8 PASS is assigned.
+attachment/native breadth remain unsatisfied by those historical slices.
+The active delivery dependencies below supersede older scheduling; no full
+G6/G7/G8 PASS is assigned.
 
 
-v0.4.1 FUNCTIONAL INCREMENT — CROSS-BROWSER COMPATIBILITY (PLANNED; 2026-11-29)
+ACTIVE CONSOLIDATED ROADMAP — 2026-12-03
+
+COMMAND, AGENT and SERVICE are first-class surfaces in one control plane.
+v0.5.0 delivers full development through COMMAND and AGENT; v0.6.0 delivers
+the existing SERVICE scope with the shared permission-policy amendment. This
+supersedes the 2026-11-28 v0.5.0 SERVICE allocation and the rule that all work
+waits for v0.4.1 release closure. M00-M16, REQ-027-044, ADR-013-018,
+K13/K14, FX-101-106, SP-101-106 and their evidence identities are preserved.
+
+Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
+the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
+model selection and filesystem READ are implemented local slices. General
+candidate recovery, live output, the complete admin UI, teams and evaluated
+after-turn notification remain separate work. Detailed runtime receipts stay
+private under manifest.txt section 10. Verify actual source/runtime/loaded
+identities before dependent implementation; do not reopen accepted probes.
+
+The user has deferred the Firefox composer test. That evidence gap remains
+open for its Firefox-specific claim and does not block native MCP development.
+Basic controls for each surface ship with its capability; AG-109 consolidates
+the experience rather than deferring all usable UI until the end.
+
+v0.4.1 COMPATIBILITY TRACK — 2026-11-29 PLAN, LOCAL PROGRESS REPORTED
 REQ-037–044; ADR-016–018; existing K01/K02/K03/K12 and C01–C11.
 M01: FX-101 real browser/native identity/lifecycle feasibility (F01).
 M10/M11 C01/C11: FX-102 browser port, capture/return/UI (F02/F03).
@@ -102,46 +128,273 @@ daemon, silent startup, lifecycle, install/repair/security (F04/F05).
 M13–M15: FX-104 integrated fixtures and native regression; FX-105 actual
 ChatGPT/Codex and separate MCP regression (F06/F07). M16: FX-106 separate
 readiness, signing, packaging and publication (F08).
-Preserve milestone identities, schema 19 by default and M09 obligation.
-v0.5.0 SERVICE follows released v0.4.1. PLANNED / NOT_IMPLEMENTED.
-No full-product gate advanced.
+Preserve all F01-F08 obligations and their actual evidence limits. Local
+implementation and signed-install/Chrome/always-on success are reported;
+the exact source and installed-runtime alignment must be reconciled. Deferred
+Firefox composer evidence does not become PASS. Qualified Chrome/native MCP
+paths may progress independently. No full-product gate advanced.
 
-v0.5.0 FUNCTIONAL INCREMENT — REUSABLE SERVICE PLUGINS (PLANNED; 2026-11-28)
+v0.5.0 FUNCTIONAL INCREMENT — COMPLETE COMMAND AND AGENT DEVELOPMENT
 
-This additive allocation does NOT rename/renumber M00–M16 and does not
-supersede the later Claude Code M09 responsibility. v0.4.1's release
-workflow must close separately before SERVICE execution. The older v0.5.0
-component-per-version table in ROADMAP.md is historical/nonbinding.
+Requirements: REQ-045-068, existing REQ-001-026 and compatible browser
+preservation obligations. Shared design includes SERVICE from the start;
+real hosted SERVICE qualification belongs to v0.6.0. No upstream package
+must add a my-centcom manifest, duplicate its implementation or accept a
+different native verdict to fit the integration.
 
-Requirements: REQ-027–REQ-036.
-ADRs: ADR-013–ADR-015. New connections: K13 C06 -> approved HTTPS
-service and K14 C06 -> C08 validated remote response; existing K07/K09
-retain their local CLI/file meanings.
+AG-101 — Direct MCP Codex inspection and result retrieval.
+Owners: M08/M12; C03/C05/C06/C08/C09/C10.
+Status: reported local accepted inspection-only slice at 13f642e; not verified
+against reviewed GitHub baseline 80262187. Preserve its receipt and reconcile
+source/installed identity before relying on it. It does not establish edits,
+tests, full development permissions, Claude or persistent sessions.
 
-M06/C04: reviewed strict SERVICE registration/catalog, independent of
-command/agent V1 and installed-CLI packaging. B1 SP-101.
-M05/C03/C05/C09: exact service grant, local ACTION approval, single
-durable egress, idempotency, uncertainty and typed service storage;
-no second ledger. B1/B2 SP-101–102.
-M07/C08/C10: truthful remote provenance, complete immutable result,
-per-page disclosure and same public eight-tool MCP schema. B2/B5.
-M13–M16: scope-limited security, browser/Windows, external hosted
-service and actual ChatGPT journey; no whole-product G6/G7/G8 claim.
-B2–B5 and separately staged release workflow B6.
-M09: deferred Claude Code CLI adapter, entirely unsatisfied by service.
+AG-102 — Usable development execution and permissions (bounded execution evidenced; recovery/authority scope open).
+Depends on: reconciled AG-101/runtime identities and current native MCP path.
+Owners: M05/M08/M10/M12; C01/C03/C05/C06/C09/C10/C11.
+Deliver: structured Codex task dispatch for approved edits, tests, dependency
+installation and local commits; profile/scope, approval policy and duration
+controls; persistent authority and bounded results. Default Development,
+Ask when outside scope and 12 hours. Also support Inspect, explicit Full
+access / YOLO, Ask each time and Never ask within granted scope, plus
+1h/4h/12h/24h/7d/Never duration. All surfaces use the same policy dimensions;
+SERVICE retains its distinct endpoint/network/credential authorization.
+First usable path (AG-102-R6): explicitly approved trusted-local agent execution
+with the existing account, installation and provider sign-in, qualified native
+child sandbox and truthful NOT_ISOLATED host disclosure. Reuse R3/R4 backend
+and preserve optional isolated worker infrastructure; R5 provisioning is not a
+dependency. Do not use YOLO as a fallback or admit a project requiring actual
+host isolation to this profile. This changes delivery order and expected
+guarantees, not historical qualification or existing runtime permission.
+Gate: a real existing-chat development task writes and verifies a disposable
+approved project, returns its evidence without manual relay, and exercises
+scope refusal, approval reuse, expiry/Never, invalidation and revocation.
+Legacy proposal/APPLY/COMMIT and disabled TEST behavior remain unchanged
+unless a separately qualified development authority explicitly permits the
+new operation. No policy label implies OS isolation or cancels platform auth.
 
-B1 SP-101 contracts/registry (A01).
-B2 SP-102 generic finite HTTPS + permissions/outcome/result (A02–A06,A09).
-B3 SP-103 iworkhere read-only hosted reporting endpoint (A07; separate repo).
-B4 SP-104 production service qualification and credential binding (A03–A07).
-B5 SP-105 existing ChatGPT conversation end-to-end (A08–A10).
-B6 SP-106 independent Step 4/5/6/7 and migration closure (A01–A10).
+AG-103 — Complete shared integration contract and execution inputs.
+Depends on: AG-102's usable development/authority slice; common design may
+proceed in parallel before dependent implementations are admitted.
+Owners: M02/M05/M06/M07/M11/M12; shared contracts and C03-C10.
+Deliver: typed COMMAND/AGENT/SERVICE registrations and capability projections;
+validated argv, stdin, structured config and supported native API/HTTP inputs;
+durable jobs/sessions/events, result pagination, artifact references, retention,
+disclosure and cancellation contracts. Separate service receipts from processes.
+Gate: representative structured-input and large-result fixtures, a second
+unrelated registration, V1 compatibility and schema/migration/restart checks.
+Preserve the eight-tool gateway where adequate; any additional MCP capability
+requires an explicit additive or negotiated contract and compatibility evidence.
 
-Observed status: PLANNED, NOT_IMPLEMENTED.
-No change to v0.3.0 published scope or v0.4.0 accepted candidate.
+AG-103-FS — Native filesystem READ (REQ-003/008/009/013/024/053/055/059).
+Status: implemented local slice with existing-chat report/source reads and
+retained Windows boundary checks. ROADMAP.md owns exact acceptance limits;
+keep the gate below as its contract, not a new dispatch request.
+Owners: M05/M07/M11/M12; C03/C04/C07–C11. Depends on existing authority/read
+primitives/gateway, not explicit model choice or index. Deliver scoped roots,
+bounded list/find/search/metadata/text pages, stable digests and report subroot.
+Gate: real same-chat complete local report retrieval without filename/index/
+agent/upload; restart/revocation/other principal/race/bounds/secret denial.
+Keep agent-local capability separate; no additional server or writes.
+
+AG-104 — Full my-dev-kit COMMAND integration.
+Depends on: AG-103.
+Owners: M06/M07/M12; C04/C06/C07/C08/C10.
+Deliver: version-matched coverage inventory for all documented commands, flags,
+input forms, output artifacts and supported APIs; index/source/context/graph
+workflows with freshness and truncation evidence.
+Gate: complete inventory disposition plus real installed-tool execution through
+MCP, including generated-output writes and bounded retrieval. A handpicked
+command subset or arbitrary shell escape does not meet the parity requirement.
+
+AG-105 — Full my-dev-kit-orchestrator COMMAND integration.
+Depends on: AG-103 and usable AG-104 evidence/context integration.
+Owners: M06/M07/M11/M12; C04-C08/C10.
+Deliver: native workflow lifecycle, modes, stages, prompts, checks, marks,
+exports and supported structured integrations; preserve run-integrity and
+semantic-continuity gates. ChatGPT/agents execute work outside Orchestrator.
+Gate: a real native workflow advances with correct evidence, detects blocked
+or stale prerequisites and retains the tool's own verdicts and corrections.
+
+AG-106 — Full my-dev-kit-lab COMMAND integration.
+Depends on: AG-103; relevant Kit/Orchestrator interfaces when the chosen native
+workflow consumes them. Other adapter work may proceed independently.
+Owners: M06/M07/M11/M12; C03-C10.
+Deliver: version-pinned experiment, audit, security, report, plot, gallery,
+tutorial and evidence capabilities, including structured files and artifacts.
+Distinguish installed CLI operations from checkout-only tooling; qualify the
+actual interface instead of inventing routes. Real providers require their
+own authorized execution; fake/deterministic fixtures are labeled honestly.
+Gate: native completeness/threshold/unsupported outcomes, output boundaries,
+large artifacts, real-provider opt-in and cancellation limits are preserved.
+
+AG-107 — Full my-frontend-observer COMMAND integration.
+Depends on: AG-103; relevant workflow consumers only where needed.
+Owners: M06/M07/M11/M12; C03-C10 and existing C01/C11 controls.
+Deliver: native observation, comparison, contracts, references, checks and
+visual-change workflows using existing CLI, library and guarded HTTP/UI
+interfaces. Preserve explicit baseline/reference approval and loopback limits.
+Gate: supported real browser state produces native verdicts and artifacts;
+declared state is not presented as applied state, and unsupported extension
+targets stay unsupported. Source implementation remains the agent's job.
+
+AG-108-MODEL — Native selection slice (REQ-052).
+Status: implemented locally through R5; complete native picker/effort selection,
+default omission/explicit launch mapping and existing-chat selection receipts
+are retained. R1/R2 recovered candidate a386c38 and R3/R4 blockers remain
+historical; do not restart their tasks. Actual provider-confirmed model/effort
+remain UNKNOWN where the native protocol supplies no proof. Claude, sessions
+and teams retain independent gates. See ROADMAP.md's evidence ledger.
+
+AG-108 — Independently qualified Codex/Claude instances, sessions and teams.
+Depends on: AG-102/103; does not delay AG-102's initial usable Codex path.
+Owners: M08/M09/M11/M12; C03-C06/C08-C11.
+Deliver: real Claude adapter plus independently qualified Codex/Claude session
+start, continuation, resume, native permissions, events, output and cancel.
+Gate: real supported interfaces for each installed version, durable session
+identity and restart/recovery, truthful provider-specific unsupported behavior.
+Observing an interactive session does not imply it can be controlled/resumed.
+
+AG-109 — Shared admin UI and controlled retirement.
+A: screen/state contract finalized by ADR-025; complete exact legacy consumer
+tracing before removal. Configuration/project/storage/update contracts are
+ADR-023/024/026/027/028 and REQ-063–068, delivered progressively under AG-102/103/109.
+B: AG-109-B-THEME delivers the shared theme registry/resolver, One family,
+Light/Dark/System, Settings Appearance and semantic UI/console tokens before
+MON-07-CONSOLE renders new native output. Then consolidate existing sidebar
+with authorized live output, diagnostics, history, tools,
+roots/grants, connection/lifecycle and intervention; ship incremental controls.
+C: after actual replacement MCP/loaded Chrome and Firefox admin acceptance,
+retire exclusive capture/paste/ID-dispatch/proposal/apply/commit/insert relay
+UI, backend, contracts and unused permissions. Preserve shared authority,
+native enrollment/recovery, Git/verification, history and rollback.
+No new dashboard or hidden legacy Settings dump; historical acceptance remains.
+
+AG-110 — Real full-development acceptance and release readiness.
+Depends on: remaining AG-102/103 configuration/onboarding/recovery, AG-104–109 and actual
+runtime qualification. Old Firefox composer deferred; new actual browser admin
+acceptance remains required.
+Owners: M13-M16; all C01-C11 owners retain their specific obligations.
+Gate: one existing-ChatGPT-chat instruction completes a real feature using the
+standardized ecosystem workflow, authorized AGENT implementation and native
+COMMAND checks; both agents independently qualified, all four package inventories
+resolved; real native file/model selection and same/mixed-provider collaboration,
+UI retirement, REQ-062 evaluated notification or explicit user-approved scope
+ deferral. Verify real Windows sign-in/start/reconnect/recovery, zero unwanted
+windows, worktree concurrency, revocation, failure/cancel/UNKNOWN and artifacts.
+Then complete separate Step 4 documentation, Step 5 readiness, Step 6 preparation
+and Step 7 authorized publication/deferral. No full M00-M16/G6-G8 PASS inferred.
+
+v0.6.0 FUNCTIONAL INCREMENT — REUSABLE SERVICE PLUGINS
+
+Preserved scope: REQ-027-036; ADR-013-015; K13 C06 -> approved HTTPS service
+and K14 C06 -> C08 validated remote response. K07/K09 keep local CLI/file
+meanings. The former v0.5.0 allocation moves here. M09 is scheduled under
+AG-108 and is never satisfied by SERVICE work.
+
+Deliberate REQ-029/ADR-014 policy amendment: all three surfaces share the
+12-hour default and 1h/4h/12h/24h/7d/Never options plus independent access
+profile and approval policy. The old universal <=600-second SERVICE grants,
+<=120-second per-call confirmation and no-standing-approval rules are
+superseded. SERVICE still needs exact principal/epoch/project/operation,
+endpoint/policy/contract and credential-revision authority; calls remain
+external_network ACTION. Recheck authority before egress and on each result
+page, invalidate identity changes, and never retry an uncertain POST.
+Never expiry neither extends OAuth lifetime nor removes job/network deadlines.
+
+M06/C04: reviewed strict SERVICE registration/catalog, independent of command/
+agent executable V1. M05/C03/C05/C09: shared policy with service-specific scope,
+durable unique egress, idempotency, uncertainty and typed service storage.
+M07/C08/C10: truthful remote provenance, complete immutable result and per-page
+disclosure through the compatible gateway. M13-M16: real hosted and existing-chat
+acceptance with exact evidence, not automatic whole-product G6/G7/G8 completion.
+
+B1 SP-101 — Contracts/registry (A01).
+Depends on AG-103's frozen common contract; may overlap AG-104-109. Qualify two
+strict service fixtures, reviewed/disabled admission, old V1 projection and the
+actual next compatible migration. No network is required in this batch.
+B2 SP-102 — Finite HTTPS, permissions, outcomes/results and SERVICE UI
+(A02-A06/A09). Depends on AG-102/103 and SP-101. Two unrelated registrations
+share one driver; test all shared grant/approval modes, pinned egress and
+credentials, disclosure/revocation, dedup/restart/unknown and CLI regressions.
+B3 SP-103 — iworkhere hosted reporting endpoint (A07; separate repository).
+Depends on frozen request/response/credential contracts. Preserve existing
+observe(), authoritative DTO, all seven ranges and legacy /mcp/site/dashboard;
+preview qualification does not authorize production deployment.
+B4 SP-104 — Hosted deployment and credential/registration qualification
+(A03-A07). Depends on SP-102/103 and AG-110's development acceptance gate.
+Deploy/provision only under the applicable explicit authority; qualify real
+endpoint, contract, credential identity and all seven live ranges.
+B5 SP-105 — Existing ChatGPT conversation and combined three-surface journey
+(A08-A10). Depends on SP-104 and AG-110. Retrieve every result page, exercise
+shared standing authority and revocation, outage/cancel/unknown behavior,
+existing COMMAND/AGENT regression and site independence while the PC is off.
+B6 SP-106 — Separate documentation/readiness/preparation/publication lifecycle
+(A01-A10). Depends on SP-105 and complete source/installed/hosted evidence.
+Keep migration failure/rollback and historical limitations truthful; no automatic
+retirement of the legacy connector and no implicit publication authority.
+
+ROADMAP.md defines the individual SERVICE acceptance gates A01-A10 and their
+required evidence. SERVICE status remains PLANNED, NOT_IMPLEMENTED. Shared fixtures do not prove
+hosted or existing-chat acceptance. No historical release scope is rewritten.
+
+REQUIREMENT-TO-DELIVERY MAP — REQ-045-068
+
+REQ-045 -> M02/M06; shared contracts, C03-C06/C09/C10; AG-103, SP-101/A01.
+REQ-046 -> M06/M07; C04/C06/C07/C08/C10; AG-104-107, AG-110 parity gate.
+REQ-047 -> M02/M06; shared contracts, C03/C04/C06/C10; AG-103, SP-102/A02-A06.
+REQ-048 -> M08/M12; C03/C05/C06/C08/C09/C10; AG-102 real development gate.
+REQ-049 -> M05/M10; C01/C03/C06/C09/C11; AG-102, SP-102/A02.
+REQ-050 -> M05; C03/C09/C11; AG-102, SP-102/A02 duration/expiry checks.
+REQ-051 -> M05/M14; C03/C04/C05/C09/C10; AG-102/110, SP-102/105/A02/A03/A05/A06/A09.
+REQ-052 -> M08/M09; C03-C06/C08-C11; AG-108-MODEL priority Codex model/effort
+           gate and AG-108 independent real-provider gates.
+REQ-053 -> M05/M07/M11; C05/C08/C09/C10; AG-103/108, SP-102/105/A06/A08/A09.
+REQ-054 -> M06/M07/M15; C04-C08/C10; AG-104-107/110 native workflow gate.
+REQ-055 -> M07/M11/M15; C06/C07/C08/C10; AG-104-110, SP-102/105/A06-A10.
+REQ-003/008/009/013/024 -> M05/M07/M11/M12; C03/C07–C10; AG-103-FS.
+REQ-002/014/015/026/037–044/056/059 -> M10/M11/M12; C01/C02/C03/C04/C08/C11;
+           AG-109-A/B/C, AG-110 replacement/retirement; SP-102/105/A08.
+REQ-057 -> M05/M14; C02/C05/C09; AG-110 real Windows gate, FX-103/F05 retained.
+REQ-058 -> M05/M13; C03/C05/C06/C09; AG-103/110, SP-102/105/A04/A05/A09.
+REQ-059 -> M02/M06/M12; shared contracts, C04/C06/C10; AG-103, SP-101/102/A01/A10.
+REQ-060 -> M13-M16; C01-C11; AG-110 full development, SP-105/A08-A10 all surfaces.
+REQ-061 -> M05/M08/M09/M12/M15; C05 primary, C03/C04/C06-C11 support;
+           AG-103/108/109/110 independent same/mixed-provider teams.
+REQ-062 -> M05/M12/M15; C05/C09 review state, C10 delivery, C03 authority,
+           C11 presentation; AG-103/109/110 actual planner-return acceptance.
+
+REQ-063 -> M02/M05/M10/M12; shared contracts, C03/C04/C05/C09/C10/C11;
+           AG-102/103/109 effective configuration and migration/default gates.
+REQ-064 -> M05/M07/M10; C03/C07/C09/C11;
+           AG-102/103/109 authorized registration/qualification and dirty-root gates.
+REQ-065 -> M08/M09/M11/M12; C03/C06/C08/C09/C10/C11;
+           MON-07-CONSOLE, AG-103/109 bounded output/replay/disclosure gates.
+REQ-066 -> M05/M07/M11/M14; C05/C07/C08/C09/C11;
+           MON-06 holds, MON-07/08 and AG-103/109 retention/cleanup/race gates.
+REQ-067 -> M05/M13/M14; existing bootstrap, C02/C05/C06/C09/C11;
+           MON-08, AG-109/110 installed/loaded identity and update/rollback gates.
+REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
+           family/mode resolution, persistence, contrast and loaded-browser gates.
+
+Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
+the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
+model selection and filesystem READ are implemented local slices. General
+candidate recovery, live output, the complete admin UI, teams and evaluated
+after-turn notification remain separate work. Detailed runtime receipts stay
+private under manifest.txt section 10. Verify actual source/runtime/loaded
+identities before dependent implementation; do not reopen accepted probes.
+
+The single active implementation queue is ROADMAP.md → Remaining execution
+order. ARCHITECTURE.md defines the consolidated interface, configuration,
+project/execution/storage lifecycle, security and runtime-update contracts.
+Preserve accepted work and actual grants. Each new objective follows the user's
+decision; source commits, runtime updates and release are separate outcomes.
+
+REQ-061/062 team/review gates remain. ROADMAP.md owns dependencies.
 
 Document: milestones.txt
-Revision: 2026-11-29 (v0.4.1 browser compatibility before v0.5.0 SERVICE; prior evidence retained)
+Revision: 2026-12-03 (consolidated contracts, REQ-063–068 and remaining delivery; prior evidence retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->

@@ -1,100 +1,63 @@
 # my-centcom - start here
 
-Published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
+## Current direction — 2026-12-03
 
-Chrome connects to the installed local daemon and the real installed Codex CLI.
-The accepted scope includes authenticated durable tasks, project-scoped source
-inspection and proposals, separately approved patch application and local commits,
-independent Git verification, immutable results, and user-approved unsent composer
-insertion. The simplified task interface includes live backend activity, reversible
-Show/Hide diagnostics, Copy diagnostics, capture preview/fidelity controls, and
-cancellation, authorization, replay and recovery safeguards.
+my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
+SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
+ChatGPT plans/evaluates, my-centcom supervises authorized effects, and the user
+decides each new objective. The shared admin sidebar is **Activity, Tools,
+Access and Settings**. General teams belong to my-centcom; optional software
+stages/artifacts/gates belong to my-dev-kit-orchestrator.
 
-Trusted CLI inspection/proposals require explicit consent and run NOT_ISOLATED:
-normal OS file/network access remains possible; strict OS isolation is not established.
-Production TEST is DISABLED and NOT_VERIFIED, without independent isolation
-qualification. Local Git verification does not prove runtime correctness of
-model-generated changes; applied/committed results remain NOT TESTED.
-Additional coding-agent adapters, broad plugin onboarding, advanced artifact
-discovery, attachments and optional native ChatGPT MCP are future scope.
-REQ-001-026 (including planned REQ-022-REQ-026) and C01-C11/K01-K12/M00-M16 retain their full-product requirements;
-minimum implemented slices do not establish every eventual requirement or gate.
+Read [ROADMAP.md](ROADMAP.md#current-evidence-ledger) for current evidence and
+[its remaining execution order](ROADMAP.md#remaining-execution-order) before any
+task. The accepted MON-05 fixture and implemented filesystem/model-selection
+slices are preserved. Do not restart their superseded R4/FS/MON-05 prompts.
+The retained local checkpoint is distinct from published v0.4.0, installed
+schema 20 and actual loaded Chrome/Firefox; fresh implementation needs trusted
+source/authority preflight. Detailed local receipts remain private.
 
-The public repository offers source-built and npm Windows distribution. Install the scoped @dailephd/my-centcom package and load the generated unpacked Chrome extension.
-See docs/releases/v0.3.0.md for the supported contract and evidence limits.
+[ARCHITECTURE.md](ARCHITECTURE.md) fixes the interface, typed configuration,
+project/execution/storage lifecycle, security and runtime-update contracts.
+REQ-063–068 add traceability to existing owners. Operational preferences show
+their effective values; they do not issue grants. Product model/effort defaults
+are omitted native overrides. Profile, approval and duration remain independent,
+with 12h issuance default and revocable Never; preserve actual existing grants.
+Trusted-local development reuses the installed provider/sign-in with honest
+NOT_ISOLATED host disclosure; isolated workers are optional and qualified.
 
-Repository: my-centcom; public origin https://github.com/dailephd/my-centcom.git.
-M00-M04 retain accepted planning/fixture scopes; v0.2.0 integration is historical.
-Release operations require a separate Global Planner authorization under Step 7;
-this document does not authorize push, PR, merge, tag or publication.
+The release allocation stays **v0.5.0 COMMAND/AGENT** and **v0.6.0 SERVICE**.
+The v0.4.1 compatibility track is not a required separate publication. Retain
+FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove the
+new loaded-browser admin paths. No release, runtime update or grant follows
+from this revision. Batch verified runtime updates at integration milestones.
 
-## Current release scope
+Next bounded slice AG-109-B-THEME (order 1a) establishes One / System,
+Light/Dark/System per family, semantic UI/console tokens and local appearance
+persistence (ADR-028/REQ-068); order 1b extends live agent output.
+Live provider output, general exact-candidate recovery, complete project/UI
+flows, full native package coverage and teams remain implementation work.
+Ordinary-chat after-turn evaluation/notification needs a qualified return route
+and the exact-surface acceptance; no silent switch to another surface, local
+toast-as-proof or uncertain mutation replay. Use active-turn supervision when
+authorized and stop for the user's next objective.
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
+### Historical first MVP — v0.3.0
 
-v0.4.0 is the current release line for the ChatGPT-connected local command center.
-B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
-SW-114 and SW-115 (PASS_B5_VERSION_SCOPE; code candidate ade3604).
-ACCEPTED_REAL_PLATFORM applies only to the recorded existing-Chat OAuth,
-my-dev-kit READ/ACTION, Git READ and inherited Chrome/Codex journeys;
-fixtures alone do not establish those boundaries.
-Released root, daemon, extension and native host versions are 0.4.0;
-contracts remain independently versioned 0.1.0. Step 4 reconciles documentation;
-Step 5 readiness and Step 6 release prep are separate. Full M00-M16/G6/G7/G8
-acceptance is not asserted.
-
-Bounded OAuth MCP, installed my-dev-kit READ/ACTION, Git READ and the unified
-side panel are implemented with recorded scoped acceptance. README.md gives
-current commands and security/incident/platform limits; ARCHITECTURE.md maps
-owners, contracts and evidence. Do not repeat completed feasibility probes
-from the historical planning record below.
-
-
-## Next functional increment — v0.4.1 Firefox compatibility (planning only)
-
-Windows Firefox desktop support alongside Chrome, one shared extension
-core and daemon. ADR-016–018, REQ-037–044, FX-101–FX-106, F01–F08.
-Chrome retains existing installation and on-demand startup. Firefox uses
-its own enrolled profile origin, native host registration and protected
-principal. Silent independent daemon startup is initially supported;
-automatic Firefox startup only if qualified. Signed XPI and physical
-Chrome/Firefox acceptance are release gates. No browser support is
-claimed implemented yet. v0.5.0 SERVICE follows unchanged.
-
-Start FX-101 after actual Windows preflight. No SP-101 before v0.4.1 release closure. Read browser-specific ARCHITECTURE.md, ROADMAP.md and manifest.txt sections. No invented compatibility evidence or relaxed authentication.
-
-## Future functional increment — v0.5.0 SERVICE plugins (planning only)
-
-Global Planner architecture allocation, 2026-11-28: add a third
-versioned SERVICE plugin kind after separate v0.4.1 compatibility release completion.
-First integration is hosted iworkhere.space aggregate observability via a
-reviewed authenticated HTTPS endpoint, reached through the EXISTING
-OAuth/Secure MCP Tunnel and the same eight ChatGPT-facing tools.
-This increment does not add another gateway, service framework, local
-database, tunnel, dashboard or identity provider. C03–C11 retain owners;
-REQ-027–REQ-036, ADR-013–ADR-015 and K13/K14 are additive planned
-contracts. The old COMMAND/AGENT V1 records remain valid.
-
-Architectural authority: project-description.txt requirements,
-ARCHITECTURE.md 'Planned v0.5.0' typed service security/outcome contracts,
-ROADMAP.md v0.5.0 B1–B6 with acceptance,
-milestones.txt scoped M06/M12–M16 and manifest.txt future path owners.
-The iworkhere reporting subapplication 0.1.1 is a SEPARATE proposed
-increment; its existing /mcp/Stytch, hosted dashboard, Neon and public
-website roadmap remain intact. Planning has not provisioned/deployed
-anything. v0.4.0 publication was completed on 2026-11-28; local installed
-runtime and schema verification remain required.
-Do not begin SP-101 implementation until v0.4.1 release lifecycle
-is confirmed complete and the actual Windows HEAD/installed
-application/SQLite schema are checked; no coder may redefine these
-frozen contracts. No publication/merge is authorized by this plan.
+The 2026-11-12 first MVP accepted Chrome/Codex task dispatch, bounded inspection
+and proposals, separately approved apply/local commit and unsent composer return.
+Its trusted profile is NOT_ISOLATED; production TEST remains disabled in that
+profile, and applied/committed output is NOT TESTED without independent execution.
+Those evidence limits remain part of the released history. AG-102 must qualify
+the new development profile separately. See [v0.3.0 release notes](docs/releases/v0.3.0.md)
+and README.md for the retained SW-115 incident and platform limitations.
 
 ## Start-up reading order and authority
 
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and requirements REQ-001-REQ-044 (REQ-027–036 SERVICE and REQ-037–044 browser compatibility planned; existing REQ-001–026 remain in force).
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and REQ-001–068; existing requirements remain in force, SERVICE retains REQ-027–036, browser compatibility retains REQ-037–044, and REQ-045–068 define the planned complete surfaces and shared controls.
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.
@@ -106,23 +69,39 @@ If the contents conflict, identify the precise documents, requirement/section, a
 
 ## The product to build
 
-my-centcom is a **local-first command center and secure bridge** between the user's **existing ChatGPT Web account** and **installed command-line tools**. The shipped v0.3.0 uses Chrome and Codex; the implemented, v0.4.0 release adds a separately authenticated, real-account-gated ChatGPT-facing tool interface for compatible already-installed CLIs, beginning with my-dev-kit. No target-tool repackaging, new SKILL.md, or package-side plugin manifest is required. Claude Code remains a later adapter, not a v0.4.0 prerequisite. Future compatible tools must be registerable without modifying my-centcom Core.
+my-centcom is a **local-first command center and secure bridge** between the user's
+**existing ChatGPT Web account** and **installed commands, coding agents and
+authenticated services**. v0.4.0 supplies the bounded native MCP foundation;
+v0.5.0 plans the complete COMMAND/AGENT workflow and v0.6.0 the SERVICE rollout.
+No target-tool repackaging, new SKILL.md or package-side plugin manifest is required.
+Claude Code is assigned to AG-108/M09. Compatible integrations should extend the
+reviewed adapters/registration rather than duplicate core orchestration.
 
 Key experiences:
 
 - Select a ChatGPT implementation prompt and dispatch it to a selected project/agent without manual copy-and-paste.
 - Search, locate and retrieve project files, Git changes and generated reports without manually opening File Explorer.
 - Collect an agent's final result and discovered artifacts; allow the user to preview and select what is returned to the active ChatGPT conversation.
+- Invoke complete tool workflows and reviewed service operations directly from the existing ChatGPT Chat, using the selected scope, approval policy and grant duration.
 - Preserve a durable relationship between explicit ChatGPT planning context, instructions, agent runs, actual repository state, and evidence.
 - Normalize the **execution and output contracts** while acknowledging that LLM-generated code is not byte-for-byte deterministic.
 
-The CLI executables are the actual execution backends. Do not replace them with direct model API clients. Do not attempt to extract hidden ChatGPT context, browser cookies or session tokens.
+Installed CLI executables remain the command/agent execution backends; supported
+library/HTTP adapters expose package capabilities unavailable through their CLI.
+Do not replace coding agents with direct model API clients. SERVICE uses its
+reviewed HTTPS driver and typed remote receipts. Do not extract hidden ChatGPT
+context, browser cookies or session tokens.
 
 ## Two distinct ChatGPT integration lanes
 
-**Required for first usable product: Chrome-assisted transport.** A Manifest V3 Chrome extension can capture a user-selected ChatGPT message, send it to an authenticated loopback my-centcom daemon and prepare selected results for returning to the conversation. This is **user-mediated**; it does not make tools autonomously callable by ChatGPT's model.
+**Accepted original MVP and retained fallback: Chrome-assisted transport.** A Manifest V3 Chrome extension can capture a user-selected ChatGPT message, send it to an authenticated loopback my-centcom daemon and prepare selected results for returning to the conversation. This is **user-mediated**; it does not make tools autonomously callable by ChatGPT's model.
 
-**Separate, account-gated capability: Native ChatGPT tools via MCP.** If the actual account and platform permit it, expose narrow project search/read tools and, where separately authorized, bounded CLI actions. Real-account read and action feasibility must be verified separately. The cloud-hosted model must not be assumed able to reach local `127.0.0.1` directly; a supported, authenticated remote connection is required. Native model-initiated access is an important user goal; its absence must be reported, not hidden behind browser-assisted wording.
+**Primary development journey: native ChatGPT tools via MCP.** The released bounded
+gateway is extended for the planned three surfaces. New accounts, operations and
+profiles still require their own capability evidence. The cloud-hosted model does
+not reach local `127.0.0.1` directly; use the existing authenticated remote
+connection. Native model-initiated acceptance must occur in an existing ChatGPT
+Chat and cannot be replaced by user-mediated browser insertion and called PASS.
 
 **v0.4.0 product decision (2026-11-12):** Direct native ChatGPT Web MCP
 access is the principal gate for the v0.4.0 local-command-center

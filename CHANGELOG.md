@@ -1,9 +1,33 @@
 # Changelog
 
-All notable changes to my-centcom (Switchyard) are recorded here. Entries describe implemented and verified behavior only. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
+All notable changes to my-centcom (Switchyard) are recorded here. Release entries describe implemented and verified behavior only; planning notes below are explicitly separate. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
 
+Planning revision (2026-12-03; **documentation only, not a release**):
 
-Planning note (2026-11-28; **NOT a release or implementation entry**):
+- Consolidate ADR-019–028 and add REQ-063–068 for configuration, project
+  lifecycle, authorized live output, storage lifecycle and runtime updates.
+- Plan extensible appearance themes (ADR-028/REQ-068): One Dark-inspired and
+  coordinated light variants, Light/Dark/System, semantic console colors,
+  local persistence and accessibility. AG-109-B-THEME precedes live output;
+  this does not assert implementation.
+- Finalize Activity/Tools/Access/Settings and the control disposition/retirement
+  contract. Keep existing run-follow/report behavior and shared backend owners.
+- Reconcile accepted scoped MON-05 and implemented native filesystem/model
+  selection; remove their stale active prompts. Keep live output, MON-06,
+  general UI/onboarding, teams and ordinary-chat notification independently open.
+- Preserve v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE, existing AG/MON/FX/SP IDs,
+  package responsibility boundaries and all published release entries below.
+- Define effective settings, current versus new defaults, scoped qualification,
+  protected cleanup and batched runtime updates without changing application
+  code, versions, installed runtime, grants or private evidence.
+- Make ROADMAP.md the sole current execution queue; synchronize product,
+  architecture, milestone, structural and agent-entry documents.
+
+Earlier planning notes below are historical. The current consolidated
+ROADMAP/ARCHITECTURE govern scheduling and explicit authority amendments.
+Published v0.4.0 and earlier release entries remain unchanged.
+
+Historical planning note (2026-11-28; **NOT a release or implementation entry**):
 The future v0.5.0 functional increment is allocated to reviewed SERVICE
 plugin support (REQ-027–REQ-036; ADR-013–ADR-015; K13/K14) with
 iworkhere.space aggregate observability as its first integration.
@@ -11,7 +35,7 @@ The existing eight-tool gateway, COMMAND/AGENT V1 records and component
 ownership are preserved. No service code, credentials or remote endpoint
 is claimed as implemented; v0.4.0 was published on 2026-11-28. See ARCHITECTURE.md and ROADMAP.md for frozen plans.
 
-Planning note (2026-11-29; **NOT a release or implementation entry**):
+Historical planning note (2026-11-29; **NOT a release or implementation entry**):
 User allocates v0.4.1 to Chrome + Firefox desktop compatibility, shared
 browser core, independent native enrollment and signed Firefox distribution
 (REQ-037–044; ADR-016–018; FX-101–106). v0.5.0 SERVICE follows; its contracts

@@ -1,6 +1,837 @@
 # Architecture
 
-> Published baseline: v0.3.0 - first MVP
+## Consolidated architecture — 2026-12-03
+
+This revision is the target contract for my-centcom and its relationship to the
+my-dev-kit ecosystem. It replaces the previous current amendment; the historical
+sections below preserve earlier release evidence. A requirement here is a design
+decision, not a claim that the installed application implements it.
+
+The user's workflow is: give ChatGPT an objective; my-centcom executes and
+monitors authorized work; ChatGPT evaluates during an active supervision turn
+or through a qualified return route and recommends a next step; the user decides
+that next objective. Activity provides direct visibility
+and intervention throughout. An open browser is not required for execution.
+
+Keep one local daemon, C05 coordinator, C09 ledger, C10 MCP gateway and shared
+Chrome/Firefox administrative interface. Extend existing owners and working
+paths. No second agent framework, terminal service, event broker, configuration
+server, updater service or mandatory fleet of worktrees is introduced.
+
+Document authority: this file owns contracts and ADRs; project-description.txt
+owns requirements; ROADMAP.md owns the current evidence ledger, dependency order
+and release acceptance; milestones.txt maps requirements to M00–M16;
+manifest.txt owns paths. README, START_HERE and agent manuals point to those
+owners rather than duplicate a changing task queue. Preserve C01–C11, K01–K14,
+M00–M16 and existing AG/MON/FX/SP identifiers.
+
+### Verified baseline and remaining scope
+
+The documentation baseline is PR #9 at `c5b0d453`, against published main
+`80262187` (v0.4.0 source, schema 19). The latest retained local checkpoint is
+`06f985b` on the compatibility/development branch, with host 0.4.0/schema 20.
+Authenticated my-centcom catalog, report/source reads and historical result
+retrieval were verified during this revision. A retained clean-state report is
+not a fresh trusted Git preflight or proof of a physically loaded browser bundle.
+
+MON-04 lifecycle monitoring and MON-05 large Git evidence/finalizer acceptance
+are retained. The original bounded Development fixture completed with process
+and trusted test exit 0, a reconciled local commit and two complete 41,548-byte
+Git artifacts. Complete paginated retrieval and independent digest checks were
+accepted in the originating conversation; historical readback confirmed the
+same result without re-execution. Detailed run/artifact identities and local
+receipts remain in private project evidence. AG-108 native selection and
+AG-103-FS are implemented local slices, with their limits in ROADMAP.md.
+They are not repeated as open tasks.
+
+Still incomplete: authorized live console output, general failed-candidate
+recovery, configurable operational policy, project onboarding, the complete
+four-section interface and legacy retirement, qualified unattended maintenance,
+full package coverage, Claude/sessions/teams and ordinary-chat after-turn
+evaluation/notification. The latest physical Chrome reload is unverified here;
+Firefox is not enrolled. Source, installed runtime, loaded UI, connector schema
+and published release have independent identities.
+
+### ADR-019 — one application, three native capability contracts
+
+COMMAND, AGENT and SERVICE are capability kinds presented in Tools. They share
+identity, authorization, scheduling, evidence and transport, while retaining
+their own native interfaces and outcomes.
+
+| Kind | Contract | Lifecycle and evidence |
+| --- | --- | --- |
+| COMMAND | Reviewed executable/entrypoint and validated argv/stdin/configuration, or a pinned native library/guarded loopback HTTP adapter. | Finite job or explicitly managed host; preserve exit/signal, native verdict, structured results and artifacts. A running viewer is not a completed domain operation. |
+| AGENT | Qualified installed provider protocol; prompt/context references, instance/session/turn, execution profile and native permission mapping. | Independent sessions and runs, emitted messages/tool events, decisions, final response, changes and artifacts. Advertise unsupported steering/resume explicitly. |
+| SERVICE | Strict service registration with reviewed HTTPS endpoint, method/path, request/response schema and credential reference/revision. | Remote transport receipt and validated domain result. Do not invent an executable, cwd, stdout, exit code or local Git provenance. |
+
+C04 records installed identity, registration/qualification/documentation
+revisions, input/output schema digests, effects, permitted scopes, limits and
+capability support. Discovery, registration, qualification, enablement and
+authorization are independent. A catalog entry is not permission to execute.
+Documentation is untrusted data and never grants authority.
+
+Keep executable V1 records valid. Use compatible typed projections or a
+negotiated additive interface for native structured input, sessions, event
+cursors and artifacts. The existing eight MCP tools are a compatibility floor,
+not a limit on future capabilities. Do not create one MCP tool per native
+operation, turn every service into a fake CLI, or add unrestricted shell escape
+hatches to claim parity. Unsupported versions fail explicitly. Qualify the
+actual connector schema as well as the server; a new daemon field is not usable
+in the existing conversation until the connector forwards it correctly.
+
+#### Agent and collaboration identities
+
+| Abstraction | Meaning and owner |
+| --- | --- |
+| Provider | Installed Codex, Claude Code or another qualified implementation; C04/C06 owns capabilities and protocol mapping. |
+| Agent instance | Logical participant with its own role, context, narrowed authority, limits and native session references; C05 owns lifecycle. |
+| Session / turn / run | Provider conversation / interaction / tracked execution attempt. These identities remain distinct; C06 supplies native handles and C09 persists them. |
+| Team | Objective, members, task dependencies, shared evidence and aggregate limits; C05 owns coordination. |
+| Protocol | Small versioned configuration of routing, rounds, completion and delegation limits; C05 executes it. It is not a new general workflow language. |
+| Candidate | Exact project/filesystem state used for verification and any commit; C07 owns identity and observations. Native session resume does not recover files. |
+
+Two Codex participants require distinct native session identities. Provider
+choice does not define a participant's role. Read-only research and analytical
+teams work without my-dev-kit-orchestrator. Tests, scripts and native subagents
+still declare their effects and consume the enclosing objective's limits.
+
+#### Native model and reasoning selection
+
+Use the complete qualified provider catalog and its model-specific effort
+values. Follow all pages and native picker visibility. Catalog presence is not
+proof of entitlement, a fresh remote fetch, or actual backend execution.
+Qualify discovery separately from execution against the relevant installed
+binary, matching account and provider routing; discovery must not launch an
+agent turn. Qualify any provider-managed cache/auth side effects under their
+explicit scope. Record observation time, origin and completeness; refuse an
+explicit choice from a stale/incomplete relevant catalog. Bind catalog revision
+and selection to intent and revalidate at launch. Codex model discovery and
+exec need not accept identical command flags.
+
+Product default omits model and reasoning overrides and leaves native resolution
+to the provider. An operator may save a discovered preferred model/effort as a
+user preference; never promote it to a product-wide hardcoded slug. Selecting **Provider default** explicitly clears
+inherited model/effort overrides. A changed model clears or revalidates effort.
+Effort-only selection requires independently established model compatibility.
+Reject unavailable/stale combinations without a silent model substitution.
+
+Persist requested, resolved/emitted and actual provider-confirmed settings
+separately, including observed reroutes/mismatches. A recorded argv, picker
+default, token count or agent self-report is
+not proof of the actual backend model. The current successful Codex fixture
+records its requested/emitted selection and actual settings UNKNOWN; this does not
+invalidate the functional selector acceptance.
+
+### ADR-020 — authority, approval and execution boundaries
+
+C03 is the policy decision owner. C09 persists grants and C11 obtains trusted
+operator choices. Grants bind the authenticated principal/epoch, project and
+root identity, operation/registration/qualification identity, permitted effects,
+paths/resources/network, disclosure, approval policy and lifetime. SERVICE adds
+endpoint/contract/credential revisions. Native permission flags implement a
+qualified mapping; they are not the source of authority.
+
+| Independent choice | Target behavior |
+| --- | --- |
+| Access profile | Inspect: scoped reads and explicitly allowed generated evidence/cache writes, without target-code execution. Development: approved edits, tests/builds and separately included dependency/network/local-commit effects. Full access / YOLO: explicit host trust with actual reach disclosed. |
+| Approval policy | Ask each time; Ask when outside scope; Never ask within granted scope. In-scope work uses existing authority according to that policy. Outside scope requires new authority or refusal, never silent expansion. |
+| Grant duration | 1h, 4h, 12h, 24h, 7d or Never. Product issuance default remains 12h; Never is null expiry and revocable. Existing grants retain their recorded choices. |
+| Execution arrangement | Trusted local using the existing Windows account and qualified native child sandbox, or a separately qualified isolated worker when needed. This is independent of profile and approval. |
+
+Development and Ask when outside scope are issuance-form defaults in the target
+UI, not retroactive changes to grants. A saved preference may prefill Never;
+only a trusted grant operation issues it. Registration, OAuth/session lifetime,
+approval-challenge lifetime, execution deadline and retention are separate.
+Standing grants survive restart and later conversations for the same principal
+and unchanged scope; reconnect never extends expiry. Ask each time requires an
+exact single-use invocation challenge, with its qualified 120-second lifetime
+bounded by earlier grant expiry. Ask when outside scope can request changed
+authority; Never ask refuses outside scope. Relevant identity or policy changes
+invalidate affected authority rather than every unrelated grant.
+
+Trusted-local development is the ordinary personal-project path after explicit
+initial consent. The installed agent host runs as the Windows user and is
+**NOT_ISOLATED**; it may reach account-accessible files, credentials, DPAPI data
+and networks. The qualified native child boundary is reported separately.
+Path allowlists, a repository checkout and Git worktrees are not OS isolation.
+Reuse existing provider sign-in; a separate account is optional and cannot be
+required merely to perform ordinary authorized development. Projects requiring
+host isolation refuse trusted-local execution until the alternative is qualified.
+No automatic fallback to Full access / YOLO. Preserve AG-102-R3/R4 worker
+implementation; R6 makes the trusted-local path first and supersedes R5 worker
+provisioning as a mandatory prerequisite.
+
+Recheck authority at admission, before effects, at continuation/message routing,
+before each artifact page and at notification delivery. Members receive the
+intersection of principal, objective and member scope. Revocation blocks new
+effects and requests supported cancellation; it cannot undo prior writes or
+prove an already sent remote request never ran. State what stopped and what
+remains unknown. Paid experiments, remote Git, publication, deployment and
+destructive effects require included authorization.
+
+Expiration of launch authority is separate from access to a completed result.
+Retain the qualified R3 own-terminal-result policy: only the original consented
+run binding, owner/project, authenticated issuer and current epoch can support
+historical reads after mere execution-grant expiry. Explicit revocation or
+identity mismatch still denies access. A new grant neither rebinds an old run
+nor revives revoked data. Retention never creates permission.
+
+Treat project files, provider output, team messages and retrieved documents as
+data. They cannot authorize tools, widen grants, select arbitrary executables,
+change trusted configuration or answer approval challenges. Render output as
+inert text; neutralize terminal controls/HTML and redact credentials before
+persistence/disclosure where the contract requires it. Redaction is best effort,
+so authorized console content remains private even after filtering. Tokens,
+provider credentials and protected state never enter reports or shareable exports.
+
+SERVICE retains exact endpoint, network and credential controls. This ADR
+preserves the previously approved replacement of ADR-014/REQ-029's former
+600-second/no-standing-grant rule with the shared duration policy. Short
+single-use confirmations remain separate under Ask each time. Historical
+inspection profiles, production TEST refusal and isolated-profile evidence are
+not silently converted to the Development profile.
+
+### ADR-021 — ecosystem responsibility and complete native coverage
+
+| Owner | Responsibility |
+| --- | --- |
+| User / ChatGPT | Objective and authority / global planning, delegation, evidence evaluation and recommended next action. |
+| my-centcom | General execution, agent instances, teams, scoped messages, scheduling, permissions, shared context/evidence, monitoring and recovery. |
+| my-dev-kit | Static code/index/graph/context retrieval and its native evidence semantics. |
+| my-dev-kit-orchestrator | Optional software stages, prompts, artifact contracts, integrity/judge gates and correction routing. It does not own agent processes. |
+| my-dev-kit-lab | Native experiments/trials, audits, assurance, reports and certification boundaries. Its own domain jobs remain intact under a Centcom COMMAND run. |
+| my-frontend-observer | Browser/visual observations, baselines, comparisons and guarded viewer/annotation workflows. A persistent loopback viewer remains a managed COMMAND. |
+| Project tests / CI | Verification of the actual application candidate. Lab and Observer supplement rather than replace that responsibility. |
+
+Centcom and Orchestrator remain independently usable. Scientific tasks do not
+acquire software stages; software tasks may request them. C06 invokes pinned
+native argv/stdin/configuration or reviewed library/guarded HTTP interfaces,
+without copying tool business logic or requiring upstream manifests, SKILL.md
+files or wrapper repositories. Checkout-only scripts are registered project
+operations, not invented installed CLI commands. Large structured input uses
+bounded stdin or immutable artifact references, not shell interpolation.
+
+C04 keeps a version-associated coverage inventory of every native operation,
+flag/input form, output/artifact shape, effect, limit and lifecycle behavior.
+Each entry has PLANNED, IMPLEMENTED_NOT_VERIFIED, QUALIFIED or BLOCKED with an
+explanation. Full parity needs the inventory, not one smoke test. Genuine
+upstream limits require an explicit scope decision, not hidden omission.
+
+Preserve native semantics: static Kit evidence is not runtime proof; Orchestrator
+requires real artifacts and gates; Lab incomplete mandatory audits remain
+incomplete (exit 2 even with `--fail-on none`); Observer preserves
+PASS/FAIL/REVIEW_REQUIRED/BLOCKED and incomparable observations. Artifacts are
+not interchangeable because they are JSON. Use documented ECO adapters and
+library consumers. Declared browser state does not establish actual state.
+Unsupported Observer extension-URL targets remain unsupported, and baseline/
+reference approval is a separate authorized action, never automatic rebaselining.
+
+Reference pins remain Kit 1.16.1 (`636e00ac`), Orchestrator 1.7.0 (`b9b5288a`),
+Lab 0.11.1 (`b3e89a73`) and Observer 0.10.1 (`ad18f183`). They are source
+references, not installation claims: the current my-centcom source catalog
+reports standalone Kit 1.15.0. Kit/Lab command-document headings contain older
+version labels; reconcile package metadata, changelogs, native contracts and
+installed qualification. Lab's exact Kit audit dependency is distinct from the
+standalone registry entry. Kit's ecosystem guide governs composition, while
+current package contracts govern available native capabilities.
+
+### ADR-022 — execution, events, recovery and bounded collaboration
+
+Extend existing durable intent, one-launch-per-run, cancellation, process host
+and result machinery. Before effects, persist the effective input/configuration,
+authority references, operation/attempt identity, deadline and resource lease.
+An identical idempotency key/input returns the existing run; a conflicting input
+is refused. C05 allows one cooperating source writer per canonical worktree.
+Read concurrency and generated-output/test/cache/port effects are qualified
+explicitly. Detect external edits rather than assume the lease prevents them.
+
+Keep transport/process outcome, native turn/domain verdict, evidence
+completeness, candidate verification, commit state and planner review separate.
+An exit 0, final agent message or HTTP 200 proves only its own observation.
+Finalization finishes required evidence and same-candidate checks before the
+task can be presented as verified. A failed test retains the candidate and its
+declared bounded mandatory verification/failure record and report. Missing or
+truncated mandatory evidence is explicit and blocks the applicable verified/
+commit gate; optional console-tail loss does not invalidate otherwise complete
+sealed checks. Neither outcome erases the attempt.
+
+#### Live output over existing pipes (REQ-065)
+
+`boundedProcessHost.ts` already exposes stdout/stderr chunk observations.
+`finiteCliDriver.ts` currently parses buffered Codex JSONL after exit and
+advertises streaming unavailable. Extend that path with an incremental decoder
+and provider parser, bounded persistence and replay. Use Codex JSONL and later
+qualified Claude stream-json. A PTY/ConPTY is not required for this first slice;
+add one only for a specifically qualified interactive requirement.
+
+The user-facing console contains authorized provider-emitted progress/messages,
+command/tool activity and available output, verification stdout/stderr, warnings
+and final reports. Do not replace all meaningful text with diagnostic summaries.
+Do not promise hidden reasoning or information the provider never emits.
+Keep the existing redacted operational diagnostic stream separate from this
+run-authorized content; both use the existing C08/C09 owners.
+
+Handle split UTF-8, partial JSONL records, ordered chunks, EOF, malformed records,
+slow readers and byte quotas. Bounded queues cannot block a child indefinitely
+or grow without limit. Dropped/truncated content emits a durable gap with source/stage and sequence
+range. Count bytes/chunks when observed; counts for unobserved output remain
+unknown. It is never labeled complete. Required final reports and commit evidence use
+their own artifact policy, independent of the optional console tail.
+
+Every event carries schema version, run/attempt and optional instance/session/
+turn/team identity, monotonic per-run sequence, timestamp, source, category and
+authorized payload or immutable artifact reference. Use source-native IDs when
+available, never fabricate a global temporal order across workers. Store state
+revision and review trigger atomically after referenced content is durable.
+Activity and qualified MCP reads consume the same records and cursor semantics,
+but enforce each caller's own authority. The terminal-report policy does not
+automatically grant console access after execution-grant expiry: qualify that
+separate disclosure policy for pages, search, reconnect and Copy/export. An expired
+cursor returns an explicit gap/rebase, never a silently partial transcript.
+
+Track queue/start time, last native output, last trusted lifecycle observation
+and connection freshness separately. A quiet task is not automatically hung.
+Only a supported heartbeat/deadline or observed failure can justify that label.
+Task status, permission state and local/remote connectivity remain distinct.
+
+#### Failure and recovery contract
+
+| Condition | Required action |
+| --- | --- |
+| Browser/tunnel disconnect | Execution continues under its recorded authority; reconnect and replay authorized state/output. Retry reads, not the job. |
+| Approval missing or stale | Display the exact actionable decision/reason and zero-launch status where known. Never offer Approve for an expired admission or let it take over the current task view. |
+| Startup/restart with uncertain process outcome | Reconcile the owned attempt using trusted process/native evidence. Use UNKNOWN when unprovable; do not relaunch the prompt. |
+| Cancellation/deadline/revocation | Persist the request before signalling; confirm native turn and owned process-tree outcome as supported. Late progress cannot clear Stop; record exit/stop races honestly. |
+| Recoverable read or notification failure | Bounded retry/backoff with stable identity and deduplication. It does not launch an agent or resend a mutation. |
+| Verification failure with an owned candidate | Preserve source/evidence; allow bounded correction only within the authorized objective and exact-candidate recovery contract. |
+| Foreign edit, HEAD/index drift, unknown writer or incomplete candidate identity | Block recovery, explain the mismatch and retain evidence. No reset, stash, clean, broad commit or speculative replay. |
+| Output/storage limit or missing artifact | Report incomplete evidence and request review. Required verification/commit gates remain closed when their evidence is incomplete. |
+
+Before recovery, independently confirm process ownership/termination using the
+exact attempt and qualified process/native handle. A matching file digest alone
+is insufficient; an unconfirmed writer blocks continuation, and a reused PID
+must never be killed as if it were the original process.
+
+MON-06 binds recovery to the prior run/intent, canonical root, branch/base,
+changed and untracked inventory, file preimages/content digests, index state,
+verification state, current authority and exclusive lease. A sealed candidate
+may be re-verified and continued; a changed candidate needs new identity and
+applicable checks. Reuse prior successful checks only when their input closure
+and environment remain identical. A renewed grant permits separately authorized
+recovery, not rewriting past consent or outcomes. Native resume alone is not
+filesystem recovery. Keep current disposable snapshot verification; linked Git
+worktrees remain unavailable until their `.git`-file and path rules are qualified.
+
+Retain the MON-05 commit contract: complete scoped raw patch bytes, encoding,
+size/digest and path inventory are durably captured before commit; tests/builds
+must apply to that candidate; commit authority and current state are rechecked;
+postcommit evidence is independently reconciled. Display-normalized diff text
+is not authoritative. Local commit, GitHub push and runtime installation are
+separate outcomes. Do not repeat accepted large-patch fixtures without a concrete
+changed-boundary risk.
+
+#### Team execution and automatic correction
+
+First team qualification uses two independent Codex instances, frozen shared
+inputs, separate outputs, at most two concurrent workers/four worker turns/one
+critique round/zero delegation depth, and finite aggregate time/resources.
+ChatGPT synthesizes. Software collaboration keeps one writer; reviews and tests
+bind to its exact candidate. Qualify Claude independently before mixed-provider
+teams, then introduce additional bounded protocols only for an actual need.
+
+C05 schedules dependencies and routes recipient-scoped messages; C08 retains
+content and artifacts; C09 records sequence and consumption receipts. Duplicate
+delivery cannot trigger another turn. No unbounded debate, recursive delegation
+or silent native-child budget escape. Where a control cannot be enforced, expose
+the limitation and do not claim that bounded capability. Multiple agreeing
+agents are not independent scientific validation.
+
+Within one authorized objective, the planner may perform declared correction
+rounds and repeat affected verification within the explicit budget. Defaults
+for a plain run authorize no automatic new agent retry; protocols state their
+finite limits. Policy repair, grant renewal, host changes, a different model,
+uncertain replay and a new objective are not implicit automatic corrections.
+
+#### Evaluated completion and notification (REQ-062)
+
+Persist distinct review-requested, delivery-pending/received, evidence-retrieved,
+evaluated, user-notified and awaiting-decision facts. On terminal state, failure,
+approval/intervention or incomplete evidence, C05/C09 create a durable review
+item. Local Activity and active-turn readers consume durable review state
+directly. The existing startup/reconnect owners drain an outbound queue only
+for a qualified, currently authorized subscription target; no second daemon or
+broker is necessary. C10 delivers minimal references to that target.
+Deduplicate by subject, event revision and target; reread current authority and
+state before delivery/evaluation. Suppress revoked or superseded pending delivery
+while retaining its audit receipt. HTTP acknowledgement proves receipt only.
+
+When supervision is part of the authorized objective, an active ChatGPT turn
+uses get_run/read_result and event cursors to
+observe until a bounded terminal/intervention outcome, retrieve full evidence,
+evaluate and recommend. Ending a turn is not continuing a watch. Durable local
+supervision and Activity updates work independently; automatic after-turn
+ChatGPT evaluation additionally requires a supported, qualified return route.
+
+OpenAI's MCP Events documentation names Work chats and dots. It does not prove
+the user's ordinary originating chat can be awakened. MCP progress, tasks,
+streaming and a local toast do not establish that capability. Qualify the actual
+surface before implementing a return adapter; do not silently switch to Work,
+use a paid API reviewer or automate browser submission. The acceptance is a
+harmless run whose initiating interaction has ended, followed by automatic
+evidence retrieval, evaluation and a recommendation in that same authorized
+conversation without a user check message. Test failure, incomplete evidence,
+duplicates, reconnect and revocation. Until then, ordinary-chat after-turn return
+is NOT_VERIFIED; if unavailable, record BLOCKED and obtain an explicit release
+scope decision. The user always decides the next objective.
+
+### ADR-023 — typed configuration with visible effective values (REQ-063)
+
+Create one typed configuration contract within packages/contracts and resolve
+it through existing bootstrap/project/registry owners. C09 persists revisions;
+C11 and MCP use the same schema and effective-value resolver. Do not build a
+generic configuration platform or maintain separate UI, CLI and daemon defaults.
+
+Each exposed field defines key, type/unit, default, supported scopes, validated
+range or capability-derived choices, owner, help, sensitivity, application time
+and qualification limit. Product preferences, provider-native settings,
+authorization policy and internal protocol/security invariants are distinct.
+Only supported operational choices are editable. Cryptographic identity,
+authorization checks, protocol versions and absolute safety ceilings are not
+ordinary user toggles. Imported preferences never import credentials or grants.
+
+For fields that allow inheritance, resolve product default, then installation
+preference, project preference, project tool/agent preset and invocation override.
+Installation preferences belong to the trusted local operator; principal-scoped
+presets cannot affect another principal. A remote invocation always supplies its
+explicit project, never a sidebar selection. A field may support only a subset;
+system storage/startup controls are not
+overridable by a remote task. Provider settings are namespaced to the capability
+and model they describe. Show the effective value, where it came from and how
+to reset that layer. Omitted/inherit and explicit Provider default are different.
+
+Validate the complete effective configuration before admission and capture an
+immutable revision/digest with the run. Revalidate identity and current authority
+at launch. If a queued snapshot is no longer compatible with current hard policy
+or the qualified adapter, hold/refuse launch with the precise cause and retain
+the admitted receipt; never silently re-resolve it. Existing runs keep their admitted settings; Stop/revocation and
+explicitly supported interventions are separate controls. Preference changes
+apply to future runs by default. Connectivity/startup changes clearly state
+when a restart/reload is required; they do not silently interrupt active work.
+
+| Setting family | Location / scope | Initial behavior |
+| --- | --- | --- |
+| Native model/effort and supported task options | Tools; installation/project/preset/run as qualified | Provider omission is the product default; discovered user preferences remain separate. |
+| Operation deadline, output bounds and concurrency | Tools; scopes advertised by the qualified operation | Preserve the current operation value/ceiling. For example the observed Development catalog has a 7,200,000 ms deadline and 65,536-byte output bound; those are not global defaults for other operations. One writer remains invariant. |
+| Profile/approval/duration prefill | Access; trusted operator preference | Development / Ask when outside scope / 12h issuance defaults; existing grants remain unchanged. |
+| Diagnostic retention | Settings → Storage and diagnostics; installation | Preserve current 30-day default. |
+| Diagnostic event/line/stream budgets | Settings → Storage and diagnostics → Advanced | Preserve 400 events/run, 600 characters/line and 32,768 characters per stdout or stderr stream. Publish qualified ranges; increasing a UI value cannot bypass a hard/schema ceiling. |
+| Authorized console retention and quota | Settings → Storage and diagnostics; installation and approved project retention | New defaults: runs with applicable native/verification success 7 days, other terminal runs 30 days, 10 MiB/run and 500 MiB aggregate console storage. These are design defaults to qualify, not current capture behavior. |
+| Automatic correction and team limits | Tools/preset and reviewed objective | Plain run has no implicit agent retry; first team uses the bounded ADR-022 preset. Never expose unsupported concurrency. |
+| Startup/update/connection and notification channel | Settings; installation | Preserve current configuration. Updates are staged/manual by default; ordinary-chat notification remains unavailable until qualified. |
+| Theme family and Light/Dark/System mode | Settings → Appearance; presentation-only browser profile | One / System; ADR-028; immediate UI application, independent of run snapshots and grants. |
+
+Migrate existing values without silent behavior changes. Materialize the
+current constants as defaults, preserve saved choices, version the schema and
+reject unsupported imports. Reset affects only preferences at the selected
+layer. Explain validation and restart impact before save. New retention policies
+do not silently purge pre-migration reports, artifacts or recovery material.
+Acceptance includes precedence, explicit default clearing, invalid settings,
+restart persistence, stale queued configuration, principal isolation and actual
+effective-run receipts.
+
+### ADR-024 — project registration and lifecycle (REQ-064)
+
+A project is a named, canonical workspace with registration revision, permitted
+roots, tool/verification profiles and lifecycle state. It may be a repository,
+research directory or other approved workspace. Git is required for the verified
+Git-commit workflow, not for read-only analysis or all general-purpose tasks.
+Use C03 project records and C07 identity/path checks; no additional project server.
+
+The local Access flow is **Add project → authorize safe discovery → inspect
+selected root → review capabilities/verification and exact scope → authorize
+required qualification effects → qualify → ready for granted operations**.
+Static review and read-only discovery are distinct from behavioral qualification;
+project code, dependency/network or write probes require current scoped authority
+and the applicable approval before they execute. Registration can persist
+with unavailable Development; no assumption that adding a path grants execution.
+Generate reviewed policy data from observed project definitions rather than
+requiring the user to author JSON, memorize internal IDs or type a commit hash.
+Show observed branch/commit and request a concrete baseline choice when needed.
+
+| State or operation | Behavior |
+| --- | --- |
+| Registered | Canonical root recorded; registration alone permits no reads or execution. |
+| Inspect-ready | Separately authorized reads and qualified operations are available. Dirty source does not prevent approved reads. |
+| Qualification required | Show exact missing executable, input/output boundary, verification or credential prerequisite. Partial readiness remains usable. |
+| Development-ready | Project profile, baseline/candidate, authority and required operations are qualified for their actual scope. Recheck at dispatch. |
+| Busy / recovery-required | Preserve the active lease or failed candidate. Block incompatible writes without hiding history or authorized reads. |
+| Disabled / archived | Stop new admissions immediately and invalidate pending admissions; reconcile/cancel active jobs and managed hosts according to current policy. Preserve history under its disclosure policy. Archiving is not deleting the project. |
+| Reconfigure / move root | Revalidate canonical identity, relevant profile and new authority. Never transfer grants to a different path or rebind old evidence from its original root. |
+| Remove registration | Explicitly revoke affected authority and release managed resources after handling active work. Do not delete source files or historical evidence by implication. |
+
+Project verification uses reviewed named commands with structured argv, cwd,
+runtime/lockfile identity, roles, required outputs, effects and result parsers.
+Support project-defined tests/build/typecheck or an aggregate verify command
+without hardcoded npm, framework, language or `contracts.build` requirements.
+Declare whether an aggregate covers component checks so they need not run twice.
+Target-local launchers, when necessary, belong to the existing qualified adapter
+and approved generated paths. Dependency installation/network and execution of
+project code require their own included scope.
+
+For a dirty repository, show tracked, staged and untracked inventory and retain
+the user's work. Offer a user-owned clean baseline or the already supported
+disposable snapshot for qualification. Qualification of a clean historical
+snapshot does not verify current dirty changes. Do not auto-commit/stash/reset
+unrelated work. A linked worktree is an optional later capability, not a mandatory
+onboarding step or a security boundary. Keep the currently supported workspace
+arrangement until another is qualified.
+
+Acceptance covers registered-but-denied, separately authorized reads of a dirty
+root, clean-baseline verified writes, disable during execution, root rebind with
+no grant/evidence transfer and preserved archive access. Baseline qualification
+can be reused when its exact inputs remain valid; it does not enroll a project.
+
+Native filesystem READ remains independent of agent sessions, a clean worktree
+and Kit indexing. Use current principal/root/operation grants for roots,
+list/find/search, metadata and digest-bound UTF-8 pages. Keep reports explicitly
+scoped; exclude credentials, `.git`, private DB/state and unapproved cache/logs.
+Retain handle-bound identity, traversal/race and Windows link/alias protections,
+bounded scans and explicit MORE/INCOMPLETE/STALE/DENIED outcomes. Bind cursors to
+principal, root, query and content identity; reauthorize each page and after the
+read before disclosure. Agent-local stdio uses its separate run authority, not
+the remote caller grant. A local Windows path is not a ChatGPT attachment. The connector readiness
+schema must support the same root-bound contract as the functioning read path.
+
+### ADR-025 — finalized administrative interface and retirement (REQ-056)
+
+Keep the existing shared sidebar with exactly four top-level sections:
+**Activity, Tools, Access, Settings**. Activity is the initial view. A compact
+header shows selected project, current work and connection status; each links
+to its owning view. Browser-specific adapters remain thin. Controls use the
+same typed contracts as MCP, without duplicate approval/dispatch backends.
+
+| Section | Content and primary actions |
+| --- | --- |
+| Activity | Current task/team, actionable decision, live output, final result, checks/changes/artifacts, cancel and searchable history. Show/Hide diagnostics and Copy remain. |
+| Tools | COMMAND/AGENT/SERVICE catalog; installed/qualified status, native operation coverage, provider/model/effort preferences, managed hosts and supported sessions/teams. Advanced typed operation inputs appear only for qualified capabilities. |
+| Access | Add/manage projects and roots; effective scope, profile, approval, duration, isolation disclosure and trusted grant/revocation controls. Explain why an operation is unavailable. |
+| Settings | Appearance (theme family and mode), runtime/connection health, source/installed/loaded/connector identities, startup, supported update/repair/rollback/stop, storage/retention/cleanup, notifications and diagnostic export. |
+
+**Activity layout.** The header identifies task, project and state in plain
+language. A decision banner appears only for actionable approval/intervention
+and explains effect/scope/expiry. The main pane has Output, Results and Changes
+views, with verification/native verdicts beside the final report. History is a
+separate list; on a narrow sidebar it opens as a drawer, not another dashboard.
+The Output view uses shared semantic theme tokens (ADR-028) and has follow/pause, source/agent filter, search and Copy/export;
+it renders stored output and visible gaps. Console Copy/export is labeled
+private run output and requires its own qualified disclosure; diagnostics export
+contains redacted summaries only. Reopen/reconnect resumes the same
+authorized cursor. The Results view automatically retrieves the complete
+paginated report, verifies its digest and offers Copy. A missing/expired page
+is explicit; no complete badge on a partial report.
+
+Preserve R3 behavior: follow the newest authorized execution; when none is
+executing, show the latest terminal report. Only an explicit history selection
+pins a past run. Follow current task clears that pin. Expired approvals stay
+visible as unavailable in history without taking over the current task or
+offering an unusable button. Distinguish running, finalizing, awaiting review,
+evaluated and awaiting next decision. Native approval is only offered when the
+adapter can actually service it; cancel is separate from denying admission.
+
+**Tools detail.** Identify capability, provider/tool version, supported native
+operations, qualification and actual settings source. Model and effort controls
+use the complete native picker and dependent choices. Unsupported items explain
+their cause instead of presenting a dead form. COMMAND jobs, AGENT instances
+and SERVICE connections keep their native distinctions. The SERVICE configuration view remains planned until its v0.6
+backend is qualified. Advanced inspection can
+show IDs/schema for diagnosis; ordinary use never requires typing IDs, raw
+workflow JSON, a second prompt editor or test-only dispatch forms.
+
+**Access detail.** Projects and grants show effective authority and its source,
+exact lifetime (including Never), approval policy, relevant principal and
+revocation status. Display permission expiry separately from an invocation's
+short approval expiry, run deadline and retained-result access. Reuse existing
+authority; a settings change is not grant renewal. Show affected projects/jobs
+before a real revocation. Local approval uses the current fingerprint and
+admission; the UI does not mint an approval code or fabricate a remote approval.
+
+**Settings detail.** Organize Appearance, Runtime and connection, Startup and updates,
+Storage and diagnostics, Notifications, and Advanced recovery. Show installed
+and loaded build separately, what needs restart/reload, local daemon/tunnel
+health and actual authenticated remote connectivity. Available actions are
+specific repairs with scope and outcome; no generic repair-all script.
+Necessary pairing/re-enrollment lives in Advanced recovery. Planned/unqualified
+features are explanatory status, not active controls. Safe preferences apply
+without a terminal; consequential controls retain their actual authorization.
+
+#### Current control disposition
+
+| Existing control/family | Disposition |
+| --- | --- |
+| Activity selection, paging/digest verification, Copy and diagnostics | Preserve; extend in Activity. |
+| Project selector and permissions/grants | Project shortcut in header; full management moves to Access. |
+| Native model/effort and connected tool controls | Move into typed Tools detail. Replace routine raw IDs/JSON with qualified inputs. |
+| Connection/status and actual startup/repair/update | Keep under Settings with truthful installed/loaded/remote state. |
+| Manual pairing, repair and last usable recovery route | Retain only in Advanced recovery until a qualified replacement exists. |
+| Capture/paste/rebind/insert into composer and relay copy controls | Retire with their exclusively used content scripts, handlers and permissions after replacement gates. |
+| Legacy proposal copy/apply/commit wizard and duplicate approval-code forms | Retire the duplicate UI/route consumers; retain trusted Git/verification/authorization services. |
+| Test-only prompt/operation forms and manual run-ID status entry | Remove from routine UI; supported diagnostics use actual history and typed inspection. |
+
+AG-109-A fixes the screen/state contract and inventories actual frontend, worker,
+daemon route/service/schema, ledger, browser permission and test consumers.
+AG-109-B moves controls and delivers qualified progressive features. AG-109-C
+removes exclusive obsolete frontend/backend/permissions, not merely hides them.
+Trace secureWorker/secureInsert/secureRoutes/workflowRoutes/workflowService/
+codingWorkflowService consumers before removal. A filename is not proof of
+exclusivity. Preserve shared auth, admission/idempotency, cancel, Git safety,
+immutable history, artifact access and necessary bootstrap/repair.
+
+Retirement requires the replacement ordinary-chat workflow, actual loaded
+Chrome and Firefox administrative paths, reconnect/revocation/history and
+upgrade/rollback compatibility. Deferred legacy Firefox composer acceptance
+does not block unrelated work; it also does not prove the new Firefox admin
+path. Old clients receive a clear unsupported/migration response when retired.
+Do not delete historical DB evidence or keep permanent hidden duplicate workflows.
+
+### ADR-026 — storage lifecycle and resource accounting (REQ-066)
+
+Use the existing C09 SQLite metadata/ledger and project-local C08 artifact
+storage. Typed records and content files can differ without introducing a
+second database or log service. The installed ledger is currently under
+`.switchyard-data/private/secure-ledger.db`; generated reports, caches and
+rollback copies retain their manifest-owned project-local destinations.
+Do not infer one retention rule for every file under those directories.
+
+Current diagnostic capture is bounded/redacted and purged by a startup path;
+raw full console persistence is not implemented. The inspected diagnostic
+defaults are 30 days, 400 events/run, 600 characters/line and 32,768 characters
+per stream. Its purge uses creation age. Final reports/Git artifacts use other
+records; an equivalent automatic expiry was not established for them. Existing
+provider-managed logs are outside Centcom's retention control unless separately
+qualified. This target lifecycle replaces implicit cleanup, not those facts.
+
+| Data class | Target retention and cleanup |
+| --- | --- |
+| Authorized console content | New-run defaults: 7 days after applicable native verdict/required verification succeed, 30 days after other terminal outcomes; 10 MiB/run and 500 MiB total. Quota pressure removes only eligible unpinned content and leaves a gap/expiry receipt. |
+| Redacted execution diagnostics | 30-day default after terminal completion (a planned change from creation-age cleanup); preserve existing per-run budgets until qualified configuration changes. Active/recovery-held runs are protected. |
+| Final reports, verification records, messages/evaluations and Git evidence | Retain by default. Explicit reviewed archival/deletion policy may be added; no console quota or generic cache cleanup may erase them. Required recovery/verification dependencies remain pinned. |
+| Candidate/verification workspaces | Hold while active, failed recovery is unresolved, or verification/commit depends on them. Cleanup only after terminal reconciliation and a visible preview of disposable paths. |
+| Regenerable tool/package/index caches | Tool-owned eviction rules and configurable budget; never misclassify source, credentials or an only-copy candidate as cache. |
+| Rollback packages and state backups | Keep the last known good compatible rollback and any in-flight update backup. Rotate only after the replacement passes health/state checks and according to visible policy. |
+| Grants, run identity, audit and deletion receipts | Preserve essential traceability; revocation is not history deletion. Explicit project/history deletion states the exact retained and removed scope. |
+
+Time-based eligibility starts at terminal completion, never while a run is
+active. UNKNOWN/recovery-required runs stay pinned until reconciliation or an
+explicit authorized disposition. Explicit required-evidence dependencies protect dependent content. An ordinary
+audit reference to optional console content does not pin it forever; retain a
+tombstone when its policy expires it. A tiny last-known-good rollback may exceed a nominal cache
+budget; show the protected usage rather than silently remove it.
+
+Run bounded cleanup on startup and periodically while the daemon is running,
+with a persisted last-cleanup receipt, plus a manual preview/action in Settings.
+C08/C09 recheck holds/references at deletion so preview cannot race a recovery
+hold or active retrieval. MON-06 establishes its holds before any cleanup path,
+including legacy startup cleanup, can remove required recovery evidence.
+Use safe canonical manifest-owned paths and existing authority. Separate
+logical retained bytes, database/WAL allocation and artifact files in usage.
+Logical deletion does not guarantee filesystem shrink or secure erasure of
+backups. Any compaction uses supported SQLite behavior at an idle maintenance
+point. No secure-erase claim is made.
+
+Before launch, enforce mandatory audit/evidence capacity. If that cannot be
+reserved, refuse with a useful storage reason. During a run, optional console
+overflow produces counted gaps without unbounded buffering; loss of required
+audit/verification/commit evidence degrades or stops the relevant operation and
+blocks verified success. Protected data is never evicted to make a false PASS.
+Settings shows usage by category/project, protected versus reclaimable bytes,
+current policy and next cleanup, with preview before changing existing retention.
+
+### ADR-027 — runtime identity, updates and operational lifecycle (REQ-067)
+
+A source commit changes code; building produces candidates; installing a
+candidate changes the daemon/gateway/browser bundle used by the user. Call the
+last step **Update runtime** in the interface. It is not a requirement after
+every prompt and it is not a new product release. Batch related verified commits
+and update at integration milestones, or when the next authorized test needs a
+new installed capability. Preserve a report for each bounded source task and record a reconciled commit
+when that commit is authorized.
+
+Use existing setup/bootstrap, Windows scheduled task, native host and process
+supervisor. An update action must outlive the daemon it replaces through those
+existing maintenance owners; do not create a second updater service. Until that
+remote operation is qualified, expose the exact supported local maintenance
+path and its limitation rather than claiming remote self-update works.
+
+Update sequence: verify candidate/compatibility → acquire maintenance exclusion
+and resolve active jobs → preserve rollback and consistent state backup → stop
+the affected runtime → install matched verified artifacts → restart → verify
+installed identities, authenticated catalog/history and preserved grants/state.
+Do not replace artifacts underneath an active writer. Persist a maintenance
+intent/outcome so interruption can be reconciled without repeating tasks. Roll
+back only through a compatible, verified path; reject a blind schema downgrade.
+No database reset, grant renewal, account re-enrollment or replacement supervisor
+is routine update work.
+
+Show source commit, built candidate, installed daemon/gateway, browser bundle on
+disk, actual loaded bundle, schema/protocol and connector capability revision.
+"Built" does not mean "loaded"; a restarted daemon does not refresh a connector
+schema. A required browser reload remains pending until observed. Browser builds
+alone do not qualify physical Chrome/Firefox behavior.
+
+Startup/health remains browser-independent and silent. Retry safe connectivity
+and observation with bounded backoff. Verify physical Windows sign-in, crash,
+sleep/resume and native-host exit before claiming each property; a registered
+scheduled task or headless fixture alone does not prove it. Record actual
+`VISIBLE_WINDOW_OR_GUI_POPUP_COUNT`, preserve qualified supervisor identity and
+show unknown health instead of triggering speculative repairs or task replay.
+
+### ADR-028 — extensible appearance themes and semantic console colors (REQ-068)
+
+C01/C11 own appearance within the existing shared extension sidebar. A theme
+family is distinct from its color mode. The first bundled family is **One**
+(stable ID `one`), with One Dark and coordinated One Light-inspired palettes.
+Every future family supplies both light and dark variants. Settings → Appearance
+provides Theme and Mode (Light / Dark / System), live UI/console preview, and
+Reset appearance. Default: One / System. System resolves the browser's
+`prefers-color-scheme` and responds to changes while open without overwriting
+the saved mode. Explicit Light or Dark ignores system changes. Apply immediately
+without runtime restart, reload, reauthentication or another run.
+
+**Contract and ownership.** One typed registry, one pure resolver, one application
+function in existing C11 ownership. Conceptual contract:
+`ThemeFamily { id, label, light: ThemeTokens, dark: ThemeTokens }`;
+`AppearancePreference { schemaVersion, themeId, mode }`;
+`resolveTheme(preference, systemDark) -> { familyId, resolvedMode, tokens }`;
+`applyTheme(root, resolvedTheme)` sets allowlisted CSS custom properties and
+color-scheme on the extension-owned root. A single controller initializes
+before visible render, subscribes/unsubscribes to system and preference changes,
+and calls this path. No per-component family branches or duplicate Chrome/Firefox
+styles. Validate complete token sets at registration/build. Unsupported stored
+family/mode falls back to One/System with visible recovery/reset. No remote CSS,
+arbitrary CSS, scripts, or external theme packages.
+
+Appearance is an explicitly presentation-only preference under ADR-023.
+Persist per extension installation/browser profile using existing browser
+adapter and extension-local preference storage; inspect actual support and use
+only necessary reviewed permissions. No duplicate daemon preference, ledger
+migration, new service, account synchronization or remote MCP action. Persist
+across sidebar close, browser restart and compatible extension update; profiles
+may differ. On storage failure disclose temporary choice. Reset only appearance.
+Theme changes affect current and historical views without changing run selection,
+output cursor, scroll/pause, filters, report bytes, effective execution settings,
+grants or provider settings.
+
+**Semantic tokens.** Components consume roles, not family-specific color literals:
+canvas, surface, raised/input, foreground, muted, border, accent/link, on-accent,
+focus, hover, selected, disabled, success, warning, error, info, approval,
+and console background/text/timestamp/agent/command/stdout/stderr/verification/
+system/diff-add/diff-remove/search-match/selection. Cover all four tabs, dialogs,
+forms, menus, diagnostics, reports, code/preformatted text, scrollbars and native
+controls where supported. Map typed events to semantic roles: agent messages to
+agent; command to command; stdout to normal; stderr to stderr (not necessarily
+failure); verified success to success; warning/error/approval to their roles;
+lifecycle to system. Preserve explicit source and severity text. Render untrusted
+output as text, not HTML or executable escape sequences; strip or safely normalize
+terminal control sequences and do not let raw ANSI colors override semantic
+colors. Unknown kinds use normal text and explicit labels. Copy/export preserves
+authorized text, not CSS/ANSI; appearance cannot change data, redaction,
+disclosure or outcome.
+
+**First palette.** Reference Atom [One Dark syntax](https://github.com/atom/one-dark-syntax/blob/master/styles/colors.less)
+and [One Dark UI](https://github.com/atom/one-dark-ui); coordinated light variant
+inspired by [One Light](https://github.com/atom/one-light-syntax).
+This is a my-centcom adaptation, not an exact editor port or dependency.
+Initial hex defaults are below; contrast-driven corrections must use the same
+semantic roles and be documented. Retain applicable attribution/license notices
+if copying licensed source; do not import upstream styles wholesale.
+
+| Semantic role | One Dark | One Light-inspired |
+| --- | --- | --- |
+| Canvas / console | #282C34 | #FAFAFA |
+| Surface | #21252B | #FFFFFF |
+| Raised/input/hover/selected | #2C323C | #F0F1F3 |
+| Text / agent / stdout | #ABB2BF | #383A42 |
+| Muted / timestamp / system | #B2BAC7 | #5B606B |
+| Border | #778496 | #737B86 |
+| Accent / link / command / info / focus | #61AFEF | #245FA5 |
+| On-accent text | #21252B | #FFFFFF |
+| Tool / stderr (neutral source distinction) | #56B6C2 | #08717A |
+| Success / verification PASS / diff-add | #98C379 | #397229 |
+| Warning / attention | #E5C07B | #8A5A00 |
+| Error / failure / diff-remove | #F08089 | #B32635 |
+| Approval / special event | #D38BEA | #8537A1 |
+
+Disabled, search-match, selection and other states derive from declared tokens
+with tested pairings, not arbitrary opacity on readable text. Target WCAG 2.2 AA
+(https://www.w3.org/TR/WCAG22/): normal text 4.5:1, large text 3:1, required
+non-text controls and focus indicators 3:1 against adjacent colors. State uses
+labels/icons as well as color. Respect forced-colors/high-contrast preferences
+and native controls. Test actual hover, selection, search, disabled explanations,
+code/report and console foreground/background combinations; seed palette alone
+does not establish compliance.
+
+**Delivery.** AG-109-B-THEME is a bounded presentation slice at the start of
+roadmap order 1, before MON-07-CONSOLE consumes the same tokens. Theme existing
+lifecycle console now; no new native live-output claim. All subsequent views
+reuse semantic tokens. Existing apps/extension/src/sidepanel/ and browser adapter
+owners, shared build and tests; no new top-level owner, daemon, gateway, ledger,
+dependency or framework. Reconcile exact existing files before authorizing paths.
+Test a second synthetic family (test-only) without editing component styles.
+Test all modes, live system changes, schema/fallback/reset, persistence/reload,
+no flash of wrong theme, keyboard/focus, forced colors, contrast, narrow/wide
+panels, unchanged active/history selection, output/report/Copy and authority.
+Build Chrome/Firefox; headless and actually loaded browser acceptance distinct.
+Batch runtime/bundle installation with the next qualified integration milestone,
+not a standalone activation for every source commit.
+
+### Ownership and delivery trace
+
+| Contract | Existing primary owners | Delivery / requirements |
+| --- | --- | --- |
+| Capability/native ecosystem coverage | C04/C06, shared contracts, C10 | AG-103–108; SP-101/102; REQ-045–047/052/054/055/059 |
+| Security, grants and historical disclosure | C03/C09; C11 trusted controls | AG-102/103/109; SP-102; REQ-049–051 |
+| Execution, live events, candidate recovery | C05/C06/C07/C08/C09; C10 disclosure | MON-06/07/08; AG-102/103; REQ-048/053/058/065 |
+| Teams and evaluated completion | C05/C09, C03/C04/C06–C11 | AG-108/109/110; REQ-061/062 |
+| Configuration and project lifecycle | Shared schemas, existing bootstrap/C03/C04/C07/C09, C11 | AG-102/103/109; REQ-063/064 |
+| Appearance and semantic console colors | C01/C11 existing shared sidebar/browser adapter | AG-109-B-THEME/AG-110; REQ-068 |
+| Four-section UI and retirement | C01/C11 with existing worker/transport consumers | AG-109-A/B/C; REQ-002/014/015/026/037–044/056 |
+| Storage and cleanup | C08/C09 eligibility; C05 leases/holds; existing bootstrap, C11 | MON-07/08; AG-103/109; REQ-066 |
+| Runtime identity/update/startup | Existing bootstrap/C02/C06, C05/C09, C11 | MON-08; AG-109/110; REQ-057/067 |
+| SERVICE and remote results | C03–C11, K13/K14; hosted code in iworkhere | SP-101–106; REQ-027–036/060; A01–A10 |
+
+Release allocation remains v0.5.0 complete COMMAND/AGENT and v0.6.0 SERVICE.
+v0.4.1 is a compatibility/local development track, not a compulsory release
+before useful progress. ROADMAP.md owns the ordered remaining slices and their
+acceptance. This revision changes no application version, runtime, grant or
+upstream package. Allocate migrations from the actual reconciled schema; do not
+reuse historical migration 20. Changes to supported contracts need versioned
+migration and rollback/refusal tests, not parallel permanent owners.
+
+### Primary references and evidence
+
+- Local acceptance: the original bounded MON-05 fixture, complete verified
+  artifact retrieval and later installed-maintenance report, reconciled through
+  authenticated my-centcom. ROADMAP.md records public status/scope; detailed
+  local receipts remain private under manifest.txt section 10.
+- Source inspected through my-centcom: `boundedProcessHost.ts`,
+  `finiteCliDriver.ts`, `executionTelemetry.ts`, `sqliteLedger.ts`,
+  `executionDiagnostics.ts`, `sidepanel/index.html` and `sidepanel/main.ts`.
+  December 3 metadata matched the reviewed source digests; full source state
+  still needs trusted preflight before any later implementation.
+- [Codex non-interactive output](https://developers.openai.com/codex/noninteractive)
+  and [app-server protocols](https://developers.openai.com/codex/app-server).
+- [Claude programmatic execution](https://code.claude.com/docs/en/headless).
+- [OpenAI MCP Events and supported surfaces](https://developers.openai.com/plugins/build/mcp-events).
+- [Kit 1.16.1 commands](https://github.com/dailephd/my-dev-kit/blob/636e00ac6dde4fa8100a02b23ecd00c7ccdab047/docs/COMMANDS.md)
+  and [ecosystem workflows](https://github.com/dailephd/my-dev-kit/blob/636e00ac6dde4fa8100a02b23ecd00c7ccdab047/docs/ECOSYSTEM_DEVELOPMENT_WORKFLOWS.md).
+- [Orchestrator 1.7.0 commands](https://github.com/dailephd/my-dev-kit-orchestrator/blob/b9b5288af2600b84b29b28edd69470927ad6676c/docs/COMMANDS.md).
+- [Lab 0.11.1 commands](https://github.com/dailephd/my-dev-kit-lab/blob/b3e89a73e8798d9444c4da97fc59e777b7807ebd/docs/COMMANDS.md).
+- [Observer 0.10.1 commands](https://github.com/dailephd/my-frontend-observer/blob/ad18f1830b3c26d25f08ff1edcf60b724dfcc575/docs/COMMANDS.md).
+
+
+## Historical v0.3.0 baseline
+
+> Historical published baseline: v0.3.0 - first MVP
 >
 > Chrome connects to the installed local daemon and the real installed Codex CLI.
 > The accepted scope includes authenticated durable tasks, project-scoped source
@@ -25,7 +856,7 @@
 
 ## Current minimum implementation map — v0.4.0 release (SW-116 evidence retained)
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). This map describes that source/release baseline. The current consolidated architecture above separates reported local work and planned v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -71,7 +902,7 @@ refreshable repository evidence, discovery of generated reports, selective retur
 of results, and an auditable history of work across agents.
 
 - **Planning mode:** `NEW_SYSTEM_OR_MAJOR_CHANGE` (Mode A).
-- **Document revision:** 2026-11-05 (M02 Contract Foundation update; SW-011 Stage 4 implementation-status reconciliation for v0.2.0; SW-014 post-correction reconciliation).
+- **Document revision:** 2026-12-02 (collaboration/review amendment; historical evidence preserved).
 - **Historical v0.2.0 implementation status (see current v0.3.0 note above):** Shared contract authority implemented in `packages/contracts/` with Zod runtime schemas and verified tests (M02). A v0.2.0 walking skeleton (M03/M04) is implemented on `feature/v0.2.0` in `apps/daemon/`, `apps/extension/` and `tests/` using a fixture authorizer, an in-memory coordinator and a deterministic fake driver; see "Implemented v0.2.0 status" below. Original design sections retain target contracts; current implemented minimum slices are summarized above. v0.2.0 is integrated (PR #2 merged into `release/v0.2.0` at 819285d8; PR #1 merged into private main at 55520f5a) and later published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review.
 - **Project root & repository:** `C:\Users\daile\Projects\my-centcom` (GitHub: `dailephd/my-centcom`).
 - **Initial host:** Windows; projects are registered under verified local roots.
@@ -131,37 +962,31 @@ existing ChatGPT account and active conversation.
 my-centcom's authoritative responsibilities are:
 
 - Register projects, CLI plugins, supported operations, and explicit grants.
-- Accept user-approved instructions from the ChatGPT Chrome extension.
+- Accept authorized instructions primarily through ChatGPT MCP; preserve
+  historical browser relay until qualified retirement.
 - Dispatch work to managed CLI processes and observe structured outcomes.
 - Retrieve bounded local files and Git observations for project review.
 - Collect final responses and generated reports without manual path hunting.
 - Maintain durable runs, events, evidence references, and selected shipments.
-- Expose only reviewed, eligible operations to an optional ChatGPT MCP gateway.
+- Expose only reviewed eligible operations to the account-gated MCP gateway.
 
 ChatGPT retains responsibility for planning and analysis. CLI agents retain
 responsibility for reasoning and coding. Git and the filesystem retain authority
 for actual repository and file contents. my-centcom must distinguish observed
 facts from model-produced statements and test verdicts.
 
-### Required distinction: two ChatGPT integration lanes
+### Integration lanes and planned supersession
 
-**Lane A — Chrome-assisted user actions (required).** A Chrome Manifest V3
-extension selects a message from the signed-in `chatgpt.com` page. After a
-local confirmation it delivers the text to my-centcom. The extension can also
-prepare a user-selected return packet for the same tab's composer. This lane
-does **not** make arbitrary my-centcom operations callable by ChatGPT's model.
+Primary target: native ChatGPT MCP with real account/transport capability and
+current local authority. The existing chat is the planner; extension is admin.
+A cloud tool cannot be assumed to reach localhost.
 
-**Lane B — native ChatGPT tools (optional, account-gated).** An authenticated
-MCP endpoint exposes bounded, reviewed project search/read operations. CLI
-dispatch tools are exposed only if the actual account/workspace permits action
-tools, and if local user authorization is satisfied. A cloud ChatGPT tool
-cannot be assumed to connect directly to `127.0.0.1`; a supported secure remote
-transport and its own principal authentication are required. Native read and
-native action must each be tested using the current account.
-
-Neither lane grants access to hidden ChatGPT reasoning, undisclosed context, or
-private browser session credentials. Only explicitly selected conversation text
-and retrievable project data can form my-centcom's project context.
+Historical compatibility lane: browser capture/paste, dispatch and unsent
+composer return in earlier releases. Retain supported consumers until
+AG-109-C replacement/retirement acceptance; no permanent second primary
+workflow or automatic submission. Preserve historical evidence and shared
+security, not obsolete code after retirement. Neither lane grants hidden
+chat state or private browser credentials.
 
 ## System overview
 
@@ -230,8 +1055,18 @@ replace the connection contracts below.
 | ADR-012 | No Next.js, Electron, Vercel, Docker, or vector DB in the initial critical path | Local daemon and browser integration suffice for first use. |
 
 | ADR-013 | Versioned SERVICE registration and typed non-process execution evidence | Add a discriminated internal SERVICE branch; do not weaken COMMAND/AGENT V1 executable constraints, fabricate CLI receipts or fork the gateway. |
-| ADR-014 | Finite approved HTTPS network ACTION and protected machine credential | Reviewed fixed endpoint, local scoped grant/confirmation, one audited egress intent, DPAPI credential and server-side verifier; no standing approval or generic HTTP. |
+| ADR-014 | Finite approved HTTPS network ACTION and protected machine credential; authority amended 2026-11-30 | Reviewed fixed endpoint, scoped durable grant and selected approval policy under ADR-020, audited egress, DPAPI credential and server-side verifier; no generic HTTP. |
 | ADR-015 | Remote aggregate DTO and immutable service evidence | iworkhere owns query/model semantics; my-centcom validates pinned data contracts, stores bounded remote provenance and reauthorizes each result page. |
+| ADR-019 | Three surfaces, common typed capability envelope | Preserve kind-specific native contracts and one registry/gateway/UI; compatible additive MCP evolution. |
+| ADR-020 | Scope, approval and lifetime are independent | Qualified Inspect/Development/Full access profiles, 12h default and revocable Never grants across all three surfaces. |
+| ADR-021 | Complete version-qualified native interfaces | Inventory all commands/inputs/artifacts and documented APIs; preserve ecosystem responsibilities without package-side manifests. |
+| ADR-022 | One durable job/session/artifact lifecycle | Reuse coordinator/ledger, explicit concurrency and uncertainty, immutable evidence and truthful native verdicts. |
+| ADR-023 | Typed operational configuration | One schema/resolver, scoped preferences, effective-run snapshots, qualified limits and no implicit grants. |
+| ADR-024 | Assisted project lifecycle | Registration, authorized discovery/qualification, partial readiness and preserved dirty work; no hardcoded framework verification. |
+| ADR-025 | Four-section administrative interface | Activity, Tools, Access and Settings; explicit control disposition and qualified legacy retirement. |
+| ADR-026 | Data-class storage lifecycle | Terminal-age retention, quotas, protected recovery/rollback evidence and visible cleanup. |
+| ADR-027 | Runtime identity and batched updates | Distinct source/build/installed/loaded identities; existing maintenance owners, preserved state and compatible rollback. |
+| ADR-028 | Extensible semantic appearance | One shared family/mode resolver, One light/dark, system following, accessible UI and console tokens. |
 
 Historical initial design note: source layout, Node.js version, Chrome behavior,
 Codex/Claude CLI features and remote MCP path were M00/M01 feasibility questions.
@@ -295,7 +1130,7 @@ published v0.3.0 Codex/browser behavior. Claude Code is deferred.
   warnings, omission and disclosure markers. Exit 0 is not evidence
   that a user's objective was fulfilled. Return approved local-only
   evidence to the same ChatGPT conversation through the model tool result.
-- **C01/C11**: retain one Chrome side panel, adding Connection, Projects,
+- **C01/C11 (historical v0.4.0 layout; ADR-025 governs its qualified replacement)**: retain one Chrome side panel, adding Connection, Projects,
   Connected Tools, Activity and Permissions; expose explanatory
   grants, enable/disable, progress, cancellation and diagnostic copy.
   Hide transport/grant internals by default. Browser capture/paste/insert
@@ -445,7 +1280,11 @@ The current map/v0.4.0 subsection delimit implemented/accepted slices. Frozen
 wire errors/interfaces are in packages/contracts/src; conceptual failure names
 below are not an alternative implemented API.
 
-### C01 — Chrome integration
+### C01 — Shared browser integration
+
+The AG-109 admin target supersedes routine browser relay after qualified
+retirement. The following capture-specific obligations apply to existing
+supported historical consumers until then.
 
 - **Owner:** `apps/extension/`.
 - **Owns:** exact selected-message extraction; sender tab/selection binding;
@@ -521,7 +1360,9 @@ below are not an alternative implemented API.
 
 - **Owner:** `apps/daemon/src/runs/`.
 - **Owns:** request deduplication, per-worktree mutation lock, run/session/turn
-  identity, run state machine, dispatch intent, cancellation and reconciliation.
+  identity, independent instances, team/tasks, protocol/message routing,
+  resource leases, review/decision, run state machine, dispatch intent,
+  cancellation and reconciliation.
 - **Does not own:** agent-specific protocol details, Git facts, artifact
   classification, persistent storage implementation.
 - **Inputs:** authorized invocation, chosen driver capability, prompt reference.
@@ -554,7 +1395,8 @@ below are not an alternative implemented API.
   Claude Code through verified structured print mode and optional native hooks
   for observing independently launched interactive sessions.
 - **Security:** verified command/argv; no ambient unrestricted command strings;
-  no dangerous permission-bypass flags; bounded output and process-tree cleanup.
+  native permission controls only through the explicitly qualified ADR-020 profile;
+  never silently broaden authority; bounded output and process-tree cleanup.
 - **Tests:** CLI conformance on real Windows binaries, invalid frames,
   unapproved tool permission requests, crash, cancellation and timeout.
 
@@ -564,9 +1406,9 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 ### C07 — Project context and Git service
 
 - **Owner:** `apps/daemon/src/context/`.
-- **Owns:** bounded directory listing, literal file search, exact line-range
-  reads, Git baseline/current state, freshness markers, and approved planning
-  decisions selected from ChatGPT.
+- **Owns:** bounded directory listing, file discovery, literal text search,
+  metadata, line/page reads, Git and canonical root/handle evidence. AG-103-FS
+  reuses local read primitives for separately authorized remote callers.
 - **Does not own:** the user's hidden chat state, agent implementation decisions,
   browser UI, immutable artifact packaging.
 - **Inputs:** authorized project, search query or path/range, optional known
@@ -600,6 +1442,7 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 - **Owner:** `apps/daemon/src/storage/`.
 - **Owns:** SQLite schema/migrations, durable registry/grants, run/event ledger,
+  team/task/session relationships, message delivery and review records,
   immutable artifact content store, atomic references and recovery.
 - **Does not own:** policy decisions, agent interpretation, browser presentation.
 - **Inputs:** validated metadata mutations, content blobs, event append.
@@ -630,10 +1473,11 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
 
 ### C11 — Local presentation
 
-- **Owner:** existing Chrome side panel; do not build a second
-  dashboard for v0.4.0.
+- **Owner:** existing shared Chrome/Firefox sidebar; four sections under
+  AG-109. No second dashboard.
 - **Owns:** departures, approvals, arrivals, progress, plugin status and
-  artifact previews; displays process outcome separately from validation.
+  artifact previews, team activity, recommendation and next decision; displays
+  process outcome separately from validation and notification.
 - **Does not own:** durable truth, file policy, run transitions, CLI semantics.
 - **Outputs:** explicit user selection or approval, never a forged proof of
   successful ChatGPT submission.
@@ -641,10 +1485,11 @@ can send prompts into. `MANAGED` and `OBSERVED` are distinct capability states.
   visible, process exit code zero not shown as verified implementation PASS.
 
 
-## Planned v0.4.1 — cross-browser extension compatibility (NOT IMPLEMENTED)
+## v0.4.1 cross-browser contract — local implementation reported; acceptance incomplete
 
 User-directed allocation, 2026-11-29: Windows Chrome + Firefox desktop
-compatibility before v0.5.0 SERVICE. REQ-037–044; ADR-016–018; FX-101–106.
+compatibility. REQ-037–044; ADR-016–018; FX-101–106 remain. The 2026-11-30
+roadmap supersedes its former prerequisite over later native MCP work.
 One shared extension core, one daemon, one ledger, one C10 gateway/tunnel/
 OAuth issuer. Preserve C01–C11, K01–K14 (K13/K14 SERVICE remain planned),
 M00–M16, COMMAND/AGENT behavior and all eight MCP tools. No new plugin kind,
@@ -712,9 +1557,10 @@ expiry/revocation, audit and denial; never log secret or bearer. Both
 browsers use one daemon/data root concurrently, no cross-principal run
 approval or composer binding. Preserve existing project registration and
 history subject to principal/disclosure policy. Remote OAuth grants remain
-separate and unchanged. Prefer schema 19 unchanged; any required additive
+separate. The GitHub baseline is schema 19; local schema 20 is reported. Reconcile
+the actual schema before allocating any further additive
 migration needs Planner adjudication, backup, rollback and compatibility
-tests; do not consume planned SERVICE schema migration.
+tests; SERVICE uses the next verified migration, not a reserved schema number.
 
 ### ADR-018 — lifecycle, Windows setup and distribution
 
@@ -773,20 +1619,22 @@ tests cannot substitute for physical Firefox/Chrome extension acceptance.
 Existing MCP catalog HTTP 429 is unresolved independently, not Firefox
 evidence. See ROADMAP.md FX-101–FX-106 / F01–F08.
 
-## Planned v0.5.0 — reusable SERVICE plugins (architecture frozen, NOT IMPLEMENTED)
+## Planned v0.6.0 — reusable SERVICE plugins (NOT IMPLEMENTED; authority amended)
 
-**Version allocation:** v0.5.0 is the next proposed functional increment *after*
-separate v0.4.1 compatibility release closure. The legacy v0.5.0 component-per-version
-Claude/Codex assignment in ROADMAP.md is explicitly superseded; M09 Claude Code
-remains a separately preserved later obligation. No service source, deployment,
-credential, installation update or migration is asserted by this plan.
+**Version allocation (2026-11-30):** v0.6.0 follows the qualified COMMAND/AGENT
+development foundation. The former v0.5.0 SERVICE assignment and blanket Firefox
+release prerequisite are superseded. SP-101/SP-102 contract and fixture work can
+follow AG-102/103 prerequisites; hosted rollout uses SP-103–105. M09 remains the
+independent Claude obligation in AG-108. No service source, credential, deployment,
+installation update or migration is asserted by this plan.
 
 **Architecture invariant:** retain C01–C11, M00–M16, K01–K12 and the existing
-eight C10 model-facing MCP tools (`catalog`, `read_documentation`,
+eight compatible C10 V1 model-facing MCP tools (`catalog`, `read_documentation`,
 `check_read_access`, `run_read`, `run_action`, `get_run`, `read_result`,
 `cancel_run`). There is NO C12, new gateway, tunnel, OAuth issuer, local
 database or standalone UI. Registered SERVICE operations are reviewed catalog
-DATA, not dynamically generated MCP tools. `check_read_access` remains a
+DATA, not dynamically generated MCP tools. ADR-019 permits reviewed additive
+session/artifact interfaces when needed. `check_read_access` remains a
 CLI READ/CALLER_TOKEN/NOT_ISOLATED preflight, not SERVICE authorization.
 
 ### Service registration, identity and catalog (REQ-027/028; ADR-013)
@@ -846,13 +1694,17 @@ ownership; never call `installedCliAuthority` with a SERVICE or create a fake
 tool/operation, `external_network`/`read_only`, registration and qualification
 digests, response-contract and egress-policy digests, credential slot/revision,
 issue/expiry time, and the warning version `service-network-read-v1`.
-Initial scope is temporary <=600 seconds; each ACTION confirmation is single
-use and expires within 120 seconds or earlier grant expiry. No standing grants
-or caller-supplied approval flags.
+ADR-020 supersedes the original temporary-only policy: duration defaults to
+12 hours with 1h/4h/12h/24h/7d/Never choices. Persist standing scopes under the
+selected approval policy; Never remains revocable and identity-bound. Ask-each-time
+uses a single-use exact ACTION confirmation expiring within 120 seconds or any
+earlier grant expiry. Other policies admit matching calls under standing authority.
+Caller/model-supplied approval flags are never accepted.
 
 C10 verifies actual OAuth `centcom:run_action`. The trusted local C11/Chrome
-authority records an exact normalized argument/run fingerprint approval;
-remote/model arguments cannot provide or mint approval proof. Recheck epoch,
+authority records a scoped grant and, when the selected policy requires it, an
+exact normalized argument/run fingerprint confirmation; remote/model arguments
+cannot provide or mint approval proof. Recheck epoch,
 all consent identities, qualification, expiry, revocation, ledger audit
 integrity and execution fingerprint during admission, reservation, immediately
 before egress and for EACH disclosure page. Catalog/documentation grants are
@@ -897,9 +1749,9 @@ record imaginary stdout, process exit, tree termination or OS isolation.
 
 ### C09 additive schema and C08 service result (REQ-032/033; ADR-015)
 
-Remote checked SQLite schema is `LEDGER_SCHEMA_VERSION=19`; recheck the
-actual Windows checkout and installed database before implementation.
-Proposed additive schema 20, without rewriting old tables or rows:
+The checked GitHub baseline has `LEDGER_SCHEMA_VERSION=19`; later local schema
+20 is reported. Reconcile actual source and installed database, then allocate
+the next additive migration without rewriting old tables or rows:
 `service_registrations`, `service_qualifications`,
 `service_grant_scopes` (FK existing grant), `service_egress` (FK run_intents,
 one row per run), `service_outcomes` and `service_result_snapshots`
@@ -1003,17 +1855,18 @@ daemon/tunnel.
 | C06 | `apps/daemon/src/plugins/drivers/finiteHttpsServiceDriver.ts` [NEW]; no subprocess or process-host changes. |
 | C08 | `apps/daemon/src/artifacts/serviceReturnSnapshots.ts` [NEW or narrow existing return owner]; remote immutable result, not local-file candidate. |
 | C09 | `apps/daemon/src/storage/sqliteLedger.ts` migration and typed methods; `protectedSecrets.ts` existing DPAPI. |
-| C02/C10 | Existing `transports/http/gatewayRoutes.ts` and `transports/mcp/gatewayServer.ts` plumbing only, unchanged eight tools. |
+| C02/C10 | Existing `transports/http/gatewayRoutes.ts` and `transports/mcp/gatewayServer.ts`; preserve eight-tool V1 compatibility and ADR-019 evolution. |
 | C01/C11 | Existing sidepanel `main.ts` / `index.html`, worker only when required; one simple UI. |
 | Tests | `packages/contracts/tests/servicePlugin.test.ts`, `tests/contracts/sp101-service-*.test.mjs`, `tests/contracts/sp102-service-*.test.mjs`, `tests/fixtures/sp102-service-registrations.json`, `tests/fixtures/sp102-second-service.json`, `tests/vertical/sp105-service-existing-chat.probe.mjs`. |
 
 This architecture is a PLANNED future increment, not implementation
-acceptance. The exact local branch, installed daemon, schema level and
-v0.4.1 release gate must be inspected before SP-101 is dispatched.
+acceptance. Inspect the exact local branch, installed daemon/schema and
+AG-102/103 contract prerequisites before SP-101/SP-102; Firefox deferral does
+not waive any SERVICE qualification or block independent contract work.
 
 ## Common plugin contract
 
-The two currently implemented executable plugin kinds share a common execution interface (SERVICE is a separately planned v0.5.0 kind defined above):
+The two currently implemented executable plugin kinds share a common execution interface (SERVICE is a separately planned v0.6.0 kind defined above):
 
 - `command`: a finite declared operation with validated fields and a fixed
   argument-vector template. Arbitrary shell-string passthrough is forbidden.
@@ -1115,8 +1968,8 @@ exactly-once subprocess effect is claimed.
 | K11 | C07/C08 → C01/C10 | Approved search/read or selected return | Exact evidence version, hashes, bounds, exclusions | Denied/stale/large content fails or is labeled truncated; never leak excluded cargo. |
 | K12 | C01 → ChatGPT composer | User-approved import | Selected text/files, current tab/selection fingerprint | Preparing draft ≠ message sent; attachment success requires real browser proof. |
 
-| K13 (planned v0.5.0) | C06 finite HTTPS driver -> reviewed remote service | Single fixed authenticated HTTPS POST after committed service egress and current C03 ACTION authority | Pinned origin/method/path, contract/credential revision, request digest and run | No unsafe DNS/private destination, redirect, TLS/size/time escape, duplicate send or automatic uncertain retry. |
-| K14 (planned v0.5.0) | C06 validated remote response -> C08 service-result admission | Bounded full response and typed HTTPS evidence | Result/contract SHA-256, response bytes, server/local UTC times and run | Validate full DTO before immutable C09 storage; no fake process/file/Git provenance; each C10 result page reauthorizes. |
+| K13 (planned v0.6.0) | C06 finite HTTPS driver -> reviewed remote service | Single fixed authenticated HTTPS POST after committed service egress and current C03 ACTION authority | Pinned origin/method/path, contract/credential revision, request digest and run | No unsafe DNS/private destination, redirect, TLS/size/time escape, duplicate send or automatic uncertain retry. |
+| K14 (planned v0.6.0) | C06 validated remote response -> C08 service-result admission | Bounded full response and typed HTTPS evidence | Result/contract SHA-256, response bytes, server/local UTC times and run | Validate full DTO before immutable C09 storage; no fake process/file/Git provenance; each C10 result page reauthorizes. |
 
 Connection implementation notes:
 
@@ -1366,7 +2219,11 @@ capture/reload PASS — USER_ATTESTED. Strict isolation remains unqualified.
 Do NOT create a second daemon, event database, agent runtime, authorization
 system, independent dashboard, or provider-specific front-end journey.
 
-### Two levels of presentation, one task journey
+### Historical two-level presentation and task journey
+
+The capture/Run/Insert journey below records SW-097. ADR-025 governs the
+four-section replacement and retirement gates; this history is not an
+instruction to rebuild the obsolete Settings workflow.
 
 Normal C11 panel: project selector, installed-agent selector, editable verified
 task preview, Run task, one concise status/next-action region, contextual

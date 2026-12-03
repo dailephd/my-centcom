@@ -1,7 +1,11 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
+Current revision: 2026-12-03. Section 0A and REQ-045–068 govern the consolidated
+target; historical sections preserve earlier release evidence. ROADMAP.md owns
+current status/order; ARCHITECTURE.md owns detailed contracts.
+
+Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
 The accepted scope includes authenticated durable tasks, project-scoped source
@@ -25,10 +29,10 @@ The public repository offers source-built and npm Windows distribution. Install 
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Document: project-description.txt
-Revision: 2026-11-15 (SW-116 reconciliation; original 2026-11-04 catalog and later scope retained)
+Revision: 2026-12-03 (consolidated interface, configuration and lifecycle architecture; historical evidence retained)
 Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
-Product class: Local-first, plugin-based bridge between ChatGPT Web and installed CLI tools
+Product class: Local-first command center connecting ChatGPT Web to COMMAND, AGENT and SERVICE surfaces
 Initial platform: Windows with Google Chrome
 Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
@@ -41,7 +45,11 @@ execution, progress and evidence. A compatible installed CLI does not need a
 new package, a repository-maintained centcom manifest or a SKILL.md.
 The source package and installed executable remain unchanged.
 
-v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution; main release merge `28bd1d1`). v0.4.1 Chrome + Firefox compatibility is next; v0.5.0 SERVICE follows. Both are planned, not implemented. Verify actual Windows runtime identity and schema before implementation.
+v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution;
+main release merge `28bd1d1`). The active consolidated allocation is v0.5.0
+COMMAND/AGENT development followed by v0.6.0 SERVICE. v0.4.1 compatibility
+evidence remains a separate track; the deferred Firefox composer test does not
+block native MCP development. These allocations do not claim new publication.
 
 v0.4.0 is the current release line for the ChatGPT-connected local command center.
 B1-B5 have version-scoped acceptance through SW-109, SW-110, SW-112-R1,
@@ -90,13 +98,100 @@ journey is BLOCKED; preserve the Chrome fallback honestly without claiming
 equivalent release acceptance. Existing NOT_ISOLATED trusted CLI limits,
 separately reviewed APPLY/COMMIT, and disabled production TEST remain.
 
+0A. ACTIVE CONSOLIDATED DIRECTION (2026-12-03)
+
+The product exposes three first-class surfaces through one authenticated MCP
+connection and one local controls interface. COMMAND covers installed development
+tools and their native workflows. AGENT covers independent Codex/Claude
+instances, sessions and bounded domain-independent teams. SERVICE covers reviewed authenticated remote operations. Shared owners
+C01-C11 retain registration, authority, durable execution and evidence; each kind
+keeps its native input, lifecycle and outcome contracts.
+
+The immediate outcome is full development from the user's existing ChatGPT chat:
+the planner inspects a project, delegates implementation, runs the installed
+development ecosystem, checks evidence and retrieves results without manual
+prompt/result relay. v0.5.0 AG-101-110 delivers COMMAND and AGENT; v0.6.0
+SP-101-106 delivers SERVICE with iworkhere observability as the first real
+integration. SERVICE contracts and fixtures can progress once their shared
+dependencies pass. The 2026-11-28 v0.5.0 SERVICE allocation and blanket
+v0.4.1-release prerequisite are superseded for scheduling. Existing requirement,
+ADR, connection, milestone and SP/FX identities are preserved.
+
+Evidence boundary: published main 80262187, PR #9, local source and installed
+runtime are distinct. Preserve reported browser/schema-20, always-on, AG-101
+and deferred Firefox limits. Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
+the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
+model selection and filesystem READ are implemented local slices. General
+candidate recovery, live output, the complete admin UI, teams and evaluated
+after-turn notification remain separate work. Detailed runtime receipts stay
+private under manifest.txt section 10. Verify actual source/runtime/loaded
+identities before dependent implementation; do not reopen accepted probes.
+Reconcile actual schema before migrations.
+
+The current interface contract is Activity, Tools, Access and Settings, with
+typed operational preferences and effective-run snapshots. Project registration
+is independent of authority and development readiness. Extend existing pipes
+for authorized live output, preserve exact candidate recovery, and give each
+data class an explicit retention/cleanup policy. Batch verified runtime updates
+at integration milestones. These contracts are ADR-023–028 plus ADR-022; new
+REQ-063–068 below add traceability without creating new component owners.
+
+Current target: primary native MCP and shared Chrome/Firefox admin sidebar.
+C07 native READ over approved roots/reports works without agent/index. Retire
+exclusive old relay UI/backend only after AG-109-C replacement, consumers,
+history and rollback gates; preserve safety and prior evidence. Unsupported
+MCP remains BLOCKED, not automatic browser submission. ROADMAP.md owns order.
+
+The planned shared permission model separates three decisions:
+- Access profile and scope: Inspect permits project reads and explicitly approved
+  generated artifacts without executing target project code; Development is the
+  default for edits, tests, authorized dependency installation and local commits
+  within approved scope; Full access / YOLO explicitly trusts the selected host
+  account's capabilities. Actual OS isolation must never be inferred from a
+  profile name, cwd or path checks; NOT_ISOLATED remains truthful when applicable.
+- Approval policy: Ask each time; Ask when outside scope (default); or Never ask
+  within granted scope. Existing authority is reused. Ask when outside scope
+  requests a trusted grant change when needed; Never ask refuses an out-of-scope
+  request. Neither policy lets model input mint consent or enlarge the grant.
+- Grant duration: 12 hours by default, with 1 hour, 4 hours, 12 hours, 24 hours,
+  7 days and Never options for all three surfaces. Never means no time expiry;
+  revocation, identity changes, scope checks and authentication still apply.
+
+Ordinary approved Development uses the existing installed/authenticated agent
+under an explicitly trusted-local execution arrangement with qualified native
+child sandboxing where supported. This is the default offered arrangement, not
+an automatic grant: the owner must acknowledge actual host access including
+potential owner-only/DPAPI data access. The host is NOT_ISOLATED. Actual host
+credential isolation is an optional separately qualified worker capability,
+not a mandatory account creation or second sign-in prerequisite. Projects
+requiring isolation must not use the trusted-local arrangement. YOLO remains
+distinct and explicit. Existing access, approval, lifetime and native effect
+controls are unchanged.
+
+Grants persist across daemon restarts and later conversations where the same
+authenticated principal remains authorized. Registration lifetime, OAuth/token
+lifetime, permission duration, task deadline and artifact retention are separate.
+Changing profile, approval or duration never changes an operation's declared
+effects. SERVICE remains external_network ACTION even for hosted read-only data.
+This amendment replaces SERVICE's former universal <=600-second grant,
+mandatory <=120-second single-use confirmation and no-standing-grant rules.
+Each call still requires current authority tied to its reviewed endpoint,
+operation, credential revision and disclosure scope; Ask each time still asks
+for each invocation. Qualification/invalidation and uncertain-send rules remain.
+
+These are planned product policies, not current runtime permissions. Legacy
+APPLY/COMMIT approvals and production TEST refusal remain correct for the
+released profiles. AG-102 must qualify separate development authority and its
+tests before claiming the expanded behavior; the plan does not enable it itself.
+
 1. PRODUCT THESIS
 
-my-centcom connects an existing ChatGPT Web conversation to the user's local software
-projects and installed command-line tools. Its primary value is a shared, refreshable
-project context: ChatGPT can receive relevant local repository evidence, and the user
-can dispatch ChatGPT-authored instructions to local coding agents without manually
-copying text or locating generated files.
+my-centcom connects an existing ChatGPT Web conversation to the user's software
+projects through COMMAND, AGENT and SERVICE. ChatGPT remains the global planner;
+my-centcom discovers and operates reviewed tools, manages coding sessions and
+authenticated service requests, and returns evidence to that same conversation.
+The user states the outcome and grants authority; routine execution does not
+require copying prompts, finding reports or dispatching individual commands.
 
 my-centcom is not itself a coding model, coding agent, or replacement ChatGPT client.
 It is a local control plane for tool discovery, safe dispatch, execution observation,
@@ -117,14 +212,16 @@ The current workflow is fragmented:
 - ChatGPT's picture of the implementation can become stale or disconnected.
 
 The desired workflow is:
-- The user works in an existing chatgpt.com conversation in Chrome.
-- ChatGPT's explicit planning decisions and instructions can be sent through my-centcom.
-- my-centcom dispatches to a selected local project and approved CLI plugin.
-- my-centcom records execution outcomes, repository changes, and reports.
-- Relevant evidence can be found by project and topic, without knowing its path.
-- The user selects what results and files to return to the active ChatGPT conversation.
-- ChatGPT can directly call scoped retrieval tools only if the current account and
-  configured integration actually support them.
+- The user works in an existing chatgpt.com conversation and selects a project,
+  access profile, approval policy, duration and enabled tools.
+- ChatGPT uses the authenticated native MCP path for discovery and authorized work.
+- COMMAND tools inspect and govern the project; AGENT sessions implement the task;
+  SERVICE operations supply reviewed remote information when needed.
+- my-centcom records progress, native outcomes, repository changes and artifacts.
+- Relevant evidence returns under the user's disclosure grant without manual relay;
+  browser-assisted preview/insertion remains a separately qualified fallback.
+- Missing account or provider capabilities are reported as blocked, not replaced
+  by an unqualified interface or an invented success result.
 
 3. USERS AND OPERATING ENVIRONMENT
 
@@ -185,23 +282,65 @@ account/workspace/tool action and supported remote/tunnel transport capability
 must be independently proved before the version can be accepted. Browser
 clicks are not mislabeled as native model-initiated tool calls.
 
+J07 - Complete development through COMMAND and AGENT:
+User asks ChatGPT to implement the next feature with the standardized workflow.
+Within an existing Development grant, ChatGPT invokes Kit for source/context,
+Orchestrator for workflow state and gates, Codex or Claude for implementation,
+Lab for applicable experiments/audits and Observer for supported browser/visual
+evidence. Native responsibilities and verdicts remain intact. The conversation
+receives progress, changes, results and artifacts without prompt/report relay.
+
+J08 - SERVICE in the same conversation:
+User asks for seven days of iworkhere observability. The reviewed SERVICE
+operation uses its scoped network authority and protected credential through
+the existing gateway, validates the hosted reporting contract, and returns all
+pages of the immutable result. The site's reporting continues when the PC is
+off; this my-centcom access path requires the local daemon/tunnel to be available.
+
+J09 - Simple controls for all three surfaces:
+The user sees COMMAND, AGENT and SERVICE in one local interface, with connection,
+qualification, project, profile, approval policy, duration, activity and result
+status. Inspecting or revoking a grant is direct. Operation IDs, raw schemas and
+diagnostics are available when needed, not required for routine use. Live daemon
+activity, Show/Hide diagnostics and Copy diagnostics remain accessible.
+
+J10 - General agent collaboration:
+An authorized research, analytical or development objective uses independent
+same/mixed-provider instances, bounded tasks, communication and artifacts.
+Software staging is optional and owned by Orchestrator.
+
+J11 - Supervised completion and decision:
+After dispatch the user need not watch the console. Completion/failure/
+intervention triggers evaluation and notification with recommended next action.
+The user decides the next objective; approved internal rounds need no routine
+approval. Ordinary-chat after-turn continuation remains NOT_VERIFIED.
+
 5. REQUIRED CAPABILITIES
 
 REQ-001 Preserve existing ChatGPT account and current conversation.
-REQ-002 Browser-assisted dispatch from selected ChatGPT responses.
-REQ-003 Project-root-scoped file and folder search, preview and reading.
+REQ-002 Historical browser-assisted dispatch until AG-109-C qualified
+        retirement; v0.5.0 primary native MCP and local administrative UI.
+REQ-003 Native MCP READ over explicitly authorized roots: bounded list/find/
+        literal search/metadata/text pages, stable digests, cross-root only
+        within grants, secret/private exclusions and path/race protection.
+        No index/agent dependency, default drive-wide access or filesystem writes.
 REQ-004 Git-aware change observation and evidence freshness.
 REQ-005 Real Claude Code CLI and Codex CLI drivers behind a shared plugin contract.
 REQ-006 Register, verify, enable and disable custom installed CLI tools.
 REQ-007 Normalized run identity, status, events, final response and provenance.
-REQ-008 Discover reports generated both by agents and their child processes.
-REQ-009 User-approved selection of return cargo to ChatGPT.
+REQ-008 Discover approved reports from agents, child processes and local
+        manual tasks; retrieve in chat without filename, index, agent or upload.
+REQ-009 Current authorized bounded artifact/file disclosure to ChatGPT with
+        explicit selection where required, provenance and per-page revocation.
+        Manual composer relay is historical.
 REQ-010 Versioned explicit project planning-context handoff.
 REQ-011 Stable external artifact roles and paths, independent of agent naming choices.
 REQ-012 Persisted history with recovery and truthful failure/unknown states.
 REQ-013 Least-privilege operations, validated arguments and per-project grants.
-REQ-014 Browser-to-local transport that does not expose unrestricted shell access.
-REQ-015 Optional native ChatGPT retrieval/actions gated by real-account capability.
+REQ-014 Authenticated local admin and remote MCP transport, no unrestricted
+        shell; retain enrollment and recovery.
+REQ-015 Primary native ChatGPT MCP retrieval/actions gated by real-account
+        capability and local authority; unsupported path BLOCKED.
 REQ-016 Quiet Windows operation and project-local output hygiene.
 REQ-017 Deterministic validation and packaging around nondeterministic agent code.
 
@@ -221,14 +360,17 @@ REQ-026 Expose Connected Tools, Activity and Permissions with standing
         diagnostics and revocation; register a second existing CLI to prove
         generality without core-source changes.
 
-Planned v0.5.0 SERVICE requirements (architecture frozen 2026-11-28;
-NOT IMPLEMENTED; subordinate to completion of the v0.4.1 release lifecycle):
+Planned v0.6.0 SERVICE requirements (2026-11-28 architecture retained with
+2026-11-30 scheduling and REQ-029 permission-policy amendment; NOT IMPLEMENTED):
 REQ-027 Register a third, strictly versioned SERVICE plugin kind without
         weakening COMMAND/AGENT executable manifests or existing records.
 REQ-028 Qualify a reusable finite HTTPS driver using two different reviewed
         service fixtures and no application-specific core execution code.
-REQ-029 Require exact principal/epoch/project/service/operation grants,
-        separately approved local network ACTION consent, expiry and revocation.
+REQ-029 Require exact principal/epoch/project/service/operation and endpoint/
+        credential scope for network ACTION authority. Apply shared profile,
+        approval and 12-hour-default/optional Never duration policy; persist
+        valid grants, recheck each invocation/disclosure, and revoke or invalidate
+        stale authority. No universal per-call confirmation or 600-second ceiling.
 REQ-030 Enforce pinned HTTPS egress, TLS/DNS/redirect/proxy defenses, finite
         request/response bounds and strict response admission.
 REQ-031 Protect dedicated service credentials with CurrentUser DPAPI and
@@ -240,18 +382,20 @@ REQ-033 Preserve iworkhere's authoritative aggregate reporting contract,
 REQ-034 Prove real existing-ChatGPT-conversation service reporting through the
         existing eight-tool MCP gateway and full result pagination.
 REQ-035 Preserve my-dev-kit READ/ACTION, Git READ, Codex/Chrome, UI, consent,
-        production TEST refusal and all previously qualified plugin behavior.
+        legacy production TEST refusal and all qualified nonretired plugin behavior;
+        AG-109-C supersedes only explicitly retired workflows, not shared safety;
+        new development execution requires its own qualified AG-102 authority.
 REQ-036 Keep website telemetry/hosted reporting independent of the local PC;
         retain legacy iworkhere MCP rollback until separately authorized retirement.
 
-Planned v0.4.1 cross-browser requirements (2026-11-29; NOT IMPLEMENTED;
-before v0.5.0 SERVICE; IDs additive, no renumbering):
+v0.4.1 cross-browser requirements (2026-11-29; local progress reported,
+not source-verified here; Firefox composer deferred; IDs preserved):
 REQ-037 Windows Chrome and Firefox desktop through one shared extension
         core and thin browser-specific adapters/builds.
-REQ-038 Consistent sidebar task UX, explicit capture/paste, preview,
-        activity, permissions, diagnostics and unsent result return.
-REQ-039 Exact origin/sender/tab/window/document/nonce/digest and gesture
-        authorization; refuse stale/unsupported insertion.
+REQ-038 Consistent shared admin sidebar, activity, tools, access and results;
+        capture/paste/preview/unsent return historical until qualified retirement.
+REQ-039 Exact origin/sender/principal/gesture authorization for retained
+        browser actions; historical tab/document insertion safety until retirement.
 REQ-040 Separate browser native manifest/launcher/registry and enrolled
         exact-origin principals, protected secrets and no grant reuse.
 REQ-041 One daemon/ledger, silent startup, verified Firefox host-exit
@@ -263,8 +407,113 @@ REQ-043 Physical Windows Chrome/Firefox qualification and preservation of
 REQ-044 Qualified Chrome package and Mozilla-signed persistent Firefox
         XPI under existing authorized release procedure.
 
+Added 2026-11-30 full-development and shared-surface requirements (PLANNED):
+REQ-045 Expose COMMAND, AGENT and SERVICE through one common typed registration,
+        authority, lifecycle and evidence framework, with kind-specific contracts.
+REQ-046 Qualify the full version-pinned native functionality of my-dev-kit,
+        my-dev-kit-orchestrator, my-dev-kit-lab and my-frontend-observer; maintain
+        a command/flag/interface coverage inventory and explicit upstream limits.
+REQ-047 Support validated argv, stdin, structured configuration and supported
+        native API/HTTP inputs with project/output boundaries, without arbitrary
+        shell-string passthrough or invented upstream interfaces.
+REQ-048 Provide usable native MCP Codex development execution, including edits,
+        tests, authorized dependencies, local commits, results and evidence.
+REQ-049 Keep access profile/scope and approval policy independent; implement
+        Inspect, Development and explicit Full access / YOLO with truthful
+        host-access limits and approval only when the selected policy requires it.
+REQ-050 Default grant duration to 12 hours across COMMAND/AGENT/SERVICE; offer
+        1h, 4h, 12h, 24h, 7d and Never independently of tokens and job deadlines.
+REQ-051 Persist valid scoped grants across restarts and later conversations;
+        enforce revocation, principal/epoch checks and executable, registration,
+        capability, endpoint, contract and credential identity invalidation.
+REQ-052 Independently qualify Codex and Claude session start, event collection,
+        continuation, resume, cancellation and capability/version limits. Distinct
+        logical instances retain independent native session identities. Expose complete
+        qualified native picker models and model-specific supported efforts to
+        MCP and UI; catalog observation is not entitlement/fresh remote proof.
+        Per-task/instance overrides are optional. Default means native provider resolution without override,
+        never a hardcoded model or effort. Revalidate explicit choices, refuse
+        unsupported combinations without silent substitution, and retain
+        requested, provider-resolved and actual confirmed settings or explicit unknown.
+        Separately qualify discovery/exec; actual provider refusal retained;
+        unavailable effective metadata is not a functional selection failure.
+REQ-053 Provide durable jobs/sessions, bounded events, complete paginated results
+        and retrievable artifacts with identity, retention and disclosure policy,
+        including immutable collaboration messages/evaluations, ordered cursors
+        and explicit incomplete evidence.
+REQ-054 Preserve ecosystem ownership: ChatGPT plans, agents implement, Kit
+        retrieves static evidence, Orchestrator governs software stages, Lab owns
+        native experiments/audits/assurance, Observer owns browser evidence.
+        Project tests/CI own application verification; my-centcom coordinates
+        general execution/collaboration without duplicating domain runtimes.
+REQ-055 Preserve native verdicts, completeness, provenance and uncertainty;
+        transport success, exit 0 and a screenshot do not establish task correctness.
+REQ-056 Shared Chrome/Firefox admin sidebar: Activity (initial), Tools (three
+        kinds), Access, Settings; live console, history, roots/grants, lifecycle,
+        interventions and diagnostics. No routine IDs or prompt/result relay.
+        AG-109-C removes exclusive obsolete UI/backend after replacement,
+        consumer, historical access, security and rollback acceptance.
+REQ-057 Operate silently at Windows sign-in, reconnect and recover after runtime
+        or tunnel failure; qualify actual startup and record zero unwanted windows.
+REQ-058 Coordinate mutating worktrees, declared resource effects, cancellation
+        and exact candidate-bound recovery; preserve unknown outcomes and never
+        automatically replay an uncertain local or remote effect.
+REQ-059 Preserve supported MCP V1 via compatible additions/negotiation;
+        reuse installed interfaces, no upstream manifests. Retire superseded
+        browser-local contracts only after replacement/consumer/migration and
+        rollback checks; preserve historical receipts.
+REQ-060 Prove full development in the existing ChatGPT chat for v0.5.0, then a
+        combined COMMAND/AGENT/SERVICE journey for v0.6.0, with no manual relay
+        and without promoting version-scoped acceptance to global gate completion.
+
+REQ-061 Coordinate bounded, domain-independent agent teams using distinct
+        instances, scoped communication/artifacts, task dependencies, finite
+        protocols and aggregate resource limits through existing C05.
+REQ-062 Durably request review on completion, failure or intervention (including
+        incomplete evidence); qualify planner evaluation and user notification,
+        distinguish delivery/evaluation/notification and await the user's
+        decision before a new objective.
+
+Added 2026-12-03 consolidated architecture requirements (target contracts):
+REQ-063 Provide one typed operational configuration schema and effective-value
+        resolver with field ownership, validated/qualified bounds, supported
+        scopes, source of value, reset and application timing. Preserve defaults
+        and existing choices; snapshot effective settings per run. Preferences
+        cannot grant authority, override hard policy or alter another principal.
+REQ-064 Provide assisted project registration, separately authorized discovery
+        and behavioral qualification, partial readiness, generic named
+        verification commands, and disable/archive/remove lifecycle. Preserve
+        dirty work and historical root identity; no implicit permission or
+        mandatory linked worktree, account or framework-specific build ID.
+REQ-065 Capture qualified native output incrementally through existing process
+        observers and expose authorized durable replay in Activity/MCP. Keep
+        private run output separate from redacted diagnostics; enforce per-page
+        authority, bounded queues/quotas and explicit gaps. Required verification
+        and commit evidence have independent completeness gates.
+REQ-066 Define data-class retention, capacity and safe cleanup in existing
+        artifact/ledger owners. Protect active/unknown/recovery-held candidates,
+        mandatory evidence and compatible rollback. Show usage, reclaimable
+        bytes, preview and deletion receipts; never erase protected evidence
+        through a console/cache policy or imply secure erasure.
+REQ-067 Distinguish source, built, installed, loaded and connector identities.
+        Batch runtime updates using existing bootstrap/supervisor owners,
+        maintenance exclusion, preserved authority/history, compatible state
+        backup/rollback and verified post-update health. Source commit alone
+        does not activate capability, prove loaded browser code or release it.
+
+REQ-068 Provide extensible bundled theme families in the shared extension,
+        each with Light, Dark and System modes. Default One / System, with
+        Atom One Dark-inspired colors and a coordinated accessible light variant.
+        Use one typed theme resolver and semantic UI/console color tokens;
+        persist local appearance, apply immediately and preserve run state,
+        authority, retained content and Copy. Cover accessibility, live system
+        changes and Chrome/Firefox. ADR-028/AG-109-B-THEME own the gate.
+
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
+REQ-024's original eight-tool contract remains the V1 compatibility baseline;
+deliberate additive or negotiated evolution follows REQ-059 when complete native
+functionality needs it. Registration itself never creates an unrestricted tool.
 
 6. SYSTEM BOUNDARY AND COMPONENTS
 
@@ -282,7 +531,8 @@ Local my-centcom Service
 - Authorization Policy: grants, effect classification and dispatch approval.
 - Plugin Registry: manifests, capabilities, lifecycle and tool exposure review.
 - Execution Coordinator: run state, writer locks, idempotency and cancellation.
-- Plugin Drivers: command drivers and stateful agent drivers.
+- Plugin Drivers: command drivers, stateful agent drivers and the planned finite
+  HTTPS service driver; each preserves native lifecycle and outcome semantics.
 - Project Context Service: bounded search/read, file metadata and Git observations.
 - Artifact Registry: report discovery, immutable snapshots and selected shipments.
 - Durable Store: SQLite metadata, events and content-addressed artifact copies.
@@ -291,6 +541,8 @@ External Systems
 - Existing ChatGPT Web account and conversation.
 - Installed Claude Code CLI and Codex CLI processes.
 - Other approved CLI binaries and associated project repositories.
+- Reviewed hosted services, their protected credential bindings and authoritative
+  response contracts; business logic stays with the service owner.
 - Optional supported remote MCP transport; no presumed direct localhost access
   from the cloud-hosted ChatGPT model.
 
@@ -302,15 +554,15 @@ fixed argument construction, effect class, output type and limits.
 AGENT plugin: long-running or session-capable CLI with prompt submission,
 structured events, approval handling, completion and cancellation when supported.
 
-Planned v0.5.0 third kind (not implemented):
+Planned v0.6.0 third kind (shared contract designed early; not implemented):
 SERVICE plugin: finite, reviewed, authenticated HTTPS operations against fixed
 approved public service endpoints. It is not a CLI wrapper, agent, arbitrary
 fetch/SQL tool or second MCP gateway. A separate strict ServicePluginRegistrationV1
 contract and discriminated internal projection retain the old executable-bound
 PluginManifestV1 and InstalledCliRegistration schemas unchanged. SERVICE uses
 the existing run_action gateway operation for external_network effects, requiring
-a service-specific grant and a local ACTION confirmation. The service's hosted
-read-only query does not remove the network effect or confer automatic consent.
+a current service-specific grant under the selected approval policy. The service's
+hosted read-only query does not remove the network effect or confer consent.
 
 Each registered plugin advertises its actual capabilities. Unsupported operations
 must return CAPABILITY_UNSUPPORTED; they must not be simulated silently.
@@ -335,8 +587,11 @@ restricted Neon reader -> durable validated result in the SAME conversation.
 The site, telemetry collection, dashboard and database remain hosted and work
 without this local machine. The new endpoint POST /api/centcom/report and the
 dedicated machine credential are future implementation; the published
-iworkhere /mcp and Stytch remain intact as rollback. No direct DB access, remote
-write operations, standing network grants or second dashboard is in scope.
+iworkhere /mcp and Stytch remain intact as rollback. Direct DB access and remote
+write operations are outside the first SERVICE scope. Persisted network grants
+use the shared duration policy while retaining exact reviewed endpoint/operation,
+credential identity and per-invocation/disclosure checks. The existing local UI
+hosts the SERVICE surface; no second dashboard is required.
 
 8. DETERMINISM AND CONTEXT ECONOMY
 
@@ -367,7 +622,8 @@ durable run/event records.
 Validation: Zod for runtime inputs and versioned JSON Schema for public contracts.
 CLI processes: Node.js child_process; Windows ConPTY only where native structured
 interfaces are insufficient for a supported interactive operation.
-Initial interface: Chrome extension side panel; optional React/Vite dashboard later.
+Interface: the existing local controls UI and browser side panel, with COMMAND,
+AGENT and SERVICE views; no separate dashboard for each integration.
 Optional ChatGPT-native integration: official MCP SDK through an approved, secure
 connection path, with no assumed action permissions.
 Tests: contract/component tests, real Windows CLI probes, and real Chrome journeys.
@@ -393,7 +649,8 @@ through an explicit evidence-backed architecture correction.
 - Context snapshots and artifacts are project-scoped and source-attributed.
 - Runtime confinement of subprocess file writes is NOT guaranteed by cwd or
   validation alone. Any strict OS enforcement requires a separate tested design.
-- Exact current-account MCP permissions are NOT_VERIFIED.
+- Published MCP acceptance applies only to its recorded account/operations;
+  expanded development and SERVICE authority need their own real qualification.
 
 11. NON-GOALS
 
@@ -401,7 +658,7 @@ through an explicit evidence-backed architecture correction.
 - Building a new model-facing chat UI or using direct model APIs for ordinary
   coding-agent work.
 - Reading ChatGPT hidden reasoning or silently synchronizing all conversation state.
-- Unsupervised multi-agent orchestration or automatic forwarding without consent.
+- Automatic forwarding or autonomous work beyond previously granted authority.
 - Arbitrary shell execution exposed to a web page or an LLM.
 - Guaranteeing byte-identical code from multiple models.
 - Automatically downloading/installing untrusted executable binaries in V1.
@@ -432,8 +689,36 @@ v0.3.0 accepted one real Codex adapter and selected text return, not both
 agents, general plugin onboarding or automatic report discovery. The implemented,
 v0.4.0 release adds bounded existing-CLI discovery, a real ChatGPT-facing
 gateway, bounded my-dev-kit retrieval and simplified command-center UI. Claude
-Code integration remains a separate later increment. This amendment does not
+Code integration is scheduled under AG-108 for v0.5.0. This amendment does not
 waive the full-product requirements above.
+
+Version-scoped acceptance for the active roadmap:
+- v0.5.0 / AG-110: one existing-chat instruction completes a real development
+  task through the four qualified COMMAND packages and managed AGENT execution,
+  with actual tests/evidence, immutable results and supported artifact retrieval.
+  Codex and Claude are qualified independently; package parity is version-pinned.
+- v0.6.0 / SP-105: the same control plane completes a combined three-surface
+  journey and the seven-range iworkhere reporting contract, with full result
+  pagination, authority reuse/revocation, outage/cancellation and old-tool regression.
+- REQ-061/062 require independent teams and evaluated notification after the
+  initiating interaction ends, failure/incomplete evidence included, then user
+  decision. Ordinary-chat return is independently NOT_VERIFIED; process
+  completion cannot pass it.
+- REQ-068 adds both-mode appearance, semantic console colors and actual loaded
+  browser persistence/accessibility acceptance.
+- REQ-063–068 add configuration/default persistence, authorized onboarding, live
+  output before exit/replay, protected cleanup and interrupted-update acceptance.
+  Preserve the existing MON-05 scoped acceptance; only changed guarantees need
+  targeted regression. Full UI retirement still requires loaded browser evidence.
+- Shared checks cover the 12-hour/Never policy, restart/reconnect, worktree
+  contention, native failures, invalidated identities, bounded output and truthful
+  unknown outcomes. Real Windows tests record VISIBLE_WINDOW_OR_GUI_POPUP_COUNT=0.
+- FX-specific physical acceptance remains separate. No deferred Firefox composer
+  result, fixture-only service result or local report becomes an unsupported claim.
+
+AG-110 and SP-106 retain separate documentation, readiness, packaging and release
+steps. Full M00-M16/G6-G8 gates require their own complete evidence; these planned
+version outcomes do not mark them complete.
 
 13. CURRENT STATE AND OPEN DECISIONS
 
@@ -473,6 +758,10 @@ included in this repository, not implementation evidence; see START_HERE.md)
 
 Source: approved project addendum at 4617e115, retrieved from
 docs/sw097-ux-observability; reconciled with the local v0.3.0 baseline.
+
+Current-target relationship: ADR-025/REQ-056 replace the old capture/Run/Insert
+layout only after qualified retirement. Preserve the diagnostic interaction
+and historical evidence below; do not restore obsolete Settings forms.
 
 Status: APPROVED BINDING PRODUCT REQUIREMENT for SW-097; implementation is
 present in SW-097/R1. Automated correction PASS (retained SW-098); physical
