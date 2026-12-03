@@ -41,8 +41,8 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-067; new surface/policy/coverage requirements planned, source and local receipts distinguished
-ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–027 consolidated contracts
+project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-068; new surface/policy/coverage requirements planned, source and local receipts distinguished
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–028 consolidated contracts
 ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
@@ -244,9 +244,9 @@ versioned payload types, event models, and plugin manifest interfaces.
     edit arbitrary files, create new top-level owners or change release state.
 
 
-[TARGET v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–067]
+[TARGET v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–068]
 COMMAND, AGENT and SERVICE are views and typed capability branches in existing
-C01–C11 owners. ADR-019–027 defines the consolidated contracts. Preserve
+C01–C11 owners. ADR-019–028 defines the consolidated contracts. Preserve
 accepted MON-04/MON-05 and implemented filesystem/model-selection work;
 ROADMAP.md owns the remaining order. AG-103 extends inputs/jobs/configuration/
 artifacts and project lifecycle; AG-104–107 covers the native ecosystem;
@@ -338,7 +338,7 @@ TESTS   packages/contracts/tests/, tests/contracts/, tests/vertical/ and
 PRIVATE .switchyard-dev/reports/, tools/, cache/, qualification/ and existing
         .switchyard-data/ owners retain generated state. No new root directories.
 
-CONSOLIDATED CONFIGURATION/LIFECYCLE OWNERSHIP (REQ-063–067):
+CONSOLIDATED CONFIGURATION/LIFECYCLE OWNERSHIP (REQ-063–068):
 SHARED  packages/contracts/src/ owns typed preferences, allowed scopes/defaults,
         application timing and qualified bounds. Extend actual existing schemas;
         no second config registry or speculative generic framework.
@@ -361,6 +361,12 @@ BOOT    existing setup/bootstrap, Windows scheduled task, native host and C06
         C09 state/receipts, C11 truthful source/installed/loaded identity. No
         second updater service, runtime replacement during active writing or
         automatic grant renewal. Report/source commit is not installation.
+C01/C11 Appearance: ADR-028/REQ-068 in existing apps/extension/src/sidepanel/
+        and browser adapter owner; one typed theme registry/resolver/application,
+        local profile preference, shared semantic CSS tokens including console.
+        No per-family UI forks, backend settings owner or arbitrary CSS.
+        Existing extension builds and contract/vertical tests own mode/system,
+        contrast, persistence, Copy/state preservation and synthetic second family.
 TESTS   existing contract/vertical/real-cli owners cover precedence, authorized
         onboarding, partial output/replay, protected cleanup, update interruption
         and loaded-browser controls. No implementation-mirroring test framework.

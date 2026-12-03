@@ -136,7 +136,7 @@ paths may progress independently. No full-product gate advanced.
 
 v0.5.0 FUNCTIONAL INCREMENT — COMPLETE COMMAND AND AGENT DEVELOPMENT
 
-Requirements: REQ-045-067, existing REQ-001-026 and compatible browser
+Requirements: REQ-045-068, existing REQ-001-026 and compatible browser
 preservation obligations. Shared design includes SERVICE from the start;
 real hosted SERVICE qualification belongs to v0.6.0. No upstream package
 must add a my-centcom manifest, duplicate its implementation or accept a
@@ -258,8 +258,11 @@ Observing an interactive session does not imply it can be controlled/resumed.
 AG-109 — Shared admin UI and controlled retirement.
 A: screen/state contract finalized by ADR-025; complete exact legacy consumer
 tracing before removal. Configuration/project/storage/update contracts are
-ADR-023/024/026/027 and REQ-063–067, delivered progressively under AG-102/103/109.
-B: consolidate existing sidebar with authorized live output, diagnostics, history, tools,
+ADR-023/024/026/027/028 and REQ-063–068, delivered progressively under AG-102/103/109.
+B: AG-109-B-THEME delivers the shared theme registry/resolver, One family,
+Light/Dark/System, Settings Appearance and semantic UI/console tokens before
+MON-07-CONSOLE renders new native output. Then consolidate existing sidebar
+with authorized live output, diagnostics, history, tools,
 roots/grants, connection/lifecycle and intervention; ship incremental controls.
 C: after actual replacement MCP/loaded Chrome and Firefox admin acceptance,
 retire exclusive capture/paste/ID-dispatch/proposal/apply/commit/insert relay
@@ -335,7 +338,7 @@ ROADMAP.md defines the individual SERVICE acceptance gates A01-A10 and their
 required evidence. SERVICE status remains PLANNED, NOT_IMPLEMENTED. Shared fixtures do not prove
 hosted or existing-chat acceptance. No historical release scope is rewritten.
 
-REQUIREMENT-TO-DELIVERY MAP — REQ-045-067
+REQUIREMENT-TO-DELIVERY MAP — REQ-045-068
 
 REQ-045 -> M02/M06; shared contracts, C03-C06/C09/C10; AG-103, SP-101/A01.
 REQ-046 -> M06/M07; C04/C06/C07/C08/C10; AG-104-107, AG-110 parity gate.
@@ -371,6 +374,8 @@ REQ-066 -> M05/M07/M11/M14; C05/C07/C08/C09/C11;
            MON-06 holds, MON-07/08 and AG-103/109 retention/cleanup/race gates.
 REQ-067 -> M05/M13/M14; existing bootstrap, C02/C05/C06/C09/C11;
            MON-08, AG-109/110 installed/loaded identity and update/rollback gates.
+REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
+           family/mode resolution, persistence, contrast and loaded-browser gates.
 
 Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
 the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
@@ -389,7 +394,7 @@ decision; source commits, runtime updates and release are separate outcomes.
 REQ-061/062 team/review gates remain. ROADMAP.md owns dependencies.
 
 Document: milestones.txt
-Revision: 2026-12-03 (consolidated contracts, REQ-063–067 and remaining delivery; prior evidence retained)
+Revision: 2026-12-03 (consolidated contracts, REQ-063–068 and remaining delivery; prior evidence retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->

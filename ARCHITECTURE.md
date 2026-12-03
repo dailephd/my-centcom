@@ -428,6 +428,7 @@ when a restart/reload is required; they do not silently interrupt active work.
 | Authorized console retention and quota | Settings → Storage and diagnostics; installation and approved project retention | New defaults: runs with applicable native/verification success 7 days, other terminal runs 30 days, 10 MiB/run and 500 MiB aggregate console storage. These are design defaults to qualify, not current capture behavior. |
 | Automatic correction and team limits | Tools/preset and reviewed objective | Plain run has no implicit agent retry; first team uses the bounded ADR-022 preset. Never expose unsupported concurrency. |
 | Startup/update/connection and notification channel | Settings; installation | Preserve current configuration. Updates are staged/manual by default; ordinary-chat notification remains unavailable until qualified. |
+| Theme family and Light/Dark/System mode | Settings → Appearance; presentation-only browser profile | One / System; ADR-028; immediate UI application, independent of run snapshots and grants. |
 
 Migrate existing values without silent behavior changes. Materialize the
 current constants as defaults, preserve saved choices, version the schema and
@@ -514,14 +515,14 @@ same typed contracts as MCP, without duplicate approval/dispatch backends.
 | Activity | Current task/team, actionable decision, live output, final result, checks/changes/artifacts, cancel and searchable history. Show/Hide diagnostics and Copy remain. |
 | Tools | COMMAND/AGENT/SERVICE catalog; installed/qualified status, native operation coverage, provider/model/effort preferences, managed hosts and supported sessions/teams. Advanced typed operation inputs appear only for qualified capabilities. |
 | Access | Add/manage projects and roots; effective scope, profile, approval, duration, isolation disclosure and trusted grant/revocation controls. Explain why an operation is unavailable. |
-| Settings | Runtime/connection health, source/installed/loaded/connector identities, startup, supported update/repair/rollback/stop, storage/retention/cleanup, notifications and diagnostic export. |
+| Settings | Appearance (theme family and mode), runtime/connection health, source/installed/loaded/connector identities, startup, supported update/repair/rollback/stop, storage/retention/cleanup, notifications and diagnostic export. |
 
 **Activity layout.** The header identifies task, project and state in plain
 language. A decision banner appears only for actionable approval/intervention
 and explains effect/scope/expiry. The main pane has Output, Results and Changes
 views, with verification/native verdicts beside the final report. History is a
 separate list; on a narrow sidebar it opens as a drawer, not another dashboard.
-The Output view has follow/pause, source/agent filter, search and Copy/export;
+The Output view uses shared semantic theme tokens (ADR-028) and has follow/pause, source/agent filter, search and Copy/export;
 it renders stored output and visible gaps. Console Copy/export is labeled
 private run output and requires its own qualified disclosure; diagnostics export
 contains redacted summaries only. Reopen/reconnect resumes the same
@@ -554,7 +555,7 @@ authority; a settings change is not grant renewal. Show affected projects/jobs
 before a real revocation. Local approval uses the current fingerprint and
 admission; the UI does not mint an approval code or fabricate a remote approval.
 
-**Settings detail.** Organize Runtime and connection, Startup and updates,
+**Settings detail.** Organize Appearance, Runtime and connection, Startup and updates,
 Storage and diagnostics, Notifications, and Advanced recovery. Show installed
 and loaded build separately, what needs restart/reload, local daemon/tunnel
 health and actual authenticated remote connectivity. Available actions are
@@ -684,6 +685,105 @@ scheduled task or headless fixture alone does not prove it. Record actual
 `VISIBLE_WINDOW_OR_GUI_POPUP_COUNT`, preserve qualified supervisor identity and
 show unknown health instead of triggering speculative repairs or task replay.
 
+### ADR-028 — extensible appearance themes and semantic console colors (REQ-068)
+
+C01/C11 own appearance within the existing shared extension sidebar. A theme
+family is distinct from its color mode. The first bundled family is **One**
+(stable ID `one`), with One Dark and coordinated One Light-inspired palettes.
+Every future family supplies both light and dark variants. Settings → Appearance
+provides Theme and Mode (Light / Dark / System), live UI/console preview, and
+Reset appearance. Default: One / System. System resolves the browser's
+`prefers-color-scheme` and responds to changes while open without overwriting
+the saved mode. Explicit Light or Dark ignores system changes. Apply immediately
+without runtime restart, reload, reauthentication or another run.
+
+**Contract and ownership.** One typed registry, one pure resolver, one application
+function in existing C11 ownership. Conceptual contract:
+`ThemeFamily { id, label, light: ThemeTokens, dark: ThemeTokens }`;
+`AppearancePreference { schemaVersion, themeId, mode }`;
+`resolveTheme(preference, systemDark) -> { familyId, resolvedMode, tokens }`;
+`applyTheme(root, resolvedTheme)` sets allowlisted CSS custom properties and
+color-scheme on the extension-owned root. A single controller initializes
+before visible render, subscribes/unsubscribes to system and preference changes,
+and calls this path. No per-component family branches or duplicate Chrome/Firefox
+styles. Validate complete token sets at registration/build. Unsupported stored
+family/mode falls back to One/System with visible recovery/reset. No remote CSS,
+arbitrary CSS, scripts, or external theme packages.
+
+Appearance is an explicitly presentation-only preference under ADR-023.
+Persist per extension installation/browser profile using existing browser
+adapter and extension-local preference storage; inspect actual support and use
+only necessary reviewed permissions. No duplicate daemon preference, ledger
+migration, new service, account synchronization or remote MCP action. Persist
+across sidebar close, browser restart and compatible extension update; profiles
+may differ. On storage failure disclose temporary choice. Reset only appearance.
+Theme changes affect current and historical views without changing run selection,
+output cursor, scroll/pause, filters, report bytes, effective execution settings,
+grants or provider settings.
+
+**Semantic tokens.** Components consume roles, not family-specific color literals:
+canvas, surface, raised/input, foreground, muted, border, accent/link, on-accent,
+focus, hover, selected, disabled, success, warning, error, info, approval,
+and console background/text/timestamp/agent/command/stdout/stderr/verification/
+system/diff-add/diff-remove/search-match/selection. Cover all four tabs, dialogs,
+forms, menus, diagnostics, reports, code/preformatted text, scrollbars and native
+controls where supported. Map typed events to semantic roles: agent messages to
+agent; command to command; stdout to normal; stderr to stderr (not necessarily
+failure); verified success to success; warning/error/approval to their roles;
+lifecycle to system. Preserve explicit source and severity text. Render untrusted
+output as text, not HTML or executable escape sequences; strip or safely normalize
+terminal control sequences and do not let raw ANSI colors override semantic
+colors. Unknown kinds use normal text and explicit labels. Copy/export preserves
+authorized text, not CSS/ANSI; appearance cannot change data, redaction,
+disclosure or outcome.
+
+**First palette.** Reference Atom [One Dark syntax](https://github.com/atom/one-dark-syntax/blob/master/styles/colors.less)
+and [One Dark UI](https://github.com/atom/one-dark-ui); coordinated light variant
+inspired by [One Light](https://github.com/atom/one-light-syntax).
+This is a my-centcom adaptation, not an exact editor port or dependency.
+Initial hex defaults are below; contrast-driven corrections must use the same
+semantic roles and be documented. Retain applicable attribution/license notices
+if copying licensed source; do not import upstream styles wholesale.
+
+| Semantic role | One Dark | One Light-inspired |
+| --- | --- | --- |
+| Canvas / console | #282C34 | #FAFAFA |
+| Surface | #21252B | #FFFFFF |
+| Raised/input/hover/selected | #2C323C | #F0F1F3 |
+| Text / agent / stdout | #ABB2BF | #383A42 |
+| Muted / timestamp / system | #B2BAC7 | #5B606B |
+| Border | #778496 | #737B86 |
+| Accent / link / command / info / focus | #61AFEF | #245FA5 |
+| On-accent text | #21252B | #FFFFFF |
+| Tool / stderr (neutral source distinction) | #56B6C2 | #08717A |
+| Success / verification PASS / diff-add | #98C379 | #397229 |
+| Warning / attention | #E5C07B | #8A5A00 |
+| Error / failure / diff-remove | #F08089 | #B32635 |
+| Approval / special event | #D38BEA | #8537A1 |
+
+Disabled, search-match, selection and other states derive from declared tokens
+with tested pairings, not arbitrary opacity on readable text. Target WCAG 2.2 AA
+(https://www.w3.org/TR/WCAG22/): normal text 4.5:1, large text 3:1, required
+non-text controls and focus indicators 3:1 against adjacent colors. State uses
+labels/icons as well as color. Respect forced-colors/high-contrast preferences
+and native controls. Test actual hover, selection, search, disabled explanations,
+code/report and console foreground/background combinations; seed palette alone
+does not establish compliance.
+
+**Delivery.** AG-109-B-THEME is a bounded presentation slice at the start of
+roadmap order 1, before MON-07-CONSOLE consumes the same tokens. Theme existing
+lifecycle console now; no new native live-output claim. All subsequent views
+reuse semantic tokens. Existing apps/extension/src/sidepanel/ and browser adapter
+owners, shared build and tests; no new top-level owner, daemon, gateway, ledger,
+dependency or framework. Reconcile exact existing files before authorizing paths.
+Test a second synthetic family (test-only) without editing component styles.
+Test all modes, live system changes, schema/fallback/reset, persistence/reload,
+no flash of wrong theme, keyboard/focus, forced colors, contrast, narrow/wide
+panels, unchanged active/history selection, output/report/Copy and authority.
+Build Chrome/Firefox; headless and actually loaded browser acceptance distinct.
+Batch runtime/bundle installation with the next qualified integration milestone,
+not a standalone activation for every source commit.
+
 ### Ownership and delivery trace
 
 | Contract | Existing primary owners | Delivery / requirements |
@@ -693,6 +793,7 @@ show unknown health instead of triggering speculative repairs or task replay.
 | Execution, live events, candidate recovery | C05/C06/C07/C08/C09; C10 disclosure | MON-06/07/08; AG-102/103; REQ-048/053/058/065 |
 | Teams and evaluated completion | C05/C09, C03/C04/C06–C11 | AG-108/109/110; REQ-061/062 |
 | Configuration and project lifecycle | Shared schemas, existing bootstrap/C03/C04/C07/C09, C11 | AG-102/103/109; REQ-063/064 |
+| Appearance and semantic console colors | C01/C11 existing shared sidebar/browser adapter | AG-109-B-THEME/AG-110; REQ-068 |
 | Four-section UI and retirement | C01/C11 with existing worker/transport consumers | AG-109-A/B/C; REQ-002/014/015/026/037–044/056 |
 | Storage and cleanup | C08/C09 eligibility; C05 leases/holds; existing bootstrap, C11 | MON-07/08; AG-103/109; REQ-066 |
 | Runtime identity/update/startup | Existing bootstrap/C02/C06, C05/C09, C11 | MON-08; AG-109/110; REQ-057/067 |
@@ -965,6 +1066,7 @@ replace the connection contracts below.
 | ADR-025 | Four-section administrative interface | Activity, Tools, Access and Settings; explicit control disposition and qualified legacy retirement. |
 | ADR-026 | Data-class storage lifecycle | Terminal-age retention, quotas, protected recovery/rollback evidence and visible cleanup. |
 | ADR-027 | Runtime identity and batched updates | Distinct source/build/installed/loaded identities; existing maintenance owners, preserved state and compatible rollback. |
+| ADR-028 | Extensible semantic appearance | One shared family/mode resolver, One light/dark, system following, accessible UI and console tokens. |
 
 Historical initial design note: source layout, Node.js version, Chrome behavior,
 Codex/Claude CLI features and remote MCP path were M00/M01 feasibility questions.

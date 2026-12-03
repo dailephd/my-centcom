@@ -19,6 +19,10 @@ The consolidated revision fixes **Activity, Tools, Access and Settings**, typed
 operational configuration, assisted project lifecycle, authorized live output,
 exact-candidate recovery, protected storage cleanup and batched runtime updates.
 It retains one daemon/coordinator/ledger/gateway and the existing interface.
+Planned Settings → Appearance supports theme families with Light, Dark and
+System modes, beginning with Atom One Dark-inspired One and its light variant.
+Shared palettes style console text and status roles; appearance changes do not
+alter execution or evidence (ADR-028).
 These are target contracts; current runtime support is reported separately.
 
 - **v0.5.0:** complete COMMAND/AGENT, the four native ecosystem inventories,
@@ -29,7 +33,7 @@ These are target contracts; current runtime support is reported separately.
   replacement browser admin paths need their own qualification.
 
 [ROADMAP.md](ROADMAP.md#remaining-execution-order) owns the active queue and
-release acceptance. [ARCHITECTURE.md](ARCHITECTURE.md) owns ADR-019–027.
+release acceptance. [ARCHITECTURE.md](ARCHITECTURE.md) owns ADR-019–028.
 Automatic after-turn evaluation/notification in the originating ordinary chat
 remains independently unqualified; local completion or an open Activity view
 does not prove it. No runtime, grant or application version changes with this
@@ -212,8 +216,8 @@ outside the initial service scope. Site telemetry/reporting remain independent
 of the local daemon; only this ChatGPT integration needs the PC online.
 
 **Authorities:** ARCHITECTURE.md (ADR-013–015, K13/K14, contracts and
-owners, plus shared ADR-019–027), project-description.txt (REQ-027–036 and planned
-REQ-045–067), ROADMAP.md (AG-101–110 and SP-101–106), milestones.txt and manifest.txt.
+owners, plus shared ADR-019–028), project-description.txt (REQ-027–036 and planned
+REQ-045–068), ROADMAP.md (AG-101–110 and SP-101–106), milestones.txt and manifest.txt.
 No implementation, credential provisioning, deployment, push/merge,
 version bump or release is authorized merely by documentation.
 

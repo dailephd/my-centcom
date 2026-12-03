@@ -4,8 +4,12 @@ All notable changes to my-centcom (Switchyard) are recorded here. Release entrie
 
 Planning revision (2026-12-03; **documentation only, not a release**):
 
-- Consolidate ADR-019–027 and add REQ-063–067 for configuration, project
+- Consolidate ADR-019–028 and add REQ-063–068 for configuration, project
   lifecycle, authorized live output, storage lifecycle and runtime updates.
+- Plan extensible appearance themes (ADR-028/REQ-068): One Dark-inspired and
+  coordinated light variants, Light/Dark/System, semantic console colors,
+  local persistence and accessibility. AG-109-B-THEME precedes live output;
+  this does not assert implementation.
 - Finalize Activity/Tools/Access/Settings and the control disposition/retirement
   contract. Keep existing run-follow/report behavior and shared backend owners.
 - Reconcile accepted scoped MON-05 and implemented native filesystem/model

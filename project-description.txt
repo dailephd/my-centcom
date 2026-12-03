@@ -1,7 +1,7 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-03. Section 0A and REQ-045–067 govern the consolidated
+Current revision: 2026-12-03. Section 0A and REQ-045–068 govern the consolidated
 target; historical sections preserve earlier release evidence. ROADMAP.md owns
 current status/order; ARCHITECTURE.md owns detailed contracts.
 
@@ -133,8 +133,8 @@ typed operational preferences and effective-run snapshots. Project registration
 is independent of authority and development readiness. Extend existing pipes
 for authorized live output, preserve exact candidate recovery, and give each
 data class an explicit retention/cleanup policy. Batch verified runtime updates
-at integration milestones. These contracts are ADR-023–027 plus ADR-022; new
-REQ-063–067 below add traceability without creating new component owners.
+at integration milestones. These contracts are ADR-023–028 plus ADR-022; new
+REQ-063–068 below add traceability without creating new component owners.
 
 Current target: primary native MCP and shared Chrome/Firefox admin sidebar.
 C07 native READ over approved roots/reports works without agent/index. Retire
@@ -501,6 +501,14 @@ REQ-067 Distinguish source, built, installed, loaded and connector identities.
         backup/rollback and verified post-update health. Source commit alone
         does not activate capability, prove loaded browser code or release it.
 
+REQ-068 Provide extensible bundled theme families in the shared extension,
+        each with Light, Dark and System modes. Default One / System, with
+        Atom One Dark-inspired colors and a coordinated accessible light variant.
+        Use one typed theme resolver and semantic UI/console color tokens;
+        persist local appearance, apply immediately and preserve run state,
+        authority, retained content and Copy. Cover accessibility, live system
+        changes and Chrome/Firefox. ADR-028/AG-109-B-THEME own the gate.
+
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
 REQ-024's original eight-tool contract remains the V1 compatibility baseline;
@@ -696,7 +704,9 @@ Version-scoped acceptance for the active roadmap:
   initiating interaction ends, failure/incomplete evidence included, then user
   decision. Ordinary-chat return is independently NOT_VERIFIED; process
   completion cannot pass it.
-- REQ-063–067 add configuration/default persistence, authorized onboarding, live
+- REQ-068 adds both-mode appearance, semantic console colors and actual loaded
+  browser persistence/accessibility acceptance.
+- REQ-063–068 add configuration/default persistence, authorized onboarding, live
   output before exit/replay, protected cleanup and interrupted-update acceptance.
   Preserve the existing MON-05 scoped acceptance; only changed guarantees need
   targeted regression. Full UI retirement still requires loaded browser evidence.

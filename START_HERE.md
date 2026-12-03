@@ -19,7 +19,7 @@ source/authority preflight. Detailed local receipts remain private.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) fixes the interface, typed configuration,
 project/execution/storage lifecycle, security and runtime-update contracts.
-REQ-063–067 add traceability to existing owners. Operational preferences show
+REQ-063–068 add traceability to existing owners. Operational preferences show
 their effective values; they do not issue grants. Product model/effort defaults
 are omitted native overrides. Profile, approval and duration remain independent,
 with 12h issuance default and revocable Never; preserve actual existing grants.
@@ -32,6 +32,9 @@ FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove 
 new loaded-browser admin paths. No release, runtime update or grant follows
 from this revision. Batch verified runtime updates at integration milestones.
 
+Next bounded slice AG-109-B-THEME (order 1a) establishes One / System,
+Light/Dark/System per family, semantic UI/console tokens and local appearance
+persistence (ADR-028/REQ-068); order 1b extends live agent output.
 Live provider output, general exact-candidate recovery, complete project/UI
 flows, full native package coverage and teams remain implementation work.
 Ordinary-chat after-turn evaluation/notification needs a qualified return route
@@ -54,7 +57,7 @@ and README.md for the retained SW-115 incident and platform limitations.
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and REQ-001–067; existing requirements remain in force, SERVICE retains REQ-027–036, browser compatibility retains REQ-037–044, and REQ-045–067 define the planned complete surfaces and shared controls.
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and REQ-001–068; existing requirements remain in force, SERVICE retains REQ-027–036, browser compatibility retains REQ-037–044, and REQ-045–068 define the planned complete surfaces and shared controls.
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.
