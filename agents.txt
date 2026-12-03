@@ -8,7 +8,7 @@
 - Execution mode (Mode A greenfield, Mode B feature, Mode C repair, or direct implementation) is selected exclusively by the Global Planner.
 
 2. PROJECT IDENTITY & SCOPE
-- my-centcom is a Windows-first command center for existing ChatGPT Web conversations, installed commands, coding agents and authenticated services. Published v0.4.0 supplies the bounded account-gated OAuth gateway and reviewed finite CLI registry without repackaging. The 2026-11-30 roadmap assigns full COMMAND/AGENT development workflows to v0.5.0 and SERVICE rollout to v0.6.0; Claude Code belongs to AG-108/M09. Planned scope is not enabled runtime behavior.
+- my-centcom is a Windows-first command center for existing ChatGPT Web conversations, installed commands, coding agents and authenticated services. Published v0.4.0 supplies the bounded account-gated OAuth gateway and reviewed finite CLI registry without repackaging. The consolidated roadmap assigns full COMMAND/AGENT development workflows to v0.5.0 and SERVICE rollout to v0.6.0; Claude Code belongs to AG-108/M09. Planned scope is not enabled runtime behavior.
 - Primary components: Fastify background daemon (loopback HTTP on 127.0.0.1), Chrome Manifest V3 extension, SQLite durable metadata, versioned tool plugin drivers, bounded project file retrieval, and durable run evidence.
 - Native ChatGPT MCP tool access (C10/M12) is independently account-gated; a bounded real-account interface is implemented/accepted in v0.4.0, while the full M12 milestone remains a separate capability. Browser-assisted dispatch/return stays the accepted v0.3.0 fallback and is not equivalent to native tool access. Qualify new operations/profiles in the existing ChatGPT Chat.
 - Do not substitute direct vendor model API clients for installed CLI tools.
@@ -50,22 +50,20 @@
 - Never guess or assume tool versions or filesystem states.
 - Once source code exists, use targeted, graph-guided bounded retrieval instead of scanning the entire repository.
 
-Current documentation baseline (2026-11-30): v0.4.0 published on 2026-11-28;
-inspected GitHub main 80262187 has schema 19. Reported local browser/runtime
-work has schema 20; AG-101 at 13f642e is reported accepted only for its
-inspection/per-run-approval/one-hour scope. This roadmap edit did not verify
-those local sources. Reconcile actual Windows HEAD, installed identity and
-schema before dependent work; do not allocate SERVICE migration 20 by assumption.
-The user deferred remaining Firefox composer acceptance; preserve that limit
-without making it a gate for unrelated development. Preserve MON-04, MON-05-R1/R2
-and AG-108-MODEL recovery a386c38. ROADMAP.md owns sequence: R4 review, FS,
-remaining MON evidence/recovery, single-agent, teams, UI/retirement. No duplicate
-dispatch or next objective without user decision. Local commit not activation.
-C07 remote READ uses current root/principal grants, not agent token. Retire
-exclusive old UI/backend only after consumer/replacement/history/rollback gates.
-Use START_HERE/ROADMAP/ARCHITECTURE for current scope and authorization design;
-historical planning is not an instruction to restart accepted probes. Preserve
-Observer/Lab and issuer/graph/reload evidence limits in their recorded scopes.
+Current governing revision (2026-12-03): ARCHITECTURE.md owns ADR-019–027;
+ROADMAP.md owns the changing evidence ledger and remaining sequence. Preserve
+accepted MON-04/MON-05 and implemented filesystem/native-selection slices;
+do not repeat old R4/FS/MON-05 prompts. Published v0.4.0/source schema 19,
+local schema 20, installed runtime, loaded bundle and connector are distinct.
+Verify the actual branch/HEAD and affected authority before implementation.
+v0.5.0 remains COMMAND/AGENT; v0.6.0 remains SERVICE. Keep deferred legacy
+Firefox evidence scoped and qualify replacement admin paths independently.
+Use existing owners for typed configuration, project lifecycle, authorized
+console, exact recovery, retention and batched runtime updates. Preferences
+never grant authority; preserve existing grant choices and private evidence.
+No automatic new objective, unknown mutation replay or after-turn notification
+claim. Trace consumers before retiring exclusive legacy UI/backend/permissions.
+
 Native CONNECT responses contain bearers: log only selected nonsecret fields,
 never the whole response. README.md records SW-115 disclosure/rotation and
 residual sensitive-trace limitations.
@@ -76,7 +74,7 @@ residual sensitive-trace limitations.
 - Any background or child process execution must use appropriate Windows creation flags (e.g. CREATE_NO_WINDOW / detached execution) to ensure VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
 
 7. TEST & VERIFICATION DISCIPLINE
-- Requirements REQ-001–REQ-062 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–062 retain their own evidence. No planning assignment establishes full-product acceptance.
+- Requirements REQ-001–REQ-067 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–067 retain their own evidence. No planning assignment establishes full-product acceptance.
 - Cross-component behavior must be validated through real production composition paths; use controlled test doubles only at declared component boundaries during unit/contract verification.
 - Never report unperformed verification as PASS. Use PASS, BLOCKED, or NOT_VERIFIED strictly based on recorded commands and observed evidence.
 - If a platform capability (e.g. ChatGPT account MCP support or Windows Job Object containment) is unverified, record it truthfully as NOT_VERIFIED.

@@ -97,7 +97,7 @@ The active delivery dependencies below supersede older scheduling; no full
 G6/G7/G8 PASS is assigned.
 
 
-ACTIVE ROADMAP AMENDMENT — 2026-11-30
+ACTIVE CONSOLIDATED ROADMAP — 2026-12-03
 
 COMMAND, AGENT and SERVICE are first-class surfaces in one control plane.
 v0.5.0 delivers full development through COMMAND and AGENT; v0.6.0 delivers
@@ -106,13 +106,13 @@ supersedes the 2026-11-28 v0.5.0 SERVICE allocation and the rule that all work
 waits for v0.4.1 release closure. M00-M16, REQ-027-044, ADR-013-018,
 K13/K14, FX-101-106, SP-101-106 and their evidence identities are preserved.
 
-Reviewed GitHub baseline: 80262187c9aa84c3b3c06d04fe33e8ef6b243c54,
-ledger schema 19. Local reports describe v0.4.1/always-on work, schema 20
-and inspection-only AG-101 at local commit 13f642e. These are reported local
-receipts, not source/installed-runtime verification performed by this roadmap
-update. Reconcile actual checkout, installed executable, database and grants
-before implementation. Allocate the next compatible migration from reality;
-do not reserve schema 20 or silently replace local work from an older baseline.
+Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
+the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
+model selection and filesystem READ are implemented local slices. General
+candidate recovery, live output, the complete admin UI, teams and evaluated
+after-turn notification remain separate work. Detailed runtime receipts stay
+private under manifest.txt section 10. Verify actual source/runtime/loaded
+identities before dependent implementation; do not reopen accepted probes.
 
 The user has deferred the Firefox composer test. That evidence gap remains
 open for its Firefox-specific claim and does not block native MCP development.
@@ -136,7 +136,7 @@ paths may progress independently. No full-product gate advanced.
 
 v0.5.0 FUNCTIONAL INCREMENT — COMPLETE COMMAND AND AGENT DEVELOPMENT
 
-Requirements: REQ-045-062, existing REQ-001-026 and compatible browser
+Requirements: REQ-045-067, existing REQ-001-026 and compatible browser
 preservation obligations. Shared design includes SERVICE from the start;
 real hosted SERVICE qualification belongs to v0.6.0. No upstream package
 must add a my-centcom manifest, duplicate its implementation or accept a
@@ -187,6 +187,9 @@ Preserve the eight-tool gateway where adequate; any additional MCP capability
 requires an explicit additive or negotiated contract and compatibility evidence.
 
 AG-103-FS — Native filesystem READ (REQ-003/008/009/013/024/053/055/059).
+Status: implemented local slice with existing-chat report/source reads and
+retained Windows boundary checks. ROADMAP.md owns exact acceptance limits;
+keep the gate below as its contract, not a new dispatch request.
 Owners: M05/M07/M11/M12; C03/C04/C07–C11. Depends on existing authority/read
 primitives/gateway, not explicit model choice or index. Deliver scoped roots,
 bounded list/find/search/metadata/text pages, stable digests and report subroot.
@@ -235,13 +238,13 @@ Gate: supported real browser state produces native verdicts and artifacts;
 declared state is not presented as applied state, and unsupported extension
 targets stay unsupported. Source implementation remains the agent's job.
 
-AG-108-MODEL — Priority native selection (REQ-052).
-R1/R2 recovered a386c38; R3 baseline passed, discovery blocked; R4 instructed,
-result pending. No duplicate dispatch. Separate discovery/exec, complete native
-picker and effort choices, omission defaults, typed explicit/default real runs,
-MCP/UI and installed activation. Unknown unsupported actual setting evidence
-is separate NOT_VERIFIED; catalog observation is not entitlement or fresh fetch.
-If blocked, independent FS/MON may advance by user decision.
+AG-108-MODEL — Native selection slice (REQ-052).
+Status: implemented locally through R5; complete native picker/effort selection,
+default omission/explicit launch mapping and existing-chat selection receipts
+are retained. R1/R2 recovered candidate a386c38 and R3/R4 blockers remain
+historical; do not restart their tasks. Actual provider-confirmed model/effort
+remain UNKNOWN where the native protocol supplies no proof. Claude, sessions
+and teams retain independent gates. See ROADMAP.md's evidence ledger.
 
 AG-108 — Independently qualified Codex/Claude instances, sessions and teams.
 Depends on: AG-102/103; does not delay AG-102's initial usable Codex path.
@@ -253,8 +256,10 @@ identity and restart/recovery, truthful provider-specific unsupported behavior.
 Observing an interactive session does not imply it can be controlled/resumed.
 
 AG-109 — Shared admin UI and controlled retirement.
-A: design Activity/Tools/Access/Settings and trace actual legacy consumers.
-B: consolidate existing sidebar with live console, diagnostics, history, tools,
+A: screen/state contract finalized by ADR-025; complete exact legacy consumer
+tracing before removal. Configuration/project/storage/update contracts are
+ADR-023/024/026/027 and REQ-063–067, delivered progressively under AG-102/103/109.
+B: consolidate existing sidebar with authorized live output, diagnostics, history, tools,
 roots/grants, connection/lifecycle and intervention; ship incremental controls.
 C: after actual replacement MCP/loaded Chrome and Firefox admin acceptance,
 retire exclusive capture/paste/ID-dispatch/proposal/apply/commit/insert relay
@@ -263,7 +268,7 @@ native enrollment/recovery, Git/verification, history and rollback.
 No new dashboard or hidden legacy Settings dump; historical acceptance remains.
 
 AG-110 — Real full-development acceptance and release readiness.
-Depends on: remaining AG-102/103 FS/evidence/recovery, AG-104–109 and actual
+Depends on: remaining AG-102/103 configuration/onboarding/recovery, AG-104–109 and actual
 runtime qualification. Old Firefox composer deferred; new actual browser admin
 acceptance remains required.
 Owners: M13-M16; all C01-C11 owners retain their specific obligations.
@@ -330,7 +335,7 @@ ROADMAP.md defines the individual SERVICE acceptance gates A01-A10 and their
 required evidence. SERVICE status remains PLANNED, NOT_IMPLEMENTED. Shared fixtures do not prove
 hosted or existing-chat acceptance. No historical release scope is rewritten.
 
-REQUIREMENT-TO-DELIVERY MAP — NEW REQ-045-062
+REQUIREMENT-TO-DELIVERY MAP — REQ-045-067
 
 REQ-045 -> M02/M06; shared contracts, C03-C06/C09/C10; AG-103, SP-101/A01.
 REQ-046 -> M06/M07; C04/C06/C07/C08/C10; AG-104-107, AG-110 parity gate.
@@ -356,40 +361,35 @@ REQ-061 -> M05/M08/M09/M12/M15; C05 primary, C03/C04/C06-C11 support;
 REQ-062 -> M05/M12/M15; C05/C09 review state, C10 delivery, C03 authority,
            C11 presentation; AG-103/109/110 actual planner-return acceptance.
 
-Preserved local checkpoints (retained reports, not a fresh local inspection):
-- MON-04 accepted lifecycle monitoring. MON-05-R1 (8d3d9b7) preserves
-  changed-path inventory and refuses incomplete patch commits. MON-05-R2
-  (538d43c) adds bounded durable storage; its storage fixture passed during
-  AG-108-MODEL-R3. Capture/commit-gate and remote retrieval remain open.
-- AG-108-MODEL-R1/R2 recovered exact eight-file candidate at
-  a386c381efc4729edc80f462b570ae0734d13698 with clean worktree and sealed
-  verification. Legacy installed finalizer reproduced 405,147-byte sterile
-  patch versus 25,848-byte ordinary patch, over its 32,768-byte limit.
-  Historical preflight refusal cause remains unknown. Manual recovery does
-  not establish automated dirty-candidate recovery.
-- AG-108-MODEL-R3 made no source changes; fresh builds, typecheck, both
-  browser builds and 92 completed-rerun tests passed; native discovery
-  blocked. Installed v0.4.0/schema20 reported; older finalizer, stale Chrome
-  bundle, Firefox NOT_ENROLLED at that sample. Local tunnel OFFLINE and
-  successful authenticated remote catalog are separate observations.
-- AG-108-MODEL-R4 instructions issued with corrected native qualification
-  requirements; no R4 result or activation received here.
-Revalidate actual source, installed identity, grants and provider before
-dependent work. Do not repeat accepted work without a changed candidate
-or specific remaining acceptance reason.
+REQ-063 -> M02/M05/M10/M12; shared contracts, C03/C04/C05/C09/C10/C11;
+           AG-102/103/109 effective configuration and migration/default gates.
+REQ-064 -> M05/M07/M10; C03/C07/C09/C11;
+           AG-102/103/109 authorized registration/qualification and dirty-root gates.
+REQ-065 -> M08/M09/M11/M12; C03/C06/C08/C09/C10/C11;
+           MON-07-CONSOLE, AG-103/109 bounded output/replay/disclosure gates.
+REQ-066 -> M05/M07/M11/M14; C05/C07/C08/C09/C11;
+           MON-06 holds, MON-07/08 and AG-103/109 retention/cleanup/race gates.
+REQ-067 -> M05/M13/M14; existing bootstrap, C02/C05/C06/C09/C11;
+           MON-08, AG-109/110 installed/loaded identity and update/rollback gates.
 
-**Current objective:** review/finish the already-issued AG-108-MODEL-R4.
-Do not duplicate dispatch. If materially blocked, record the exact constraint
-and obtain the user's decision before advancing independent work. Next
-prioritize AG-103-FS, MON-05-R3, MON-06 and remaining MON-07/08. AG-109-A
-UI design and retirement inventory may proceed at intake. Complete a robust
-single-agent workflow before expanding team concurrency. ROADMAP.md owns
-dependency order; stop for user decision between objectives.
+Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
+the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
+model selection and filesystem READ are implemented local slices. General
+candidate recovery, live output, the complete admin UI, teams and evaluated
+after-turn notification remain separate work. Detailed runtime receipts stay
+private under manifest.txt section 10. Verify actual source/runtime/loaded
+identities before dependent implementation; do not reopen accepted probes.
+
+The single active implementation queue is ROADMAP.md → Remaining execution
+order. ARCHITECTURE.md defines the consolidated interface, configuration,
+project/execution/storage lifecycle, security and runtime-update contracts.
+Preserve accepted work and actual grants. Each new objective follows the user's
+decision; source commits, runtime updates and release are separate outcomes.
 
 REQ-061/062 team/review gates remain. ROADMAP.md owns dependencies.
 
 Document: milestones.txt
-Revision: 2026-11-30 (three surfaces, AG-101-110, shared grants and v0.6.0 SERVICE; prior evidence retained)
+Revision: 2026-12-03 (consolidated contracts, REQ-063–067 and remaining delivery; prior evidence retained)
 Historical baseline status (2026-11-04): PLANNED; current minimum slices and acceptance limits are recorded above.
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Execution model: architecture -> walking skeleton -> connection tests ->

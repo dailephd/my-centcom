@@ -5,52 +5,35 @@ conversation to installed tools, coding agents and authenticated services. Its
 roadmap provides three coordinated surfaces: **COMMAND**, **AGENT** and **SERVICE**,
 through one MCP gateway, one local daemon and the existing control interface.
 
-## Current status and roadmap — 2026-12-02
+## Current status and roadmap — 2026-12-03
 
-The inspected GitHub source baseline is main `80262187`; the latest recorded
-application release is **v0.4.0**, published on 2026-11-28. That source uses SQLite
-schema 19. Local browser/schema-20, always-on and AG-101 work remain distinct from
-published and installed identities.
+The published application remains **v0.4.0** (main `80262187`, source schema
+19). The local development/runtime track uses later evidence and schema 20;
+source, installed runtime, loaded browser and published release are distinct.
+The scoped MON-05 large-evidence/verified-commit/result-retrieval acceptance is
+complete. Native filesystem READ and model selection are implemented local
+slices. Their exact boundaries and remaining work are in
+[ROADMAP.md](ROADMAP.md#current-evidence-ledger); no accepted run is repeated.
 
-Preserved local checkpoints (retained reports, not a fresh local inspection):
-- MON-04 accepted lifecycle monitoring. MON-05-R1 (8d3d9b7) preserves
-  changed-path inventory and refuses incomplete patch commits. MON-05-R2
-  (538d43c) adds bounded durable storage; its storage fixture passed during
-  AG-108-MODEL-R3. Capture/commit-gate and remote retrieval remain open.
-- AG-108-MODEL-R1/R2 recovered exact eight-file candidate at
-  a386c381efc4729edc80f462b570ae0734d13698 with clean worktree and sealed
-  verification. Legacy installed finalizer reproduced 405,147-byte sterile
-  patch versus 25,848-byte ordinary patch, over its 32,768-byte limit.
-  Historical preflight refusal cause remains unknown. Manual recovery does
-  not establish automated dirty-candidate recovery.
-- AG-108-MODEL-R3 made no source changes; fresh builds, typecheck, both
-  browser builds and 92 completed-rerun tests passed; native discovery
-  blocked. Installed v0.4.0/schema20 reported; older finalizer, stale Chrome
-  bundle, Firefox NOT_ENROLLED at that sample. Local tunnel OFFLINE and
-  successful authenticated remote catalog are separate observations.
-- AG-108-MODEL-R4 instructions issued with corrected native qualification
-  requirements; no R4 result or activation received here.
-Revalidate actual source, installed identity, grants and provider before
-dependent work. Do not repeat accepted work without a changed candidate
-or specific remaining acceptance reason.
+The consolidated revision fixes **Activity, Tools, Access and Settings**, typed
+operational configuration, assisted project lifecycle, authorized live output,
+exact-candidate recovery, protected storage cleanup and batched runtime updates.
+It retains one daemon/coordinator/ledger/gateway and the existing interface.
+These are target contracts; current runtime support is reported separately.
 
-The user deferred the remaining Firefox composer acceptance. That limits the
-Firefox claim; it does not block the development roadmap. No v0.4.1 release is
-asserted. Reconcile the actual Windows checkout, installed runtime and local
-changes before implementation or allocating another database migration.
+- **v0.5.0:** complete COMMAND/AGENT, the four native ecosystem inventories,
+  reliable supervision, independent Codex/Claude instances and bounded teams.
+- **v0.6.0:** reusable SERVICE and the first live iworkhere integration.
+- **v0.4.1:** compatibility/local development track, not a compulsory separate
+  publication. Deferred old Firefox composer acceptance remains scoped; the
+  replacement browser admin paths need their own qualification.
 
-The 2026-11-30 plan supersedes the earlier scheduling allocation:
-
-- **v0.5.0 — complete COMMAND and AGENT development workflow:** remaining MON-05 evidence and MON-06 recovery precede team execution; AG-101 through AG-110 retain the direct
-  agent foundation and deliver permissions, complete tool integrations, sessions,
-  the control interface and end-to-end acceptance.
-- **v0.6.0 — reusable SERVICE integration:** retain SP-101 through SP-106,
-  REQ-027–036, ADR-013–015 and K13/K14. Contract and fixture work can begin once
-  the shared foundation is ready; hosted rollout follows development acceptance.
-
-These are planned deliveries. [ROADMAP.md](ROADMAP.md) owns sequencing and
-acceptance; [ARCHITECTURE.md](ARCHITECTURE.md) owns contracts. Documentation changes
-do not implement, install or release these capabilities.
+[ROADMAP.md](ROADMAP.md#remaining-execution-order) owns the active queue and
+release acceptance. [ARCHITECTURE.md](ARCHITECTURE.md) owns ADR-019–027.
+Automatic after-turn evaluation/notification in the originating ordinary chat
+remains independently unqualified; local completion or an open Activity view
+does not prove it. No runtime, grant or application version changes with this
+documentation revision.
 
 ### Three coordinated surfaces
 
@@ -72,7 +55,7 @@ is independent of agent/index. No package-side manifest, new SKILL.md or repacka
 required from an existing tool. Internal adapters and registration preserve each
 tool's semantics and report unsupported capabilities explicitly.
 
-### Authorization design — planned in AG-102
+### Authorization design — target and existing-profile boundaries
 
 Access profile, approval policy and grant duration are separate controls across
 COMMAND, AGENT and SERVICE. Profiles are **Inspect** (reads and explicitly allowed
@@ -91,7 +74,7 @@ These labels are planned controls, not new flags in the released CLI. Profiles
 must disclose the actual enforcement boundary; a label does not establish OS
 isolation.
 
-### Ordinary development setup — planned correction
+### Ordinary development setup — trusted local first
 
 Use the existing Windows account and installed, signed-in coding agents for
 explicitly approved trusted-local development. Qualify the agent's native
@@ -166,13 +149,11 @@ does not assert the identity of the user's currently loaded extension.
 
 ## v0.5.0 development sequence — planned
 
-**Current objective:** review/finish the already-issued AG-108-MODEL-R4.
-Do not duplicate dispatch. If materially blocked, record the exact constraint
-and obtain the user's decision before advancing independent work. Next
-prioritize AG-103-FS, MON-05-R3, MON-06 and remaining MON-07/08. AG-109-A
-UI design and retirement inventory may proceed at intake. Complete a robust
-single-agent workflow before expanding team concurrency. ROADMAP.md owns
-dependency order; stop for user decision between objectives.
+The single active implementation queue is ROADMAP.md → Remaining execution
+order. ARCHITECTURE.md defines the consolidated interface, configuration,
+project/execution/storage lifecycle, security and runtime-update contracts.
+Preserve accepted work and actual grants. Each new objective follows the user's
+decision; source commits, runtime updates and release are separate outcomes.
 
 Provider default omits overrides; discovery and execution separately qualified.
 Actual setting evidence remains UNKNOWN when unsupported. Single-agent flow
@@ -231,8 +212,8 @@ outside the initial service scope. Site telemetry/reporting remain independent
 of the local daemon; only this ChatGPT integration needs the PC online.
 
 **Authorities:** ARCHITECTURE.md (ADR-013–015, K13/K14, contracts and
-owners, plus shared ADR-019–022), project-description.txt (REQ-027–036 and planned
-REQ-045–062), ROADMAP.md (AG-101–110 and SP-101–106), milestones.txt and manifest.txt.
+owners, plus shared ADR-019–027), project-description.txt (REQ-027–036 and planned
+REQ-045–067), ROADMAP.md (AG-101–110 and SP-101–106), milestones.txt and manifest.txt.
 No implementation, credential provisioning, deployment, push/merge,
 version bump or release is authorized merely by documentation.
 

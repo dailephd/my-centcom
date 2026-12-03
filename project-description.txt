@@ -1,6 +1,10 @@
 my-centcom
 PROJECT DESCRIPTION
 
+Current revision: 2026-12-03. Section 0A and REQ-045–067 govern the consolidated
+target; historical sections preserve earlier release evidence. ROADMAP.md owns
+current status/order; ARCHITECTURE.md owns detailed contracts.
+
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
@@ -25,7 +29,7 @@ The public repository offers source-built and npm Windows distribution. Install 
 See docs/releases/v0.3.0.md for the supported contract and evidence limits.
 
 Document: project-description.txt
-Revision: 2026-11-30 (COMMAND/AGENT/SERVICE roadmap and permission-policy amendment; historical evidence retained)
+Revision: 2026-12-03 (consolidated interface, configuration and lifecycle architecture; historical evidence retained)
 Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first command center connecting ChatGPT Web to COMMAND, AGENT and SERVICE surfaces
@@ -42,7 +46,7 @@ new package, a repository-maintained centcom manifest or a SKILL.md.
 The source package and installed executable remain unchanged.
 
 v0.4.0 was published on 2026-11-28 (GitHub Release and Windows npm distribution;
-main release merge `28bd1d1`). The active 2026-11-30 allocation is v0.5.0
+main release merge `28bd1d1`). The active consolidated allocation is v0.5.0
 COMMAND/AGENT development followed by v0.6.0 SERVICE. v0.4.1 compatibility
 evidence remains a separate track; the deferred Firefox composer test does not
 block native MCP development. These allocations do not claim new publication.
@@ -94,7 +98,7 @@ journey is BLOCKED; preserve the Chrome fallback honestly without claiming
 equivalent release acceptance. Existing NOT_ISOLATED trusted CLI limits,
 separately reviewed APPLY/COMMIT, and disabled production TEST remain.
 
-0A. ACTIVE THREE-SURFACE DIRECTION (2026-12-02)
+0A. ACTIVE CONSOLIDATED DIRECTION (2026-12-03)
 
 The product exposes three first-class surfaces through one authenticated MCP
 connection and one local controls interface. COMMAND covers installed development
@@ -115,28 +119,22 @@ ADR, connection, milestone and SP/FX identities are preserved.
 
 Evidence boundary: published main 80262187, PR #9, local source and installed
 runtime are distinct. Preserve reported browser/schema-20, always-on, AG-101
-and deferred Firefox limits. Preserved local checkpoints (retained reports, not a fresh local inspection):
-- MON-04 accepted lifecycle monitoring. MON-05-R1 (8d3d9b7) preserves
-  changed-path inventory and refuses incomplete patch commits. MON-05-R2
-  (538d43c) adds bounded durable storage; its storage fixture passed during
-  AG-108-MODEL-R3. Capture/commit-gate and remote retrieval remain open.
-- AG-108-MODEL-R1/R2 recovered exact eight-file candidate at
-  a386c381efc4729edc80f462b570ae0734d13698 with clean worktree and sealed
-  verification. Legacy installed finalizer reproduced 405,147-byte sterile
-  patch versus 25,848-byte ordinary patch, over its 32,768-byte limit.
-  Historical preflight refusal cause remains unknown. Manual recovery does
-  not establish automated dirty-candidate recovery.
-- AG-108-MODEL-R3 made no source changes; fresh builds, typecheck, both
-  browser builds and 92 completed-rerun tests passed; native discovery
-  blocked. Installed v0.4.0/schema20 reported; older finalizer, stale Chrome
-  bundle, Firefox NOT_ENROLLED at that sample. Local tunnel OFFLINE and
-  successful authenticated remote catalog are separate observations.
-- AG-108-MODEL-R4 instructions issued with corrected native qualification
-  requirements; no R4 result or activation received here.
-Revalidate actual source, installed identity, grants and provider before
-dependent work. Do not repeat accepted work without a changed candidate
-or specific remaining acceptance reason.
+and deferred Firefox limits. Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
+the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
+model selection and filesystem READ are implemented local slices. General
+candidate recovery, live output, the complete admin UI, teams and evaluated
+after-turn notification remain separate work. Detailed runtime receipts stay
+private under manifest.txt section 10. Verify actual source/runtime/loaded
+identities before dependent implementation; do not reopen accepted probes.
 Reconcile actual schema before migrations.
+
+The current interface contract is Activity, Tools, Access and Settings, with
+typed operational preferences and effective-run snapshots. Project registration
+is independent of authority and development readiness. Extend existing pipes
+for authorized live output, preserve exact candidate recovery, and give each
+data class an explicit retention/cleanup policy. Batch verified runtime updates
+at integration milestones. These contracts are ADR-023–027 plus ADR-022; new
+REQ-063–067 below add traceability without creating new component owners.
 
 Current target: primary native MCP and shared Chrome/Firefox admin sidebar.
 C07 native READ over approved roots/reports works without agent/index. Retire
@@ -476,6 +474,33 @@ REQ-062 Durably request review on completion, failure or intervention (including
         distinguish delivery/evaluation/notification and await the user's
         decision before a new objective.
 
+Added 2026-12-03 consolidated architecture requirements (target contracts):
+REQ-063 Provide one typed operational configuration schema and effective-value
+        resolver with field ownership, validated/qualified bounds, supported
+        scopes, source of value, reset and application timing. Preserve defaults
+        and existing choices; snapshot effective settings per run. Preferences
+        cannot grant authority, override hard policy or alter another principal.
+REQ-064 Provide assisted project registration, separately authorized discovery
+        and behavioral qualification, partial readiness, generic named
+        verification commands, and disable/archive/remove lifecycle. Preserve
+        dirty work and historical root identity; no implicit permission or
+        mandatory linked worktree, account or framework-specific build ID.
+REQ-065 Capture qualified native output incrementally through existing process
+        observers and expose authorized durable replay in Activity/MCP. Keep
+        private run output separate from redacted diagnostics; enforce per-page
+        authority, bounded queues/quotas and explicit gaps. Required verification
+        and commit evidence have independent completeness gates.
+REQ-066 Define data-class retention, capacity and safe cleanup in existing
+        artifact/ledger owners. Protect active/unknown/recovery-held candidates,
+        mandatory evidence and compatible rollback. Show usage, reclaimable
+        bytes, preview and deletion receipts; never erase protected evidence
+        through a console/cache policy or imply secure erasure.
+REQ-067 Distinguish source, built, installed, loaded and connector identities.
+        Batch runtime updates using existing bootstrap/supervisor owners,
+        maintenance exclusion, preserved authority/history, compatible state
+        backup/rollback and verified post-update health. Source commit alone
+        does not activate capability, prove loaded browser code or release it.
+
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
 REQ-024's original eight-tool contract remains the V1 compatibility baseline;
@@ -671,6 +696,10 @@ Version-scoped acceptance for the active roadmap:
   initiating interaction ends, failure/incomplete evidence included, then user
   decision. Ordinary-chat return is independently NOT_VERIFIED; process
   completion cannot pass it.
+- REQ-063–067 add configuration/default persistence, authorized onboarding, live
+  output before exit/replay, protected cleanup and interrupted-update acceptance.
+  Preserve the existing MON-05 scoped acceptance; only changed guarantees need
+  targeted regression. Full UI retirement still requires loaded browser evidence.
 - Shared checks cover the 12-hour/Never policy, restart/reconnect, worktree
   contention, native failures, invalidated identities, bounded output and truthful
   unknown outcomes. Real Windows tests record VISIBLE_WINDOW_OR_GUI_POPUP_COUNT=0.
@@ -719,6 +748,10 @@ included in this repository, not implementation evidence; see START_HERE.md)
 
 Source: approved project addendum at 4617e115, retrieved from
 docs/sw097-ux-observability; reconciled with the local v0.3.0 baseline.
+
+Current-target relationship: ADR-025/REQ-056 replace the old capture/Run/Insert
+layout only after qualified retirement. Preserve the diagnostic interaction
+and historical evidence below; do not restore obsolete Settings forms.
 
 Status: APPROVED BINDING PRODUCT REQUIREMENT for SW-097; implementation is
 present in SW-097/R1. Automated correction PASS (retained SW-098); physical

@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-12-02 (bounded collaboration/review; version allocations preserved)
+# Revision: 2026-12-03 (consolidated configuration, lifecycle and UI ownership; version allocations preserved)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -9,7 +9,14 @@
 
 Project Name: my-centcom
 Legacy Paths: the physical ignored directories .switchyard-dev/ and .switchyard-data/ and the historical file switchyard-v3-first-task.txt keep their names as compatibility paths; "Switchyard" was the earlier project codename.
-Current source/release baseline: GitHub main 80262187c9aa84c3b3c06d04fe33e8ef6b243c54, v0.4.0 Windows application (published 2026-11-28), public source and scoped npm distribution. Source ledger schema is 19. Local v0.4.1/schema20, always-on startup/recovery and AG-101 at13f642e are reported, not source/runtime-verified by this documentation task. AG-101 covers inspection dispatch/result retrieval, not development authority. Reconcile actual local source, installed runtime and evidence before implementation. Firefox composer acceptance is user-deferred, not PASS; it does not block independent native MCP work. Planned v0.5.0 delivers COMMAND/AGENT development; v0.6.0 delivers SERVICE. See ROADMAP.md for the dated schedule and docs/releases/v0.4.0.md for the released contract.
+Current source/release baseline: published main 80262187, v0.4.0 Windows
+application/source schema 19. Local host/schema-20 and later Development work
+are evidence-qualified in ROADMAP.md, including accepted scoped MON-05 and
+implemented filesystem/native-selection slices. Reconcile actual source,
+installed runtime, loaded browser and grants before new implementation. The
+consolidated 2026-12-03 architecture retains v0.5.0 COMMAND/AGENT and v0.6.0
+SERVICE; no new release, runtime update or grant is implied. Detailed local
+receipts stay private. ROADMAP.md alone owns the changing execution queue.
 Historical status: v0.2.0 internal fixture-based engineering checkpoint on `release/v0.2.0` (PR #2 merged into it at 819285d8; PR #1 merged into private main at 55520f5a; later tagged and published retrospectively; SW-020/SW-021 tests are local evidence, not hosted CI or independent review); not a functional MVP. M03 walking skeleton verified (Gate G2 PASS). M04 connection tests implemented; Gate G3 accepted PASS by the Global Planner for the bounded fixture-based scope only (SW-010 record in .switchyard-dev/reports/). Corrected-candidate baseline (SW-013): 123 unique passing tests (100 node-runner including 22 Chromium vertical, plus 23 contracts-package); the earlier SW-012 Stage 5 audit returned NEEDS_CORRECTION and the Stage 5 rerun (SW-015) returned PASS_READY_FOR_RELEASE_PREP; release preparation (SW-016) is recorded on release/v0.2.0; PR #1 integrated it into private main. Zod 4.6.7; 65536-byte HTTP body limit. Production-intended Fastify daemon, MV3 extension, fake driver, in-memory coordinator and Playwright Chromium vertical tests live under apps/daemon/, apps/extension/ and tests/. This describes the historical v0.2.0 baseline only; current v0.3.0 minimum slices are implemented.
 Governance Model: Global Planner owns architecture, version boundaries, path contracts, and acceptance; coding agents execute strictly authorized, bounded tasks.
 Authority Order:
@@ -34,8 +41,8 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-062; new surface/policy/coverage requirements planned, source and local receipts distinguished
-ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–022 three-surface contracts
+project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-067; new surface/policy/coverage requirements planned, source and local receipts distinguished
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–027 consolidated contracts
 ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
@@ -237,15 +244,15 @@ versioned payload types, event models, and plugin manifest interfaces.
     edit arbitrary files, create new top-level owners or change release state.
 
 
-[PLANNED v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–062]
+[TARGET v0.5.0 COMMAND/AGENT DEVELOPMENT OWNERSHIP — REQ-045–067]
 COMMAND, AGENT and SERVICE are views and typed capability branches in existing
-C01–C11 owners. ADR-019–022 defines common contracts. Preserve MON-04 and
-MON-05-R1/R2 and recovered AG-108-MODEL candidate. Review R4, then AG-103-FS
-and remaining MON-05/06/07/08 before expanding teams; AG-103 supplies reusable inputs/jobs/
-artifacts and SERVICE-compatible contracts; AG-104–107 integrate all four native
-ecosystem tools; AG-108 qualifies Codex/Claude sessions; AG-109 consolidates UI;
-AG-110 qualifies the development release. This is planned structural allocation,
-not a claim that those source changes exist or permission to run a model now.
+C01–C11 owners. ADR-019–027 defines the consolidated contracts. Preserve
+accepted MON-04/MON-05 and implemented filesystem/model-selection work;
+ROADMAP.md owns the remaining order. AG-103 extends inputs/jobs/configuration/
+artifacts and project lifecycle; AG-104–107 covers the native ecosystem;
+AG-108 qualifies sessions/teams; AG-109 consolidates UI and retires exclusive
+legacy paths; AG-110 qualifies the declared release. This is ownership, not
+an instruction to dispatch a task or a claim that all target code exists.
 
 SHARED  packages/contracts/src/ remains the sole schema owner. Extend existing
         gateway.ts, installedCli.ts, plugin.ts, invocation.ts, lifecycle.ts,
@@ -282,7 +289,7 @@ C08     apps/daemon/src/artifacts/ existing returnSnapshots.ts and artifact owne
         outputs, pagination/resource references and disclosure policy checks.
 C09     apps/daemon/src/storage/sqliteLedger.ts and protectedSecrets.ts: one
         ledger for durable grants, sessions, events and artifacts. Reconcile
-        reported schema20 and AG-101 first; allocate next additive migration
+        actual schema20 and retained receipts first; allocate next additive migration
         from actual verified source/database, never reserve20 again.
 C02/C10 existing transports/http/gatewayRoutes.ts, transports/mcp/gatewayServer.ts
         and bootstrap composition: compatible typed admission, event/session/
@@ -330,6 +337,33 @@ TESTS   packages/contracts/tests/, tests/contracts/, tests/vertical/ and
         Real Windows/ChatGPT/native interfaces need evidence distinct from mocks.
 PRIVATE .switchyard-dev/reports/, tools/, cache/, qualification/ and existing
         .switchyard-data/ owners retain generated state. No new root directories.
+
+CONSOLIDATED CONFIGURATION/LIFECYCLE OWNERSHIP (REQ-063–067):
+SHARED  packages/contracts/src/ owns typed preferences, allowed scopes/defaults,
+        application timing and qualified bounds. Extend actual existing schemas;
+        no second config registry or speculative generic framework.
+C03/C04 existing project/registry and bootstrap owners resolve applicable policy
+        and preferences. C09 stores revisions/effective-run snapshots. C11/CLI/
+        MCP consume the same contracts; preferences cannot issue grants.
+C03/C07 existing project records/root observations own assisted registration,
+        partial readiness and generic reviewed verification profiles. C05 owns
+        admission/leases; preserve dirty source and original history identity.
+C06     existing boundedProcessHost observers and finiteCliDriver parsers own
+        incremental native output. C08/C09 own authorized content persistence;
+        C10 owns disclosure/cursors and C11 the Output view. Diagnostics remain
+        separate and redacted. No new terminal service or raw-log bypass.
+C08/C09 existing artifact/ledger owners enforce retention, protected references,
+        capacity and cleanup receipts; C05 supplies active/recovery holds.
+        Existing bootstrap schedules bounded cleanup; C11 previews/removes only
+        eligible content. No new database, cache root or cleanup daemon.
+BOOT    existing setup/bootstrap, Windows scheduled task, native host and C06
+        supervisor own staged update/restart/rollback; C05 maintenance exclusion,
+        C09 state/receipts, C11 truthful source/installed/loaded identity. No
+        second updater service, runtime replacement during active writing or
+        automatic grant renewal. Report/source commit is not installation.
+TESTS   existing contract/vertical/real-cli owners cover precedence, authorized
+        onboarding, partial output/replay, protected cleanup, update interruption
+        and loaded-browser controls. No implementation-mirroring test framework.
 
 Grant UI/contract: Inspect, Development(default), Full access/YOLO; independent
 Ask each time / Ask when outside scope(default) / Never ask within granted scope;
@@ -598,6 +632,16 @@ as NOT_VERIFIED or NOT_IMPLEMENTED; fixture tests never establish real-adapter c
 ======================================================================
 13. EXECUTION OBSERVABILITY (MANDATORY BEFORE ANY EXTERNAL EXECUTION; SW-068)
 ======================================================================
+
+Consolidated observability amendment (2026-12-03): the no-prompt/no-model-text
+rule below applies to the redacted diagnostic stream and shareable export.
+REQ-065 separately qualifies private authorized run output in existing C08/C09,
+with per-caller disclosure, inert rendering, secret filtering and explicit gaps.
+Do not disable diagnostic redaction to implement a console. Required audit and
+verification/commit evidence remains complete or explicitly incomplete. REQ-066
+adds terminal-age periodic cleanup with active/recovery/reference protection;
+legacy startup purge must respect those holds before recovery depends on it.
+New preference values do not alter old grants or rewrite historical receipts.
 
 Applicability amendment (2026-11-30): the profile-specific restrictions and
 one-use experiment authorizations below retain their original scope and evidence.

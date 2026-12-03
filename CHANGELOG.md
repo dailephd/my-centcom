@@ -2,45 +2,26 @@
 
 All notable changes to my-centcom (Switchyard) are recorded here. Release entries describe implemented and verified behavior only; planning notes below are explicitly separate. Current distribution uses the public GitHub repository and @dailephd/my-centcom on npm.
 
-Planning note (2026-11-30; **NOT a release or implementation entry**):
-The roadmap now delivers complete COMMAND and AGENT development workflows in
-v0.5.0 (AG-101–110), followed by reusable SERVICE integration in v0.6.0
-(retained SP-101–106, REQ-027–036, ADR-013–015 and K13/K14). Planned
-REQ-045–060 and ADR-019–022 define the complete surfaces and shared controls.
-AG-102 is next after reconciling reported local AG-101/browser/runtime work.
-AG-101 at local `13f642e` is reported accepted only for inspection with per-run
-approval and one-hour enrollment; it was not source-verified by this edit.
-Reported local schema 20 must be reconciled with the inspected GitHub schema 19
-before another migration is allocated. Remaining Firefox composer acceptance is
-user-deferred and limits only that claim; no v0.4.1 release is asserted.
+Planning revision (2026-12-03; **documentation only, not a release**):
 
-The planned three surfaces share the existing control interface, gateway and run
-ownership. The complete tool integrations cover Kit, Orchestrator, Lab and Observer
-without package-side manifests, including supported library/HTTP capabilities.
-Codex/Claude tasks and sessions, structured inputs, jobs, artifacts and native
-results receive explicit acceptance. Existing eight-tool V1 compatibility is
-preserved; reviewed additive schemas/tools may support the broader workflows.
+- Consolidate ADR-019–027 and add REQ-063–067 for configuration, project
+  lifecycle, authorized live output, storage lifecycle and runtime updates.
+- Finalize Activity/Tools/Access/Settings and the control disposition/retirement
+  contract. Keep existing run-follow/report behavior and shared backend owners.
+- Reconcile accepted scoped MON-05 and implemented native filesystem/model
+  selection; remove their stale active prompts. Keep live output, MON-06,
+  general UI/onboarding, teams and ordinary-chat notification independently open.
+- Preserve v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE, existing AG/MON/FX/SP IDs,
+  package responsibility boundaries and all published release entries below.
+- Define effective settings, current versus new defaults, scoped qualification,
+  protected cleanup and batched runtime updates without changing application
+  code, versions, installed runtime, grants or private evidence.
+- Make ROADMAP.md the sole current execution queue; synchronize product,
+  architecture, milestone, structural and agent-entry documents.
 
-Planned permission controls separate Inspect / Development (default) / explicit
-Full access or YOLO, approval policy, and grant duration. Ask when outside scope
-is the default approval policy; Ask each time and Never ask within granted scope
-are available. Execution grants across COMMAND, AGENT and SERVICE default to
-12 hours, with 1 hour, 4 hours, 12 hours, 24 hours, 7 days and revocable Never.
-This replaces the earlier SERVICE ten-minute/per-call-only proposal while
-preserving endpoint/credential scope, ACTION classification, typed HTTP receipts
-and uncertain-send handling. Grant duration is separate from OAuth and task timeout.
-
-Planning correction (AG-102-R6; not a release): ordinary Development uses an
-explicitly approved existing-account trusted-local agent with qualified native
-child sandboxing and honest NOT_ISOLATED host disclosure. Separate Windows
-worker provisioning is optional, not the first development acceptance gate.
-Preserve existing inspection/isolated profiles, worker implementation and
-scoped-grant defaults. No new production permission or credential change.
-
-Earlier planning notes below are retained as history. Their version allocation,
-Firefox dependency and SERVICE consent timing are superseded by the 2026-11-30
-plan in ROADMAP.md and ARCHITECTURE.md. No runtime code, installed permission,
-endpoint, credential or release was changed by this documentation update.
+Earlier planning notes below are historical. The current consolidated
+ROADMAP/ARCHITECTURE govern scheduling and explicit authority amendments.
+Published v0.4.0 and earlier release entries remain unchanged.
 
 Historical planning note (2026-11-28; **NOT a release or implementation entry**):
 The future v0.5.0 functional increment is allocated to reviewed SERVICE

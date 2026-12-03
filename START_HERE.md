@@ -1,116 +1,43 @@
 # my-centcom - start here
 
-## Current direction — 2026-12-02
+## Current direction — 2026-12-03
 
-my-centcom provides **COMMAND**, **AGENT** and **SERVICE** surfaces in the existing
-local control interface, backed by one daemon and one authenticated ChatGPT MCP
-gateway. The current roadmap delivers the full development workflow in **v0.5.0**
-and reusable SERVICE integrations in **v0.6.0**. This allocation supersedes the
-2026-11-28 SERVICE version assignment and the 2026-11-29 requirement to finish the
-Firefox release before unrelated development. Existing requirement, component,
-connection and milestone identities remain intact.
+my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
+SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
+ChatGPT plans/evaluates, my-centcom supervises authorized effects, and the user
+decides each new objective. The shared admin sidebar is **Activity, Tools,
+Access and Settings**. General teams belong to my-centcom; optional software
+stages/artifacts/gates belong to my-dev-kit-orchestrator.
 
-**Current objective:** review/finish the already-issued AG-108-MODEL-R4.
-Do not duplicate dispatch. If materially blocked, record the exact constraint
-and obtain the user's decision before advancing independent work. Next
-prioritize AG-103-FS, MON-05-R3, MON-06 and remaining MON-07/08. AG-109-A
-UI design and retirement inventory may proceed at intake. Complete a robust
-single-agent workflow before expanding team concurrency. ROADMAP.md owns
-dependency order; stop for user decision between objectives.
-[ROADMAP.md](ROADMAP.md) owns sequencing/acceptance;
-[ARCHITECTURE.md](ARCHITECTURE.md) owns interfaces and permissions.
+Read [ROADMAP.md](ROADMAP.md#current-evidence-ledger) for current evidence and
+[its remaining execution order](ROADMAP.md#remaining-execution-order) before any
+task. The accepted MON-05 fixture and implemented filesystem/model-selection
+slices are preserved. Do not restart their superseded R4/FS/MON-05 prompts.
+The retained local checkpoint is distinct from published v0.4.0, installed
+schema 20 and actual loaded Chrome/Firefox; fresh implementation needs trusted
+source/authority preflight. Detailed local receipts remain private.
 
-### Published, reported and planned status
+[ARCHITECTURE.md](ARCHITECTURE.md) fixes the interface, typed configuration,
+project/execution/storage lifecycle, security and runtime-update contracts.
+REQ-063–067 add traceability to existing owners. Operational preferences show
+their effective values; they do not issue grants. Product model/effort defaults
+are omitted native overrides. Profile, approval and duration remain independent,
+with 12h issuance default and revocable Never; preserve actual existing grants.
+Trusted-local development reuses the installed provider/sign-in with honest
+NOT_ISOLATED host disclosure; isolated workers are optional and qualified.
 
-- **Published:** v0.4.0, 2026-11-28, release merge `28bd1d1`. It includes bounded
-  OAuth MCP, my-dev-kit READ/ACTION, Git READ and the inherited Chrome/Codex
-  journey. The GitHub baseline inspected for this plan is main `80262187`, with
-  SQLite schema 19. Its acceptance does not establish full M00–M16/G6–G8.
-- **Reported local work:** shared Chrome/Firefox support and schema 20,
-  browser-independent daemon startup/tunnel recovery, and AG-101 direct MCP Codex
-  dispatch/result retrieval at local `13f642e`. AG-101 is reported accepted for
-  inspection, per-run approval and one-hour enrollment. This documentation edit
-  did not independently verify those local sources or rerun their acceptance.
-- **Deferred browser acceptance:** the user skipped the remaining Firefox
-  composer acceptance. It remains unverified and limits that claim only; no
-  v0.4.1 release is asserted. Preserve REQ-037–044/ADR-016–018/FX-101–106 evidence
-  and shared Chrome functionality without restarting completed work by default.
-- **Local checkpoint:** MON-04 accepted; MON-05-R1/R2 8d3d9b7/538d43c, R2 storage
-  fixture passed R3. AG-108-MODEL recovered a386c38; R3 baseline passed but
-  discovery blocked, R4 result pending. Full capture/retrieval/recovery open.
-- **Planned:** remaining AG-102–110 and SP-101–106 capabilities below. Qualify the actual
-  installed versions and reconcile local changes before assigning the next
-  additive migration; do not reuse schema 20 for SERVICE by assumption.
+The release allocation stays **v0.5.0 COMMAND/AGENT** and **v0.6.0 SERVICE**.
+The v0.4.1 compatibility track is not a required separate publication. Retain
+FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove the
+new loaded-browser admin paths. No release, runtime update or grant follows
+from this revision. Batch verified runtime updates at integration milestones.
 
-Repository: my-centcom; public origin https://github.com/dailephd/my-centcom.git.
-Source-built and scoped npm Windows distribution are described in
-[v0.4.0 release notes](docs/releases/v0.4.0.md). Release operations retain their
-separate workflow and authorization; a roadmap entry does not authorize a merge,
-tag, publication, deployment or account change.
-
-### The three surfaces
-
-- **COMMAND:** tools, matching docs, validated structured inputs, jobs, progress,
-  native results and artifacts. Full Kit, Orchestrator, Lab and Observer coverage
-  includes Lab execution/provider operations and Observer's guarded HTTP/library
-  interfaces where no CLI command exists.
-- **AGENT:** general Codex/Claude tasks, distinct instances, bounded teams and
-  protocols, supported persistent sessions, approvals,
-  changes, evidence and final results delivered to the originating ChatGPT Chat.
-- **SERVICE:** connections, credential status, reviewed operations, remote activity
-  and validated results. The first integration remains iworkhere observability.
-
-C11 presents Activity (initial), Tools (three kinds), Access (roots/grants),
-Settings (maintenance). C07 native READ independent of agent/index. Ordinary
-MCP work; qualified AG-109-C retirement of exclusive old relay UI/backend.
-Keep one registry projection, coordinator, result ownership and gateway. Existing
-packages need no new package-side manifest, SKILL.md or repackaging. Preserve the
-eight V1 MCP contracts while allowing reviewed additive schemas/tools required by
-sessions, structured input or artifacts; do not cap functionality at eight tools.
-
-### Shared authorization — planned AG-102
-
-Configure three independent choices: **Inspect**, **Development** (default), or
-explicit **Full access / YOLO**; **Ask each time**, **Ask when outside scope**
-(default), or **Never ask within granted scope**; and a duration of **1 hour,
-4 hours, 12 hours (default), 24 hours, 7 days or Never**. Inspect includes reads
-and only explicitly allowed generated artifacts. All profiles disclose the actual
-enforcement boundary and retain revocation, identity and audit checks.
-
-These execution-grant controls apply to COMMAND, AGENT and SERVICE. A standing
-grant authorizes routine operations within its recorded scope. Never is revocable
-and invalidation-bound; OAuth lifetime, registration persistence and run timeout
-are separate. This explicitly replaces the old SERVICE <=600-second grant and
-mandatory-per-call-only proposal. SERVICE still declares external_network ACTION
-and binds exact endpoint, credential, operation and policy identity. Never ask
-does not authorize an operation outside the granted scope.
-
-### Ordinary development execution — AG-102-R6
-
-Offer trusted-local development using the existing Windows user, installed
-agent and sign-in, after explicit local acknowledgment of the NOT_ISOLATED
-host and its potential access to owner credentials. Qualify the native child
-sandbox and all execution effects. Preserve the optional separate-account worker
-implementation but suspend R5's attended setup as a mandatory prerequisite.
-Do not grant trusted-local execution to projects requiring host isolation or
-fall back automatically to YOLO. This is a planned correction, not activation.
-
-### Planned delivery order
-
-**v0.5.0:** review R4, then AG-103-FS, remaining MON-05/06/07/08, single-agent
-AG-103/104/105, same/mixed teams and full AG-104–107 coverage, AG-109-B/C and
-AG-110. AG-109-A design/inventory early. Actual ordinary-chat after-turn
-notification feasibility independent; NOT_VERIFIED until qualified, explicit
-user scope decision to defer. ROADMAP.md owns dependencies.
-
-**v0.6.0:** preserve SP-101–106, REQ-027–036, ADR-013–015 and K13/K14 with the
-amended shared permissions. Contract/fixture work may start when the shared
-foundation is ready; hosted rollout follows development acceptance. Keep exact
-egress bounds, protected credentials, typed HTTP outcomes, full-result validation,
-per-page authorization and no automatic retry of uncertain sends. iworkhere's
-reporting endpoint belongs to its separate repository and release process; the
-existing /mcp/Stytch, hosted dashboard, Neon and website remain intact. No new
-endpoint, credential provisioning or service deployment is claimed by this plan.
+Live provider output, general exact-candidate recovery, complete project/UI
+flows, full native package coverage and teams remain implementation work.
+Ordinary-chat after-turn evaluation/notification needs a qualified return route
+and the exact-surface acceptance; no silent switch to another surface, local
+toast-as-proof or uncertain mutation replay. Use active-turn supervision when
+authorized and stop for the user's next objective.
 
 ### Historical first MVP — v0.3.0
 
@@ -127,7 +54,7 @@ and README.md for the retained SW-115 incident and platform limitations.
 Read these files in order before issuing implementation tasks:
 
 1. `software-component-decomposition-workflow-reviewed.txt` — **process authority**: responsibilities, gates G0–G8, task-packet requirements, validation and correction routing.
-2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and REQ-001–062; existing requirements remain in force, SERVICE retains REQ-027–036, browser compatibility retains REQ-037–044, and REQ-045–062 define the planned complete surfaces and shared controls.
+2. `project-description.txt` — **product authority**: outcomes, constraints, user journeys, non-goals and REQ-001–067; existing requirements remain in force, SERVICE retains REQ-027–036, browser compatibility retains REQ-037–044, and REQ-045–067 define the planned complete surfaces and shared controls.
 3. `ARCHITECTURE.md` — **current architecture authority**: components, boundaries, event/command interfaces, integration lanes and security.
 4. `ROADMAP.md` — **current execution-order authority**: stage prerequisites, acceptance and evidence.
 5. `milestones.txt` — **preserved original M00–M16 inventory**: use for traceability, but resolve schedule details in favor of the newer `ROADMAP.md` unless explicit user decisions say otherwise.
