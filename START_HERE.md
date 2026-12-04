@@ -1,6 +1,6 @@
 # my-centcom - start here
 
-## Current direction — 2026-12-03
+## Current direction — 2026-12-04
 
 my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
 SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
@@ -9,12 +9,19 @@ decides each new objective. The shared admin sidebar is **Activity, Tools,
 Access and Settings**. General teams belong to my-centcom; optional software
 stages/artifacts/gates belong to my-dev-kit-orchestrator.
 
+Current decision: [ADR-029](ARCHITECTURE.md#adr-029--project-resource-grants-req-069)
+and REQ-069 authorize resources rather than individual ordinary commands.
+Enroll whole tools per project; use actual enforced Inspect/Development or
+explicit YOLO scope. Existing V1 restrictions remain until the new path is
+qualified and explicitly enrolled. Follow Resource R1–R7 in ROADMAP.md.
+This is native access parity, not a new software workflow engine.
+
 Read [ROADMAP.md](ROADMAP.md#current-evidence-ledger) for current evidence and
 [its remaining execution order](ROADMAP.md#remaining-execution-order) before any
 task. The accepted MON-05 fixture and implemented filesystem/model-selection
 slices are preserved. Do not restart their superseded R4/FS/MON-05 prompts.
 The retained local checkpoint is distinct from published v0.4.0, installed
-schema 20 and actual loaded Chrome/Firefox; fresh implementation needs trusted
+reported installed schema 21 and actual loaded Chrome/Firefox; fresh implementation needs trusted
 source/authority preflight. Detailed local receipts remain private.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) fixes the interface, typed configuration,

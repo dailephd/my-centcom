@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-12-03 (consolidated configuration, lifecycle and UI ownership; version allocations preserved)
+# Revision: 2026-12-04 (ADR-029 resource access; version allocations preserved)
 # Project root: C:\Users\daile\Projects\my-centcom
 
 ======================================================================
@@ -26,6 +26,16 @@ Authority Order:
   4. ROADMAP.md (Execution order & versioned delivery authority)
   5. manifest.txt (Binding structural and placement authority)
 
+ADR-029/REQ-069 governs the new qualified resource path. C03 owns effective
+project/principal resource grants; C04 whole-tool enrollment and compatibility;
+C06 actual process-tree enforcement; C07 canonical resource identity; C05/C08/
+C09 run/artifact/grant evidence; C10 authenticated invocation/disclosure; C11
+trusted Access preview/consent. Existing packages/contracts/src owns schemas.
+Resource R1–R7 extends these owners only. Preserve legacy V1 operation grants
+and all current installed restrictions until explicit qualified enrollment.
+Engineering task scope, output hygiene and release rules are not runtime
+per-command grants. This revision issues no authority or runtime change.
+
 Structural Rules:
   - Do not create directories merely to populate this manifest.
   - Planned source and test directories must only be created in authorized implementation batches (M02/M03+).
@@ -41,8 +51,8 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-068; new surface/policy/coverage requirements planned, source and local receipts distinguished
-ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–028 consolidated contracts
+project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-069; new surface/policy/coverage requirements planned, source and local receipts distinguished
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–029 consolidated contracts
 ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
@@ -337,6 +347,20 @@ TESTS   packages/contracts/tests/, tests/contracts/, tests/vertical/ and
         Real Windows/ChatGPT/native interfaces need evidence distinct from mocks.
 PRIVATE .switchyard-dev/reports/, tools/, cache/, qualification/ and existing
         .switchyard-data/ owners retain generated state. No new root directories.
+
+[TARGET RESOURCE ACCESS — ADR-029 / REQ-069]
+SHARED  packages/contracts/src/ versioned grant and native invocation contracts.
+C03     apps/daemon/src/projects/ existing authority/consent and root binding.
+C04/C06 existing registry, drivers, runtime and Windows supervisor: tool
+        identity, native interface, actual OS/descendant/network enforcement.
+C07     existing context/ path identity and verified index provenance.
+C05/C08/C09/C10 existing runs, artifacts, storage and transports: policy revision,
+        migration, task identity, resource decisions, safe continuation/results.
+C01/C11 existing shared sidebar/worker: scope preview, enrollment and consent.
+TESTS   existing contracts/vertical/real-cli/ owners: positive/negative real
+        resource reach, V1 preservation, direct Kit and agent existing-chat parity.
+        No new daemon, registry, gateway, workflow engine, ledger or top-level root.
+        Reconcile actual local schema before allocating additive migration.
 
 CONSOLIDATED CONFIGURATION/LIFECYCLE OWNERSHIP (REQ-063–068):
 SHARED  packages/contracts/src/ owns typed preferences, allowed scopes/defaults,

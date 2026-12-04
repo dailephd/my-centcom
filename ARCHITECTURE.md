@@ -1,6 +1,6 @@
 # Architecture
 
-## Consolidated architecture — 2026-12-03
+## Consolidated architecture — 2026-12-04
 
 This revision is the target contract for my-centcom and its relationship to the
 my-dev-kit ecosystem. It replaces the previous current amendment; the historical
@@ -25,7 +25,13 @@ manifest.txt owns paths. README, START_HERE and agent manuals point to those
 owners rather than duplicate a changing task queue. Preserve C01–C11, K01–K14,
 M00–M16 and existing AG/MON/FX/SP identifiers.
 
-### Verified baseline and remaining scope
+ADR-029 and REQ-069 govern the resource-based target. ADR-019 retains the
+three native plugin kinds; ADR-020 retains approval, expiry, disclosure and
+revocation. Operation-based grants and fixed verification permissions in older
+sections describe legacy V1. They remain effective until the new resource
+path is qualified and explicitly enrolled. No runtime grant is issued here.
+
+### December 3 baseline and remaining scope at that checkpoint
 
 The documentation baseline is PR #9 at `c5b0d453`, against published main
 `80262187` (v0.4.0 source, schema 19). The latest retained local checkpoint is
@@ -124,19 +130,17 @@ invalidate the functional selector acceptance.
 
 ### ADR-020 — authority, approval and execution boundaries
 
-C03 is the policy decision owner. C09 persists grants and C11 obtains trusted
-operator choices. Grants bind the authenticated principal/epoch, project and
-root identity, operation/registration/qualification identity, permitted effects,
-paths/resources/network, disclosure, approval policy and lifetime. SERVICE adds
-endpoint/contract/credential revisions. Native permission flags implement a
-qualified mapping; they are not the source of authority.
+C03 decides project/principal resource authority; C09 persists grants and C11
+obtains trusted operator choices. ADR-029 defines resources, rights and actual
+enforcement. C04 separately owns tool identity, enrollment and compatibility.
+Legacy V1 grants retain their original operation and registration bindings.
 
 | Independent choice | Target behavior |
 | --- | --- |
-| Access profile | Inspect: scoped reads and explicitly allowed generated evidence/cache writes, without target-code execution. Development: approved edits, tests/builds and separately included dependency/network/local-commit effects. Full access / YOLO: explicit host trust with actual reach disclosed. |
-| Approval policy | Ask each time; Ask when outside scope; Never ask within granted scope. In-scope work uses existing authority according to that policy. Outside scope requires new authority or refusal, never silent expansion. |
-| Grant duration | 1h, 4h, 12h, 24h, 7d or Never. Product issuance default remains 12h; Never is null expiry and revocable. Existing grants retain their recorded choices. |
-| Execution arrangement | Trusted local using the existing Windows account and qualified native child sandbox, or a separately qualified isolated worker when needed. This is independent of profile and approval. |
+| Access profile | Inspect, Development and Full access / YOLO are presets for resource rights and actual host reach under ADR-029. |
+| Approval policy | Ask each time; Ask when outside scope; Never ask within granted scope. No silent expansion. |
+| Grant duration | 1h, 4h, 12h, 24h, 7d or Never; default 12h. Never is revocable. Preserve existing choices. |
+| Execution arrangement | Select a backend that actually enforces the requested scope; full-account execution has explicit reach disclosure. |
 
 Development and Ask when outside scope are issuance-form defaults in the target
 UI, not retroactive changes to grants. A saved preference may prefill Never;
@@ -149,17 +153,11 @@ bounded by earlier grant expiry. Ask when outside scope can request changed
 authority; Never ask refuses outside scope. Relevant identity or policy changes
 invalidate affected authority rather than every unrelated grant.
 
-Trusted-local development is the ordinary personal-project path after explicit
-initial consent. The installed agent host runs as the Windows user and is
-**NOT_ISOLATED**; it may reach account-accessible files, credentials, DPAPI data
-and networks. The qualified native child boundary is reported separately.
-Path allowlists, a repository checkout and Git worktrees are not OS isolation.
-Reuse existing provider sign-in; a separate account is optional and cannot be
-required merely to perform ordinary authorized development. Projects requiring
-host isolation refuse trusted-local execution until the alternative is qualified.
-No automatic fallback to Full access / YOLO. Preserve AG-102-R3/R4 worker
-implementation; R6 makes the trusted-local path first and supersedes R5 worker
-provisioning as a mandatory prerequisite.
+The existing AG-102-R6 trusted-local arrangement retains its recorded terms
+and NOT_ISOLATED host reach. Its child sandbox is a separate boundary.
+New project-confined Development requires qualified enforcement of the
+whole execution context. Reuse existing worker/host/broker owners; do not
+automatically fall back to YOLO or rewrite historical grant evidence.
 
 Recheck authority at admission, before effects, at continuation/message routing,
 before each artifact page and at notification delivery. Members receive the
@@ -207,14 +205,15 @@ Centcom and Orchestrator remain independently usable. Scientific tasks do not
 acquire software stages; software tasks may request them. C06 invokes pinned
 native argv/stdin/configuration or reviewed library/guarded HTTP interfaces,
 without copying tool business logic or requiring upstream manifests, SKILL.md
-files or wrapper repositories. Checkout-only scripts are registered project
-operations, not invented installed CLI commands. Large structured input uses
+files or wrapper repositories. Checkout-only scripts belong to the project; enrolled native runners may
+execute them under authorized resources without separate command grants. Large structured input uses
 bounded stdin or immutable artifact references, not shell interpolation.
 
 C04 keeps a version-associated coverage inventory of every native operation,
 flag/input form, output/artifact shape, effect, limit and lifecycle behavior.
 Each entry has PLANNED, IMPLEMENTED_NOT_VERIFIED, QUALIFIED or BLOCKED with an
-explanation. Full parity needs the inventory, not one smoke test. Genuine
+explanation. The inventory measures adapter compatibility and native coverage,
+not individual command consent. Full parity needs representative evidence. Genuine
 upstream limits require an explicit scope decision, not hidden omission.
 
 Preserve native semantics: static Kit evidence is not runtime proof; Orchestrator
@@ -448,15 +447,11 @@ Git-commit workflow, not for read-only analysis or all general-purpose tasks.
 Use C03 project records and C07 identity/path checks; no additional project server.
 
 The local Access flow is **Add project → authorize safe discovery → inspect
-selected root → review capabilities/verification and exact scope → authorize
-required qualification effects → qualify → ready for granted operations**.
-Static review and read-only discovery are distinct from behavioral qualification;
-project code, dependency/network or write probes require current scoped authority
-and the applicable approval before they execute. Registration can persist
-with unavailable Development; no assumption that adding a path grants execution.
-Generate reviewed policy data from observed project definitions rather than
-requiring the user to author JSON, memorize internal IDs or type a commit hash.
-Show observed branch/commit and request a concrete baseline choice when needed.
+workspace and installed tools → preview resource rights and whole-tool
+enrollment → trusted consent → ready for supported in-scope execution**.
+Entering a path alone issues no grant. Static discovery does not execute target
+hooks. Qualify the actual resource boundary for the platform/profile, not each
+ordinary command. Preserve partial readiness and show actionable missing rights.
 
 | State or operation | Behavior |
 | --- | --- |
@@ -469,14 +464,12 @@ Show observed branch/commit and request a concrete baseline choice when needed.
 | Reconfigure / move root | Revalidate canonical identity, relevant profile and new authority. Never transfer grants to a different path or rebind old evidence from its original root. |
 | Remove registration | Explicitly revoke affected authority and release managed resources after handling active work. Do not delete source files or historical evidence by implication. |
 
-Project verification uses reviewed named commands with structured argv, cwd,
-runtime/lockfile identity, roles, required outputs, effects and result parsers.
-Support project-defined tests/build/typecheck or an aggregate verify command
-without hardcoded npm, framework, language or `contracts.build` requirements.
-Declare whether an aggregate covers component checks so they need not run twice.
-Target-local launchers, when necessary, belong to the existing qualified adapter
-and approved generated paths. Dependency installation/network and execution of
-project code require their own included scope.
+Project verification uses applicable project-defined or requested checks,
+structured inputs, candidate identity, required outputs and actual receipts.
+Named verification roles select evidence; they confer no permission and are
+not a mandatory allowlist of commands. New tests and ordinary project-local
+outputs need no grant change. General research and inspection do not require
+automatic software builds or Git commits.
 
 For a dirty repository, show tracked, staged and untracked inventory and retain
 the user's work. Offer a user-owned clean baseline or the already supported
@@ -547,7 +540,9 @@ backend is qualified. Advanced inspection can
 show IDs/schema for diagnosis; ordinary use never requires typing IDs, raw
 workflow JSON, a second prompt editor or test-only dispatch forms.
 
-**Access detail.** Projects and grants show effective authority and its source,
+**Access detail.** Group new grants by resource/location and remote account;
+show rights, enrolled tools and actual enforcement reach. Projects and grants
+show effective authority and its source,
 exact lifetime (including Never), approval policy, relevant principal and
 revocation status. Display permission expiry separately from an invocation's
 short approval expiry, run deadline and retained-result access. Reuse existing
@@ -784,12 +779,142 @@ Build Chrome/Firefox; headless and actually loaded browser acceptance distinct.
 Batch runtime/bundle installation with the next qualified integration milestone,
 not a standalone activation for every source commit.
 
+### ADR-029 — project resource grants (REQ-069)
+
+**Decision.** Register installed tools once, enroll whole tools per project
+and authorize resources rather than commands, flags, verification commands or
+individual ordinary generated files. One effective resource grant revision
+per project/principal governs all enrolled COMMAND, AGENT and SERVICE tools.
+ChatGPT directly invokes native COMMAND/SERVICE interfaces or delegates to
+native AGENT interfaces. An agent's supporting CLI tools do not need separate
+MCP registration unless ChatGPT needs to invoke them directly. Retain the
+existing gateway, registry, coordinator, ledger and adapters.
+
+```mermaid
+flowchart TD
+    Chat[Existing ChatGPT conversation] <--> Gateway[C10 MCP gateway]
+    Gateway <--> Runs[C05 runs and results]
+    Access[C11 Access] --> Policy[C03 resource grant]
+    Policy <--> Ledger[C09 ledger]
+    Runs --> Policy
+    Registry[C04 plugin registry] --> Runs
+    Runs --> Command[COMMAND]
+    Runs --> Agent[AGENT]
+    Runs --> Service[SERVICE]
+    Command --> Local[C06 enforced local resources]
+    Agent --> Local
+    Service --> Remote[Scoped remote resources and credentials]
+    Local --> Evidence[C08 authorized artifacts]
+    Remote --> Evidence
+    Evidence --> Gateway
+```
+
+**Grant contract.** Bind principal/epoch, project and canonical root identity,
+revision, resource identities, rights, disclosure recipients, approval and
+expiry. Directory trees/files have read/write/execute rights; write includes
+creation, replacement and deletion within scope. Installed runtimes may be
+read/execute-only; approved caches/temp and index stores may be writable.
+Exclude protected nested resources. Bind network destinations, accounts and
+remote object rights separately from local paths. Reuse installation-level
+resource definitions. A source edit, new native subcommand or index digest is
+not a scope change. Only expanded rights, resources or recipients require a
+new trusted authorization. Tool identity and protocol compatibility remain
+independent of the resource grant.
+
+| Preset | Effective resource scope |
+| --- | --- |
+| Inspect | Read selected project source and tools; execute inspection tools in a qualified context; write only approved derived index/evidence. Static discovery must not execute target code/hooks. |
+| Development | Read/write/execute authorized workspace, including source, docs, newly added tests, local dependencies, Git and generated artifacts; use granted read/execute runtimes, caches/temp, provider/package/network resources. All supported native operations share these rights. |
+| Full access / YOLO | Explicit normal-OS-account reach, including accessible other projects/user files, configuration, credentials and networks. No claim of project confinement. OS ACLs, privilege boundaries, external account rights and disclosure still apply. No automatic administrator/root elevation. |
+
+Presets are not command allowlists. Retain ADR-020 approval policies and
+duration choices. Never is revocable; default values are not automatic grants.
+Task intent remains separate from capability authority: possession of a
+resource grant does not authorize unrelated tasks.
+
+**Actual enforcement.** C06 must enforce the grant for the entire execution
+context, including native host, child/grandchild, inherited handles, helper
+processes, IPC, aliases, junctions/hard links, replacement races and network.
+C07 reuses root/handle protections. Reuse qualified Windows worker/supervisor
+or scoped broker facilities after real platform tests. Cwd, Job Objects,
+prompts, argv checks, Git diffs and provider child sandbox flags alone are not
+filesystem confinement. If a backend cannot enforce the selected boundary,
+report that limitation before launch; never silently broaden access.
+Protect live daemon, authority state, keys, ledger, installed binaries and
+rollback material even if nested within a registered checkout. Self-development
+changes source/candidate outputs, not the active installation. Full-account
+execution sharing ownership of those resources is NOT_ISOLATED; disclose
+actual reach and do not claim a protected control plane without an independently
+enforced boundary. No control-plane secrets forwarded; runtime maintenance,
+privilege elevation and authority changes retain trusted administration.
+
+**Native invocation.** C04 qualifies installed identity and interface once,
+using version-matched documentation. Supported argv/stdin/configuration and
+provider sessions remain native, with input validation and bounded transport.
+Complete native coverage is an adapter fidelity obligation, not an access
+matrix. A newly authored test or package script can execute within granted
+resources. Unsupported adapter features are distinct from denied resources.
+Use compatible typed invocation and paginated catalog/results; preserve the
+eight V1 MCP tools and qualify actual connector limits. Do not create a new
+MCP tool for every CLI operation, duplicate tool functionality, interpolate
+unchecked shell strings or bypass platform controls.
+
+**SERVICE.** Resource identity is provider, account/tenant, collection/object,
+rights, credential reference and destination/recipient. The provider/driver
+must enforce that scope across requests and pagination; broker credentials
+without handing broad tokens to untrusted children. Retain TLS/egress,
+schema validation, limits, credential rotation and true remote outcomes.
+Local folder rights do not imply remote Git, publication, paid-service or
+deployment rights. Keep v0.6.0 SERVICE delivery.
+
+**Indexing.** Enroll my-dev-kit once. Grant read on selected source roots and
+write on the derived index store. Native index, search, lookup, slice and source
+share that grant. Stage a refresh, validate actual tool/source/exclusions,
+atomically select the verified snapshot and bind readers to it. A new digest
+is provenance, not new consent. Preserve the last good index and truthful
+freshness on failure. Only broader roots, destinations or disclosure require
+new authority.
+
+**Two-way connection.** Retain original prompt, task/run identity and authorized
+evidence. Return missing-resource identity, right, reason and effective scope
+to this chat and Access. Under Ask when outside scope, a genuine trusted
+decision may extend the exact resource. Continue the same objective only at a
+qualified safe checkpoint, with authority, candidate and process identity
+rechecked; never replay an uncertain mutation or assume provider resume.
+Return progress, files, images and reports through authorized bounded artifacts.
+No routine manual prompt/result relay. Ordinary-chat wake-up after the turn
+ends remains separately unqualified under ADR-022.
+
+**Compatibility.** Add versioned resource grants alongside V1; select exactly
+one policy version per run. Preserve original operation grants, audit/history,
+approval/expiry/revocation and historical disclosure. Old READ cannot become
+write authority. Explicit enrollment previews the delta and actual reach.
+Recheck at admission, launch, continuation and every disclosure page; revoke
+future effects and request qualified cancellation. Preserve idempotency,
+UNKNOWN reconciliation, single ledger, console, exact Git and required
+verification evidence. Verification is a correctness contract, not a list
+of authorized commands. No new engineering workflow or autonomous retry
+loop is introduced by this ADR.
+
+**Source basis — December 4 bounded local inspection.** C03
+`installedCliAuthority.ts` binds principal/project/plugin/operation keys;
+`filesystemReadAuthority.ts` and C07 `projectReadService.ts` already expose
+root-scoped read primitives. C04 `installedCliRegistration.ts` and C06
+`genericFiniteCommandDriver.ts` implement reviewed operation dispatch.
+C06 `boundedProcessHost.ts`, `provisionedExecution.ts` and the Windows
+supervisor own launch; C05 `remoteCliExecution.ts` owns remote execution.
+The installed policy refused root documentation edits; fixed verification
+still ran two builds after the no-change task. Kit advertised retrieval but
+not refresh; live readiness refused REGISTRATION. Authorized filesystem
+reads supplied bounded source evidence. Reconcile the actual newer local
+source before editing; these observations do not prove Windows confinement.
+
 ### Ownership and delivery trace
 
 | Contract | Existing primary owners | Delivery / requirements |
 | --- | --- | --- |
 | Capability/native ecosystem coverage | C04/C06, shared contracts, C10 | AG-103–108; SP-101/102; REQ-045–047/052/054/055/059 |
-| Security, grants and historical disclosure | C03/C09; C11 trusted controls | AG-102/103/109; SP-102; REQ-049–051 |
+| Resource authority, enforcement and disclosure | C03/C06/C07/C09/C10/C11 | ADR-029, AG-102/103/104/109, SP-102; REQ-049–051/069 |
 | Execution, live events, candidate recovery | C05/C06/C07/C08/C09; C10 disclosure | MON-06/07/08; AG-102/103; REQ-048/053/058/065 |
 | Teams and evaluated completion | C05/C09, C03/C04/C06–C11 | AG-108/109/110; REQ-061/062 |
 | Configuration and project lifecycle | Shared schemas, existing bootstrap/C03/C04/C07/C09, C11 | AG-102/103/109; REQ-063/064 |

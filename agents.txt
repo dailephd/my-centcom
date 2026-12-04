@@ -50,7 +50,7 @@
 - Never guess or assume tool versions or filesystem states.
 - Once source code exists, use targeted, graph-guided bounded retrieval instead of scanning the entire repository.
 
-Current governing revision (2026-12-03): ARCHITECTURE.md owns ADR-019–028;
+Current governing revision (2026-12-04): ARCHITECTURE.md owns ADR-019–029;
 ROADMAP.md owns the changing evidence ledger and remaining sequence. Preserve
 accepted MON-04/MON-05 and implemented filesystem/native-selection slices;
 do not repeat old R4/FS/MON-05 prompts. Published v0.4.0/source schema 19,
@@ -63,6 +63,15 @@ console, exact recovery, retention and batched runtime updates. Preferences
 never grant authority; preserve existing grant choices and private evidence.
 No automatic new objective, unknown mutation replay or after-turn notification
 claim. Trace consumers before retiring exclusive legacy UI/backend/permissions.
+
+ADR-029/REQ-069 and Resource R1–R7 govern future resource access: enroll whole
+tools and enforce actual resource rights across the complete process tree.
+Task scope and verification remain engineering requirements, not individual
+command permissions. Never bypass active V1 restrictions or self-authorize
+broader reach. Use current indexed retrieval where authorized, bounded source
+reads on refusal, and record the limitation. Preserve newer local DESIGN.md
+and visual-acceptance changes during reconciliation. Prefer qualified native
+execution; manual prompt relay is not access-parity acceptance.
 
 Native CONNECT responses contain bearers: log only selected nonsecret fields,
 never the whole response. README.md records SW-115 disclosure/rotation and
@@ -83,7 +92,7 @@ No runtime update per source commit; qualify loaded browsers separately.
 - Any background or child process execution must use appropriate Windows creation flags (e.g. CREATE_NO_WINDOW / detached execution) to ensure VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
 
 7. TEST & VERIFICATION DISCIPLINE
-- Requirements REQ-001–REQ-068 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–068 retain their own evidence. No planning assignment establishes full-product acceptance.
+- Requirements REQ-001–REQ-069 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–068 retain their own evidence. No planning assignment establishes full-product acceptance.
 - Cross-component behavior must be validated through real production composition paths; use controlled test doubles only at declared component boundaries during unit/contract verification.
 - Never report unperformed verification as PASS. Use PASS, BLOCKED, or NOT_VERIFIED strictly based on recorded commands and observed evidence.
 - If a platform capability (e.g. ChatGPT account MCP support or Windows Job Object containment) is unverified, record it truthfully as NOT_VERIFIED.

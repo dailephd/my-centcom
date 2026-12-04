@@ -374,6 +374,12 @@ REQ-066 -> M05/M07/M11/M14; C05/C07/C08/C09/C11;
            MON-06 holds, MON-07/08 and AG-103/109 retention/cleanup/race gates.
 REQ-067 -> M05/M13/M14; existing bootstrap, C02/C05/C06/C09/C11;
            MON-08, AG-109/110 installed/loaded identity and update/rollback gates.
+REQ-069 -> M02/M05/M06/M07/M08/M09/M11/M12/M14/M15/M16;
+           C03/C04/C05/C06/C07/C08/C09/C10/C11, shared contracts;
+           ADR-029, Resource R1–R6 (AG-102/103/104/108/109) and R7/SP-101–106.
+           Common resource grant, whole-tool enrollment, actual OS/remote
+           enforcement, index refresh, existing-chat agent parity, safe
+           continuation, V1 compatibility, disclosure and revocation.
 REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
            family/mode resolution, persistence, contrast and loaded-browser gates.
 
@@ -384,6 +390,9 @@ candidate recovery, live output, the complete admin UI, teams and evaluated
 after-turn notification remain separate work. Detailed runtime receipts stay
 private under manifest.txt section 10. Verify actual source/runtime/loaded
 identities before dependent implementation; do not reopen accepted probes.
+
+The December 4 ADR-029/REQ-069 revision governs new resource access. Follow
+Resource R1–R7 in ROADMAP.md; no new owner, release or milestone numbering.
 
 The single active implementation queue is ROADMAP.md → Remaining execution
 order. ARCHITECTURE.md defines the consolidated interface, configuration,

@@ -5,7 +5,16 @@ conversation to installed tools, coding agents and authenticated services. Its
 roadmap provides three coordinated surfaces: **COMMAND**, **AGENT** and **SERVICE**,
 through one MCP gateway, one local daemon and the existing control interface.
 
-## Current status and roadmap — 2026-12-03
+## Current status and roadmap — 2026-12-04
+
+**Planned resource-access redesign:** one effective project/principal grant
+covers enrolled COMMAND, AGENT and SERVICE tools within their authorized
+resources. Ordinary native commands, new tests and index refreshes do not
+require individual grants. Inspect, Development and explicit YOLO differ
+by effective resource reach. See [ADR-029](ARCHITECTURE.md#adr-029--project-resource-grants-req-069)
+and [Resource R1–R7](ROADMAP.md#resource-based-access-implementation).
+Released and installed V1 restrictions remain in force until qualification
+and explicit enrollment. No runtime or release change is implied.
 
 The published application remains **v0.4.0** (main `80262187`, source schema
 19). The local development/runtime track uses later evidence and schema 20;

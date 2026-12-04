@@ -1,8 +1,9 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-03. Section 0A and REQ-045–068 govern the consolidated
-target; historical sections preserve earlier release evidence. ROADMAP.md owns
+Current revision: 2026-12-04. Section 0A and REQ-045–069 govern the consolidated
+target. ADR-029/REQ-069 supersede per-operation permission for new qualified
+resource access; historical sections preserve earlier release evidence. ROADMAP.md owns
 current status/order; ARCHITECTURE.md owns detailed contracts.
 
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
@@ -418,14 +419,16 @@ REQ-047 Support validated argv, stdin, structured configuration and supported
         shell-string passthrough or invented upstream interfaces.
 REQ-048 Provide usable native MCP Codex development execution, including edits,
         tests, authorized dependencies, local commits, results and evidence.
-REQ-049 Keep access profile/scope and approval policy independent; implement
-        Inspect, Development and explicit Full access / YOLO with truthful
-        host-access limits and approval only when the selected policy requires it.
+REQ-049 Keep resource scope, approval and duration independent. Inspect,
+        Development and explicit Full access / YOLO prefill effective rights.
+        Disclose actual OS/account reach and refuse unsupported confinement;
+        no automatic broader access or elevation. ADR-029/REQ-069 govern.
 REQ-050 Default grant duration to 12 hours across COMMAND/AGENT/SERVICE; offer
         1h, 4h, 12h, 24h, 7d and Never independently of tokens and job deadlines.
-REQ-051 Persist valid scoped grants across restarts and later conversations;
-        enforce revocation, principal/epoch checks and executable, registration,
-        capability, endpoint, contract and credential identity invalidation.
+REQ-051 Persist resource grants across restarts and conversations; enforce
+        principal/epoch, canonical resource identity, revision, expiry,
+        revocation and disclosure. Independently check tool compatibility.
+        Legacy operation grants and historical result bindings remain unchanged.
 REQ-052 Independently qualify Codex and Claude session start, event collection,
         continuation, resume, cancellation and capability/version limits. Distinct
         logical instances retain independent native session identities. Expose complete
@@ -480,11 +483,11 @@ REQ-063 Provide one typed operational configuration schema and effective-value
         scopes, source of value, reset and application timing. Preserve defaults
         and existing choices; snapshot effective settings per run. Preferences
         cannot grant authority, override hard policy or alter another principal.
-REQ-064 Provide assisted project registration, separately authorized discovery
-        and behavioral qualification, partial readiness, generic named
-        verification commands, and disable/archive/remove lifecycle. Preserve
-        dirty work and historical root identity; no implicit permission or
-        mandatory linked worktree, account or framework-specific build ID.
+REQ-064 Provide canonical project registration, safe discovery, whole-tool
+        enrollment, resource preview/consent, partial readiness and lifecycle.
+        One grant covers ordinary in-scope operations and derived outputs.
+        Verification roles select evidence rather than permission. Preserve
+        dirty work and historical root identity; no implicit grant.
 REQ-065 Capture qualified native output incrementally through existing process
         observers and expose authorized durable replay in Activity/MCP. Keep
         private run output separate from redacted diagnostics; enforce per-page
@@ -508,6 +511,18 @@ REQ-068 Provide extensible bundled theme families in the shared extension,
         persist local appearance, apply immediately and preserve run state,
         authority, retained content and Copy. Cover accessibility, live system
         changes and Chrome/Firefox. ADR-028/AG-109-B-THEME own the gate.
+
+REQ-069 Resource-based bidirectional native access. Register tools once,
+        enroll whole tools per project, authorize local filesystem rights,
+        runtimes/cache/temp, network/remote accounts/objects and disclosure.
+        Every enrolled COMMAND, AGENT and SERVICE uses the effective resources;
+        agent children inherit the same enforced scope. New native commands,
+        tests and index digests within scope require no new grant. Qualify
+        actual OS/remote boundaries and preserve V1 grants/history. Explicit
+        consent is required for broader reach. Return progress, missing-resource
+        decisions and complete authorized results through the existing
+        conversation; safe continuation preserves the original prompt/task.
+        No routine manual prompt relay. ADR-029 and Resource R1–R7 govern.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
