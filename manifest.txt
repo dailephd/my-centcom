@@ -33,6 +33,11 @@ C09 run/artifact/grant evidence; C10 authenticated invocation/disclosure; C11
 trusted Access preview/consent. Existing packages/contracts/src owns schemas.
 Resource R1–R7 extends these owners only. Preserve legacy V1 operation grants
 and all current installed restrictions until explicit qualified enrollment.
+The approved 2026-12-06 ADR-029 amendment separates explicitly granted RWX
+disposable scratch/cache/index staging from read-only published snapshots and
+Inspect source. Existing records keep their exact rights. C03 owns fresh consent;
+C06 qualifies actual native rights; C07 validates physical boundaries; existing
+artifact/publication owners protect published snapshots. No new subsystem.
 Engineering task scope, output hygiene and release rules are not runtime
 per-command grants. This revision issues no authority or runtime change.
 

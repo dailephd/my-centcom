@@ -523,6 +523,12 @@ REQ-069 Resource-based bidirectional native access. Register tools once,
         decisions and complete authorized results through the existing
         conversation; safe continuation preserves the original prompt/task.
         No routine manual prompt relay. ADR-029 and Resource R1–R7 govern.
+        Approved 2026-12-06 amendment: explicitly selected disposable scratch,
+        cache and index staging can have READ/WRITE/EXECUTE under Inspect or
+        Development; published index snapshots and Inspect project source remain
+        read-only to native tools. No implicit expansion of existing grants or
+        protected resources. Trusted validation/promotion separates staging from
+        published artifacts. Unsupported native scopes remain refused.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.

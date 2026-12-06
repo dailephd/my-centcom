@@ -103,9 +103,16 @@ allowed files/effects, verification and a complete final report.
 | 8 | AG-109-B/C completion | Finish shared UI and qualified legacy retirement. Trace remaining consumers; remove exclusive handlers/routes/schemas/permissions while preserving historical reads, auth, Git, cancellation and last recovery route. Prove loaded Chrome/Firefox selection/stale approval handling, contextual grants, runtime/bundle identity, diagnostic Copy, authorized console replay, appearance persistence/system changes in both loaded browsers and history after retirement, plus upgrade/rollback. |
 | 9 | AG-110 | Integrated same-chat direct/staged development and scientific/analytical collaboration; package parity, settings/onboarding, authority, output/recovery/storage, startup/maintenance and UI. Record notification outcome separately. Readiness, packaging/signing and user-authorized release are separate gates. |
 
-**Next resource-model engineering objective:** Resource R1 below. It can
-proceed independently of visual acceptance and MON-06; serialize source
-writers. Preserve 1c before MON-06. Finish applicable R1–R6 before broad
+**Next resource-model engineering objective (2026-12-06):** R3 working-storage
+amendment and offline LPAC integration. R1 source/candidate accepted; R2 source
+and disposable migration candidate qualified, installed migration deferred.
+R3 has verified resource observation, a fail-closed launch gate, registryRead-only
+LPAC fixture execution and a corrected Kit 1.16.1 disposable candidate. The latest
+reported local checkpoint is 4f02ac2c1d93e7b95c8615dd5fd3cf655fc25e7a.
+The prior native attempt found inexact create-time execute rights for non-executable
+writable trees. User approved explicitly granted RWX scratch/cache/index staging;
+source and published snapshots stay read-only under Inspect. Production V2 remains
+disabled. Serialize source writers. Preserve 1c before MON-06. Finish applicable R1–R6 before broad
 COMMAND/AGENT acceptance. Batch runtime activation after qualified integration.
 This documentation revision grants no execution authority.
 
@@ -154,9 +161,16 @@ compatible rollback/refusal. No implicit widening or V1 conversion.
 
 After R1 and integrated with R2, extend C06 boundedProcessHost.ts,
 provisionedExecution.ts, Windows supervisor/worker and C07 path identity.
-Select a real qualified OS boundary or scoped broker. Provide read/execute
-toolchain, permitted outputs/cache/temp, scoped network, and protect active
-control-plane state even when nested under the project.
+Use the established LPAC registryRead-only offline candidate first. Implement
+the approved explicit READ/WRITE/EXECUTE disposable working-storage roles under
+Inspect and Development; retain read-only Inspect source and published snapshots,
+read/execute runtimes, protected nested exclusions and no implicit expansion of
+legacy grants. Reconcile C03 policy, C11 consent, C07 identity and C06 native
+projection. Qualify actual creation, protected nested targets, aliases, profile
+storage, scratch, registry exposure, network/IPC and whole-process boundary.
+No production launch until exact requested scope is qualified. Unsupported scopes
+remain refused; connected/provider networking and agent compatibility are separate
+R5 prerequisites. Preserve current fail-closed gate and existing V1 paths.
 Acceptance: Windows host, children and grandchildren exercise granted
 resources but cannot access excluded/sibling paths, private credentials,
 ledger, runtime, aliases/junctions/hard links, inherited handles, IPC or
@@ -168,7 +182,10 @@ termination; unsupported confinement is BLOCKED, not a YOLO fallback.
 After R2/R3, extend C04 installedCliRegistration.ts/gatewayCatalog.ts,
 C06 genericFiniteCommandDriver.ts and existing index verification/setup owners.
 Use complete supported structured native interface under resource authority;
-refresh authorized index and atomically publish verified snapshot/provenance.
+upstream and qualify the Kit native Windows realpath correction in its own
+repository before replacing any installed pin. Refresh in explicitly granted
+RWX staging, validate and atomically publish protected read-only snapshot/provenance
+through the trusted owner; preserve the last good snapshot on failure.
 Acceptance: ordinary existing ChatGPT chat enrolls a disposable project and
 Kit once, grants Inspect, invokes index, search, lookup, slice and source.
 After separately authorized fixture source edit, refresh and retrieve changed

@@ -66,6 +66,11 @@ claim. Trace consumers before retiring exclusive legacy UI/backend/permissions.
 
 ADR-029/REQ-069 and Resource R1–R7 govern future resource access: enroll whole
 tools and enforce actual resource rights across the complete process tree.
+The approved 2026-12-06 working-storage amendment permits explicitly reviewed
+RWX disposable scratch/cache/index staging, not implicit execution rights for
+old grants, Inspect source or published indexes. Preserve protected exclusions
+and fail closed on unqualified native scope; do not add capabilities or ACL
+permissions beyond trusted consent.
 Task scope and verification remain engineering requirements, not individual
 command permissions. Never bypass active V1 restrictions or self-authorize
 broader reach. Use current indexed retrieval where authorized, bounded source

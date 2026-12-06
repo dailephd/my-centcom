@@ -813,7 +813,10 @@ flowchart TD
 revision, resource identities, rights, disclosure recipients, approval and
 expiry. Directory trees/files have read/write/execute rights; write includes
 creation, replacement and deletion within scope. Installed runtimes may be
-read/execute-only; approved caches/temp and index stores may be writable.
+read/execute-only. Under the approved 2026-12-06 working-storage amendment,
+designated disposable scratch/cache and index-staging resources may explicitly
+receive READ, WRITE and EXECUTE together. Published index snapshots are
+read-only to native tools; trusted validation/publication owns promotion.
 Exclude protected nested resources. Bind network destinations, accounts and
 remote object rights separately from local paths. Reuse installation-level
 resource definitions. A source edit, new native subcommand or index digest is
@@ -823,7 +826,7 @@ independent of the resource grant.
 
 | Preset | Effective resource scope |
 | --- | --- |
-| Inspect | Read selected project source and tools; execute inspection tools in a qualified context; write only approved derived index/evidence. Static discovery must not execute target code/hooks. |
+| Inspect | Read selected project source; execute reviewed inspection tools; use explicitly granted disposable READ/WRITE/EXECUTE working storage and read-only published indexes. Static discovery must not execute target code/hooks. |
 | Development | Read/write/execute authorized workspace, including source, docs, newly added tests, local dependencies, Git and generated artifacts; use granted read/execute runtimes, caches/temp, provider/package/network resources. All supported native operations share these rights. |
 | Full access / YOLO | Explicit normal-OS-account reach, including accessible other projects/user files, configuration, credentials and networks. No claim of project confinement. OS ACLs, privilege boundaries, external account rights and disclosure still apply. No automatic administrator/root elevation. |
 
@@ -831,6 +834,29 @@ Presets are not command allowlists. Retain ADR-020 approval policies and
 duration choices. Never is revocable; default values are not automatic grants.
 Task intent remains separate from capability authority: possession of a
 resource grant does not authorize unrelated tasks.
+
+**Working-storage amendment (approved 2026-12-06).** Native Windows file
+creation can return FILE_EXECUTE on the initial handle even when an inherited
+file execute-deny ACE prevents reopening for execute. Fixture evidence does
+not establish that the created file actually executed. Do not promise a
+non-executable writable tree when its backend cannot enforce that exact scope.
+Explicitly selected disposable scratch/cache and index-staging trees can instead
+carry READ/WRITE/EXECUTE under either Inspect or Development. Distinguish those
+roles from legacy derived-index/cache definitions and published read-only
+snapshots. Never silently add rights to existing grants, renewals or defaults;
+require trusted inventory, explicit selection and a fresh exact revision and
+consent for expansion. Staging must be isolated from protected paths, installed
+runtimes, published indexes and Inspect source scope; reject unsafe overlap or
+unqualified exclusions. An approved working tree may contain runnable content;
+this is not permission to execute target source or broaden task intent. Native
+image permissions do not prevent an interpreter from evaluating readable data.
+Trusted publication verifies provenance and atomically selects a protected
+snapshot, with no native-tool write path to that snapshot. Preserve older
+records and their original rights; an unsupported old scope remains refused.
+The LPAC registryRead-only fixture is the current offline COMMAND candidate,
+not production qualification. Bind actual profile storage and registry exposure;
+IPv4 TCP socket denial alone is not complete network confinement. Do not add
+capabilities or weaken protected boundaries without separate authorization.
 
 **Actual enforcement.** C06 must enforce the grant for the entire execution
 context, including native host, child/grandchild, inherited handles, helper
@@ -867,10 +893,13 @@ schema validation, limits, credential rotation and true remote outcomes.
 Local folder rights do not imply remote Git, publication, paid-service or
 deployment rights. Keep v0.6.0 SERVICE delivery.
 
-**Indexing.** Enroll my-dev-kit once. Grant read on selected source roots and
-write on the derived index store. Native index, search, lookup, slice and source
-share that grant. Stage a refresh, validate actual tool/source/exclusions,
-atomically select the verified snapshot and bind readers to it. A new digest
+**Indexing.** Enroll my-dev-kit once. Grant read on selected source roots,
+explicit READ/WRITE/EXECUTE on designated disposable index staging, and read
+on published index snapshots. Native index, search, lookup, slice and source
+share the same resource grant. A trusted publisher validates actual tool/source/
+exclusions, atomically selects the verified protected snapshot and binds readers
+to it. Native tools cannot mutate published snapshots; incremental refresh uses
+a qualified staged copy of the previous verified baseline. A new digest
 is provenance, not new consent. Preserve the last good index and truthful
 freshness on failure. Only broader roots, destinations or disclosure require
 new authority.
