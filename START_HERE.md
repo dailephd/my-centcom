@@ -1,6 +1,6 @@
 # my-centcom - start here
 
-## Current direction — 2026-12-04
+## Current direction — 2026-12-06
 
 my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
 SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
@@ -39,9 +39,10 @@ FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove 
 new loaded-browser admin paths. No release, runtime update or grant follows
 from this revision. Batch verified runtime updates at integration milestones.
 
-Next bounded slice AG-109-B-THEME (order 1a) establishes One / System,
-Light/Dark/System per family, semantic UI/console tokens and local appearance
-persistence (ADR-028/REQ-068); order 1b extends live agent output.
+The next resource-model slice defines the shared execution backend and native
+resource identity for Windows and Linux. See [Resource R3](ROADMAP.md#resource-r3--actual-resource-enforcement-ag-102103)
+for the Windows ancestor study and the unmodified Node.js, Python, Git and
+native executable workloads. Preserve the existing Kit and theme checkpoints.
 Live provider output, general exact-candidate recovery, complete project/UI
 flows, full native package coverage and teams remain implementation work.
 Ordinary-chat after-turn evaluation/notification needs a qualified return route

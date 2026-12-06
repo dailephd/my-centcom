@@ -938,6 +938,47 @@ not refresh; live readiness refused REGISTRATION. Authorized filesystem
 reads supplied bounded source evidence. Reconcile the actual newer local
 source before editing; these observations do not prove Windows confinement.
 
+#### Platform-specific runtime compatibility
+
+For a local COMMAND or AGENT, my-centcom supplies the environment in which
+the installed program runs. C04 registers the tool and its reviewed runtime
+dependencies once and supports enrollment in multiple projects. C03 decides
+the rights of the invoking principal in the selected project. A tool that
+needs another library, directory, registry capability or endpoint can report
+that need. Only the trusted grant workflow can authorize additional access.
+
+C06 implements the Windows and Linux backends within the existing process
+host. Each backend accepts the same effective grant revision, C07-verified
+resource identities, the registered runtime and the native invocation. It
+determines whether this host can enforce that exact grant, prepares the
+working directory, configuration, scratch, environment and child I/O, then
+revalidates the grant and identities before starting untrusted code. C05
+supervises the run through C06. C09 records the grant revision, backend,
+host capabilities, runtime identity and outcome. A refusal identifies the
+missing dependency, right or enforcement capability. Cancellation, failed
+preparation and restart recovery must reconcile owned processes and storage.
+
+C07 binds each local resource to its host, platform and physical identity.
+Windows resolves drive and reparse semantics. Linux resolves POSIX paths
+against enrolled filesystem objects and accounts for mount boundaries and
+case distinctions. A guest-visible path must resolve to the enrolled object
+or an explicitly authorized snapshot with verifiable provenance. Enrolling a
+Linux root requires a Linux identity. Existing Windows revisions retain their
+original representation and rights.
+
+| Backend | Design to qualify |
+| --- | --- |
+| Windows | Reuse the LPAC worker and Job supervisor. Measure directory traversal, attribute reads and listing independently under the actual token. Compare minimal ancestor access with a private directory layout. Verify registry exposure, child pipes, networking and the entire process tree for the selected profile. [Windows file access rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants) |
+| Linux | Construct a private mount view of the enrolled resources and runtime dependencies. Evaluate a private network namespace for offline runs, an explicit set of inherited descriptors, Landlock rights supported by the running kernel, and a delegated cgroup v2 for descendant cancellation. Probe the capabilities available to the daemon account and refuse scopes the host cannot enforce. [Mount namespaces](https://man7.org/linux/man-pages/man7/mount_namespaces.7.html) · [Landlock](https://docs.kernel.org/userspace-api/landlock.html) · [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) |
+
+Qualify stock workloads through the same C05/C06 entry point used by the
+gateway. Choose a shared environment fix when it preserves the grant and the
+tool's documented behavior. If the workload legitimately needs a new right,
+report it for an explicit decision. Change an individual tool only after a
+stock reproduction and a comparison show a tool-specific defect that the
+execution environment cannot reasonably correct within the grant. A package
+release, an installation pin and production dispatch are independent decisions.
+
 ### Ownership and delivery trace
 
 | Contract | Existing primary owners | Delivery / requirements |

@@ -103,18 +103,21 @@ allowed files/effects, verification and a complete final report.
 | 8 | AG-109-B/C completion | Finish shared UI and qualified legacy retirement. Trace remaining consumers; remove exclusive handlers/routes/schemas/permissions while preserving historical reads, auth, Git, cancellation and last recovery route. Prove loaded Chrome/Firefox selection/stale approval handling, contextual grants, runtime/bundle identity, diagnostic Copy, authorized console replay, appearance persistence/system changes in both loaded browsers and history after retirement, plus upgrade/rollback. |
 | 9 | AG-110 | Integrated same-chat direct/staged development and scientific/analytical collaboration; package parity, settings/onboarding, authority, output/recovery/storage, startup/maintenance and UI. Record notification outcome separately. Readiness, packaging/signing and user-authorized release are separate gates. |
 
-**Next resource-model engineering objective (2026-12-06):** R3 working-storage
-amendment and offline LPAC integration. R1 source/candidate accepted; R2 source
-and disposable migration candidate qualified, installed migration deferred.
-R3 has verified resource observation, a fail-closed launch gate, registryRead-only
-LPAC fixture execution and a corrected Kit 1.16.1 disposable candidate. The latest
-reported local checkpoint is 4f02ac2c1d93e7b95c8615dd5fd3cf655fc25e7a.
-The prior native attempt found inexact create-time execute rights for non-executable
-writable trees. User approved explicitly granted RWX scratch/cache/index staging;
-source and published snapshots stay read-only under Inspect. Production V2 remains
-disabled. Serialize source writers. Preserve 1c before MON-06. Finish applicable R1–R6 before broad
-COMMAND/AGENT acceptance. Batch runtime activation after qualified integration.
-This documentation revision grants no execution authority.
+**Current resource-model work (2026-12-06).** R1 source and candidate
+acceptance passed. R2 qualified the durable grant and disposable migration.
+The installed migration is pending. The R3 Windows offline COMMAND candidate
+at `6936d3c` ran Kit indexing and source retrieval under registryRead-only LPAC,
+recorded the exact grant revision and exercised cancellation. General nested
+Node child I/O and complete network and registry confinement remain open.
+R4.2 registration and multi-project enrollment reached local source checkpoint
+`d77e1680`. It grants no execution rights. Production V2 dispatch is disabled.
+
+The next implementation slice is the shared C06 backend contract and C07
+platform identity work in [Resource R3](#resource-r3--actual-resource-enforcement-ag-102103).
+It precedes further tool-specific patches and pin changes. Keep Kit 1.16.1 as
+the unmodified Windows baseline and 1.16.2 as the comparison. Preserve existing
+fixture evidence and serialize source writers. Batch activation after the
+applicable platform and integration gates pass.
 
 REQ-062 qualification begins early and is cross-cutting. First verify whether
 the actual originating ordinary-chat surface offers a supported return route;
@@ -159,33 +162,69 @@ compatible rollback/refusal. No implicit widening or V1 conversion.
 
 #### Resource R3 — Actual resource enforcement (AG-102/103)
 
-After R1 and integrated with R2, extend C06 boundedProcessHost.ts,
-provisionedExecution.ts, Windows supervisor/worker and C07 path identity.
-Use the established LPAC registryRead-only offline candidate first. Implement
-the approved explicit READ/WRITE/EXECUTE disposable working-storage roles under
-Inspect and Development; retain read-only Inspect source and published snapshots,
-read/execute runtimes, protected nested exclusions and no implicit expansion of
-legacy grants. Reconcile C03 policy, C11 consent, C07 identity and C06 native
-projection. Qualify actual creation, protected nested targets, aliases, profile
-storage, scratch, registry exposure, network/IPC and whole-process boundary.
-No production launch until exact requested scope is qualified. Unsupported scopes
-remain refused; connected/provider networking and agent compatibility are separate
-R5 prerequisites. Preserve current fail-closed gate and existing V1 paths.
-Acceptance: Windows host, children and grandchildren exercise granted
-resources but cannot access excluded/sibling paths, private credentials,
-ledger, runtime, aliases/junctions/hard links, inherited handles, IPC or
-unauthorized network. Prove actual identity, restart, revocation and
-termination; unsupported confinement is BLOCKED, not a YOLO fallback.
+Use the [platform-specific runtime contract](ARCHITECTURE.md#platform-specific-runtime-compatibility).
+R3 extends the existing C06 process host, provisioned execution and Windows
+supervisor, C07 path identity and the shared contract types. C03 supplies
+the grant revision. Keep the R2 compatibility path and the approved storage
+roles. Inspect source and published indexes are read-only. Installed runtimes
+can receive read/execute. Only explicitly designated working storage can
+receive read/write/execute under Inspect.
+
+1. **Define and exercise the shared backend contract.** Trace current callers,
+   identity checks and launch refusals. Bind the selected backend to the host,
+   tool and dependency identities, grant revision, resource roles, exclusions
+   and required platform capabilities. Check that the existing Windows fixture
+   uses this entry point, that pre-launch drift refuses execution and that a
+   Linux path cannot be admitted under an existing Windows grant. Preserve
+   historical grant bytes and verify that backend refusal launches no process.
+2. **Isolate the Windows path-resolution failure.** On a disposable Windows
+   volume or VM, trace the first failed operation from stock Kit 1.16.1 under
+   the same LPAC token. Compare baseline, traverse-only, attribute-only and
+   combined non-inheriting access on the named ancestors. Compare a private
+   directory layout and Kit 1.16.2. Verify the resolved project identity,
+   source freshness and approved traversal. Check denied enumeration, known
+   sibling metadata and contents, and outward links. Record observed rights
+   and verify cleanup. Use the result to decide whether a shared layout works
+   within the grant. Changes to live host ancestors require separate authority.
+3. **Build and qualify the Linux backend.** Select the smallest combination
+   of namespace, filesystem and supervision facilities that enforces the grant
+   on an identified native Linux host. Exercise case-distinct names, mount and
+   link boundaries, inherited descriptors, process-tree cancellation and the
+   host's response to a missing required capability. Run the same workload
+   matrix on Windows and Linux as each backend becomes available.
+
+| Unmodified workload | Expected behavior through the candidate launch path |
+| --- | --- |
+| Node.js | Resolve the selected project path, use default temp storage in the approved working tree, and exchange input and output with a child process. |
+| Python | Import the installed standard library, create a default temporary file in the approved location, and retrieve a child's output. |
+| Git | Discover a fixture repository from a subdirectory and read a known tracked blob with isolated configuration. Under Inspect, verify the source stays read-only and project hooks do not run. |
+| Native executable | Load a reviewed dependency, read the selected fixture and create output in approved scratch. Cancel while a descendant is active and verify that the entire tree exits. |
+
+Use an unrestricted disposable fixture as the positive control. Supply test
+scripts and helpers from the reviewed test runtime. Compare actual
+output and physical identities with each confined run. Pair the positive cases
+with protected and sibling resource denials, alias and replacement checks,
+access to newly created files
+through initial and reopened handles, unauthorized IPC and networking, grant
+revocation, and cleanup after an interrupted run. Record the exact host, runtime,
+grant and backend for each result. Run the first matrix with stock binaries
+before proposing additional tool changes. Promote only the platform/profile
+combinations that enforce the requested scope. R5 separately qualifies
+connected provider networking and agent behavior.
 
 #### Resource R4 — First usable increment: direct Kit/COMMAND (AG-103/104/109)
 
 After R2/R3, extend C04 installedCliRegistration.ts/gatewayCatalog.ts,
 C06 genericFiniteCommandDriver.ts and existing index verification/setup owners.
-Use complete supported structured native interface under resource authority;
-upstream and qualify the Kit native Windows realpath correction in its own
-repository before replacing any installed pin. Refresh in explicitly granted
-RWX staging, validate and atomically publish protected read-only snapshot/provenance
-through the trusted owner; preserve the last good snapshot on failure.
+Reuse the R4.2 whole-tool registration and per-project enrollment source.
+Reconcile the selected installed archive, dependency identities and native
+interface after the R3 stock-tool comparison. Decide whether to change the
+my-centcom pin from that evidence. Verify registry archive integrity against
+the retained release archive before adopting an npm package. Exercise each
+supported structured invocation through the qualified backend. Refresh in
+explicitly granted RWX staging, validate the result and atomically publish a
+protected read-only snapshot with provenance. Preserve the last good snapshot
+if validation or publication fails.
 Acceptance: ordinary existing ChatGPT chat enrolls a disposable project and
 Kit once, grants Inspect, invokes index, search, lookup, slice and source.
 After separately authorized fixture source edit, refresh and retrieve changed
