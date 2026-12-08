@@ -1,13 +1,22 @@
 # my-centcom
 
-my-centcom is a Windows-first command center connecting an existing ChatGPT Web
-conversation to installed tools, coding agents and authenticated services. Its
+my-centcom is a local-first command center connecting an existing ChatGPT Web
+conversation to tools, coding agents and authenticated services. The new target
+is cross-platform Windows/Linux/macOS with a shared Docker Linux-container backend. Its
 roadmap provides three coordinated surfaces: **COMMAND**, **AGENT** and **SERVICE**,
 through one MCP gateway, one local daemon and the existing control interface.
 
-## Current status and roadmap — 2026-12-04
+## Current status and roadmap — 2026-12-08
 
-**Planned resource-access redesign:** one effective project/principal grant
+**Binding Docker-first target (not yet implemented):** [ADR-030](ARCHITECTURE.md#adr-030--docker-first-cross-platform-runtime-req-070) replaces Windows-specific
+LPAC/MXC execution and separate native sandboxes. Docker Desktop (Windows/macOS)
+and Docker Engine (Linux) are target host arrangements, subject to qualification.
+Host-only binaries are not automatically supported; stock Linux tools and
+reviewed images require no application patches. Never give a worker the Docker
+socket, host privileges or broad mounts. Preserve the live legacy installation
+and rollback until the replacement qualifies. See ROADMAP D1–D6.
+
+**Resource-access redesign:** one effective project/principal grant
 covers enrolled COMMAND, AGENT and SERVICE tools within their authorized
 resources. Ordinary native commands, new tests and index refreshes do not
 require individual grants. Inspect, Development and explicit YOLO differ
@@ -17,7 +26,7 @@ Released and installed V1 restrictions remain in force until qualification
 and explicit enrollment. No runtime or release change is implied.
 
 The published application remains **v0.4.0** (main `80262187`, source schema
-19). The local development/runtime track uses later evidence and schema 20;
+19). The reported local maintenance checkpoint c8e129cb and installed schema 21 use later evidence;
 source, installed runtime, loaded browser and published release are distinct.
 The scoped MON-05 large-evidence/verified-commit/result-retrieval acceptance is
 complete. Native filesystem READ and model selection are implemented local
@@ -42,7 +51,7 @@ These are target contracts; current runtime support is reported separately.
   replacement browser admin paths need their own qualification.
 
 [ROADMAP.md](ROADMAP.md#remaining-execution-order) owns the active queue and
-release acceptance. [ARCHITECTURE.md](ARCHITECTURE.md) owns ADR-019–028.
+release acceptance. [ARCHITECTURE.md](ARCHITECTURE.md) owns ADR-019–030.
 Automatic after-turn evaluation/notification in the originating ordinary chat
 remains independently unqualified; local completion or an open Activity view
 does not prove it. No runtime, grant or application version changes with this
@@ -87,17 +96,17 @@ These labels are planned controls, not new flags in the released CLI. Profiles
 must disclose the actual enforcement boundary; a label does not establish OS
 isolation.
 
-### Ordinary development setup — trusted local first
+### Target development setup — Docker first
 
-Use the existing Windows account and installed, signed-in coding agents for
-explicitly approved trusted-local development. Qualify the agent's native
-child sandbox where supported; the agent host is NOT_ISOLATED and may access
-other resources of the same Windows account, including owner credentials.
-Separate-account isolation is optional and requires independent qualification
-and setup only when selected or required by project policy. Full access / YOLO
-is distinct and never automatic. The initial trust decision, scoped grants,
-native capability checks and revocation remain necessary; routine authorized
-work needs no separate account or additional provider sign-in.
+Use the same qualified Linux-container execution backend across supported
+hosts, with pinned stock tool images, explicitly authorized project resources,
+protected credentials and independently verified egress for connected agents.
+An initial engine installation or provider sign-in may be required; do not
+automatically install software, mount home directories or require users to
+reprogram their tools. Legacy Windows trusted-local execution retains its
+original NOT_ISOLATED disclosure; explicit Full access / YOLO remains
+separate, never a fallback. The released Windows setup commands below remain
+historical supported release behavior, not the new Docker installation guide.
 
 ## Published baseline: v0.4.0
 

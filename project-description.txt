@@ -1,9 +1,10 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-04. Section 0A and REQ-045–069 govern the consolidated
+Current revision: 2026-12-08. Section 0A and REQ-045–070 govern the consolidated
 target. ADR-029/REQ-069 supersede per-operation permission for new qualified
-resource access; historical sections preserve earlier release evidence. ROADMAP.md owns
+resource access; ADR-030/REQ-070 supersede Windows-first/LPAC-specific design.
+Historical sections preserve earlier release evidence. ROADMAP.md owns
 current status/order; ARCHITECTURE.md owns detailed contracts.
 
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
@@ -34,7 +35,7 @@ Revision: 2026-12-03 (consolidated interface, configuration and lifecycle archit
 Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first command center connecting ChatGPT Web to COMMAND, AGENT and SERVICE surfaces
-Initial platform: Windows with Google Chrome
+Historical initial platform: Windows with Google Chrome; target: Windows, Linux and macOS with shared Chrome/Firefox and Docker Linux containers
 Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
 0. V0.4.0 PRODUCT OUTCOME (PUBLISHED 2026-11-28)
@@ -229,13 +230,19 @@ The desired workflow is:
 Primary user: An individual developer using ChatGPT Web to plan/review software work
 and local CLI coding agents to implement it.
 
-Initial environment:
-- Windows host and Chrome (Manifest V3).
-- Projects under a user-selected, verified directory on C:; no assumed repository root.
-- Installed Claude Code CLI and Codex CLI.
-- Additional user-installed, trusted CLI executables registered as plugins.
-- Project-owned development artifacts and reports kept within the approved project
-  directory; execution outside that boundary is not claimed to be OS-sandboxed.
+Target operating environment (ADR-030; historical Windows environment below is
+not the new platform requirement):
+- Windows/macOS with qualified Docker Desktop in Linux-container mode; Linux
+  with qualified Docker Engine. Host and image architecture qualified separately.
+- User-selected canonical project directory on each host; no fixed drive/path.
+- Stock supported Linux COMMAND tools and Codex/Claude native agent runtimes
+  in reviewed digest-pinned images; host-only tools explicitly unsupported.
+- One portable control plane and thin host-specific filesystem, protected
+  credential, browser, startup and infrastructure adapters.
+- Project-owned generated artifacts and reports in approved locations; Docker
+  engine-managed storage is explicit and lifecycle-managed, not arbitrary host
+  paths. No privileged container, worker engine access, implicit host mounts,
+  secret copying or silent installation.
 
 my-centcom must operate without spawning unwanted visible terminals or other GUI
 windows during unattended CLI execution.
@@ -391,19 +398,19 @@ REQ-036 Keep website telemetry/hosted reporting independent of the local PC;
 
 v0.4.1 cross-browser requirements (2026-11-29; local progress reported,
 not source-verified here; Firefox composer deferred; IDs preserved):
-REQ-037 Windows Chrome and Firefox desktop through one shared extension
+REQ-037 Windows, Linux and macOS Chrome and Firefox desktop through one shared extension
         core and thin browser-specific adapters/builds.
 REQ-038 Consistent shared admin sidebar, activity, tools, access and results;
         capture/paste/preview/unsent return historical until qualified retirement.
 REQ-039 Exact origin/sender/principal/gesture authorization for retained
         browser actions; historical tab/document insertion safety until retirement.
-REQ-040 Separate browser native manifest/launcher/registry and enrolled
+REQ-040 Separate browser native manifest/launcher/platform registration and enrolled
         exact-origin principals, protected secrets and no grant reuse.
 REQ-041 One daemon/ledger, silent startup, verified Firefox host-exit
         survival, recovery and no mutation replay.
 REQ-042 Browser-targeted installation/update/status/repair/uninstall,
         preserving Chrome installation, project data and grants.
-REQ-043 Physical Windows Chrome/Firefox qualification and preservation of
+REQ-043 Physical supported-host Chrome/Firefox qualification and preservation of
         v0.4.0 CLI/MCP/security/consent/production TEST limitations.
 REQ-044 Qualified Chrome package and Mozilla-signed persistent Firefox
         XPI under existing authorized release procedure.
@@ -456,7 +463,7 @@ REQ-056 Shared Chrome/Firefox admin sidebar: Activity (initial), Tools (three
         interventions and diagnostics. No routine IDs or prompt/result relay.
         AG-109-C removes exclusive obsolete UI/backend after replacement,
         consumer, historical access, security and rollback acceptance.
-REQ-057 Operate silently at Windows sign-in, reconnect and recover after runtime
+REQ-057 Operate silently at supported host sign-in, reconnect and recover after engine/runtime
         or tunnel failure; qualify actual startup and record zero unwanted windows.
 REQ-058 Coordinate mutating worktrees, declared resource effects, cancellation
         and exact candidate-bound recovery; preserve unknown outcomes and never
@@ -529,6 +536,26 @@ REQ-069 Resource-based bidirectional native access. Register tools once,
         read-only to native tools. No implicit expansion of existing grants or
         protected resources. Trusted validation/promotion separates staging from
         published artifacts. Unsupported native scopes remain refused.
+
+Added 2026-12-08 (binding target, not implemented):
+REQ-070 Cross-platform Docker-first execution. One Linux-container backend for
+        COMMAND/AGENT on qualified Windows, Linux and macOS hosts; no new
+        LPAC/MXC/Windows Job sandbox or separate native Linux sandbox. Portable
+        versioned host/resource/guest identity and narrow OS adapters for
+        credential/private storage, browser, startup and infrastructure.
+        Trusted engine/image/architecture and sealed plan admission; exact
+        resource projection/exclusions, qualified read/write/execute limits,
+        offline network and separately qualified destination/credential
+        scope. No worker engine access, privileged mode, arbitrary mounts,
+        implicit host fallbacks or routine upstream tool modifications.
+        Preserve whole-tool enrollment, resource rights, duration, consent,
+        V1 historical evidence, pending decisions and disclosure. Independent
+        installed artifacts/images, stopped verification, compatible
+        rollback and interruption recovery; actual host/engine/browser and
+        stock native workload acceptance. No cross-platform support claim
+        until measured. ADR-030 and ROADMAP D1–D6 govern; keep v0.5.0
+        COMMAND/AGENT and v0.6.0 SERVICE. Older Windows-specific requirements
+        are retained historical mechanisms, superseded for new execution.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.

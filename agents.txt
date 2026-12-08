@@ -1,6 +1,6 @@
 # my-centcom Coding-Agent Manual (agents.txt)
 # Authority: Binding instructions for automated and interactive coding agents working on my-centcom.
-# Project root: C:\Users\daile\Projects\my-centcom
+# Project root: verified checkout (current Windows development: C:\Users\daile\Projects\my-centcom)
 
 1. ROLE DIVISION & GOVERNANCE
 - Global Planner owns the architecture, milestone scopes, version delivery plan, structural manifest (manifest.txt), component boundaries (C01–C11), connection schemas (K01–K14, including planned SERVICE connections), test invariants, and milestone acceptance.
@@ -8,10 +8,11 @@
 - Execution mode (Mode A greenfield, Mode B feature, Mode C repair, or direct implementation) is selected exclusively by the Global Planner.
 
 2. PROJECT IDENTITY & SCOPE
-- my-centcom is a Windows-first command center for existing ChatGPT Web conversations, installed commands, coding agents and authenticated services. Published v0.4.0 supplies the bounded account-gated OAuth gateway and reviewed finite CLI registry without repackaging. The consolidated roadmap assigns full COMMAND/AGENT development workflows to v0.5.0 and SERVICE rollout to v0.6.0; Claude Code belongs to AG-108/M09. Planned scope is not enabled runtime behavior.
+- my-centcom is a cross-platform-target command center for existing ChatGPT Web conversations, installed commands, coding agents and authenticated services. Published v0.4.0 supplies the bounded account-gated OAuth gateway and reviewed finite CLI registry without repackaging. The consolidated roadmap assigns full COMMAND/AGENT development workflows to v0.5.0 and SERVICE rollout to v0.6.0; Claude Code belongs to AG-108/M09. Planned scope is not enabled runtime behavior.
 - Primary components: Fastify background daemon (loopback HTTP on 127.0.0.1), Chrome Manifest V3 extension, SQLite durable metadata, versioned tool plugin drivers, bounded project file retrieval, and durable run evidence.
 - Native ChatGPT MCP tool access (C10/M12) is independently account-gated; a bounded real-account interface is implemented/accepted in v0.4.0, while the full M12 milestone remains a separate capability. Browser-assisted dispatch/return stays the accepted v0.3.0 fallback and is not equivalent to native tool access. Qualify new operations/profiles in the existing ChatGPT Chat.
-- Do not substitute direct vendor model API clients for installed CLI tools.
+- Do not substitute direct vendor model API clients for supported native CLI tools.
+- ADR-030/REQ-070 and ROADMAP D1–D6 require one Docker Linux-container backend on qualified Windows/Linux/macOS hosts. Stop LPAC/MXC qualification. Retain Windows mechanisms only for legacy recovery or narrow host integration. No worker engine access, privileged mode, arbitrary mounts or silent host fallback. No unqualified cross-platform claims. No automatic Docker installation or privilege changes.
 
 3. MANIFEST & PATH OWNERSHIP
 - manifest.txt defines binding structural placement and ownership rules.
@@ -32,7 +33,7 @@
 - Authoritative planning documents remain at the repository root; never move them to docs/ or subdirectories.
 
 4. ALLOWED FILESYSTEM WRITES & ARTIFACT HYGIENE
-- All newly installed tools, caches, reports, and generated artifacts must remain strictly under PROJECT_ROOT (C:\Users\daile\Projects\my-centcom).
+- All task-owned tools, caches, reports and generated artifacts remain under verified PROJECT_ROOT; the current Windows checkout is not a portable path requirement. Separately authorized engine-managed resources and native host integration use bounded ownership, accounting and cleanup.
 - Never write to Z:\, system temp directories, or external folders.
 - Local generated destinations are:
   * .my-dev-kit-orchestrator/ (workflow state)
@@ -92,15 +93,15 @@ and unchanged Activity state/Copy. Roadmap order 1a precedes live console.
 No runtime update per source commit; qualify loaded browsers separately.
 
 6. SILENT WINDOWS EXECUTION
-- Execute all commands silently on Windows.
+- Execute all commands silently on the actual supported host.
 - Never launch visible terminal windows, PowerShell windows, Command Prompt consoles, Windows Terminal tabs, Explorer windows, or browser windows.
-- Any background or child process execution must use appropriate Windows creation flags (e.g. CREATE_NO_WINDOW / detached execution) to ensure VISIBLE_WINDOW_OR_GUI_POPUP_COUNT = 0.
+- Use appropriate host process/engine lifecycle and hidden execution controls where applicable. Record actual VISIBLE_WINDOW_OR_GUI_POPUP_COUNT or UNKNOWN if not independently measured; do not claim an observed zero without evidence.
 
 7. TEST & VERIFICATION DISCIPLINE
 - Requirements REQ-001–REQ-069 must have explicit owning components and verification milestones. REQ-022–REQ-026 have bounded implemented/accepted v0.4.0 slices; planned SERVICE REQ-027–036, browser REQ-037–044 and complete-surface REQ-045–068 retain their own evidence. No planning assignment establishes full-product acceptance.
 - Cross-component behavior must be validated through real production composition paths; use controlled test doubles only at declared component boundaries during unit/contract verification.
 - Never report unperformed verification as PASS. Use PASS, BLOCKED, or NOT_VERIFIED strictly based on recorded commands and observed evidence.
-- If a platform capability (e.g. ChatGPT account MCP support or Windows Job Object containment) is unverified, record it truthfully as NOT_VERIFIED.
+- If a platform capability (e.g. ChatGPT account MCP support or Docker mount/network/container lifecycle or actual host integration) is unverified, record it truthfully as NOT_VERIFIED.
 
 8. GIT & RELEASE CONSTRAINTS
 - Never commit, push, create branches, add remotes, create tags, publish packages, or deploy unless explicitly authorized in the task prompt.

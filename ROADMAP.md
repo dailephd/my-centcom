@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current roadmap — consolidated revision, 2026-12-04
+## Current roadmap — consolidated revision, 2026-12-08
 
 The product is one command center for the user's existing ChatGPT conversation,
 with COMMAND, AGENT and SERVICE capabilities and one shared local interface.
@@ -10,6 +10,8 @@ current scheduling and acceptance. ARCHITECTURE.md owns the finalized contracts
 for interface, configuration, project/execution/storage lifecycle and security.
 
 ### Current evidence ledger
+
+The rows below retain their original checkpoint scope. The December 8 Docker pivot and later local qualification summary under Remaining execution order govern active implementation; no older row is a claim about the current installed runtime.
 
 | Area | Evidence-backed status | Boundary / remaining work |
 | --- | --- | --- |
@@ -48,7 +50,7 @@ only changed boundaries justify repeated acceptance.
 | --- | --- | --- |
 | v0.4.0 | Current published application contract. | Preserve its version-scoped evidence and release history. |
 | v0.4.1 compatibility/local development track | Existing FX-101–106/F01–F08 Firefox/shared-browser work and local corrective commits. | No compulsory separate publication. Deferred legacy Firefox composer acceptance limits that claim, not native development. |
-| v0.5.0 | Complete COMMAND/AGENT development, configuration/onboarding, reliable evidence/recovery/monitoring, native Codex/Claude, bounded teams, all four ecosystem inventories and the four-section interface. | AG-102–110 and scoped requirements pass. Ordinary-chat evaluated notification passes or receives an explicit user release-scope deferral; no silent omission. |
+| v0.5.0 | Docker-first cross-platform COMMAND/AGENT development on Windows, Linux and macOS, configuration/onboarding, reliable evidence/recovery/monitoring, native Codex/Claude, bounded teams, all four ecosystem inventories and the four-section interface. | AG-102–110 and scoped requirements pass. Ordinary-chat evaluated notification passes or receives an explicit user release-scope deferral; no silent omission. |
 | v0.6.0 | Reusable SERVICE, SP-101–106/A01–A10, first live iworkhere observability and a combined workflow. | Hosted/native contracts, two unrelated fixture registrations, authority/egress/credentials, complete results and real integration pass. |
 
 This deliberately retains the agreed v0.5/v0.6 allocation. Internal slices are
@@ -96,28 +98,64 @@ allowed files/effects, verification and a complete final report.
 | 1c | AG-109-B-VISUAL | Preserve local DESIGN.md and visual correction evidence. Reconcile actual source and verify functional/rendered visual, activation and loaded-browser acceptance separately before MON-06. |
 | 2 | MON-06 / AG-102/103 | Exact owned failed-candidate recovery and bounded correction. Exercise matching versus foreign edits, HEAD/index drift, unknown process ownership, current authority/lease, failed checks, cancel/restart and recovery holds before any cleanup path can affect evidence. No stash/reset/clean/replay; reuse existing MON-05 capture and commit gate. |
 | 3 | AG-102/103 project lifecycle and remaining configuration / AG-109-B | Deliver project enrollment and shared resource authority using Resource R1–R6. Preserve partial readiness, dirty source and effective preferences. Verification roles are evidence, not permissions. |
-| 4 | Remaining MON-07/08 / AG-103/109 | Terminal-based periodic retention and cleanup preview; protected recovery/rollback evidence; source/installed/loaded/connector identity, local/remote health, supported silent update/rollback. Verify interrupted update and state/grant preservation, no active-task replacement and actual Windows lifecycle where claimed. |
+| 4 | Remaining MON-07/08 / AG-103/109 | Terminal-based periodic retention and cleanup preview; protected recovery/rollback evidence; source/image/installed/loaded/connector identity, local/remote health, silent update/rollback. Verify interrupted update, state/grant preservation, no active-task replacement and actual supported-host/engine lifecycle. |
 | 5 | AG-103/104/105 single-agent workflow | Finish shared typed inputs/jobs/artifacts and full Kit/Orchestrator coverage. Demonstrate direct native development and optional stage → agent → evidence → gate/correction on the same candidate, with complete native results and repeated in-scope operation under its actual policy. Ask each time still requires each approval; prove standing admission only under a separately consented fixture grant. |
 | 6 | AG-108 same-provider team / AG-103 | Two independent Codex instances with frozen inputs, separate outputs, max two concurrent/four turns/one critique/no delegation and finite budgets. Durable scoped routing, replay/cancel/restart/review; one software writer; an analytical/scientific case independent of Orchestrator. |
 | 7 | AG-108 Claude/mixed teams; remaining AG-104–107 parity | Qualify Claude's actual native choices/session/turn/cancel capabilities and reuse the same bounded protocol. Complete Lab/Observer and all native inventories; their independent qualification can start when actual common prerequisites pass. |
 | 8 | AG-109-B/C completion | Finish shared UI and qualified legacy retirement. Trace remaining consumers; remove exclusive handlers/routes/schemas/permissions while preserving historical reads, auth, Git, cancellation and last recovery route. Prove loaded Chrome/Firefox selection/stale approval handling, contextual grants, runtime/bundle identity, diagnostic Copy, authorized console replay, appearance persistence/system changes in both loaded browsers and history after retirement, plus upgrade/rollback. |
 | 9 | AG-110 | Integrated same-chat direct/staged development and scientific/analytical collaboration; package parity, settings/onboarding, authority, output/recovery/storage, startup/maintenance and UI. Record notification outcome separately. Readiness, packaging/signing and user-authorized release are separate gates. |
 
-**Current resource-model work (2026-12-06).** R1 source and candidate
-acceptance passed. R2 qualified the durable grant and disposable migration.
-The installed migration is pending. The R3 Windows offline COMMAND candidate
-at `6936d3c` ran Kit indexing and source retrieval under registryRead-only LPAC,
-recorded the exact grant revision and exercised cancellation. General nested
-Node child I/O and complete network and registry confinement remain open.
-R4.2 registration and multi-project enrollment reached local source checkpoint
-`d77e1680`. It grants no execution rights. Production V2 dispatch is disabled.
+**Current architectural pivot (2026-12-08).** The user replaced Windows-first
+LPAC/MXC and native OS-specific sandbox development with the Docker-first
+cross-platform target in ADR-030/REQ-070. Stop all remaining LPAC qualification
+and suspend activation of the LPAC-based candidate. No new code, installation,
+migration, Docker install, privilege or grant is authorized by this revision.
 
-The next implementation slice is the shared C06 backend contract and C07
-platform identity work in [Resource R3](#resource-r3--actual-resource-enforcement-ag-102103).
-It precedes further tool-specific patches and pin changes. Keep Kit 1.16.1 as
-the unmodified Windows baseline and 1.16.2 as the comparison. Preserve existing
-fixture evidence and serialize source writers. Batch activation after the
-applicable platform and integration gates pass.
+Retained local evidence (not hosted implementation): R1/R2 source/grant storage,
+R4 whole-tool registration, native binding, trusted publication, MCP integration
+and disposable maintenance qualification through local checkpoint `c8e129cb`.
+Previous Windows broker qualification at `df3e1078` and relocated partial
+qualification are historical evidence for their actual arrangements only.
+Installed v0.4.0/schema 21, pending approval and rollback remain protected.
+The corrected Kit evidence producer and detached-build provenance issue are
+separate ecosystem work; the existing native maintenance run is blocked, not
+completed. Do not require a tooling correction before independent Docker
+design/qualification. Do not reinterpret Windows native receipts as Docker proof.
+
+**Branch and integration decision:** preserve the complete current local
+feature/v0.4.1 history and exact installed artifacts. The last reported
+pre-LPAC enforcement checkpoint `786c7e20` and current `c8e129cb` were not
+available on GitHub at documentation intake. Compare actual local ancestry,
+index and changed owner closure before creating the implementation branch.
+Prefer branching from the current accepted checkpoint and replacing obsolete
+backend-specific code in place; use the pre-LPAC branch/worktree as a comparison,
+or choose it only if a source-grounded dependency audit proves that selectively
+porting subsequent portable registration, publication, monitoring, authority
+and maintenance changes is cheaper and safer. No hard reset, force push,
+checkout of the live runtime, loss of pending candidates, or wholesale
+cherry-pick of obsolete Windows enforcement. A documentation branch from the
+hosted December 6 baseline is not the implementation branch. Reconcile its
+new decisions with newer local docs, do not replace newer evidence with older
+hosted source.
+
+**Docker conversion dependencies (D1–D6, not new releases or engines).**
+These govern new R1–R6 work and take precedence over the old LPAC scheduling.
+Independent read/design and tooling work may proceed; serialize source writers.
+
+| Slice | Scope / acceptance |
+| --- | --- |
+| D1 (R1/R2, AG-102/103) | Full-stage indexed dependency audit, branch comparison and actual source/contract migration design. Inventory Windows coupling in shared grants, path observation, execution/registration, storage, packaging, tunnel, native hosts, startup, tests and CI. Version host/guest identities and portable grant contracts without changing historical bytes. Verify old/new schema and no implicit authority conversion. |
+| D2 (R1/R2, MON-08, AG-109) | Narrow portable host adapters: path/filesystem, keychain/private storage, trusted infrastructure, browser registration, startup and immutable installation/runtime packaging. Reuse stopped maintenance, compatible backup/restore, holds and explicit activation. Separate development build and installed image/runtime. Qualify actual supported hosts, no forced host-specific sandbox or new updater. |
+| D3 (R3, AG-102/103) | Implement the common Docker C06 backend, engine capability check, trusted sealed plan, safe host-to-guest projection, digest-pinned images, limits, private I/O, offline network, owned container lifecycle, cancel and recovery. Prove read/write/exclusion/network denial and runtime/engine substitution refusal on real hosts. |
+| D4 (R4, AG-103–107) | Whole-tool registration/enrollment and stock Linux Kit/Git/Node/Python then Orchestrator/Lab/Observer; exact native version/interface coverage, real publication and same-chat index/search/lookup/slice/source, refresh under unchanged grant, no upstream patches. |
+| D5 (R5/R6, AG-108/109) | Qualified Development and provider networking/credentials, stock Codex and Claude native sessions, tools and mixed teams; independent instances, same scope for descendants, one writer, live output and artifacts. Explicit YOLO separately qualified or unavailable; never a fallback or privileged container. |
+| D6 (AG-110, MON/FX) | Integrated Windows/Linux/macOS host matrix, actual Chrome/Firefox, sign-in/startup/reconnect/engine failure, migration/rollback, monitoring/retention, native ecosystem and same-chat COMMAND/AGENT acceptance; notification independent gate. Retire obsolete Windows backend after migration/history/rollback and replacement consumers pass. Then separate version Steps 4–9. |
+
+The first actual task is D1: audit both local checkpoints with my-dev-kit
+and choose the implementation base before edits; reconcile canonical
+documents and establish complete owner/test responsibilities. Use
+FULL_STAGE_CONTEXT where cross-owner architecture remains unresolved.
+No repeat native qualification until D3 has a coherent candidate.
 
 REQ-062 qualification begins early and is cross-cutting. First verify whether
 the actual originating ordinary-chat surface offers a supported return route;
@@ -162,64 +200,33 @@ compatible rollback/refusal. No implicit widening or V1 conversion.
 
 #### Resource R3 — Actual resource enforcement (AG-102/103)
 
-Use the [platform-specific runtime contract](ARCHITECTURE.md#platform-specific-runtime-compatibility).
-R3 extends the existing C06 process host, provisioned execution and Windows
-supervisor, C07 path identity and the shared contract types. C03 supplies
-the grant revision. Keep the R2 compatibility path and the approved storage
-roles. Inspect source and published indexes are read-only. Installed runtimes
-can receive read/execute. Only explicitly designated working storage can
-receive read/write/execute under Inspect.
-
-1. **Define and exercise the shared backend contract.** Trace current callers,
-   identity checks and launch refusals. Bind the selected backend to the host,
-   tool and dependency identities, grant revision, resource roles, exclusions
-   and required platform capabilities. Check that the existing Windows fixture
-   uses this entry point, that pre-launch drift refuses execution and that a
-   Linux path cannot be admitted under an existing Windows grant. Preserve
-   historical grant bytes and verify that backend refusal launches no process.
-2. **Isolate the Windows path-resolution failure.** On a disposable Windows
-   volume or VM, trace the first failed operation from stock Kit 1.16.1 under
-   the same LPAC token. Compare baseline, traverse-only, attribute-only and
-   combined non-inheriting access on the named ancestors. Compare a private
-   directory layout and Kit 1.16.2. Verify the resolved project identity,
-   source freshness and approved traversal. Check denied enumeration, known
-   sibling metadata and contents, and outward links. Record observed rights
-   and verify cleanup. Use the result to decide whether a shared layout works
-   within the grant. Changes to live host ancestors require separate authority.
-3. **Build and qualify the Linux backend.** Select the smallest combination
-   of namespace, filesystem and supervision facilities that enforces the grant
-   on an identified native Linux host. Exercise case-distinct names, mount and
-   link boundaries, inherited descriptors, process-tree cancellation and the
-   host's response to a missing required capability. Run the same workload
-   matrix on Windows and Linux as each backend becomes available.
-
-| Unmodified workload | Expected behavior through the candidate launch path |
-| --- | --- |
-| Node.js | Resolve the selected project path, use default temp storage in the approved working tree, and exchange input and output with a child process. |
-| Python | Import the installed standard library, create a default temporary file in the approved location, and retrieve a child's output. |
-| Git | Discover a fixture repository from a subdirectory and read a known tracked blob with isolated configuration. Under Inspect, verify the source stays read-only and project hooks do not run. |
-| Native executable | Load a reviewed dependency, read the selected fixture and create output in approved scratch. Cancel while a descendant is active and verify that the entire tree exits. |
-
-Use an unrestricted disposable fixture as the positive control. Supply test
-scripts and helpers from the reviewed test runtime. Compare actual
-output and physical identities with each confined run. Pair the positive cases
-with protected and sibling resource denials, alias and replacement checks,
-access to newly created files
-through initial and reopened handles, unauthorized IPC and networking, grant
-revocation, and cleanup after an interrupted run. Record the exact host, runtime,
-grant and backend for each result. Run the first matrix with stock binaries
-before proposing additional tool changes. Promote only the platform/profile
-combinations that enforce the requested scope. R5 separately qualifies
-connected provider networking and agent behavior.
+D1–D3 and ADR-030 supersede the previous Windows LPAC/native-Linux
+sandbox matrix. Preserve historical evidence, not the obsolete implementation
+plan. Bind one C06 Docker execution backend to exact C03 grant revision,
+C04 image/runtime/interface identity, C07 host and projected guest resources,
+and C05/C09 durable launch/termination evidence. Do not implement three OS
+sandboxes. Default offline network, read-only root, non-root worker, dropped
+capabilities and supported enforced limits; no Docker socket or arbitrary
+mounts. Prove actual source/published read-only, working/staging RWX,
+protected nested and unrelated paths denied, link/submount/alias refusal,
+engine/image/runtime substitution refusal, credential isolation and network
+negative tests. Actual container stop/kill/wait and interrupted engine
+recovery must confirm termination or preserve UNKNOWN, never replay.
+Run the same stock Node, Python, Git, Kit and representative native Linux
+workload on identified Windows/Linux/macOS Docker hosts. Compare native
+outputs and actual host/guest observations. Unsupported mount rights, path
+projection, engine/context, kernel, host sharing or resource controls refuse
+before launch; no automatic trusted-local or YOLO fallback. R5 separately
+qualifies connected provider networking. No further LPAC experiments.
 
 #### Resource R4 — First usable increment: direct Kit/COMMAND (AG-103/104/109)
 
 After R2/R3, extend C04 installedCliRegistration.ts/gatewayCatalog.ts,
 C06 genericFiniteCommandDriver.ts and existing index verification/setup owners.
 Reuse the R4.2 whole-tool registration and per-project enrollment source.
-Reconcile the selected installed archive, dependency identities and native
-interface after the R3 stock-tool comparison. Decide whether to change the
-my-centcom pin from that evidence. Verify registry archive integrity against
+Reconcile the selected stock Linux package, digest-pinned image/platform,
+dependency identities and native interface after D3 qualification. Decide pin
+changes from verified version/closure evidence, not a Windows-specific patch. Verify registry archive integrity against
 the retained release archive before adopting an npm package. Exercise each
 supported structured invocation through the qualified backend. Refresh in
 explicitly granted RWX staging, validate the result and atomically publish a
@@ -233,8 +240,8 @@ refresh, preserved last good index, exact pagination. No manual relay.
 
 #### Resource R5 — Development and bidirectional agent parity (AG-102/103/108/109)
 
-After R4, adapt C03/C05 admission, C06 provisionedExecution.ts and native Codex
-driver/config within qualified resource boundary. Same grant for direct
+After R4, adapt C03/C05 admission, C06 Docker backend and native Codex/Claude
+driver/config within the qualified resource boundary and provider egress/credential model. Same grant for direct
 COMMAND and agent children. Resolve toolchain and caches; allow new tests,
 builds and ordinary project-local outputs without policy changes. Keep
 verification and Git evidence as task requirements; no forced build/commit
@@ -248,8 +255,10 @@ safe continuation, restart, cancel, revocation and no unknown mutation replay.
 
 #### Resource R6 — Explicit full-account / YOLO (AG-102/108/109)
 
-After qualified R3/R5, offer separate trusted consent for selected OS account,
-actual reach, network/credential exposure, duration and recipients.
+After qualified R3/R5, qualify separate explicit normal-account reach and trusted
+consent if supported, with actual network/credential exposure, duration and
+recipients. Do not substitute privileged containers or claim broad mounts equal
+host access.
 Keep authenticated admission, durable evidence, cancellation, revocation
 and OS privilege boundaries. Never escalate automatically from scoped mode.
 Acceptance: disposable ordinary-user fixture proves authorized sibling
@@ -321,8 +330,8 @@ workflow without forcing a service call into every development task.
 
 Meaningful checks target changed contracts and concrete remaining risks. Keep
 the already accepted MON-05 evidence and regress its affected boundaries when
-they change; do not repeat all old probes for every task. Real Windows,
-provider, browser and originating-chat claims need those actual interfaces;
+they change; do not repeat all old probes for every task. Real Windows/Linux/macOS
+host, Docker, provider, browser and originating-chat claims need those actual interfaces;
 fixtures/builds are separate evidence. Distinguish process/transport success,
 domain verdict, verification, artifact completeness and review. Reports include
 what changed, exact candidate/runtime identity, commands and outcomes, remaining

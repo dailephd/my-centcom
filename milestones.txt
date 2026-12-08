@@ -1,6 +1,14 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
+Current 2026-12-08 amendment: ADR-030/REQ-070 requires a common Docker
+Linux-container backend across Windows/Linux/macOS. ROADMAP D1–D6 supersedes
+LPAC/native sandbox scheduling, not M00–M16, AG/MON/FX/SP identities or prior
+version-scoped evidence. Retain actual legacy install and rollback; no further
+LPAC qualification or migration of that candidate. New host/image acceptance
+requires measured evidence. Older Windows gates below describe their retained
+historical scope unless expressly amended.
+
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
@@ -280,7 +288,7 @@ standardized ecosystem workflow, authorized AGENT implementation and native
 COMMAND checks; both agents independently qualified, all four package inventories
 resolved; real native file/model selection and same/mixed-provider collaboration,
 UI retirement, REQ-062 evaluated notification or explicit user-approved scope
- deferral. Verify real Windows sign-in/start/reconnect/recovery, zero unwanted
+ deferral. Verify real supported-host sign-in/engine/start/reconnect/recovery, zero unwanted
 windows, worktree concurrency, revocation, failure/cancel/UNKNOWN and artifacts.
 Then complete separate Step 4 documentation, Step 5 readiness, Step 6 preparation
 and Step 7 authorized publication/deferral. No full M00-M16/G6-G8 PASS inferred.
@@ -355,7 +363,7 @@ REQ-055 -> M07/M11/M15; C06/C07/C08/C10; AG-104-110, SP-102/105/A06-A10.
 REQ-003/008/009/013/024 -> M05/M07/M11/M12; C03/C07–C10; AG-103-FS.
 REQ-002/014/015/026/037–044/056/059 -> M10/M11/M12; C01/C02/C03/C04/C08/C11;
            AG-109-A/B/C, AG-110 replacement/retirement; SP-102/105/A08.
-REQ-057 -> M05/M14; C02/C05/C09; AG-110 real Windows gate, FX-103/F05 retained.
+REQ-057 -> M05/M14; C02/C05/C06/C09; AG-110 supported-host/engine gate; historical FX-103/F05 retained.
 REQ-058 -> M05/M13; C03/C05/C06/C09; AG-103/110, SP-102/105/A04/A05/A09.
 REQ-059 -> M02/M06/M12; shared contracts, C04/C06/C10; AG-103, SP-101/102/A01/A10.
 REQ-060 -> M13-M16; C01-C11; AG-110 full development, SP-105/A08-A10 all surfaces.
@@ -380,6 +388,11 @@ REQ-069 -> M02/M05/M06/M07/M08/M09/M11/M12/M14/M15/M16;
            Common resource grant, whole-tool enrollment, actual OS/remote
            enforcement, index refresh, existing-chat agent parity, safe
            continuation, V1 compatibility, disclosure and revocation.
+REQ-070 -> M02/M05/M06/M07/M08/M09/M10/M13/M14/M15/M16; C01-C11;
+           ADR-030, D1–D6 within R1–R6, AG-102–110, MON-08, FX-101–106.
+           Portable host contracts, one Docker backend, exact resource/guest
+           projection, stock images, engine/credential/security/lifecycle
+           qualification, cross-host startup/browser and compatible recovery.
 REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
            family/mode resolution, persistence, contrast and loaded-browser gates.
 

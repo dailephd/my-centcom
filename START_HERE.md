@@ -1,6 +1,6 @@
 # my-centcom - start here
 
-## Current direction — 2026-12-06
+## Current direction — 2026-12-08
 
 my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
 SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
@@ -15,14 +15,20 @@ Enroll whole tools per project; use actual enforced Inspect/Development or
 explicit YOLO scope. Existing V1 restrictions remain until the new path is
 qualified and explicitly enrolled. Follow Resource R1–R7 in ROADMAP.md.
 This is native access parity, not a new software workflow engine.
+**ADR-030/REQ-070 now governs Docker-first cross-platform execution.**
+Windows, Linux and macOS use the same qualified Linux-container backend;
+minimal host adapters preserve native browser, keychain and startup behavior.
+No further LPAC/MXC qualification and no activation of the LPAC candidate.
+Read ROADMAP D1–D6; the next task is indexed architecture and branch intake.
+Existing Windows code/evidence remains available for legacy recovery only.
 
 Read [ROADMAP.md](ROADMAP.md#current-evidence-ledger) for current evidence and
 [its remaining execution order](ROADMAP.md#remaining-execution-order) before any
 task. The accepted MON-05 fixture and implemented filesystem/model-selection
 slices are preserved. Do not restart their superseded R4/FS/MON-05 prompts.
-The retained local checkpoint is distinct from published v0.4.0, installed
-reported installed schema 21 and actual loaded Chrome/Firefox; fresh implementation needs trusted
-source/authority preflight. Detailed local receipts remain private.
+The reported local maintenance checkpoint c8e129cb is distinct from hosted
+documentation, published v0.4.0, installed schema 21 and actual loaded
+Chrome/Firefox. Fresh implementation needs trusted source/authority preflight. Detailed local receipts remain private.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) fixes the interface, typed configuration,
 project/execution/storage lifecycle, security and runtime-update contracts.
@@ -30,8 +36,9 @@ REQ-063–068 add traceability to existing owners. Operational preferences show
 their effective values; they do not issue grants. Product model/effort defaults
 are omitted native overrides. Profile, approval and duration remain independent,
 with 12h issuance default and revocable Never; preserve actual existing grants.
-Trusted-local development reuses the installed provider/sign-in with honest
-NOT_ISOLATED host disclosure; isolated workers are optional and qualified.
+New scoped Development uses qualified containerized provider runtimes and
+protected credential custody. Existing trusted-local access is legacy or
+separately explicit NOT_ISOLATED reach, never an automatic fallback.
 
 The release allocation stays **v0.5.0 COMMAND/AGENT** and **v0.6.0 SERVICE**.
 The v0.4.1 compatibility track is not a required separate publication. Retain
@@ -39,10 +46,11 @@ FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove 
 new loaded-browser admin paths. No release, runtime update or grant follows
 from this revision. Batch verified runtime updates at integration milestones.
 
-The next resource-model slice defines the shared execution backend and native
-resource identity for Windows and Linux. See [Resource R3](ROADMAP.md#resource-r3--actual-resource-enforcement-ag-102103)
-for the Windows ancestor study and the unmodified Node.js, Python, Git and
-native executable workloads. Preserve the existing Kit and theme checkpoints.
+The next slice is D1: compare the pre-LPAC checkpoint and current accepted
+local branch using current source and dependency retrieval; preserve later
+portable resource/registration/publication/maintenance work. Then qualify
+portable host adapters and the Docker backend before native tool parity.
+Do not reset or overwrite the live checkout/runtime. Preserve Kit/theme evidence.
 Live provider output, general exact-candidate recovery, complete project/UI
 flows, full native package coverage and teams remain implementation work.
 Ordinary-chat after-turn evaluation/notification needs a qualified return route

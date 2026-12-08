@@ -1,6 +1,6 @@
 # Architecture
 
-## Consolidated architecture — 2026-12-04
+## Consolidated architecture — 2026-12-08
 
 This revision is the target contract for my-centcom and its relationship to the
 my-dev-kit ecosystem. It replaces the previous current amendment; the historical
@@ -25,7 +25,7 @@ manifest.txt owns paths. README, START_HERE and agent manuals point to those
 owners rather than duplicate a changing task queue. Preserve C01–C11, K01–K14,
 M00–M16 and existing AG/MON/FX/SP identifiers.
 
-ADR-029 and REQ-069 govern the resource-based target. ADR-019 retains the
+ADR-029/REQ-069 and ADR-030/REQ-070 govern the Docker-first, cross-platform resource-based target. ADR-019 retains the
 three native plugin kinds; ADR-020 retains approval, expiry, disclosure and
 revocation. Operation-based grants and fixed verification permissions in older
 sections describe legacy V1. They remain effective until the new resource
@@ -651,16 +651,18 @@ and update at integration milestones, or when the next authorized test needs a
 new installed capability. Preserve a report for each bounded source task and record a reconciled commit
 when that commit is authorized.
 
-Use existing setup/bootstrap, Windows scheduled task, native host and process
-supervisor. An update action must outlive the daemon it replaces through those
+Use existing setup/bootstrap, portable maintenance and narrow host startup,
+native-host and infrastructure-supervision adapters (ADR-030). An update action must outlive the daemon it replaces through those
 existing maintenance owners; do not create a second updater service. Until that
 remote operation is qualified, expose the exact supported local maintenance
 path and its limitation rather than claiming remote self-update works.
 
 Update sequence: verify candidate/compatibility → acquire maintenance exclusion
-and resolve active jobs → preserve rollback and consistent state backup → stop
-the affected runtime → install matched verified artifacts → restart → verify
-installed identities, authenticated catalog/history and preserved grants/state.
+and resolve active jobs → stop services → verify complete compatible rollback and
+consistent database backup → install matched artifacts and migrate while stopped →
+offline verify identities/history/authority → explicitly activate → verify live
+health, authenticated catalog and historical disclosure. Never start ingress during
+stopped verification. Preserve independent installed generations and image pins.
 Do not replace artifacts underneath an active writer. Persist a maintenance
 intent/outcome so interruption can be reconciled without repeating tasks. Roll
 back only through a compatible, verified path; reject a blind schema downgrade.
@@ -674,9 +676,9 @@ schema. A required browser reload remains pending until observed. Browser builds
 alone do not qualify physical Chrome/Firefox behavior.
 
 Startup/health remains browser-independent and silent. Retry safe connectivity
-and observation with bounded backoff. Verify physical Windows sign-in, crash,
-sleep/resume and native-host exit before claiming each property; a registered
-scheduled task or headless fixture alone does not prove it. Record actual
+and observation with bounded backoff. Verify actual supported host sign-in, engine startup, crash,
+sleep/resume and native-host exit before claiming each property; registration
+of a startup task or headless fixture alone does not prove it. Record actual
 `VISIBLE_WINDOW_OR_GUI_POPUP_COUNT`, preserve qualified supervisor identity and
 show unknown health instead of triggering speculative repairs or task replay.
 
@@ -853,16 +855,15 @@ image permissions do not prevent an interpreter from evaluating readable data.
 Trusted publication verifies provenance and atomically selects a protected
 snapshot, with no native-tool write path to that snapshot. Preserve older
 records and their original rights; an unsupported old scope remains refused.
-The LPAC registryRead-only fixture is the current offline COMMAND candidate,
-not production qualification. Bind actual profile storage and registry exposure;
-IPv4 TCP socket denial alone is not complete network confinement. Do not add
-capabilities or weaken protected boundaries without separate authorization.
+The LPAC registryRead-only fixture is historical Windows evidence only.
+ADR-030 replaces that backend; do not pursue further LPAC experiments or treat
+old token/ACL observations as container enforcement evidence.
 
 **Actual enforcement.** C06 must enforce the grant for the entire execution
 context, including native host, child/grandchild, inherited handles, helper
 processes, IPC, aliases, junctions/hard links, replacement races and network.
-C07 reuses root/handle protections. Reuse qualified Windows worker/supervisor
-or scoped broker facilities after real platform tests. Cwd, Job Objects,
+C07 reuses verified physical identity principles. C06 uses the common Docker
+backend under ADR-030, not the historical Windows worker/supervisor. Cwd, Job Objects,
 prompts, argv checks, Git diffs and provider child sandbox flags alone are not
 filesystem confinement. If a backend cannot enforce the selected boundary,
 report that limitation before launch; never silently broaden access.
@@ -940,51 +941,196 @@ source before editing; these observations do not prove Windows confinement.
 
 #### Platform-specific runtime compatibility
 
-For a local COMMAND or AGENT, my-centcom supplies the environment in which
-the installed program runs. C04 registers the tool and its reviewed runtime
-dependencies once and supports enrollment in multiple projects. C03 decides
-the rights of the invoking principal in the selected project. A tool that
-needs another library, directory, registry capability or endpoint can report
-that need. Only the trusted grant workflow can authorize additional access.
+Superseded for new execution by ADR-030 below (2026-12-08). Keep the
+December 6 Windows LPAC and native-Linux investigation as historical
+qualification evidence, not a target, fallback, or release prerequisite.
+There will be no further LPAC/MXC, Windows Job sandbox or separate native
+Linux sandbox implementation/qualification on the active v0.5.0 track.
 
-C06 implements the Windows and Linux backends within the existing process
-host. Each backend accepts the same effective grant revision, C07-verified
-resource identities, the registered runtime and the native invocation. It
-determines whether this host can enforce that exact grant, prepares the
-working directory, configuration, scratch, environment and child I/O, then
-revalidates the grant and identities before starting untrusted code. C05
-supervises the run through C06. C09 records the grant revision, backend,
-host capabilities, runtime identity and outcome. A refusal identifies the
-missing dependency, right or enforcement capability. Cancellation, failed
-preparation and restart recovery must reconcile owned processes and storage.
+### ADR-030 — Docker-first cross-platform runtime (REQ-070)
 
-C07 binds each local resource to its host, platform and physical identity.
-Windows resolves drive and reparse semantics. Linux resolves POSIX paths
-against enrolled filesystem objects and accounts for mount boundaries and
-case distinctions. A guest-visible path must resolve to the enrolled object
-or an explicitly authorized snapshot with verifiable provenance. Enrolling a
-Linux root requires a Linux identity. Existing Windows revisions retain their
-original representation and rights.
+**Binding decision — 2026-12-08.** my-centcom targets Windows, Linux and macOS
+with one portable TypeScript/Node control plane and a common Linux-container
+execution backend using Docker. This supersedes the Windows-first product
+strategy, Windows-path-only resource contracts, platform-specific sandbox
+delivery in ADR-029/R3, and any assumption that native Windows helpers are
+required in new runtime artifacts. ADR-029 resource authority, ADR-020
+approval/disclosure, ADR-026/027 storage/maintenance and the existing
+component IDs remain binding except for explicitly superseded mechanisms.
+Keep v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE. This is a target contract, not
+an implementation or authorization claim.
 
-| Backend | Design to qualify |
-| --- | --- |
-| Windows | Reuse the LPAC worker and Job supervisor. Measure directory traversal, attribute reads and listing independently under the actual token. Compare minimal ancestor access with a private directory layout. Verify registry exposure, child pipes, networking and the entire process tree for the selected profile. [Windows file access rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants) |
-| Linux | Construct a private mount view of the enrolled resources and runtime dependencies. Evaluate a private network namespace for offline runs, an explicit set of inherited descriptors, Landlock rights supported by the running kernel, and a delegated cgroup v2 for descendant cancellation. Probe the capabilities available to the daemon account and refuse scopes the host cannot enforce. [Mount namespaces](https://man7.org/linux/man-pages/man7/mount_namespaces.7.html) · [Landlock](https://docs.kernel.org/userspace-api/landlock.html) · [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) |
+**Deployment and ownership.** Keep the existing local trusted daemon,
+C03 authority, C04 registry, C05 coordinator, C08 artifact owner, C09 ledger,
+C10 MCP gateway and shared C01/C11 Chrome/Firefox interface. C06 uses one
+Docker backend through a typed, trusted engine client; the daemon remains
+host-side by default so it can observe canonical local resources and
+operate existing browser/keychain integration. Docker Desktop in Linux
+container mode is the supported candidate on Windows/macOS; Docker Engine
+is the candidate on Linux. Qualify exact engine/context, local host, guest
+kernel, OS/architecture, filesystem sharing, rootless/UID/GID capability
+and enforced limits. Prefer rootless where supported; do not assume it
+enforces resource limits without checking. Support linux/amd64 and
+linux/arm64 images where their actual tools and dependencies qualify.
+Remote Docker engines, arbitrary engine contexts, Windows containers and
+unqualified emulation are not ordinary supported execution. Docker may
+require installation, virtualization, user consent and applicable licensing;
+no silent installation, elevation or automatic modification of host security.
 
-Qualify stock workloads through the same C05/C06 entry point used by the
-gateway. Choose a shared environment fix when it preserves the grant and the
-tool's documented behavior. If the workload legitimately needs a new right,
-report it for an explicit decision. Change an individual tool only after a
-stock reproduction and a comparison show a tool-specific defect that the
-execution environment cannot reasonably correct within the grant. A package
-release, an installation pin and production dispatch are independent decisions.
+**Trust boundary.** Only the trusted daemon/backend may control the
+approved Docker engine. The Docker socket, named pipe, engine credentials,
+host devices, control-plane paths and privileged management APIs must
+never enter a worker. Docker access is powerful host authority, not a
+sandbox for the daemon itself. MCP arguments, tool output, project config
+and agent prompts cannot select arbitrary engine commands, images, mounts,
+entrypoints or capabilities. Validate a sealed internal execution plan and
+inspect the actual created container configuration before start. Bind
+ownership to the engine instance, immutable image/platform identity,
+container identity, run, grant revision, resource inventory and effective
+mount/credential/network configuration. Use dedicated non-root workers
+where supported, dropped capabilities, no-new-privileges, the qualified
+seccomp/security profile, read-only root filesystem, bounded writable
+storage, CPU/memory/PID/time/output limits, no privileged mode, host
+namespaces or exposed management socket. Refuse any unsupported required
+control. No assertion that Docker alone guarantees complete hostile-code
+isolation or identical behavior across hosts.
+
+**Resource identity and projection.** C03 owns authorization; C07 owns
+host filesystem observation and mapping; C06 owns container projection and
+enforcement. Evolve versioned contracts to distinguish host path syntax,
+host/filesystem identity, case behavior (including macOS volume behavior),
+canonical object and guest path. Preserve legacy grant bytes, old Windows
+identity semantics and historical disclosures; never reinterpret a Windows
+grant as portable or silently migrate it to a different mount/backend.
+Trusted enrollment binds exact current source/runtime/resources and
+recipient. C06 translates only admitted resources to stable Linux guest
+paths; validated argument/data-path translation is adapter-owned. Inspect
+uses read-only source and published generation; separate working/cache/
+staging RWX resources. Development may use a qualified live writable
+workspace, including ordinary new tests and generated files. Protected
+nested resources, links, submounts, mount propagation, file replacement,
+case collisions and private control-plane files must be excluded by the
+actual projected view. Read-only parent mounts alone are insufficient for
+nested exclusions or recursively mounted filesystems. Do not mount broad
+host roots, homes, .git/private state or hidden credentials by default.
+When an exact live view cannot enforce the grant, refuse or explicitly
+offer a qualified source snapshot/projection with verified source identity
+and freshness, clearly labelled as not live. No automatic writeback; any
+writeback uses the existing authorized writer/reconciliation path and
+verified candidate. Distinguish mount permissions from execution rights:
+readable code can be interpreted, and a backend that cannot represent an
+exact right must refuse rather than pretend. Preserve explicit working
+RWX and trusted read-only publication roles.
+
+**Tool compatibility.** Register/enroll a whole supported tool once,
+pin its version, interface, image manifest/platform digest and dependencies,
+and keep registration, enrollment, grant and runtime qualification
+independent. Prefer stock Linux distributions of Kit, Orchestrator, Lab,
+Observer, Node, Python, Git, Codex and Claude, supplied in centrally
+reviewed images or supported project environments. No mandatory upstream
+patch, repackaging, Centcom manifest, application fork or direct paid model
+API. A platform-specific executable without a supported Linux equivalent
+is explicitly unsupported; never pretend an existing Windows binary runs
+in a Linux container. An image change is not automatic authority expansion:
+reinspect identities, capabilities and relevant resource binding. Pull/build
+images only through separately authorized trusted preparation, never by
+untrusted worker access to the engine. Pin digest and verify selected
+architecture, package closure, origin, vulnerabilities and actual startup;
+no unreviewed latest tag, remote build or network dependency install.
+
+**Network and credentials.** Offline COMMAND uses a network-none container
+and no forwarded secrets; verify the actual network configuration and
+negative probes. Connected AGENT and networked COMMAND require a separately
+qualified explicit destination/egress policy and protected, minimal
+provider-specific credential custody. Default bridge networking is not
+destination allowlisting. Use an existing trusted policy/credential owner
+and a qualified restricted egress arrangement; deny unqualified routes,
+host services, proxy bypass, DNS/redirect escapes and credential leakage.
+Provider-native sign-in in the qualified worker environment may require
+initial user action; do not silently copy the host home/keychain or force
+daily sign-in. Distinguish provider account authority from Centcom grants.
+Remote Git, paid services, deployment and publication remain separately
+authorized effects. SERVICE remains finite reviewed remote API execution,
+not a fake container result.
+
+**Lifecycle and evidence.** C05 owns the same durable reservation, writer
+lease, session/team identity, cancel and recovery state; C06 owns create,
+inspect, start, private I/O, output limits, stop/kill/wait and exact owned
+container/volume cleanup. Record durable ownership before effects and
+revalidate grant/identity at admission and immediately before start.
+Confirm container and descendant termination rather than only a command
+exit. Reconcile interrupted create/start/stop using actual engine identity
+and owned object evidence; preserve UNKNOWN and recovery holds, never
+replay uncertain effects or adopt a container merely by name/label. Use
+separate containers/sessions for independent agent instances; same/mixed
+teams retain C05 routing, budgets, one authorized software writer and
+domain-independent collaboration. C08 validates/stages/publishes artifacts;
+workers never mutate the trusted selected generation. C09 records backend,
+image/container, grant, runtime, result and cleanup evidence. C10 preserves
+the eight V1 tools, compatible versioned invocation, bounded transport and
+per-page disclosure. Native readiness is a capability observation, not
+approval to launch.
+
+**Portable host foundation and maintenance.** Keep platform-independent
+business logic; use narrow OS adapters only where necessary: host object
+identity and path semantics, per-user credential/keychain and private
+storage (legacy Windows DPAPI/DACL; macOS Keychain and Linux secret-store/
+POSIX protection to qualify), Chrome/Firefox native-host registration,
+silent sign-in/autostart (Windows scheduler, macOS launchd, Linux user
+service), trusted infrastructure process supervision and tunnel client
+selection. No plaintext fallback or blanket home mounts. Keep stable
+host installation identity, one maintenance coordinator and offline
+verification. Retain independent immutable installed runtime generations,
+digest-pinned image/dependency manifests, exact compatible database and
+protected binding backup, stopped migration/verification, explicit
+activation, interruption reconciliation and rollback. Development builds
+must not overwrite the active runtime. The legacy Windows predecessor
+may be restored to its verified generated paths only through the existing
+bounded restoration mechanism. No LPAC/MXC/Windows helper dependency in
+the new common runtime artifact; retain old bytes/receipts only for legacy
+recovery/transition. Native OS adapters are not separate application
+architectures. Actual sign-in/reconnect and loaded-browser tests remain
+necessary per supported host, including engine not ready and restart.
+
+**Full access / YOLO.** Preserve explicit separate consent and truthful
+NOT_ISOLATED normal-account reach in ADR-020/029. A broad container mount
+does not equal host-account access, and container root is not host root.
+Do not automatically fall back to host execution or introduce privileged
+containers to emulate this preset. Any optional explicit host-account
+mode must have its own portable supervised lifecycle, qualified actual
+reach, limits and disclosure; if unavailable report it, not a silently
+weaker or wider implementation. No host elevation.
+
+**Acceptance and retirement.** Qualify the same stock COMMAND/AGENT
+workload and positive/negative resource/lifecycle oracle on actual Windows,
+Linux and macOS hosts; CI fixtures and Linux-container results on one host
+do not prove all host integrations. Require actual mount/exclusion/write
+and network denial, allowed working writes, cancellation/recovery,
+immutable publication, authorization and no silent fallback. Include
+Docker restart/unavailable/context-change and bounded cleanup, engine
+trust and credential negative cases. New execution is unavailable until
+the exact host/engine/profile/image arrangement passes. Do not repeat
+LPAC experiments or deploy the LPAC-based maintenance candidate.
+Preserve published v0.4.0 and its authority, historical schema/records,
+pending approvals, exact rollback material and source checkpoints.
+Retire legacy implementation only after replacement, compatibility,
+migration, history and rollback gates. ROADMAP.md owns D1–D6 inside
+R1–R6; no new daemon, workflow engine or separate platform product.
+
+Primary platform references (design constraints, not qualification):
+[Docker security](https://docs.docker.com/engine/security/),
+[bind mounts and recursive read-only semantics](https://docs.docker.com/engine/storage/bind-mounts/),
+[rootless mode](https://docs.docker.com/engine/security/rootless/),
+[offline networking](https://docs.docker.com/engine/network/drivers/none/),
+[Docker Desktop](https://docs.docker.com/desktop/),
+[multi-platform images](https://docs.docker.com/build/building/multi-platform/).
 
 ### Ownership and delivery trace
 
 | Contract | Existing primary owners | Delivery / requirements |
 | --- | --- | --- |
 | Capability/native ecosystem coverage | C04/C06, shared contracts, C10 | AG-103–108; SP-101/102; REQ-045–047/052/054/055/059 |
-| Resource authority, enforcement and disclosure | C03/C06/C07/C09/C10/C11 | ADR-029, AG-102/103/104/109, SP-102; REQ-049–051/069 |
+| Resource authority, enforcement and disclosure | C03/C06/C07/C09/C10/C11 | ADR-029/030, AG-102/103/104/109, SP-102; REQ-049–051/069/070 |
 | Execution, live events, candidate recovery | C05/C06/C07/C08/C09; C10 disclosure | MON-06/07/08; AG-102/103; REQ-048/053/058/065 |
 | Teams and evaluated completion | C05/C09, C03/C04/C06–C11 | AG-108/109/110; REQ-061/062 |
 | Configuration and project lifecycle | Shared schemas, existing bootstrap/C03/C04/C07/C09, C11 | AG-102/103/109; REQ-063/064 |
