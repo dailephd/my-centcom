@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-12-08 (ADR-030 Docker-first portable architecture; historical paths retained)
+# Revision: 2026-12-10 (ADR-027 independent installed generations; ADR-030 Docker-first; historical paths retained)
 # Project root: verified local checkout (current development: C:\Users\daile\Projects\my-centcom)
 
 ======================================================================
@@ -48,6 +48,7 @@ Engineering task scope, output hygiene and release rules are not runtime
 per-command grants. This revision issues no authority or runtime change.
 
 Structural Rules:
+  - ADR-027/REQ-067: installed runtime generations are durable private installation assets, never mutable development dist/source/cache paths. Persistent data and authorized project roots remain distinct. Startup verifies, never builds or repins.
   - Do not create directories merely to populate this manifest.
   - Planned source and test directories must only be created in authorized implementation batches (M02/M03+).
   - Authoritative planning documents remain at the repository root; do not relocate to docs/ or subdirectories.
@@ -63,7 +64,7 @@ Path                                                    Classification          
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
 project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-070; new surface/policy/coverage requirements planned, source and local receipts distinguished
-ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–029 consolidated contracts
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–030 consolidated contracts
 ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
@@ -403,6 +404,20 @@ BOOT    existing setup/bootstrap, portable host startup/native-host adapters
         C09 state/receipts, C11 truthful source/installed/loaded identity. No
         second updater service, runtime replacement during active writing or
         automatic grant renewal. Report/source commit is not installation.
+        ADR-027 December 10 amendment: existing bootstrap/installLayout.ts,
+        setup.ts and runtime/native-host/tunnel owners own one installed
+        generation contract and complete verified runtime dependency closure.
+        Durable generations and compatible rollback belong under existing
+        .switchyard-data/private/install/ ownership (or its qualified platform
+        equivalent), not .switchyard-dev/cache/, source worktrees or dist in
+        the checkout. Reuse actual D2 layout if it meets this contract; exact
+        subpaths frozen at indexed intake. No new top-level root or service.
+        Store activation record with existing trusted install config; use
+        explicit code/data/project roots. Package qualified helpers, dependencies,
+        launchers and receipt identities before activation; no installed source
+        resolution or rebuild. Credentials, ledger, grants, run state and logs
+        remain in existing private data owners, outside installed generations.
+        Do not include private state in a generation manifest export or Git.
 C01/C11 Appearance: ADR-028/REQ-068 in existing apps/extension/src/sidepanel/
         and browser adapter owner; one typed theme registry/resolver/application,
         local profile preference, shared semantic CSS tokens including console.

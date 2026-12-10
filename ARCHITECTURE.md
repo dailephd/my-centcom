@@ -1,6 +1,6 @@
 # Architecture
 
-## Consolidated architecture — 2026-12-08
+## Consolidated architecture — 2026-12-10
 
 This revision is the target contract for my-centcom and its relationship to the
 my-dev-kit ecosystem. It replaces the previous current amendment; the historical
@@ -681,6 +681,107 @@ sleep/resume and native-host exit before claiming each property; registration
 of a startup task or headless fixture alone does not prove it. Record actual
 `VISIBLE_WINDOW_OR_GUI_POPUP_COUNT`, preserve qualified supervisor identity and
 show unknown health instead of triggering speculative repairs or task replay.
+
+#### ADR-027 amendment — independent installed generations (2026-12-10)
+
+**Binding invariant.** Build, installation and ordinary execution are separate
+lifecycles. This strengthens ADR-027/REQ-067 and ADR-030/D2, not a new runtime
+subsystem. The complete installed execution closure must remain usable when
+the development checkout, its build outputs, source, caches and dependencies
+change or are unavailable. No dependency-specific escape hatch, second updater,
+or per-helper source-binding mechanism.
+
+**Incident and evidence boundary.** On December 10 the local installed v0.4.0
+host (schema 21) stopped serving MCP. Local recovery reported that restoring
+the previously qualified Windows supervisor executable and build receipt
+briefly restored daemon/gateway/tunnel and an authenticated READ. Startup
+resolved the helper through the active source tree, reported
+BUILD_STALE_SOURCE_CHANGED, regenerated the pinned helper, and invalidated
+the installation digest; subsequent startup refused UPDATE_REQUIRES_RECONSENT.
+The recorded daemon instance was stale and was recovered by the supported
+startup path once allowed. The exact retained qualified helper/source exists.
+The stopped installation's pins, schema-21 integrity, 33 grant records and one
+pending approval were reported preserved under maintenance. Persistent startup,
+restart, automatic recovery and originating-chat MCP remain unqualified.
+These are local operator-reported observations, not hosted-code acceptance.
+Do not infer the initial daemon exit cause or an OAuth/session-only failure.
+The hosted December 8 base also shows checkout-relative installPaths(),
+projectRootFromHere(), tunnel helper source imports and a legacy daemon digest
+that excludes third-party packages. The latest local source must be reconciled
+before implementation.
+
+**Three distinct roots and identities.**
+
+- Development/project roots are mutable source/workspaces and build inputs.
+  Project identity, approved resource grants and current Git observations
+  retain their meanings; a relocated installed executable must not redefine
+  a registered project or its authority.
+- An installed generation is a durable, independently materialized, verified
+  runtime closure, owned by existing bootstrap/installLayout and maintenance
+  code. Its identity binds an exact manifest and platform/runtime version.
+  Include every executable/module actually resolved at runtime, native
+  helpers, receipts, native host/launcher, daemon/contracts, gateway/tunnel,
+  runtime package dependencies, resources and required configuration schemas;
+  include required browser bundle identities in activation compatibility.
+  Build native helpers before qualification. Required externally supplied
+  platform/Node/engine dependencies are explicitly identified and verified,
+  not silently copied from the ambient PATH or development tree. Docker worker
+  images remain separate pinned artifacts under ADR-030.
+- Persistent data is outside the generation: installation identity, authenticated
+  activation record, private ledger/grants/approvals/history, keys, settings,
+  logs, locks, health records and run cargo in existing data owners. Private
+  state is not bundled, duplicated into candidates or granted to workers.
+  Runtime generations and rollback are durable installed assets, not caches.
+
+Resolve the selected generation through one trusted, integrity-bound
+installation/activation record and explicit roots using the existing
+installation layout/configuration owner. The exact implementation and
+physical path layout follow manifest.txt and the actual local source audit.
+Relative code/module/resource resolution stays within the verified generation
+or an explicitly qualified external dependency. No development symlinks,
+junctions, module-resolution fallback, unreviewed writable dependency search,
+source-tree imports, or implicit root discovery from a copied executable for
+persistent data/project identity. Separate development build operations from
+installed startup. All consumers (including daemon and tunnel supervisor
+consumers and native messaging host) use the same generation contract. Ordinary
+startup, logon, reconnect, status, and automatic recovery verify artifacts;
+they do not compile, regenerate, acquire dependencies, edit their manifest,
+repin, reconsent, or silently choose another generation. A missing/changed
+dependency is a truthful refusal, not a self-repair trigger. This is
+integrity/change-control, not a claim of isolation from same-user host code.
+
+**Activation and recovery.** Prepare and qualify a complete candidate away
+from the active installation, with exact provenance, dependency closure,
+manifest and rollback plan. Reuse the stopped maintenance/backup/consent
+owner and single-writer exclusion. Preserve the old installation and
+compatible state, stop owned processes, verify stopped ledger, stage/verify
+candidate, perform only required attended consent for exact identity, switch
+the authenticated generation/launcher coherently and activate only after
+offline validation. Record durable intent and outcomes; interruption leaves
+ingress held until reconciled. Roll back the complete compatible generation
+and launcher binding (and data only when required and safe), never mix files,
+silently change grants or downgrade the ledger. Use supported existing
+maintenance mechanisms; if a contract needs extension, extend that owner
+generically. No destructive live corruption or blind update of changed bytes.
+Never activate an unfinished Docker/SIWC candidate to repair legacy service.
+
+**Availability and acceptance.** Browser-independent sign-in startup and
+trusted supervision recover owned failed processes and stale instance records,
+retry transient tunnel/connectivity failures with bounded backoff and classify
+integrity/consent holds distinctly from transient failures. Ordinary MCP
+reconnect must restore authorized transport use without re-enrollment,
+duplicate execution, grant renewal or unsafe replay; distinguish transport,
+authentication, session, daemon, gateway and tunnel readiness. Prove
+development rebuild/clean/dependency changes and unavailable development
+sources cannot change installed bytes, start or recover the service; missing,
+modified and escaping dependencies refuse safely in disposable fixtures.
+Verify deterministic complete manifest, stable generation digest through
+startup/restart/crash recovery, interruption and rollback, compatible ledger,
+history and exact authority preservation, actual supported host logon/sleep/
+resume, authenticated gateway and raw connector tools/list, and actual READ
+from the originating ChatGPT conversation. Preserve the eight-tool V1 floor.
+Local health is not remote delivery proof. Gate MON-08 recovery now, and
+D2/D6/AG-110 and release acceptance for v0.5.0. ROADMAP.md owns execution order.
 
 ### ADR-028 — extensible appearance themes and semantic console colors (REQ-068)
 

@@ -1,6 +1,6 @@
 # my-centcom - start here
 
-## Current direction — 2026-12-08
+## Current direction — 2026-12-10
 
 my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
 SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
@@ -19,7 +19,7 @@ This is native access parity, not a new software workflow engine.
 Windows, Linux and macOS use the same qualified Linux-container backend;
 minimal host adapters preserve native browser, keychain and startup behavior.
 No further LPAC/MXC qualification and no activation of the LPAC candidate.
-Read ROADMAP D1–D6; the next task is indexed architecture and branch intake.
+Read ROADMAP D1–D6; retain completed local slices and reconcile actual source.
 Existing Windows code/evidence remains available for legacy recovery only.
 
 Read [ROADMAP.md](ROADMAP.md#current-evidence-ledger) for current evidence and
@@ -46,11 +46,18 @@ FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove 
 new loaded-browser admin paths. No release, runtime update or grant follows
 from this revision. Batch verified runtime updates at integration milestones.
 
-The next slice is D1: compare the pre-LPAC checkpoint and current accepted
-local branch using current source and dependency retrieval; preserve later
-portable resource/registration/publication/maintenance work. Then qualify
-portable host adapters and the Docker backend before native tool parity.
-Do not reset or overwrite the live checkout/runtime. Preserve Kit/theme evidence.
+**Immediate priority: [MON-08 installed-runtime recovery](ROADMAP.md#immediate-priority--mon-08-independent-installed-runtime-recovery-2026-12-10).**
+The installed v0.4.0/schema21 is reported stopped under maintenance after
+source-driven native helper regeneration invalidated its installation pin.
+ADR-027/REQ-067 now explicitly requires an independent complete installed
+runtime generation, with no development dependency or installed startup rebuild.
+Reconcile actual local source and retained qualified artifacts via my-dev-kit,
+qualify the recovery generation, then use the existing attended maintenance
+activation and verify persistent connectivity in this chat. Preserve the
+schema21 ledger, grants, credentials, pending approval and rollback. Do not
+activate incomplete Docker/SIWC code or implement a helper-only exception.
+Resume the retained D4/D5 work after recovery; don't repeat D1–D4-A solely
+because the hosted documents predate local evidence. Preserve Kit/theme evidence.
 Live provider output, general exact-candidate recovery, complete project/UI
 flows, full native package coverage and teams remain implementation work.
 Ordinary-chat after-turn evaluation/notification needs a qualified return route

@@ -1,7 +1,7 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-08. Section 0A and REQ-045–070 govern the consolidated
+Current revision: 2026-12-10. Section 0A and REQ-045–070 govern the consolidated
 target. ADR-029/REQ-069 supersede per-operation permission for new qualified
 resource access; ADR-030/REQ-070 supersede Windows-first/LPAC-specific design.
 Historical sections preserve earlier release evidence. ROADMAP.md owns
@@ -510,6 +510,18 @@ REQ-067 Distinguish source, built, installed, loaded and connector identities.
         maintenance exclusion, preserved authority/history, compatible state
         backup/rollback and verified post-update health. Source commit alone
         does not activate capability, prove loaded browser code or release it.
+        Amendment 2026-12-10: require a complete, integrity-bound independent
+        installed runtime generation, distinct from mutable development and
+        persistent data/project roots. Package/qualify dependencies and native
+        helpers before activation. Installed launch, reconnect, health and
+        recovery verify rather than rebuild/repin; no implicit development
+        source/module/cache resolution. One canonical installation/activation
+        owner, coherent stopped maintenance/consent/rollback, truthful failure
+        and actual supported-host always-on and originating-chat MCP recovery.
+        Preserve installation/credential/authority/history identities.
+        Prove ordinary development changes cannot invalidate the installation.
+        ADR-027 amendment and MON-08/D2/D6 govern; no new updater or per-helper
+        exception. Recovery of legacy schema21 is separate from new activation.
 
 REQ-068 Provide extensible bundled theme families in the shared extension,
         each with Light, Dark and System modes. Default One / System, with

@@ -13,6 +13,7 @@ All coding agents operating on my-centcom must read and adhere to:
 - **Silent execution:** Execute silently on every supported host, with no unnecessary visible terminal/browser/desktop windows. Record `VISIBLE_WINDOW_OR_GUI_POPUP_COUNT` truthfully; use UNKNOWN if not independently measured.
 - **Filesystem containment:** All task writes, caches, tools, and reports remain in the verified project root (current Windows development: `C:\Users\daile\Projects\my-centcom`); explicitly authorized engine-managed disposable resources and native OS integration are separately bounded. Do not assume this Windows path on other hosts.
 - **Docker-first architecture:** ADR-030/REQ-070 and ROADMAP D1–D6 supersede Windows sandbox work. No more LPAC/MXC experiments, arbitrary engine access from workers, automatic host fallback, or premature activation. Preserve existing checkpoints, grants and rollback.
+- **Independent installed runtime:** ADR-027/REQ-067 and MON-08 require a complete verified installed generation, independent from development source/build/cache and persistent data. Ordinary installed startup/recovery verifies; never rebuilds, repins or resolves from the checkout. Use existing maintenance/consent/rollback; no helper-specific exception or candidate activation without authority.
 - **No unauthorized Git actions:** Do not commit, push, branch, tag, or publish unless explicitly authorized.
 - **Verification integrity:** Never claim unverified capabilities as `PASS`. Record `NOT_VERIFIED` or `BLOCKED` with truthful evidence.
 

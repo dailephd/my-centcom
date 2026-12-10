@@ -12,6 +12,7 @@
 - Primary components: Fastify background daemon (loopback HTTP on 127.0.0.1), Chrome Manifest V3 extension, SQLite durable metadata, versioned tool plugin drivers, bounded project file retrieval, and durable run evidence.
 - Native ChatGPT MCP tool access (C10/M12) is independently account-gated; a bounded real-account interface is implemented/accepted in v0.4.0, while the full M12 milestone remains a separate capability. Browser-assisted dispatch/return stays the accepted v0.3.0 fallback and is not equivalent to native tool access. Qualify new operations/profiles in the existing ChatGPT Chat.
 - Do not substitute direct vendor model API clients for supported native CLI tools.
+- ADR-027/REQ-067 (2026-12-10): keep development, complete independently verified installed generations, and persistent data/project roots distinct. Installed startup/recovery cannot build or repin artifacts, import from mutable checkout/cache, or silently switch generations. Use existing maintenance, explicit consent, stopped verification and compatible rollback; no special helper binding, duplicate installer or activation of an unfinished candidate.
 - ADR-030/REQ-070 and ROADMAP D1–D6 require one Docker Linux-container backend on qualified Windows/Linux/macOS hosts. Stop LPAC/MXC qualification. Retain Windows mechanisms only for legacy recovery or narrow host integration. No worker engine access, privileged mode, arbitrary mounts or silent host fallback. No unqualified cross-platform claims. No automatic Docker installation or privilege changes.
 
 3. MANIFEST & PATH OWNERSHIP

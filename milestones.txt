@@ -9,6 +9,10 @@ LPAC qualification or migration of that candidate. New host/image acceptance
 requires measured evidence. Older Windows gates below describe their retained
 historical scope unless expressly amended.
 
+December 10 amendment: ADR-027/REQ-067 independent installed generations
+are mandatory under existing MON-08/D2/D6; prioritize legacy service recovery
+without activating incomplete v0.5.0. ROADMAP.md owns the immediate order.
+
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
@@ -381,7 +385,12 @@ REQ-065 -> M08/M09/M11/M12; C03/C06/C08/C09/C10/C11;
 REQ-066 -> M05/M07/M11/M14; C05/C07/C08/C09/C11;
            MON-06 holds, MON-07/08 and AG-103/109 retention/cleanup/race gates.
 REQ-067 -> M05/M13/M14; existing bootstrap, C02/C05/C06/C09/C11;
-           MON-08, AG-109/110 installed/loaded identity and update/rollback gates.
+           MON-08, D2/D6, AG-109/110 installed/loaded identity and update/rollback gates.
+           ADR-027 (2026-12-10): independent verified runtime closure, separate
+           data/project roots, no installed rebuild or source fallback, exact
+           activation/rollback, persistent startup/crash recovery and remote
+           MCP reconnect despite development changes. Actual host/connector
+           acceptance; preserve existing ledger/grants/credentials/history.
 REQ-069 -> M02/M05/M06/M07/M08/M09/M11/M12/M14/M15/M16;
            C03/C04/C05/C06/C07/C08/C09/C10/C11, shared contracts;
            ADR-029, Resource R1–R6 (AG-102/103/104/108/109) and R7/SP-101–106.
