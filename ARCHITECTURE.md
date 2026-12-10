@@ -771,10 +771,10 @@ retry transient tunnel/connectivity failures with bounded backoff and classify
 integrity/consent holds distinctly from transient failures. Ordinary MCP
 reconnect must restore authorized transport use without re-enrollment,
 duplicate execution, grant renewal or unsafe replay; distinguish transport,
-authentication, session, daemon, gateway and tunnel readiness. Prove
-development rebuild/clean/dependency changes and unavailable development
-sources cannot change installed bytes, start or recover the service; missing,
-modified and escaping dependencies refuse safely in disposable fixtures.
+authentication, session, daemon, gateway and tunnel readiness. Prove that development rebuild/clean/dependency changes do not change installed
+bytes, and that the installed service starts and recovers even when development
+sources are unavailable. Missing, modified and escaping dependencies refuse
+safely in disposable fixtures.
 Verify deterministic complete manifest, stable generation digest through
 startup/restart/crash recovery, interruption and rollback, compatible ledger,
 history and exact authority preservation, actual supported host logon/sleep/
