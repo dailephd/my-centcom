@@ -1061,6 +1061,17 @@ component IDs remain binding except for explicitly superseded mechanisms.
 Keep v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE. This is a target contract, not
 an implementation or authorization claim.
 
+**Release-scope amendment — 2026-12-22 (user-directed).** Preserve the portable
+control plane and common Docker backend as the target architecture. Windows is
+the active v0.5.0 delivery and actual-host qualification scope; Linux and macOS
+implementation completion, packaging, host qualification and release claims are
+deferred until explicitly resumed. Preserve the existing Ubuntu VM and evidence.
+Do not assert support on an unqualified host or relax resource enforcement.
+General project onboarding and project-scoped ChatGPT-to-Docker-agent
+communication (ADR-024/REQ-064) take priority in the active D5/D6 work. Use the
+same local registry, authority owners and existing authenticated MCP connector;
+no per-project tunnel, OAuth client or new project server.
+
 **Deployment and ownership.** Keep the existing local trusted daemon,
 C03 authority, C04 registry, C05 coordinator, C08 artifact owner, C09 ledger,
 C10 MCP gateway and shared C01/C11 Chrome/Firefox interface. C06 uses one
@@ -1203,9 +1214,10 @@ reach, limits and disclosure; if unavailable report it, not a silently
 weaker or wider implementation. No host elevation.
 
 **Acceptance and retirement.** Qualify the same stock COMMAND/AGENT
-workload and positive/negative resource/lifecycle oracle on actual Windows,
-Linux and macOS hosts; CI fixtures and Linux-container results on one host
-do not prove all host integrations. Require actual mount/exclusion/write
+workload and positive/negative resource/lifecycle oracle on actual Windows
+hosts for v0.5.0. The Linux and macOS host qualification obligations remain
+explicitly deferred; CI fixtures and Linux-container results on Windows do not
+prove those host integrations. Require actual mount/exclusion/write
 and network denial, allowed working writes, cancellation/recovery,
 immutable publication, authorization and no silent fallback. Include
 Docker restart/unavailable/context-change and bounded cleanup, engine
