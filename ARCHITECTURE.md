@@ -13,8 +13,10 @@ or through a qualified return route and recommends a next step; the user decides
 that next objective. Activity provides direct visibility
 and intervention throughout. An open browser is not required for execution.
 
-Keep one local daemon, C05 coordinator, C09 ledger, C10 MCP gateway and shared
-Chrome/Firefox administrative interface. Extend existing owners and working
+Keep one local daemon, C05 coordinator, C09 ledger and C10 MCP gateway.
+The primary administrative interface is the dedicated local application defined
+by the December 23 D7 amendment below; browser adapters retain browser-specific
+integration and compatibility until their replacements are qualified. Extend existing owners and working
 paths. No second agent framework, terminal service, event broker, configuration
 server, updater service or mandatory fleet of worktrees is introduced.
 
@@ -497,8 +499,10 @@ schema must support the same root-bound contract as the functioning read path.
 
 ### ADR-025 — finalized administrative interface and retirement (REQ-056)
 
-Keep the existing shared sidebar with exactly four top-level sections:
-**Activity, Tools, Access, Settings**. Activity is the initial view. A compact
+The historical shared browser sidebar has four top-level sections:
+**Activity, Tools, Access, Settings**. Retain its compatible controls during
+migration. The December 23 D7 amendment governs the primary dedicated local
+application, whose navigation is no longer restricted to the sidebar. A compact
 header shows selected project, current work and connection status; each links
 to its owning view. Browser-specific adapters remain thin. Controls use the
 same typed contracts as MCP, without duplicate approval/dispatch backends.
@@ -1074,7 +1078,8 @@ no per-project tunnel, OAuth client or new project server.
 
 **Deployment and ownership.** Keep the existing local trusted daemon,
 C03 authority, C04 registry, C05 coordinator, C08 artifact owner, C09 ledger,
-C10 MCP gateway and shared C01/C11 Chrome/Firefox interface. C06 uses one
+C10 MCP gateway and C01/C11 browser integration plus the dedicated local
+application specified by D7. C06 uses one
 Docker backend through a typed, trusted engine client; the daemon remains
 host-side by default so it can observe canonical local resources and
 operate existing browser/keychain integration. Docker Desktop in Linux
@@ -1237,6 +1242,114 @@ Primary platform references (design constraints, not qualification):
 [offline networking](https://docs.docker.com/engine/network/drivers/none/),
 [Docker Desktop](https://docs.docker.com/desktop/),
 [multi-platform images](https://docs.docker.com/build/building/multi-platform/).
+
+### D7 architecture amendment — dedicated local application and independent agent lifecycle (2026-12-23)
+
+Binding target for Windows v0.5.0, not an implementation, deployment or release
+claim. Extends ADR-024/025/027/028/029/030 and REQ-056/063/064/067/068/069/070.
+Preserve the existing C01–C11 component identities and shared contracts.
+Linux and macOS launchers, packaging and actual-host qualification are deferred.
+
+**Application and ownership.** C11 owns an installable, standalone local web
+application using existing TypeScript, HTML, CSS and esbuild. Reuse presentation,
+appearance and workflow code behind transport/preference adapters. No required
+Next.js/React migration, C# desktop shell, Electron/Tauri, development server or
+second daemon. C02 serves compiled, integrity-bound assets at a persistent
+installation-configured loopback origin (proposed default port 18741, subject to
+collision/compatibility verification); never silently move the installed origin.
+Report a port collision and provide a reviewed repair. Separate the local
+administrative listener/routes from public MCP ingress (C10); prohibit forwarding
+the administrative application through the tunnel. Use exact Host/origin,
+session, CSRF and navigation/asset restrictions; localhost alone confers no
+authority. C03 reuses protected installation trust through a native, single-use,
+short-lived bootstrap handoff bound to the installed instance and application
+origin. Do not expose installation/provider credentials in frontend storage,
+URLs, caches or logs. Renew valid sessions through existing owners and keep
+extension sessions independent. Cache at most appropriate public static assets;
+no service-worker caching of authenticated responses, private results or secrets.
+Qualify browser install/launch and update behavior; a browser PWA alone cannot
+start a stopped native daemon.
+
+**Windows startup and authentication.** C02/C06 extend the existing installed
+launcher, WScript, scheduled task and single-instance lifecycle. A Start menu
+shortcut starts the verified daemon if stopped or attaches to the running
+instance, observes readiness, then opens the approved local application; no
+manual localhost or terminal commands. Settings control start on Windows sign-in,
+open window on startup and explicit graceful stop. Automatic startup is optional;
+disabling it does not disable manual launch. Closing the application leaves
+background work and MCP connectivity running by default. Do not restart a healthy
+daemon merely to open the UI. Reconcile pending start/stop outcomes, never replay
+uncertain mutations. Existing installation trust, MCP OAuth, tunnel credentials,
+provider accounts and project grants have distinct lifetimes. Restore protected
+valid credentials and supported renewable sessions after daemon restart; request
+interactive authentication only for initial setup or genuinely invalid, expired
+nonrenewable or revoked authority. D7-A found no Stytch dependency in the traced
+startup; diagnose the actual reported sign-in source rather than assuming it.
+Keep credential custody and existing provider/connector boundaries intact.
+
+**Online project onboarding.** C11 Projects offers approved folder/path selection,
+agent/account choice and a consolidated explicit resource review. The
+daemon-backed directory browser must respect authorized roots and canonical
+identity; path entry confers no access. C02 composes C03/C07/C09 registration,
+canonical snapshot/staging, resource review/issuance and C04/C06 association.
+Preserve distinct internal authority decisions, bind the combined preview to
+exact scope and observed generation, and recheck at commit. Reuse existing
+protected ledger/file owners; do not open a second writer or replace private
+files outside their maintained owner. Serialize per-project/workspace operations
+and relevant maintenance/grant conflicts. Record recoverable step outcomes,
+idempotency and cancellation; an interrupted attempt cannot expose incomplete
+authority or duplicate grants. Publish the fully verified enrollment generation
+atomically to the live catalog and execution binding (C04/C06/C10) without
+stopping the daemon. Reconcile revocation, expiry, renewals, changed repository
+baseline, workspace refresh and active leases. Preserve existing projects,
+grants, dirty source, independent ordinary/linked checkouts and managed-workspace
+boundaries. No automatic original-source write or grant expansion. A failed
+enrollment remains actionable and resumable; disclose partial readiness.
+No project-specific MCP connector or OAuth client.
+
+**Independent agent runtime ownership (D7-C2).** C04/C06 own the managed tool
+version, executable/image resolution, session and worker lifetime; C09 retains
+version/run bindings and C11 exposes readiness, sessions, diagnostics and update
+state. Docker-first managed Codex/Claude use reviewed immutable images and do
+not resolve a personal global npm executable, host PATH or personal install
+directory at execution. Any retained trusted-local agent must use a separately
+managed, reviewed, version-pinned executable/closure and preserve its explicit
+NOT_ISOLATED scope. Do not start agent processes merely because the daemon starts.
+Launch on demand; release owned processes/resources when tasks end unless a
+reviewed retained session needs them. Prepare and verify a new version alongside
+the old, atomically select it for new work after required review, keep active
+runs/sessions pinned to their original version, and retire old generations only
+after ownership and dependency checks. Never overwrite a running executable or
+kill unrelated personal CLI sessions. Diagnose Windows sharing violations and
+ACL/permission failures separately, identifying owned versus foreign processes
+without revealing credentials. The reported npm EPERM in Program Files is a
+symptom, not established my-centcom causation. Acceptance must demonstrate that
+my-centcom running/using managed Docker does not hold the personal Codex install
+and that a disposable equivalent npm upgrade succeeds while managed work runs;
+test an actual personal upgrade only when explicitly authorized.
+
+**Primary UI.** Overview, Projects, Activity, Agents, Tools, Access and Settings.
+Reuse existing Activity/results/approval and appearance owners, with Projects
+for onboarding/lifecycle and Agents for managed versions/accounts/sessions.
+No fabricated readiness or unsupported controls. Chrome extension remains a thin
+compatibility/browser-specific capture and composer adapter (C01); migrate
+shared presentation rather than building a temporary new sidebar. Final attended
+administrative journeys use the dedicated application. Browser-specific journeys
+remain independently scoped; no implied deletion or acceptance of legacy lanes.
+
+**Local deployment and functional acceptance.** Local source/build provenance,
+exact runtime closure, applicable security/authority, stopped backup/migration,
+attended maintenance and compatible rollback remain ADR-027 requirements.
+Authenticated artifact exchange and guarded remote source application retain
+their own screening, recipient, integrity and consent requirements; local
+installation does not itself require remote source transfer unless the actual
+operation or controlling policy requires it. Preserve historical denials and
+unclosed functional/release gates. D7 packaging must bind app assets, startup
+shortcut/configuration and runtime identity to maintained installation/recovery.
+Verify actual Windows launch-on-demand, automatic startup on/off, authentication
+continuity, online onboarding without restart, same-connector live Docker
+round-trip, managed CLI independence, close/reopen, update/recovery and supported
+browser integration before claiming acceptance. ROADMAP D7 owns scheduling.
 
 ### Ownership and delivery trace
 
