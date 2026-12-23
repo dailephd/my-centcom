@@ -52,7 +52,7 @@ only changed boundaries justify repeated acceptance.
 | --- | --- | --- |
 | v0.4.0 | Current published application contract. | Preserve its version-scoped evidence and release history. |
 | v0.4.1 compatibility/local development track | Existing FX-101–106/F01–F08 Firefox/shared-browser work and local corrective commits. | No compulsory separate publication. Deferred legacy Firefox composer acceptance limits that claim, not native development. |
-| v0.5.0 | Docker-first COMMAND/AGENT development on Windows; Linux/macOS delivery and qualification deferred, configuration/onboarding, reliable evidence/recovery/monitoring, native Codex/Claude, bounded teams, all four ecosystem inventories and the four-section interface. | AG-102–110 and scoped requirements pass. Ordinary-chat evaluated notification passes or receives an explicit user release-scope deferral; no silent omission. |
+| v0.5.0 | Docker-first COMMAND/AGENT development on Windows; Linux/macOS delivery and qualification deferred, configuration/onboarding, reliable evidence/recovery/monitoring, native Codex/Claude, bounded teams, all four ecosystem inventories and the D7 dedicated Windows application, online onboarding and independent managed agent lifecycle. | AG-102–110 and scoped requirements pass. Ordinary-chat evaluated notification passes or receives an explicit user release-scope deferral; no silent omission. |
 | v0.6.0 | Reusable SERVICE, SP-101–106/A01–A10, first live iworkhere observability and a combined workflow. | Hosted/native contracts, two unrelated fixture registrations, authority/egress/credentials, complete results and real integration pass. |
 
 This deliberately retains the agreed v0.5/v0.6 allocation. Internal slices are
@@ -63,8 +63,10 @@ scope. iworkhere owns its separate site roadmap and deployment authorization.
 
 ### Fixed product decisions
 
-- Activity, Tools, Access and Settings share the existing sidebar and owners.
-  Activity is the initial view. Useful controls ship with each qualified backend;
+- The primary administrative surface is the D7 dedicated local application:
+  Overview, Projects, Activity, Agents, Tools, Access and Settings. Reuse the
+  existing presentation and authority owners; keep the browser sidebar only for
+  compatibility and browser-specific capture/return until qualified replacement.
   AG-109-C removes exclusively superseded code/permissions after replacement.
 - User-editable operational settings use one typed schema/resolver and immutable
   effective-run snapshots. Existing diagnostic values become defaults. Product
@@ -227,9 +229,62 @@ Independent read/design and tooling work may proceed; serialize source writers.
 | D3 (R3, AG-102/103) | Implement the common Docker C06 backend, engine capability check, trusted sealed plan, safe host-to-guest projection, digest-pinned images, limits, private I/O, offline network, owned container lifecycle, cancel and recovery. Prove read/write/exclusion/network denial and runtime/engine substitution refusal on real hosts. |
 | D4 (R4, AG-103–107) | Whole-tool registration/enrollment and stock Linux Kit/Git/Node/Python then Orchestrator/Lab/Observer; exact native version/interface coverage, real publication and same-chat index/search/lookup/slice/source, refresh under unchanged grant, no upstream patches. |
 | D5 (R5/R6, AG-108/109) | Qualified Development and provider networking/credentials, stock Codex and Claude native sessions, tools and mixed teams; independent instances, same scope for descendants, one writer, live output and artifacts. Explicit YOLO separately qualified or unavailable; never a fallback or privileged container. |
-| D6 (AG-110, MON/FX) | Integrated Windows host qualification (Linux/macOS deferred), actual Chrome/Firefox, sign-in/startup/reconnect/engine failure, source-independent installed-generation integrity and compatible migration/rollback, monitoring/retention, native ecosystem and same-chat COMMAND/AGENT acceptance; notification independent gate. Retire obsolete Windows backend after migration/history/rollback and replacement consumers pass. Then separate version Steps 4–9. |
+| D6 (AG-110, MON/FX) | Integrated Windows host qualification (Linux/macOS deferred), actual Chrome/Firefox, sign-in/startup/reconnect/engine failure, source-independent installed-generation integrity and compatible migration/rollback, monitoring/retention, native ecosystem and same-chat COMMAND/AGENT acceptance; notification independent gate. Retire obsolete Windows backend after migration/history/rollback and replacement consumers pass. Continue D7 before final attended acceptance, then separate version Steps 4–9. |
 
 **D6 scheduling decision — 2026-12-22 (user-directed):** Defer Linux and macOS implementation completion, host qualification, packaging and release claims until explicitly resumed. This includes further Ubuntu VM qualification and VM-specific ChatGPT OAuth troubleshooting. Windows is the sole active v0.5.0 host delivery scope; preserve the portable common Docker backend and ADR-030 design. No OS-specific redesign or additional connector is required. Preserve the existing VM, Linux engineering evidence and unresolved acceptance items; this deferral is not Linux/macOS or full D6 acceptance. Continue Windows-first with the existing authenticated my-centcom connector. Live native Codex and Docker Codex prompt/result round-trips succeeded on 2026-12-22 (native run `run.3d9375e27dba8569e9c7c24c5e23c4f7`, Docker run `run.21bf696fdd11094d64d19ae1cf5a0282`); both returned the exact requested response without source changes. The Docker submission acknowledgment returned `ACK_UNAVAILABLE`; request-ID lookup recovered the running invocation and its completed result. Preserve that issue for targeted correction/requalification rather than replaying unknown requests. Next priority within existing D5/D6: general project registration and actual cross-project communication (ADR-024/REQ-064, AG-109/110). Reuse the existing attended registration owner, C03/C07 canonical root and resource authority, C04 tool enrollment, C06 common Docker execution and C10 MCP routing; register one real external workspace, my-dev-kit, with reviewed project-scoped consent, discover it from its own ChatGPT project using the same existing connector, complete a no-change Docker Codex prompt/result round-trip and demonstrate that project selection does not widen authority. Reuse prior evidence and check installed versus candidate capability before source changes. Continue remaining Windows D5/D6 integration and delivery prerequisites; no second OAuth connection. Defer unqualified Linux/macOS obligations explicitly rather than counting them as passed. Broader cross-platform claims remain unqualified.
+
+### D7 — dedicated Windows application, online onboarding and managed agent independence (2026-12-23)
+
+User-directed v0.5.0 Step 3 continuation, not a new version. Windows only;
+Linux/macOS launchers, packaging and actual-host tests remain deferred.
+Use the D7 amendment in ARCHITECTURE.md; preserve existing C01–C11 ownership.
+The dedicated installable web app replaces the sidebar as primary administration.
+Use existing TypeScript/HTML/CSS/esbuild, daemon-hosted compiled assets and a
+Windows shortcut backed by the existing startup owner, not a separate server
+or mandatory new frontend/native framework. The user should not manage a
+localhost development server or scheduled task directly.
+
+**Current checkpoint (scoped, retained local evidence, not a hosted source commit
+or release):** P1-B1 production successor schema 30, runtime manifest
+`3d2139776ea5c89625ebd75a474962fc4581ea4d8f870776984bf4328959a05d`,
+source inventory `7978267795e27d9e7b965fdbb6bb0a470193f04aca0d6514e412f4d57631e83d`.
+P1-B1-WORKSPACE-ADMISSION-CORRECTION.txt records corrected file/directory/byte
+accounting, qualified enrollment, preserved prior grants and d6ext rollback.
+Project my-dev-kit is registered and its Docker Codex tool is available through
+the existing connector. On December 23 run
+`run.167454556b541b1a62e1bf0744e8b6f3` returned
+`CENTCOM_MY_DEV_KIT_PING_OK` with native terminal completed, result digest
+`3994bb6782b78016897f6ea52ef006c9a47dd2c111f23e098b44db32145abf65`.
+ACK_UNAVAILABLE was reconciled by original request ID; no duplicate submission.
+This is a live external-project round-trip from the my-centcom conversation,
+not independent originating-my-dev-kit-chat acceptance or post-run source
+verification. Admission expiry/renewal remains separate. D7-A evidence report
+D7-A-DESKTOP-ARCHITECTURE-CONTEXT.txt establishes the relevant P1-B1 source
+owners and reusable frontend/startup/auth/enrollment paths; no D7 code deployed.
+
+| Batch | Scope and acceptance |
+| --- | --- |
+| D7-A | COMPLETE for retrieval: map current projection, component ownership, graph dependencies, contracts and nearest tests. Reuse evidence, not repeat indexing. |
+| D7-B | Local application foundation: stable installation-configured loopback origin, daemon-hosted static app, native trust bootstrap, local session, exact origin/Host/CSRF enforcement, no admin exposure on MCP listener. Preserve existing extension and account trust. |
+| D7-C | Windows on-demand launcher, single-instance readiness, Start menu shortcut, configurable sign-in startup and background/stop behavior; restore protected credentials and renewable sessions without routine sign-in. Reconcile pending start/stop. Investigate actual sign-in source, no assumed Stytch dependency. |
+| D7-C2 | Independent managed agent lifecycle: trace exact executable/image resolution, process/session ownership and version dependencies. Docker-first; isolate any retained trusted-local agent installation from global npm/PATH. Install updates alongside active versions, pin existing runs, select verified versions for new work, retire only unused versions. Diagnose lock versus ACL/permission; do not kill unrelated processes. Verify independent CLI upgrade using disposable equivalent and actual user installation only under explicit authorization. |
+| D7-D | Online registration, staging, consolidated resource review, association, resumable operation and live atomic catalog/execution publication. Reuse existing ledger and authority owners; no daemon restart, duplicate grants, project-specific connector or implicit source write. Include renewal, revocation, workspace refresh and stale-source handling. |
+| D7-E | Complete local app navigation and shared UI migration: Projects, Activity, Agents, Tools, Access, Settings and Overview; actual data, permission review, managed versions and diagnostics. Keep extension as browser-specific adapter. |
+| D7-F | Integrate one consolidated successor; pack app assets, launcher/configuration and runtime closure under existing installation, maintenance and rollback owners. Reuse prior exact-subject evidence; no production update after each batch. |
+| D7-G | Final attended Windows acceptance through the dedicated application: launch stopped/running, startup toggle, close/reopen, restart/reconnect without avoidable sign-in, second independent repository onboarded online, real ChatGPT/MCP/Docker agent and reviewed changes, version-update independence, existing project and authority preservation, supported browser-specific journeys, recovery. Actual originating-chat and post-run source verification remain explicit. |
+
+Parallelize D7-B/C/C2/D and reusable UI work only after shared interfaces and
+write scopes are established; use isolated source projections or one integration
+owner for shared bootstrap/contracts/packaging. Serialize shared writes and
+production activation. D7-E/F/G compose actual outputs; no premature promotion
+from fixture or catalog-only evidence. Existing D5/D6 requirements remain
+independently tracked, including remaining provider/team/ecosystem, ordinary-chat
+notification, artifact exchange and source reconciliation, catalog parity for
+legacy trusted-local entries, acknowledgment reliability and maintenance preflight
+race. No blanket integrated or release PASS. Local deployment and remote artifact
+delivery are distinct; preserve historical R25 screening denial and all applicable
+authority/provenance/maintenance checks. Finish version Steps 4–9 only after
+applicable acceptance or explicit scope decisions.
 
 The original first Docker task was D1: audit both local checkpoints with my-dev-kit
 and choose the implementation base before edits. Retain completed D1/D2/D3 and
