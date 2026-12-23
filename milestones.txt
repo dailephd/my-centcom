@@ -405,6 +405,27 @@ REQ-070 -> M02/M05/M06/M07/M08/M09/M10/M13/M14/M15/M16; C01-C11;
 REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
            family/mode resolution, persistence, contrast and loaded-browser gates.
 
+D7 trace amendment — 2026-12-23 (Windows v0.5.0 target; not acceptance):
+REQ-056/063/068 -> M02/M10/M13/M14/M15; C01/C02/C03/C11;
+           D7-B/E/F/G local application, authenticated administration,
+           shared presentation and independent browser-specific adapter.
+REQ-064/069 -> M05/M06/M07/M10/M12/M13/M15; C02/C03/C04/C05/C06/C07/C09/C10/C11;
+           D7-D/E/G online registration, consolidated explicit resource review,
+           recoverable staging/association, live catalog and lifecycle/expiry.
+REQ-067 -> M05/M13/M14/M15; C02/C03/C06/C09/C11;
+           D7-B/C/F/G stable origin, verified shortcut/on-demand and optional
+           sign-in startup, persistent trust/reconnection, independent runtime
+           closure and compatible recovery; local deployment and artifact
+           delivery retain independent acceptance and all applicable protections.
+REQ-067/070 -> M06/M08/M09/M13/M14/M15/M16; C04/C06/C09/C11;
+           D7-C2/F/G exact managed agent versions and process ownership,
+           personal CLI independence, side-by-side updates, pinned active
+           sessions and safe retirement; Windows file-lock/ACL diagnostics.
+D7-A retrieval is complete within its retained P1-B1 scope; implementation and
+actual attended Windows application acceptance remain pending. Linux/macOS
+launchers and host qualification are deferred. ROADMAP.md owns dependencies
+and evidence dispositions; existing M00-M16 and C01-C11 IDs are unchanged.
+
 Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
 the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
 model selection and filesystem READ are implemented local slices. General
