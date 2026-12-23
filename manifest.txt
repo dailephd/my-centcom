@@ -1,7 +1,7 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-12-03 (consolidated configuration, lifecycle and UI ownership; version allocations preserved)
-# Project root: C:\Users\daile\Projects\my-centcom
+# Revision: 2026-12-10 (ADR-027 independent installed generations; ADR-030 Docker-first; historical paths retained)
+# Project root: verified local checkout (current development: C:\Users\daile\Projects\my-centcom)
 
 ======================================================================
 1. REPOSITORY METADATA & PRINCIPLES
@@ -26,7 +26,29 @@ Authority Order:
   4. ROADMAP.md (Execution order & versioned delivery authority)
   5. manifest.txt (Binding structural and placement authority)
 
+ADR-029/030 and REQ-069/070 govern the new qualified resource path. C03 owns effective
+project/principal resource grants; C04 whole-tool enrollment and compatibility;
+C06 actual process-tree enforcement; C07 canonical resource identity; C05/C08/
+C09 run/artifact/grant evidence; C10 authenticated invocation/disclosure; C11
+trusted Access preview/consent. Existing packages/contracts/src owns schemas.
+Resource R1–R7 extends these owners only. Preserve legacy V1 operation grants
+and all current installed restrictions until explicit qualified enrollment.
+The approved 2026-12-06 ADR-029 amendment separates explicitly granted RWX
+disposable scratch/cache/index staging from read-only published snapshots and
+Inspect source. Existing records keep their exact rights. C03 owns fresh consent;
+C06 qualifies actual native rights; C07 validates physical boundaries; existing
+artifact/publication owners protect published snapshots. No new subsystem.
+ADR-030 supersedes Windows-specific active enforcement and installation assumptions.
+Keep legacy source, exact runtime/backup bytes and reports for transition/history;
+no further LPAC qualification or activation of that candidate. New paths below
+are ownership contracts, not claims of implementation. Engine-managed images,
+containers and volumes are explicitly authorized platform-owned resources with
+bounded ownership/cleanup receipts; no arbitrary host folders or implicit mounts.
+Engineering task scope, output hygiene and release rules are not runtime
+per-command grants. This revision issues no authority or runtime change.
+
 Structural Rules:
+  - ADR-027/REQ-067: installed runtime generations are durable private installation assets, never mutable development dist/source/cache paths. Persistent data and authorized project roots remain distinct. Startup verifies, never builds or repins.
   - Do not create directories merely to populate this manifest.
   - Planned source and test directories must only be created in authorized implementation batches (M02/M03+).
   - Authoritative planning documents remain at the repository root; do not relocate to docs/ or subdirectories.
@@ -41,8 +63,8 @@ Path                                                    Classification          
 ------------------------------------------------------------------------------------------------------------------------------------
 START_HERE.md                                           Authoritative Document  Reading order and authority hierarchy
 software-component-decomposition-workflow-reviewed.txt  Authoritative Document  Process and decomposition rules
-project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-068; new surface/policy/coverage requirements planned, source and local receipts distinguished
-ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–028 consolidated contracts
+project-description.txt                                 Authoritative Document  Product requirements REQ-001-REQ-070; new surface/policy/coverage requirements planned, source and local receipts distinguished
+ARCHITECTURE.md                                         Authoritative Document  Logical components C01–C11, connections K01–K14 (K13/K14 planned), ADR-019–030 consolidated contracts
 ROADMAP.md                                              Authoritative Document  Preserved M00–M16 and current AG-101–110 / SP-101–106 delivery plan
 milestones.txt                                          Authoritative Document  Milestone catalog and traceability
 switchyard-v3-first-task.txt                            Authoritative Document  Historical preflight inspection packet
@@ -338,6 +360,27 @@ TESTS   packages/contracts/tests/, tests/contracts/, tests/vertical/ and
 PRIVATE .switchyard-dev/reports/, tools/, cache/, qualification/ and existing
         .switchyard-data/ owners retain generated state. No new root directories.
 
+[TARGET RESOURCE ACCESS — ADR-029/030 / REQ-069/070]
+SHARED  packages/contracts/src/ versioned grant and native invocation contracts.
+C03     apps/daemon/src/projects/ existing authority/consent and root binding.
+C04/C06 existing registry, drivers and runtime: version/image identity,
+        native interface and Docker container/resource/network lifecycle.
+        New backend helpers and reviewed image definitions belong within
+        apps/daemon/src/runtime/ (e.g. docker/; exact paths frozen by D1).
+        Existing Windows helpers are legacy recovery/transition owners only.
+C02     existing bootstrap/transports: portable installation and thin host
+        startup/browser/infra adapters. No new service.
+C09     existing storage/: versioned protected-secret and ledger adapters.
+        Keep source/installed/image/rollback identities and protected history.
+C07     existing context/ path identity and verified index provenance.
+C05/C08/C09/C10 existing runs, artifacts, storage and transports: policy revision,
+        migration, task identity, resource decisions, safe continuation/results.
+C01/C11 existing shared sidebar/worker: scope preview, enrollment and consent.
+TESTS   existing contracts/vertical/real-cli/ owners: positive/negative real
+        resource reach, V1 preservation, direct Kit and agent existing-chat parity.
+        No new daemon, registry, gateway, workflow engine, ledger or top-level root.
+        Reconcile actual local schema before allocating additive migration.
+
 CONSOLIDATED CONFIGURATION/LIFECYCLE OWNERSHIP (REQ-063–068):
 SHARED  packages/contracts/src/ owns typed preferences, allowed scopes/defaults,
         application timing and qualified bounds. Extend actual existing schemas;
@@ -356,11 +399,25 @@ C08/C09 existing artifact/ledger owners enforce retention, protected references,
         capacity and cleanup receipts; C05 supplies active/recovery holds.
         Existing bootstrap schedules bounded cleanup; C11 previews/removes only
         eligible content. No new database, cache root or cleanup daemon.
-BOOT    existing setup/bootstrap, Windows scheduled task, native host and C06
-        supervisor own staged update/restart/rollback; C05 maintenance exclusion,
+BOOT    existing setup/bootstrap, portable host startup/native-host adapters
+        and C06 runtime/image owner implement staged update/restart/rollback; C05 maintenance exclusion,
         C09 state/receipts, C11 truthful source/installed/loaded identity. No
         second updater service, runtime replacement during active writing or
         automatic grant renewal. Report/source commit is not installation.
+        ADR-027 December 10 amendment: existing bootstrap/installLayout.ts,
+        setup.ts and runtime/native-host/tunnel owners own one installed
+        generation contract and complete verified runtime dependency closure.
+        Durable generations and compatible rollback belong under existing
+        .switchyard-data/private/install/ ownership (or its qualified platform
+        equivalent), not .switchyard-dev/cache/, source worktrees or dist in
+        the checkout. Reuse actual D2 layout if it meets this contract; exact
+        subpaths frozen at indexed intake. No new top-level root or service.
+        Store activation record with existing trusted install config; use
+        explicit code/data/project roots. Package qualified helpers, dependencies,
+        launchers and receipt identities before activation; no installed source
+        resolution or rebuild. Credentials, ledger, grants, run state and logs
+        remain in existing private data owners, outside installed generations.
+        Do not include private state in a generation manifest export or Git.
 C01/C11 Appearance: ADR-028/REQ-068 in existing apps/extension/src/sidepanel/
         and browser adapter owner; one typed theme registry/resolver/application,
         local profile preference, shared semantic CSS tokens including console.

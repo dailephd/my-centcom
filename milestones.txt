@@ -1,6 +1,18 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
+Current 2026-12-08 amendment: ADR-030/REQ-070 requires a common Docker
+Linux-container backend across Windows/Linux/macOS. ROADMAP D1–D6 supersedes
+LPAC/native sandbox scheduling, not M00–M16, AG/MON/FX/SP identities or prior
+version-scoped evidence. Retain actual legacy install and rollback; no further
+LPAC qualification or migration of that candidate. New host/image acceptance
+requires measured evidence. Older Windows gates below describe their retained
+historical scope unless expressly amended.
+
+December 10 amendment: ADR-027/REQ-067 independent installed generations
+are mandatory under existing MON-08/D2/D6; prioritize legacy service recovery
+without activating incomplete v0.5.0. ROADMAP.md owns the immediate order.
+
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
 
 Chrome connects to the installed local daemon and the real installed Codex CLI.
@@ -280,7 +292,7 @@ standardized ecosystem workflow, authorized AGENT implementation and native
 COMMAND checks; both agents independently qualified, all four package inventories
 resolved; real native file/model selection and same/mixed-provider collaboration,
 UI retirement, REQ-062 evaluated notification or explicit user-approved scope
- deferral. Verify real Windows sign-in/start/reconnect/recovery, zero unwanted
+ deferral. Verify real supported-host sign-in/engine/start/reconnect/recovery, zero unwanted
 windows, worktree concurrency, revocation, failure/cancel/UNKNOWN and artifacts.
 Then complete separate Step 4 documentation, Step 5 readiness, Step 6 preparation
 and Step 7 authorized publication/deferral. No full M00-M16/G6-G8 PASS inferred.
@@ -355,7 +367,7 @@ REQ-055 -> M07/M11/M15; C06/C07/C08/C10; AG-104-110, SP-102/105/A06-A10.
 REQ-003/008/009/013/024 -> M05/M07/M11/M12; C03/C07–C10; AG-103-FS.
 REQ-002/014/015/026/037–044/056/059 -> M10/M11/M12; C01/C02/C03/C04/C08/C11;
            AG-109-A/B/C, AG-110 replacement/retirement; SP-102/105/A08.
-REQ-057 -> M05/M14; C02/C05/C09; AG-110 real Windows gate, FX-103/F05 retained.
+REQ-057 -> M05/M14; C02/C05/C06/C09; AG-110 supported-host/engine gate; historical FX-103/F05 retained.
 REQ-058 -> M05/M13; C03/C05/C06/C09; AG-103/110, SP-102/105/A04/A05/A09.
 REQ-059 -> M02/M06/M12; shared contracts, C04/C06/C10; AG-103, SP-101/102/A01/A10.
 REQ-060 -> M13-M16; C01-C11; AG-110 full development, SP-105/A08-A10 all surfaces.
@@ -373,9 +385,46 @@ REQ-065 -> M08/M09/M11/M12; C03/C06/C08/C09/C10/C11;
 REQ-066 -> M05/M07/M11/M14; C05/C07/C08/C09/C11;
            MON-06 holds, MON-07/08 and AG-103/109 retention/cleanup/race gates.
 REQ-067 -> M05/M13/M14; existing bootstrap, C02/C05/C06/C09/C11;
-           MON-08, AG-109/110 installed/loaded identity and update/rollback gates.
+           MON-08, D2/D6, AG-109/110 installed/loaded identity and update/rollback gates.
+           ADR-027 (2026-12-10): independent verified runtime closure, separate
+           data/project roots, no installed rebuild or source fallback, exact
+           activation/rollback, persistent startup/crash recovery and remote
+           MCP reconnect despite development changes. Actual host/connector
+           acceptance; preserve existing ledger/grants/credentials/history.
+REQ-069 -> M02/M05/M06/M07/M08/M09/M11/M12/M14/M15/M16;
+           C03/C04/C05/C06/C07/C08/C09/C10/C11, shared contracts;
+           ADR-029, Resource R1–R6 (AG-102/103/104/108/109) and R7/SP-101–106.
+           Common resource grant, whole-tool enrollment, actual OS/remote
+           enforcement, index refresh, existing-chat agent parity, safe
+           continuation, V1 compatibility, disclosure and revocation.
+REQ-070 -> M02/M05/M06/M07/M08/M09/M10/M13/M14/M15/M16; C01-C11;
+           ADR-030, D1–D6 within R1–R6, AG-102–110, MON-08, FX-101–106.
+           Portable host contracts, one Docker backend, exact resource/guest
+           projection, stock images, engine/credential/security/lifecycle
+           qualification, cross-host startup/browser and compatible recovery.
 REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
            family/mode resolution, persistence, contrast and loaded-browser gates.
+
+D7 trace amendment — 2026-12-23 (Windows v0.5.0 target; not acceptance):
+REQ-056/063/068 -> M02/M10/M13/M14/M15; C01/C02/C03/C11;
+           D7-B/E/F/G local application, authenticated administration,
+           shared presentation and independent browser-specific adapter.
+REQ-064/069 -> M05/M06/M07/M10/M12/M13/M15; C02/C03/C04/C05/C06/C07/C09/C10/C11;
+           D7-D/E/G online registration, consolidated explicit resource review,
+           recoverable staging/association, live catalog and lifecycle/expiry.
+REQ-067 -> M05/M13/M14/M15; C02/C03/C06/C09/C11;
+           D7-B/C/F/G stable origin, verified shortcut/on-demand and optional
+           sign-in startup, persistent trust/reconnection, independent runtime
+           closure and compatible recovery; local deployment and artifact
+           delivery retain independent acceptance and all applicable protections.
+REQ-067/070 -> M06/M08/M09/M13/M14/M15/M16; C04/C06/C09/C11;
+           D7-C2/F/G exact managed agent versions and process ownership,
+           personal CLI independence, side-by-side updates, pinned active
+           sessions and safe retirement; Windows file-lock/ACL diagnostics.
+D7-A retrieval is complete within its retained P1-B1 scope; implementation and
+actual attended Windows application acceptance remain pending. Linux/macOS
+launchers and host qualification are deferred. ROADMAP.md owns dependencies
+and evidence dispositions; existing M00-M16 and C01-C11 IDs are unchanged.
 
 Current evidence is reconciled in ROADMAP.md's December 3 ledger: MON-04 and
 the scoped MON-05 finalizer/complete-retrieval acceptance are retained; native
@@ -384,6 +433,9 @@ candidate recovery, live output, the complete admin UI, teams and evaluated
 after-turn notification remain separate work. Detailed runtime receipts stay
 private under manifest.txt section 10. Verify actual source/runtime/loaded
 identities before dependent implementation; do not reopen accepted probes.
+
+The December 4 ADR-029/REQ-069 revision governs new resource access. Follow
+Resource R1–R7 in ROADMAP.md; no new owner, release or milestone numbering.
 
 The single active implementation queue is ROADMAP.md → Remaining execution
 order. ARCHITECTURE.md defines the consolidated interface, configuration,

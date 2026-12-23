@@ -1,8 +1,10 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-03. Section 0A and REQ-045–068 govern the consolidated
-target; historical sections preserve earlier release evidence. ROADMAP.md owns
+Current revision: 2026-12-10. Section 0A and REQ-045–070 govern the consolidated
+target. ADR-029/REQ-069 supersede per-operation permission for new qualified
+resource access; ADR-030/REQ-070 supersede Windows-first/LPAC-specific design.
+Historical sections preserve earlier release evidence. ROADMAP.md owns
 current status/order; ARCHITECTURE.md owns detailed contracts.
 
 Historical published baseline: v0.3.0 - first MVP (GitHub Release published 2026-11-12)
@@ -33,7 +35,7 @@ Revision: 2026-12-03 (consolidated interface, configuration and lifecycle archit
 Historical planning status (2026-11-04): PLANNED; implementation and real-account acceptance NOT_VERIFIED
 Planning mode: NEW_SYSTEM_OR_MAJOR_CHANGE (Mode A)
 Product class: Local-first command center connecting ChatGPT Web to COMMAND, AGENT and SERVICE surfaces
-Initial platform: Windows with Google Chrome
+Historical initial platform: Windows with Google Chrome; target: Windows, Linux and macOS with shared Chrome/Firefox and Docker Linux containers
 Initial CLI agent plugins: Claude Code CLI and Codex CLI
 
 0. V0.4.0 PRODUCT OUTCOME (PUBLISHED 2026-11-28)
@@ -228,13 +230,19 @@ The desired workflow is:
 Primary user: An individual developer using ChatGPT Web to plan/review software work
 and local CLI coding agents to implement it.
 
-Initial environment:
-- Windows host and Chrome (Manifest V3).
-- Projects under a user-selected, verified directory on C:; no assumed repository root.
-- Installed Claude Code CLI and Codex CLI.
-- Additional user-installed, trusted CLI executables registered as plugins.
-- Project-owned development artifacts and reports kept within the approved project
-  directory; execution outside that boundary is not claimed to be OS-sandboxed.
+Target operating environment (ADR-030; historical Windows environment below is
+not the new platform requirement):
+- Windows/macOS with qualified Docker Desktop in Linux-container mode; Linux
+  with qualified Docker Engine. Host and image architecture qualified separately.
+- User-selected canonical project directory on each host; no fixed drive/path.
+- Stock supported Linux COMMAND tools and Codex/Claude native agent runtimes
+  in reviewed digest-pinned images; host-only tools explicitly unsupported.
+- One portable control plane and thin host-specific filesystem, protected
+  credential, browser, startup and infrastructure adapters.
+- Project-owned generated artifacts and reports in approved locations; Docker
+  engine-managed storage is explicit and lifecycle-managed, not arbitrary host
+  paths. No privileged container, worker engine access, implicit host mounts,
+  secret copying or silent installation.
 
 my-centcom must operate without spawning unwanted visible terminals or other GUI
 windows during unattended CLI execution.
@@ -390,19 +398,19 @@ REQ-036 Keep website telemetry/hosted reporting independent of the local PC;
 
 v0.4.1 cross-browser requirements (2026-11-29; local progress reported,
 not source-verified here; Firefox composer deferred; IDs preserved):
-REQ-037 Windows Chrome and Firefox desktop through one shared extension
+REQ-037 Windows, Linux and macOS Chrome and Firefox desktop through one shared extension
         core and thin browser-specific adapters/builds.
 REQ-038 Consistent shared admin sidebar, activity, tools, access and results;
         capture/paste/preview/unsent return historical until qualified retirement.
 REQ-039 Exact origin/sender/principal/gesture authorization for retained
         browser actions; historical tab/document insertion safety until retirement.
-REQ-040 Separate browser native manifest/launcher/registry and enrolled
+REQ-040 Separate browser native manifest/launcher/platform registration and enrolled
         exact-origin principals, protected secrets and no grant reuse.
 REQ-041 One daemon/ledger, silent startup, verified Firefox host-exit
         survival, recovery and no mutation replay.
 REQ-042 Browser-targeted installation/update/status/repair/uninstall,
         preserving Chrome installation, project data and grants.
-REQ-043 Physical Windows Chrome/Firefox qualification and preservation of
+REQ-043 Physical supported-host Chrome/Firefox qualification and preservation of
         v0.4.0 CLI/MCP/security/consent/production TEST limitations.
 REQ-044 Qualified Chrome package and Mozilla-signed persistent Firefox
         XPI under existing authorized release procedure.
@@ -418,14 +426,16 @@ REQ-047 Support validated argv, stdin, structured configuration and supported
         shell-string passthrough or invented upstream interfaces.
 REQ-048 Provide usable native MCP Codex development execution, including edits,
         tests, authorized dependencies, local commits, results and evidence.
-REQ-049 Keep access profile/scope and approval policy independent; implement
-        Inspect, Development and explicit Full access / YOLO with truthful
-        host-access limits and approval only when the selected policy requires it.
+REQ-049 Keep resource scope, approval and duration independent. Inspect,
+        Development and explicit Full access / YOLO prefill effective rights.
+        Disclose actual OS/account reach and refuse unsupported confinement;
+        no automatic broader access or elevation. ADR-029/REQ-069 govern.
 REQ-050 Default grant duration to 12 hours across COMMAND/AGENT/SERVICE; offer
         1h, 4h, 12h, 24h, 7d and Never independently of tokens and job deadlines.
-REQ-051 Persist valid scoped grants across restarts and later conversations;
-        enforce revocation, principal/epoch checks and executable, registration,
-        capability, endpoint, contract and credential identity invalidation.
+REQ-051 Persist resource grants across restarts and conversations; enforce
+        principal/epoch, canonical resource identity, revision, expiry,
+        revocation and disclosure. Independently check tool compatibility.
+        Legacy operation grants and historical result bindings remain unchanged.
 REQ-052 Independently qualify Codex and Claude session start, event collection,
         continuation, resume, cancellation and capability/version limits. Distinct
         logical instances retain independent native session identities. Expose complete
@@ -453,7 +463,7 @@ REQ-056 Shared Chrome/Firefox admin sidebar: Activity (initial), Tools (three
         interventions and diagnostics. No routine IDs or prompt/result relay.
         AG-109-C removes exclusive obsolete UI/backend after replacement,
         consumer, historical access, security and rollback acceptance.
-REQ-057 Operate silently at Windows sign-in, reconnect and recover after runtime
+REQ-057 Operate silently at supported host sign-in, reconnect and recover after engine/runtime
         or tunnel failure; qualify actual startup and record zero unwanted windows.
 REQ-058 Coordinate mutating worktrees, declared resource effects, cancellation
         and exact candidate-bound recovery; preserve unknown outcomes and never
@@ -480,11 +490,20 @@ REQ-063 Provide one typed operational configuration schema and effective-value
         scopes, source of value, reset and application timing. Preserve defaults
         and existing choices; snapshot effective settings per run. Preferences
         cannot grant authority, override hard policy or alter another principal.
-REQ-064 Provide assisted project registration, separately authorized discovery
-        and behavioral qualification, partial readiness, generic named
-        verification commands, and disable/archive/remove lifecycle. Preserve
-        dirty work and historical root identity; no implicit permission or
-        mandatory linked worktree, account or framework-specific build ID.
+REQ-064 Provide canonical project registration, safe discovery, whole-tool
+        enrollment, resource preview/consent, partial readiness and lifecycle.
+        One grant covers ordinary in-scope operations and derived outputs.
+        Verification roles select evidence rather than permission. Preserve
+        dirty work and historical root identity; no implicit grant.
+        Amendment 2026-12-23 (D7): provide online registration and enrollment
+        through the dedicated local application: select canonical project,
+        agent/account and review effective resources once; retain distinct
+        internal registration, staging, authorization and association checks.
+        Recover interrupted steps without duplicate authority or partial catalog
+        publication. Publish verified bindings without daemon restart. Support
+        scoped renewal, revocation, workspace refresh and actionable refusal.
+        Preserve existing projects, grants and original source.
+
 REQ-065 Capture qualified native output incrementally through existing process
         observers and expose authorized durable replay in Activity/MCP. Keep
         private run output separate from redacted diagnostics; enforce per-page
@@ -500,6 +519,32 @@ REQ-067 Distinguish source, built, installed, loaded and connector identities.
         maintenance exclusion, preserved authority/history, compatible state
         backup/rollback and verified post-update health. Source commit alone
         does not activate capability, prove loaded browser code or release it.
+        Amendment 2026-12-10: require a complete, integrity-bound independent
+        installed runtime generation, distinct from mutable development and
+        persistent data/project roots. Package/qualify dependencies and native
+        helpers before activation. Installed launch, reconnect, health and
+        recovery verify rather than rebuild/repin; no implicit development
+        source/module/cache resolution. One canonical installation/activation
+        owner, coherent stopped maintenance/consent/rollback, truthful failure
+        and actual supported-host always-on and originating-chat MCP recovery.
+        Preserve installation/credential/authority/history identities.
+        Prove ordinary development changes cannot invalidate the installation.
+        ADR-027 amendment and MON-08/D2/D6 govern; no new updater or per-helper
+        exception. Recovery of legacy schema21 is separate from new activation.
+
+        Amendment 2026-12-23 (D7): dedicated installable Windows web application
+        with compiled TypeScript/esbuild assets served by the existing daemon.
+        Persistent loopback origin, local-only administration, trusted native
+        session bootstrap, exact origin/session/CSRF checks and independent MCP
+        ingress. Provide a Start menu shortcut for verified on-demand launch,
+        configurable sign-in startup, background operation and graceful stop.
+        Reuse protected credentials and renewable sessions across restart;
+        interactive login only when necessary. Package app assets and launcher
+        with maintained installation/update/rollback; no separate frontend
+        server or mandatory new framework. Local deployment and remote artifact
+        delivery/guarded reconciliation have independent acceptance, except
+        where actual operation or controlling policy requires both. Preserve
+        screening, disclosure, source integrity and attended maintenance.
 
 REQ-068 Provide extensible bundled theme families in the shared extension,
         each with Light, Dark and System modes. Default One / System, with
@@ -508,6 +553,63 @@ REQ-068 Provide extensible bundled theme families in the shared extension,
         persist local appearance, apply immediately and preserve run state,
         authority, retained content and Copy. Cover accessibility, live system
         changes and Chrome/Firefox. ADR-028/AG-109-B-THEME own the gate.
+
+REQ-069 Resource-based bidirectional native access. Register tools once,
+        enroll whole tools per project, authorize local filesystem rights,
+        runtimes/cache/temp, network/remote accounts/objects and disclosure.
+        Every enrolled COMMAND, AGENT and SERVICE uses the effective resources;
+        agent children inherit the same enforced scope. New native commands,
+        tests and index digests within scope require no new grant. Qualify
+        actual OS/remote boundaries and preserve V1 grants/history. Explicit
+        consent is required for broader reach. Return progress, missing-resource
+        decisions and complete authorized results through the existing
+        conversation; safe continuation preserves the original prompt/task.
+        No routine manual prompt relay. ADR-029 and Resource R1–R7 govern.
+        Approved 2026-12-06 amendment: explicitly selected disposable scratch,
+        cache and index staging can have READ/WRITE/EXECUTE under Inspect or
+        Development; published index snapshots and Inspect project source remain
+        read-only to native tools. No implicit expansion of existing grants or
+        protected resources. Trusted validation/promotion separates staging from
+        published artifacts. Unsupported native scopes remain refused.
+
+Added 2026-12-08 (binding target, not implemented):
+REQ-070 Cross-platform Docker-first execution. One Linux-container backend for
+        COMMAND/AGENT on qualified Windows, Linux and macOS hosts; no new
+        LPAC/MXC/Windows Job sandbox or separate native Linux sandbox. Portable
+        versioned host/resource/guest identity and narrow OS adapters for
+        credential/private storage, browser, startup and infrastructure.
+        Trusted engine/image/architecture and sealed plan admission; exact
+        resource projection/exclusions, qualified read/write/execute limits,
+        offline network and separately qualified destination/credential
+        scope. No worker engine access, privileged mode, arbitrary mounts,
+        implicit host fallbacks or routine upstream tool modifications.
+        Preserve whole-tool enrollment, resource rights, duration, consent,
+        V1 historical evidence, pending decisions and disclosure. Independent
+        installed artifacts/images, stopped verification, compatible
+        rollback and interruption recovery; actual host/engine/browser and
+        stock native workload acceptance. No cross-platform support claim
+        until measured. ADR-030 and ROADMAP D1–D6 govern; keep v0.5.0
+        COMMAND/AGENT and v0.6.0 SERVICE. Older Windows-specific requirements
+        are retained historical mechanisms, superseded for new execution.
+
+2026-12-23 D7 amendments (binding targets; acceptance pending):
+REQ-056 / REQ-063 / REQ-068: primary administration moves to the dedicated
+        local application, with Overview, Projects, Activity, Agents, Tools,
+        Access and Settings. Reuse existing appearance and operational
+        contracts. Browser extension remains a compatibility/capture/return
+        adapter until each replacement is qualified. No temporary sidebar
+        redesign; final attended administrative tests use the dedicated app.
+REQ-070 / REQ-067: Windows-only active delivery; defer Linux/macOS launchers,
+        packaging and host qualification. Managed Docker agent installations
+        are independent of personal/global Codex or Claude executables and
+        host PATH. Retained trusted-local agents require independently managed
+        reviewed version pins and explicit scope. Start agents on demand,
+        track owned processes and sessions, release resources after use,
+        stage verified upgrades alongside existing versions, keep active
+        runs pinned and retire only unused versions. Never overwrite running
+        executables or terminate unrelated processes. Verify independent
+        personal CLI updates without stopping my-centcom; distinguish file
+        locks from ACL/permission failures and do not infer EPERM causation.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.

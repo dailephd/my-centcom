@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current roadmap — consolidated revision, 2026-12-03
+## Current roadmap — consolidated revision, 2026-12-10
 
 The product is one command center for the user's existing ChatGPT conversation,
 with COMMAND, AGENT and SERVICE capabilities and one shared local interface.
@@ -10,6 +10,10 @@ current scheduling and acceptance. ARCHITECTURE.md owns the finalized contracts
 for interface, configuration, project/execution/storage lifecycle and security.
 
 ### Current evidence ledger
+
+**2026-12-10 installed-runtime incident (local reports; not independently retrieved).** The installed v0.4.0/schema-21 runtime is stopped under maintenance. A transient recovery restored local health and authenticated READ, but source-driven Windows helper regeneration invalidated its installation pin. Exact retained qualified artifacts are available; persistent recovery is blocked on a source-independent installed execution closure. Pins/ledger integrity/33 grants/one pending approval were reported preserved. MCP calls from the existing chat returned Session terminated. The complete remote tools/list and persistent restart/recovery are not accepted. Preserve all candidates and evidence; MON-08 installed-generation recovery is the immediate priority below.
+
+The rows below retain their original checkpoint scope. The December 8 Docker pivot and later local qualification summary under Remaining execution order govern active implementation; no older row is a claim about the current installed runtime.
 
 | Area | Evidence-backed status | Boundary / remaining work |
 | --- | --- | --- |
@@ -22,6 +26,8 @@ for interface, configuration, project/execution/storage lifecycle and security.
 | AG-108-MODEL | R5 implementation `ce2f935` retained; native selection available in the catalog and requested/emitted explicit selection recorded in accepted run. | Provider-confirmed actual model/effort remain UNKNOWN. Claude, general session control and teams are not accepted by this selector slice. |
 | AG-103-FS | R2 implementation `ef63cdb` retained; enrolled root/report reads work in the existing conversation without an agent/index. Windows link-refusal regression evidence retained. | Native READ is not general filesystem write or full AG-103 completion. Preserve root/current-principal disclosure and page bounds. |
 | Activity R3 | Follows the newest authorized execution or latest terminal report; explicit history pin; unavailable stale approvals no longer take over; complete report/digest/Copy checks retained. | Current Settings still contains legacy controls. Four-section consolidation, live content and qualified retirement remain open. |
+| Later local checkpoints | R7 reported schema-21 activation and healthy daemon/gateway; R8 returned actual native output and paginated evidence; AG-109-B-VISUAL reported local sidebar source and DESIGN.md. | Reported local state is not this GitHub source baseline. Before-exit observation, Copy/reconnect, loaded-browser and Firefox acceptance remain distinct. |
+| Resource model investigation | Live Kit exposed retrieval but not index refresh; readiness refused REGISTRATION. Root-scoped filesystem reads supplied actual code. Native Development documentation attempt returned NO_CHANGES, active policy excluded requested root docs; fixed controller builds still ran. | ADR-029 is a planned redesign, not current grant or runtime capability. |
 | Project onboarding | Assisted registration, generic verification and partial-readiness flows remain planned. | A qualified clean snapshot does not prove the live dirty checkout or authorize enrollment. |
 | Startup / runtime updates | Existing silent bootstrap, supervisor, scheduled task and supported local maintenance retained; latest report observed zero popups. | Remote self-update, physical sign-in/sleep/resume and all loaded browser paths need their own qualification. |
 | Teams / full tool ecosystem / notification | Architecture specified; package pins are reference sources. | Full native inventories, Claude/teams, ordinary-chat after-turn evaluated notification and release gates remain open. |
@@ -46,7 +52,7 @@ only changed boundaries justify repeated acceptance.
 | --- | --- | --- |
 | v0.4.0 | Current published application contract. | Preserve its version-scoped evidence and release history. |
 | v0.4.1 compatibility/local development track | Existing FX-101–106/F01–F08 Firefox/shared-browser work and local corrective commits. | No compulsory separate publication. Deferred legacy Firefox composer acceptance limits that claim, not native development. |
-| v0.5.0 | Complete COMMAND/AGENT development, configuration/onboarding, reliable evidence/recovery/monitoring, native Codex/Claude, bounded teams, all four ecosystem inventories and the four-section interface. | AG-102–110 and scoped requirements pass. Ordinary-chat evaluated notification passes or receives an explicit user release-scope deferral; no silent omission. |
+| v0.5.0 | Docker-first COMMAND/AGENT development on Windows; Linux/macOS delivery and qualification deferred, configuration/onboarding, reliable evidence/recovery/monitoring, native Codex/Claude, bounded teams, all four ecosystem inventories and the D7 dedicated Windows application, online onboarding and independent managed agent lifecycle. | AG-102–110 and scoped requirements pass. Ordinary-chat evaluated notification passes or receives an explicit user release-scope deferral; no silent omission. |
 | v0.6.0 | Reusable SERVICE, SP-101–106/A01–A10, first live iworkhere observability and a combined workflow. | Hosted/native contracts, two unrelated fixture registrations, authority/egress/credentials, complete results and real integration pass. |
 
 This deliberately retains the agreed v0.5/v0.6 allocation. Internal slices are
@@ -57,16 +63,19 @@ scope. iworkhere owns its separate site roadmap and deployment authorization.
 
 ### Fixed product decisions
 
-- Activity, Tools, Access and Settings share the existing sidebar and owners.
-  Activity is the initial view. Useful controls ship with each qualified backend;
+- The primary administrative surface is the D7 dedicated local application:
+  Overview, Projects, Activity, Agents, Tools, Access and Settings. Reuse the
+  existing presentation and authority owners; keep the browser sidebar only for
+  compatibility and browser-specific capture/return until qualified replacement.
   AG-109-C removes exclusively superseded code/permissions after replacement.
 - User-editable operational settings use one typed schema/resolver and immutable
   effective-run snapshots. Existing diagnostic values become defaults. Product
   provider default omits model/effort; user preferences are saved separately. Preferences cannot issue grants or bypass qualified limits.
-- Access profile, approval and grant duration are independent. Product issuance
-  defaults remain Development / Ask when outside scope / 12h; durations are
-  1h/4h/12h/24h/7d/Never. Preserve each existing grant's recorded choices and actual
-  NOT_ISOLATED host disclosure. Scope, tokens, run deadlines and retention differ.
+- ADR-029 replaces per-operation consent for the new path with one effective
+  project/principal resource grant for whole enrolled tools. Inspect,
+  Development and explicit YOLO are resource presets. Approval and duration
+  remain independent; defaults Development / Ask when outside scope / 12h;
+  1h/4h/12h/24h/7d/Never. Preserve legacy grants and actual host reach.
 - General teams belong entirely to my-centcom. Orchestrator supplies optional
   software stages/artifacts/gates. Lab keeps its native trial runtime; Observer's
   loopback viewer is managed COMMAND. Preserve native results and ECO adapters.
@@ -90,20 +99,199 @@ allowed files/effects, verification and a complete final report.
 | 0 | Consolidated revision / AG-109-A | This revision fixes screen/state contracts, configuration/defaults, project/execution/storage lifecycle and authority. Seed the control disposition inventory; finish exact consumer tracing before code removal. Reconcile current evidence instead of reopening MON-05, FS or model selection. |
 | 1a | AG-109-B-THEME | Implement ADR-028/REQ-068 shared registry/resolver, One Light/Dark/System, Settings Appearance, persistent local choice and semantic UI/console tokens. Test synthetic second family, contrast, accessibility, both browser builds, state/Copy preservation. No native output claim. |
 | 1b | MON-07-CONSOLE / AG-103 configuration slice / progressive AG-109-B | Incremental native output through existing pipes, authorized durable cursor replay, final verification output and Activity console. Introduce only the settings needed for this slice, preserving diagnostic defaults. Begin four-section navigation and move existing qualified controls to their owners. Reuse the theme tokens from order 1a for live output. Prove content before process exit, reconnect/page completeness, per-run/aggregate caps, metadata headroom, quota gaps, protected-data preservation, secret handling, authorization, final report and unchanged commit behavior. Periodic expiry/cleanup remains order 4; this slice makes no premature retention claim. |
+| 1c | AG-109-B-VISUAL | Preserve local DESIGN.md and visual correction evidence. Reconcile actual source and verify functional/rendered visual, activation and loaded-browser acceptance separately before MON-06. |
 | 2 | MON-06 / AG-102/103 | Exact owned failed-candidate recovery and bounded correction. Exercise matching versus foreign edits, HEAD/index drift, unknown process ownership, current authority/lease, failed checks, cancel/restart and recovery holds before any cleanup path can affect evidence. No stash/reset/clean/replay; reuse existing MON-05 capture and commit gate. |
-| 3 | AG-102/103 project lifecycle and remaining configuration / AG-109-B | Add project, inspect, qualify, access, disable/archive and remove-registration flows; generic named verification roles with actual output/effect contracts. Dirty checkout retains read readiness and explains Development blocker. Verify precedence/default clearing, immutable effective settings, persistence and policy boundaries. No mandatory linked worktree or new account. |
-| 4 | Remaining MON-07/08 / AG-103/109 | Terminal-based periodic retention and cleanup preview; protected recovery/rollback evidence; source/installed/loaded/connector identity, local/remote health, supported silent update/rollback. Verify interrupted update and state/grant preservation, no active-task replacement and actual Windows lifecycle where claimed. |
+| 3 | AG-102/103 project lifecycle and remaining configuration / AG-109-B | Deliver project enrollment and shared resource authority using Resource R1–R6. Preserve partial readiness, dirty source and effective preferences. Verification roles are evidence, not permissions. |
+| 4 | Remaining MON-07/08 / AG-103/109 | Terminal-based periodic retention and cleanup preview; protected recovery/rollback evidence; source/image/installed/loaded/connector identity, local/remote health, silent update/rollback. Verify interrupted update, state/grant preservation, no active-task replacement and actual supported-host/engine lifecycle. |
 | 5 | AG-103/104/105 single-agent workflow | Finish shared typed inputs/jobs/artifacts and full Kit/Orchestrator coverage. Demonstrate direct native development and optional stage → agent → evidence → gate/correction on the same candidate, with complete native results and repeated in-scope operation under its actual policy. Ask each time still requires each approval; prove standing admission only under a separately consented fixture grant. |
 | 6 | AG-108 same-provider team / AG-103 | Two independent Codex instances with frozen inputs, separate outputs, max two concurrent/four turns/one critique/no delegation and finite budgets. Durable scoped routing, replay/cancel/restart/review; one software writer; an analytical/scientific case independent of Orchestrator. |
 | 7 | AG-108 Claude/mixed teams; remaining AG-104–107 parity | Qualify Claude's actual native choices/session/turn/cancel capabilities and reuse the same bounded protocol. Complete Lab/Observer and all native inventories; their independent qualification can start when actual common prerequisites pass. |
 | 8 | AG-109-B/C completion | Finish shared UI and qualified legacy retirement. Trace remaining consumers; remove exclusive handlers/routes/schemas/permissions while preserving historical reads, auth, Git, cancellation and last recovery route. Prove loaded Chrome/Firefox selection/stale approval handling, contextual grants, runtime/bundle identity, diagnostic Copy, authorized console replay, appearance persistence/system changes in both loaded browsers and history after retirement, plus upgrade/rollback. |
 | 9 | AG-110 | Integrated same-chat direct/staged development and scientific/analytical collaboration; package parity, settings/onboarding, authority, output/recovery/storage, startup/maintenance and UI. Record notification outcome separately. Readiness, packaging/signing and user-authorized release are separate gates. |
 
-**Next implementation objective:** order 1a, AG-109-B-THEME (appearance), then
-order 1b, MON-07-CONSOLE with its minimal configuration and Activity controls.
-Batch installation at the integration boundary rather than activating each commit. The architecture/documentation revision
-does not dispatch that objective. Present the concrete bounded task to the user
-after this revision; preserve their right to choose the next objective.
+#### Immediate priority — MON-08 independent installed-runtime recovery (2026-12-10)
+
+ADR-027/REQ-067 amendment strengthens existing D2 packaging and D6 lifecycle
+acceptance. Restore service before resuming production SIWC integration.
+This is a prioritized maintenance delivery slice, not a new product version,
+new engine or separate installer. Do not use a helper-only binding, restore
+files into the mutable development tree as a permanent solution, bypass
+reconsent, or deploy the unfinished v0.5.0 candidate.
+
+1. **Indexed intake and exact baseline.** Keep maintenance active. Read actual
+   local installed config/launcher, startup/maintenance, daemon/contracts,
+   native host, both helper consumers, builder/receipt, tunnel and Node/module
+   resolution, data/authority roots and D2 packaging implementation using
+   current my-dev-kit index and targeted dependency retrieval. Use actual
+   qualified v0.4.0/schema-21 artifacts and retained MON-07 R6 source, verify
+   identity, compare newer D2 design for reusable contracts, inventory complete
+   runtime closure and exact source dependence. Identify exact retained
+   dependency provenance, present rollback, schema compatibility and physical
+   root boundaries. Hosted docs/source are older than local recovery evidence.
+   Do not overwrite or reset original, D4-B or D5/SIWC candidates. Prefer
+   existing supported relocation/packaging if complete; otherwise extend the
+   existing bootstrap/maintenance owners minimally but generically. No
+   speculative feature work. Freeze exact candidate/paths before edits; record
+   unknowns and genuine blockers rather than inventing a Git baseline.
+2. **Implement one installed-generation contract.** Build in an isolated
+   maintenance candidate from the exact qualified baseline; materialize the
+   complete verified runtime closure under existing private install ownership.
+   Use explicit installed code, persistent data, and project resource roots;
+   keep existing trusted activation/consent and startup/native-host/daemon/
+   gateway/tunnel owners. Qualify dependencies and helper artifacts at
+   packaging, not runtime startup. Resolve all consumers through the same
+   selected manifest; remove installed development resolution and rebuild
+   paths, including ambient module fallback. Keep development build/diagnostic
+   paths distinct; preserve actual V1 compatibility. Reuse already implemented
+   portable maintenance contracts where compatible; no second updater,
+   special helper binding, new ledger or unnecessary schema change.
+3. **Qualify and activate the compatible recovery generation.** Exercise
+   unchanged bytes through starts and controlled restart, unavailable/changed
+   development tree, ordinary rebuild/clean, missing/modified dependency,
+   path escape, interrupted update and rollback on disposable fixtures.
+   Verify exact closure, current node/host support, maintenance exclusion,
+   existing eight-tool interface and schema-21 ledger compatibility. No
+   real destructive tests. Prepare exact manifest, installation delta,
+   launcher/native-host/activation switch and compatible rollback; use
+   existing attended consent for changed pinned identity, with explicit
+   user authorization before installed mutation/activation. Preserve current
+   credentials, installation/browser identity, grant bytes, pending approval,
+   history and state; do not activate D4/D5 or migrate schema in this recovery.
+   Keep hold until offline checks pass; activate only through supported path.
+4. **Accept persistent connectivity.** Verify actual Windows sign-in startup,
+   local daemon/gateway/tunnel, controlled restart and crash recovery,
+   dynamic listener discovery, stable installed digest and no rebuild.
+   Verify authenticated gateway/catalog/raw eight-tool tools/list and
+   existing-chat READ after session reconnect without replay, re-enrollment
+   or grant renewal; retrieve SIWC-DEVELOPMENT.txt directly. Verify state
+   integrity and exact preserved authorities before/after. Test sleep/resume
+   and reconnect where qualified; record remaining physical acceptance
+   honestly. Failures repair within this same assignment; stop for actual
+   authorization, unsafe/unknown effects or demonstrated unresolved dependency.
+   MON-08 evidence must record exact runtime/candidate/rollback identity,
+   commands, independent observations, preserved state and popup count.
+
+After recovery, reconcile this generic packaging contract into D2/D6 without
+duplicating the maintenance mechanism. Resume the preserved D5 SIWC production
+vertical slice: authenticated AGENT admission → common Docker native app-server
+with protected account/run-scoped relay → live/durable results and
+cancel/revoke → actual originating-chat dispatch. The successful disposable
+SIWC inference/edit/test and relay fix do not establish production launch.
+Review the retained implementation patch and source receipts before further
+changes; no repeat feasibility experiments. D4-B native coverage/managed
+COMMAND closure, D4-C/D, Claude/teams and D6 integrated platform/activation
+work remain. Reconcile local D1–D5 evidence with this hosted document rather
+than restarting the December 8 plan. Final v0.5.0 acceptance requires this
+installed-generation invariant on every claimed host, actual reconnect and
+separate loaded-browser identity. v0.6.0 SERVICE allocation is unchanged.
+
+**Current architectural pivot (2026-12-08).** The user replaced Windows-first
+LPAC/MXC and native OS-specific sandbox development with the Docker-first
+cross-platform target in ADR-030/REQ-070. Stop all remaining LPAC qualification
+and suspend activation of the LPAC-based candidate. No new code, installation,
+migration, Docker install, privilege or grant is authorized by this revision.
+
+Retained local evidence (not hosted implementation): R1/R2 source/grant storage,
+R4 whole-tool registration, native binding, trusted publication, MCP integration
+and disposable maintenance qualification through local checkpoint `c8e129cb`.
+Previous Windows broker qualification at `df3e1078` and relocated partial
+qualification are historical evidence for their actual arrangements only.
+Installed v0.4.0/schema 21, pending approval and rollback remain protected.
+The corrected Kit evidence producer and detached-build provenance issue are
+separate ecosystem work; the existing native maintenance run is blocked, not
+completed. Do not require a tooling correction before independent Docker
+design/qualification. Do not reinterpret Windows native receipts as Docker proof.
+
+**Branch and integration decision:** preserve the complete current local
+feature/v0.4.1 history and exact installed artifacts. The last reported
+pre-LPAC enforcement checkpoint `786c7e20` and current `c8e129cb` were not
+available on GitHub at documentation intake. Compare actual local ancestry,
+index and changed owner closure before creating the implementation branch.
+Prefer branching from the current accepted checkpoint and replacing obsolete
+backend-specific code in place; use the pre-LPAC branch/worktree as a comparison,
+or choose it only if a source-grounded dependency audit proves that selectively
+porting subsequent portable registration, publication, monitoring, authority
+and maintenance changes is cheaper and safer. No hard reset, force push,
+checkout of the live runtime, loss of pending candidates, or wholesale
+cherry-pick of obsolete Windows enforcement. A documentation branch from the
+hosted December 6 baseline is not the implementation branch. Reconcile its
+new decisions with newer local docs, do not replace newer evidence with older
+hosted source.
+
+**Docker conversion dependencies (D1–D6, not new releases or engines).**
+These govern new R1–R6 work and take precedence over the old LPAC scheduling.
+Independent read/design and tooling work may proceed; serialize source writers.
+
+| Slice | Scope / acceptance |
+| --- | --- |
+| D1 (R1/R2, AG-102/103) | Full-stage indexed dependency audit, branch comparison and actual source/contract migration design. Inventory Windows coupling in shared grants, path observation, execution/registration, storage, packaging, tunnel, native hosts, startup, tests and CI. Version host/guest identities and portable grant contracts without changing historical bytes. Verify old/new schema and no implicit authority conversion. |
+| D2 (R1/R2, MON-08, AG-109) | Narrow portable host adapters: path/filesystem, keychain/private storage, trusted infrastructure, browser registration, startup and immutable installation/runtime packaging. Reuse stopped maintenance, compatible backup/restore, holds and explicit activation. Separate development build and complete independent installed generation per ADR-027's December 10 amendment; no runtime build or checkout dependency. Qualify actual supported hosts, no forced host-specific sandbox or new updater. |
+| D3 (R3, AG-102/103) | Implement the common Docker C06 backend, engine capability check, trusted sealed plan, safe host-to-guest projection, digest-pinned images, limits, private I/O, offline network, owned container lifecycle, cancel and recovery. Prove read/write/exclusion/network denial and runtime/engine substitution refusal on real hosts. |
+| D4 (R4, AG-103–107) | Whole-tool registration/enrollment and stock Linux Kit/Git/Node/Python then Orchestrator/Lab/Observer; exact native version/interface coverage, real publication and same-chat index/search/lookup/slice/source, refresh under unchanged grant, no upstream patches. |
+| D5 (R5/R6, AG-108/109) | Qualified Development and provider networking/credentials, stock Codex and Claude native sessions, tools and mixed teams; independent instances, same scope for descendants, one writer, live output and artifacts. Explicit YOLO separately qualified or unavailable; never a fallback or privileged container. |
+| D6 (AG-110, MON/FX) | Integrated Windows host qualification (Linux/macOS deferred), actual Chrome/Firefox, sign-in/startup/reconnect/engine failure, source-independent installed-generation integrity and compatible migration/rollback, monitoring/retention, native ecosystem and same-chat COMMAND/AGENT acceptance; notification independent gate. Retire obsolete Windows backend after migration/history/rollback and replacement consumers pass. Continue D7 before final attended acceptance, then separate version Steps 4–9. |
+
+**D6 scheduling decision — 2026-12-22 (user-directed):** Defer Linux and macOS implementation completion, host qualification, packaging and release claims until explicitly resumed. This includes further Ubuntu VM qualification and VM-specific ChatGPT OAuth troubleshooting. Windows is the sole active v0.5.0 host delivery scope; preserve the portable common Docker backend and ADR-030 design. No OS-specific redesign or additional connector is required. Preserve the existing VM, Linux engineering evidence and unresolved acceptance items; this deferral is not Linux/macOS or full D6 acceptance. Continue Windows-first with the existing authenticated my-centcom connector. Live native Codex and Docker Codex prompt/result round-trips succeeded on 2026-12-22 (native run `run.3d9375e27dba8569e9c7c24c5e23c4f7`, Docker run `run.21bf696fdd11094d64d19ae1cf5a0282`); both returned the exact requested response without source changes. The Docker submission acknowledgment returned `ACK_UNAVAILABLE`; request-ID lookup recovered the running invocation and its completed result. Preserve that issue for targeted correction/requalification rather than replaying unknown requests. Next priority within existing D5/D6: general project registration and actual cross-project communication (ADR-024/REQ-064, AG-109/110). Reuse the existing attended registration owner, C03/C07 canonical root and resource authority, C04 tool enrollment, C06 common Docker execution and C10 MCP routing; register one real external workspace, my-dev-kit, with reviewed project-scoped consent, discover it from its own ChatGPT project using the same existing connector, complete a no-change Docker Codex prompt/result round-trip and demonstrate that project selection does not widen authority. Reuse prior evidence and check installed versus candidate capability before source changes. Continue remaining Windows D5/D6 integration and delivery prerequisites; no second OAuth connection. Defer unqualified Linux/macOS obligations explicitly rather than counting them as passed. Broader cross-platform claims remain unqualified.
+
+### D7 — dedicated Windows application, online onboarding and managed agent independence (2026-12-23)
+
+User-directed v0.5.0 Step 3 continuation, not a new version. Windows only;
+Linux/macOS launchers, packaging and actual-host tests remain deferred.
+Use the D7 amendment in ARCHITECTURE.md; preserve existing C01–C11 ownership.
+The dedicated installable web app replaces the sidebar as primary administration.
+Use existing TypeScript/HTML/CSS/esbuild, daemon-hosted compiled assets and a
+Windows shortcut backed by the existing startup owner, not a separate server
+or mandatory new frontend/native framework. The user should not manage a
+localhost development server or scheduled task directly.
+
+**Current checkpoint (scoped, retained local evidence, not a hosted source commit
+or release):** P1-B1 production successor schema 30, runtime manifest
+`3d2139776ea5c89625ebd75a474962fc4581ea4d8f870776984bf4328959a05d`,
+source inventory `7978267795e27d9e7b965fdbb6bb0a470193f04aca0d6514e412f4d57631e83d`.
+P1-B1-WORKSPACE-ADMISSION-CORRECTION.txt records corrected file/directory/byte
+accounting, qualified enrollment, preserved prior grants and d6ext rollback.
+Project my-dev-kit is registered and its Docker Codex tool is available through
+the existing connector. On December 23 run
+`run.167454556b541b1a62e1bf0744e8b6f3` returned
+`CENTCOM_MY_DEV_KIT_PING_OK` with native terminal completed, result digest
+`3994bb6782b78016897f6ea52ef006c9a47dd2c111f23e098b44db32145abf65`.
+ACK_UNAVAILABLE was reconciled by original request ID; no duplicate submission.
+This is a live external-project round-trip from the my-centcom conversation,
+not independent originating-my-dev-kit-chat acceptance or post-run source
+verification. Admission expiry/renewal remains separate. D7-A evidence report
+D7-A-DESKTOP-ARCHITECTURE-CONTEXT.txt establishes the relevant P1-B1 source
+owners and reusable frontend/startup/auth/enrollment paths; no D7 code deployed.
+
+| Batch | Scope and acceptance |
+| --- | --- |
+| D7-A | COMPLETE for retrieval: map current projection, component ownership, graph dependencies, contracts and nearest tests. Reuse evidence, not repeat indexing. |
+| D7-B | Local application foundation: stable installation-configured loopback origin, daemon-hosted static app, native trust bootstrap, local session, exact origin/Host/CSRF enforcement, no admin exposure on MCP listener. Preserve existing extension and account trust. |
+| D7-C | Windows on-demand launcher, single-instance readiness, Start menu shortcut, configurable sign-in startup and background/stop behavior; restore protected credentials and renewable sessions without routine sign-in. Reconcile pending start/stop. Investigate actual sign-in source, no assumed Stytch dependency. |
+| D7-C2 | Independent managed agent lifecycle: trace exact executable/image resolution, process/session ownership and version dependencies. Docker-first; isolate any retained trusted-local agent installation from global npm/PATH. Install updates alongside active versions, pin existing runs, select verified versions for new work, retire only unused versions. Diagnose lock versus ACL/permission; do not kill unrelated processes. Verify independent CLI upgrade using disposable equivalent and actual user installation only under explicit authorization. |
+| D7-D | Online registration, staging, consolidated resource review, association, resumable operation and live atomic catalog/execution publication. Reuse existing ledger and authority owners; no daemon restart, duplicate grants, project-specific connector or implicit source write. Include renewal, revocation, workspace refresh and stale-source handling. |
+| D7-E | Complete local app navigation and shared UI migration: Projects, Activity, Agents, Tools, Access, Settings and Overview; actual data, permission review, managed versions and diagnostics. Keep extension as browser-specific adapter. |
+| D7-F | Integrate one consolidated successor; pack app assets, launcher/configuration and runtime closure under existing installation, maintenance and rollback owners. Reuse prior exact-subject evidence; no production update after each batch. |
+| D7-G | Final attended Windows acceptance through the dedicated application: launch stopped/running, startup toggle, close/reopen, restart/reconnect without avoidable sign-in, second independent repository onboarded online, real ChatGPT/MCP/Docker agent and reviewed changes, version-update independence, existing project and authority preservation, supported browser-specific journeys, recovery. Actual originating-chat and post-run source verification remain explicit. |
+
+Parallelize D7-B/C/C2/D and reusable UI work only after shared interfaces and
+write scopes are established; use isolated source projections or one integration
+owner for shared bootstrap/contracts/packaging. Serialize shared writes and
+production activation. D7-E/F/G compose actual outputs; no premature promotion
+from fixture or catalog-only evidence. Existing D5/D6 requirements remain
+independently tracked, including remaining provider/team/ecosystem, ordinary-chat
+notification, artifact exchange and source reconciliation, catalog parity for
+legacy trusted-local entries, acknowledgment reliability and maintenance preflight
+race. No blanket integrated or release PASS. Local deployment and remote artifact
+delivery are distinct; preserve historical R25 screening denial and all applicable
+authority/provenance/maintenance checks. Finish version Steps 4–9 only after
+applicable acceptance or explicit scope decisions.
+
+The original first Docker task was D1: audit both local checkpoints with my-dev-kit
+and choose the implementation base before edits. Retain completed D1/D2/D3 and
+D4-A local qualification evidence subject to actual identity reconciliation;
+follow the December 10 immediate MON-08 recovery order above. Use
+FULL_STAGE_CONTEXT where cross-owner architecture remains unresolved, targeted
+retrieval and DIRECT_IMPLEMENTATION once the boundary is established.
 
 REQ-062 qualification begins early and is cross-cutting. First verify whether
 the actual originating ordinary-chat surface offers a supported return route;
@@ -116,11 +304,129 @@ another Work chat or an assistant poll while already active does not meet that
 gate. Unsupported ordinary-chat return stays BLOCKED/NOT_VERIFIED; independent
 work continues, but release scope requires the user's explicit decision.
 
+### Resource-based access implementation
+
+ADR-029/REQ-069 defines resource grants. R1–R7 extend existing AG/SP work and
+C01–C11; preserve v0.5.0 COMMAND/AGENT and v0.6.0 SERVICE allocation. Use
+actual local source/branch, current indexed retrieval when available, bounded
+authorized source reads on index refusal, and nearest tests before each edit.
+Do not treat the older GitHub source as the latest installed code.
+
+#### Resource R1 — Contract and project preview (AG-102/103)
+
+Extend packages/contracts/src and C03 project authority with a versioned
+project/principal grant: canonical root/exclusions, rights, runtimes,
+cache/temp, remote resources, disclosure, approval and expiry. Reuse C07
+identity and C11 Access preview. C04 enrolls whole tools; no per-command grant.
+Acceptance: two tools share scope; ordinary new commands do not change it;
+outside-root, wrong-principal, missing-right, expiry and revocation deny.
+Path registration alone issues no Development authority.
+
+#### Resource R2 — Storage and compatibility (AG-102/103)
+
+After R1, extend C09 sqliteLedger.ts and actual installed migration/backup
+owners from the reconciled schema (local schema 21 reported). Reuse
+filesystemReadAuthority.ts root binding and installedCliAuthority.ts legacy
+path. Each run uses one policy version and recorded revision. Preserve eight
+V1 MCP tools, existing grants, exact result bindings and audit. Qualify any
+additive native invocation and actual connector schema/pagination limits.
+Acceptance: populated disposable installed-ledger migration, historical
+result byte equality, grant preservation, restart, interrupted migration and
+compatible rollback/refusal. No implicit widening or V1 conversion.
+
+#### Resource R3 — Actual resource enforcement (AG-102/103)
+
+D1–D3 and ADR-030 supersede the previous Windows LPAC/native-Linux
+sandbox matrix. Preserve historical evidence, not the obsolete implementation
+plan. Bind one C06 Docker execution backend to exact C03 grant revision,
+C04 image/runtime/interface identity, C07 host and projected guest resources,
+and C05/C09 durable launch/termination evidence. Do not implement three OS
+sandboxes. Default offline network, read-only root, non-root worker, dropped
+capabilities and supported enforced limits; no Docker socket or arbitrary
+mounts. Prove actual source/published read-only, working/staging RWX,
+protected nested and unrelated paths denied, link/submount/alias refusal,
+engine/image/runtime substitution refusal, credential isolation and network
+negative tests. Actual container stop/kill/wait and interrupted engine
+recovery must confirm termination or preserve UNKNOWN, never replay.
+Run the same stock Node, Python, Git, Kit and representative native Linux
+workload on identified Windows Docker hosts for v0.5.0. Retain the Linux/macOS
+host matrix as deferred qualification to resume separately. Compare native
+outputs and actual host/guest observations. Unsupported mount rights, path
+projection, engine/context, kernel, host sharing or resource controls refuse
+before launch; no automatic trusted-local or YOLO fallback. R5 separately
+qualifies connected provider networking. No further LPAC experiments.
+
+#### Resource R4 — First usable increment: direct Kit/COMMAND (AG-103/104/109)
+
+After R2/R3, extend C04 installedCliRegistration.ts/gatewayCatalog.ts,
+C06 genericFiniteCommandDriver.ts and existing index verification/setup owners.
+Reuse the R4.2 whole-tool registration and per-project enrollment source.
+Reconcile the selected stock Linux package, digest-pinned image/platform,
+dependency identities and native interface after D3 qualification. Decide pin
+changes from verified version/closure evidence, not a Windows-specific patch. Verify registry archive integrity against
+the retained release archive before adopting an npm package. Exercise each
+supported structured invocation through the qualified backend. Refresh in
+explicitly granted RWX staging, validate the result and atomically publish a
+protected read-only snapshot with provenance. Preserve the last good snapshot
+if validation or publication fails.
+Acceptance: ordinary existing ChatGPT chat enrolls a disposable project and
+Kit once, grants Inspect, invokes index, search, lookup, slice and source.
+After separately authorized fixture source edit, refresh and retrieve changed
+content under the original grant. Check excluded resources, overlapping/failed
+refresh, preserved last good index, exact pagination. No manual relay.
+
+#### Resource R5 — Development and bidirectional agent parity (AG-102/103/108/109)
+
+After R4, adapt C03/C05 admission, C06 Docker backend and native Codex/Claude
+driver/config within the qualified resource boundary and provider egress/credential model. Same grant for direct
+COMMAND and agent children. Resolve toolchain and caches; allow new tests,
+builds and ordinary project-local outputs without policy changes. Keep
+verification and Git evidence as task requirements; no forced build/commit
+for general tasks. Retain prompt and task, request only genuinely missing
+resources and continue at a verified safe checkpoint.
+Acceptance: one actual existing-chat prompt that previously required local
+fallback edits docs/source, uses Kit/toolchain, runs a newly added test,
+uses applicable Observer/build checks and returns live output, complete
+reports/artifacts and authorized Git evidence. Test resource denial/approval,
+safe continuation, restart, cancel, revocation and no unknown mutation replay.
+
+#### Resource R6 — Explicit full-account / YOLO (AG-102/108/109)
+
+After qualified R3/R5, qualify separate explicit normal-account reach and trusted
+consent if supported, with actual network/credential exposure, duration and
+recipients. Do not substitute privileged containers or claim broad mounts equal
+host access.
+Keep authenticated admission, durable evidence, cancellation, revocation
+and OS privilege boundaries. Never escalate automatically from scoped mode.
+Acceptance: disposable ordinary-user fixture proves authorized sibling
+access, OS denial of protected resource, no elevated token and correct
+revocation/expiry; truthful NOT_ISOLATED or independently proven isolation.
+
+#### Resource R7 — External SERVICE (SP-101–106, v0.6.0)
+
+Apply common resource contracts to C03/C04/C06/C08/C09 and existing
+SERVICE design; provider/account/tenant/objects/rights/destination/credential
+and recipients define scope. Keep strict native transport/DTO/egress and
+truthful service lifecycle.
+Acceptance: two unrelated service registrations, in-scope operations
+accepted, wrong tenant/object/credential/destination/recipient denied,
+complete paginated results, credential revocation, unknown-send no replay,
+separately authorized iworkhere journey.
+
+R4 first proves usable resource access; R5 proves agent access parity. R6
+is independently chosen broader access, never a workaround. R7 stays in
+v0.6. Preserve MON-06, visual acceptance, runtime maintenance, team and
+notification milestones. Update starter-kit routing after R4/R5 qualify:
+prefer the supported authorized native route, report specific blockers,
+preserve prompt identity, never auto-escalate. Existing V1 enforcement
+remains in force until the new path qualifies.
+
 ### Full native package coverage
 
 C04 records native command/API/HTTP operation, all supported flags and structured
 inputs, documentation/executable identities, effects, scopes, limits,
-outputs/artifacts, lifecycle/recovery semantics and evidence. Status is PLANNED,
+outputs/artifacts, lifecycle/recovery semantics and evidence. Inventory measures
+native interface fidelity, not individual permissions. Status is PLANNED,
 IMPLEMENTED_NOT_VERIFIED, QUALIFIED or BLOCKED with concrete cause. Qualification
 must account for every entry in the declared installed version. No arbitrary
 shell escape hatch, copied upstream business logic or invented CLI proves parity.
@@ -149,7 +455,9 @@ qualification remains separate from that representative journey. Prove bounded
 same/mixed-provider collaboration and a non-software case. Verify settings,
 onboarding, grant policy/persistence/revocation, one writer, candidate recovery,
 console replay/retention, cancellation/unknown outcomes, runtime updates and the
-new admin paths. Notification needs its independent exact-surface gate or an
+new admin paths. Qualify ADR-027's independent installed generation, full runtime
+dependency closure, startup without development source, no automatic rebuild,
+maintenance/rollback, actual always-on recovery and same-chat MCP reconnect. Notification needs its independent exact-surface gate or an
 explicit user deferral. No routine manual prompt/result relay or console watch.
 
 For v0.6.0, retain SP-101–106, A01–A10, REQ-027–036, ADR-013–015 and K13/K14.
@@ -161,8 +469,8 @@ workflow without forcing a service call into every development task.
 
 Meaningful checks target changed contracts and concrete remaining risks. Keep
 the already accepted MON-05 evidence and regress its affected boundaries when
-they change; do not repeat all old probes for every task. Real Windows,
-provider, browser and originating-chat claims need those actual interfaces;
+they change; do not repeat all old probes for every task. Real Windows/Linux/macOS
+host, Docker, provider, browser and originating-chat claims need those actual interfaces;
 fixtures/builds are separate evidence. Distinguish process/transport success,
 domain verdict, verification, artifact completeness and review. Reports include
 what changed, exact candidate/runtime identity, commands and outcomes, remaining
