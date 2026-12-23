@@ -495,6 +495,15 @@ REQ-064 Provide canonical project registration, safe discovery, whole-tool
         One grant covers ordinary in-scope operations and derived outputs.
         Verification roles select evidence rather than permission. Preserve
         dirty work and historical root identity; no implicit grant.
+        Amendment 2026-12-23 (D7): provide online registration and enrollment
+        through the dedicated local application: select canonical project,
+        agent/account and review effective resources once; retain distinct
+        internal registration, staging, authorization and association checks.
+        Recover interrupted steps without duplicate authority or partial catalog
+        publication. Publish verified bindings without daemon restart. Support
+        scoped renewal, revocation, workspace refresh and actionable refusal.
+        Preserve existing projects, grants and original source.
+
 REQ-065 Capture qualified native output incrementally through existing process
         observers and expose authorized durable replay in Activity/MCP. Keep
         private run output separate from redacted diagnostics; enforce per-page
@@ -522,6 +531,20 @@ REQ-067 Distinguish source, built, installed, loaded and connector identities.
         Prove ordinary development changes cannot invalidate the installation.
         ADR-027 amendment and MON-08/D2/D6 govern; no new updater or per-helper
         exception. Recovery of legacy schema21 is separate from new activation.
+
+        Amendment 2026-12-23 (D7): dedicated installable Windows web application
+        with compiled TypeScript/esbuild assets served by the existing daemon.
+        Persistent loopback origin, local-only administration, trusted native
+        session bootstrap, exact origin/session/CSRF checks and independent MCP
+        ingress. Provide a Start menu shortcut for verified on-demand launch,
+        configurable sign-in startup, background operation and graceful stop.
+        Reuse protected credentials and renewable sessions across restart;
+        interactive login only when necessary. Package app assets and launcher
+        with maintained installation/update/rollback; no separate frontend
+        server or mandatory new framework. Local deployment and remote artifact
+        delivery/guarded reconciliation have independent acceptance, except
+        where actual operation or controlling policy requires both. Preserve
+        screening, disclosure, source integrity and attended maintenance.
 
 REQ-068 Provide extensible bundled theme families in the shared extension,
         each with Light, Dark and System modes. Default One / System, with
@@ -568,6 +591,25 @@ REQ-070 Cross-platform Docker-first execution. One Linux-container backend for
         until measured. ADR-030 and ROADMAP D1–D6 govern; keep v0.5.0
         COMMAND/AGENT and v0.6.0 SERVICE. Older Windows-specific requirements
         are retained historical mechanisms, superseded for new execution.
+
+2026-12-23 D7 amendments (binding targets; acceptance pending):
+REQ-056 / REQ-063 / REQ-068: primary administration moves to the dedicated
+        local application, with Overview, Projects, Activity, Agents, Tools,
+        Access and Settings. Reuse existing appearance and operational
+        contracts. Browser extension remains a compatibility/capture/return
+        adapter until each replacement is qualified. No temporary sidebar
+        redesign; final attended administrative tests use the dedicated app.
+REQ-070 / REQ-067: Windows-only active delivery; defer Linux/macOS launchers,
+        packaging and host qualification. Managed Docker agent installations
+        are independent of personal/global Codex or Claude executables and
+        host PATH. Retained trusted-local agents require independently managed
+        reviewed version pins and explicit scope. Start agents on demand,
+        track owned processes and sessions, release resources after use,
+        stage verified upgrades alongside existing versions, keep active
+        runs pinned and retire only unused versions. Never overwrite running
+        executables or terminate unrelated processes. Verify independent
+        personal CLI updates without stopping my-centcom; distinguish file
+        locks from ACL/permission failures and do not infer EPERM causation.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
