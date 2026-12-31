@@ -1,7 +1,7 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-10. Section 0A and REQ-045–070 govern the consolidated
+Current revision: 2026-12-31. Section 0A and REQ-045–070 govern the consolidated
 target. ADR-029/REQ-069 supersede per-operation permission for new qualified
 resource access; ADR-030/REQ-070 supersede Windows-first/LPAC-specific design.
 Historical sections preserve earlier release evidence. ROADMAP.md owns
@@ -159,10 +159,10 @@ The planned shared permission model separates three decisions:
   7 days and Never options for all three surfaces. Never means no time expiry;
   revocation, identity changes, scope checks and authentication still apply.
 
-Ordinary approved Development uses the existing installed/authenticated agent
+Historical pre-Docker Development used the existing installed/authenticated agent
 under an explicitly trusted-local execution arrangement with qualified native
-child sandboxing where supported. This is the default offered arrangement, not
-an automatic grant: the owner must acknowledge actual host access including
+child sandboxing where supported. This was the historical offered arrangement, not
+an automatic grant: the owner had to acknowledge actual host access including
 potential owner-only/DPAPI data access. The host is NOT_ISOLATED. Actual host
 credential isolation is an optional separately qualified worker capability,
 not a mandatory account creation or second sign-in prerequisite. Projects
@@ -574,7 +574,9 @@ REQ-069 Resource-based bidirectional native access. Register tools once,
 
 Added 2026-12-08 (binding target, not implemented):
 REQ-070 Cross-platform Docker-first execution. One Linux-container backend for
-        COMMAND/AGENT on qualified Windows, Linux and macOS hosts; no new
+        scoped COMMAND/AGENT on qualified Windows, Linux and macOS hosts;
+        separately qualified supervised native-host Full access under the
+        December 31 ADR-030 amendment; no new
         LPAC/MXC/Windows Job sandbox or separate native Linux sandbox. Portable
         versioned host/resource/guest identity and narrow OS adapters for
         credential/private storage, browser, startup and infrastructure.
@@ -610,6 +612,28 @@ REQ-070 / REQ-067: Windows-only active delivery; defer Linux/macOS launchers,
         executables or terminate unrelated processes. Verify independent
         personal CLI updates without stopping my-centcom; distinguish file
         locks from ACL/permission failures and do not infer EPERM causation.
+
+2026-12-31 native-host amendment (binding target, not implementation acceptance):
+REQ-049 / REQ-069 / REQ-070: Keep Inspect and Development on the qualified
+        common Docker backend. Full access / YOLO remains a v0.5.0 requirement:
+        explicit ordinary-account native-host reach, NOT_ISOLATED disclosure,
+        no elevation or automatic fallback, and independently established
+        protection of the trusted control plane before admission. Process
+        supervision is not resource confinement. Preserve the original
+        resource, approval, duration, disclosure and actual-effect constraints.
+        Reuse existing authority, registry, run/session, result, ledger, MCP and
+        application owners. Require exact current arrangement qualification,
+        process ownership/settlement/recovery and installed native COMMAND,
+        Codex and Claude acceptance. Unqualified reach remains unavailable.
+        No revived LPAC/MXC or mandatory additional interactive agent account.
+        Windows-first delivery remains; Linux/macOS host qualification deferred.
+REQ-069 / REQ-065 / REQ-056: Durable pre-effect missing-resource review and
+        continuation preserve the original request, verify the explicitly
+        approved successor and current authority, and admit exactly once.
+        Already issued or uncertain effects require existing reconciliation,
+        never automatic replay. A focused pre-effect witness is not full
+        continuation or installed acceptance. Observer and remaining integrated
+        acceptance are distinct gates. ROADMAP owns current scheduling/status.
 
 Requirement IDs are product requirements, not claims of implemented behavior.
 Detailed acceptance mapping is maintained in milestones.txt and the architecture plan.
