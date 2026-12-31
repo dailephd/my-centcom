@@ -2,13 +2,17 @@
 
 my-centcom is a local-first command center connecting an existing ChatGPT Web
 conversation to tools, coding agents and authenticated services. The new target
-is cross-platform Windows/Linux/macOS with a shared Docker Linux-container backend. Its
+is cross-platform Windows/Linux/macOS with a shared resource-scoped Docker
+Linux-container backend and separately qualified native-host Full access.
+Windows is the active v0.5.0 delivery host. Its
 roadmap provides three coordinated surfaces: **COMMAND**, **AGENT** and **SERVICE**,
 through one MCP gateway, one local daemon and the existing control interface.
 
-## Current status and roadmap — 2026-12-08
+## Current status and roadmap — 2026-12-31
 
-**Binding Docker-first target (not yet implemented):** [ADR-030](ARCHITECTURE.md#adr-030--docker-first-cross-platform-runtime-req-070) replaces Windows-specific
+**Current engineering evidence — 2026-12-31 (reported local, not hosted implementation or release).** Last reported production continuity: G16/schema 30 on disk; live readiness requires fresh observation. The private G18 engineering projection uses schema 34. Resource/lifecycle, account and tool enrollment, model selection, native sessions and Settings maintenance have scoped isolated Windows acceptance. Both adapters' reviewed Inspect/Development transitions and connected Inspect effects have installed evidence. COMMAND single-use approval and pre-effect original-request continuation under an explicitly reviewed V4 successor passed focused tests; corrected installed R4 qualification is not yet reported. Observer stock qualification and native observe passed; matching authenticated baseline review remains outstanding. Full access remains required for v0.5.0 and unavailable until native-host qualification. Historical source recovery is complete; NH1–NH6 remain. See ROADMAP for precise scope, outstanding AUD-C14/AUD-I05, safe-continuation, Observer, GAP-19 and integrated acceptance obligations. No new deployment, release or grant is implied.
+
+**Binding Docker-first target for scoped execution:** [ADR-030](ARCHITECTURE.md#adr-030--docker-first-cross-platform-runtime-req-070) replaces Windows-specific
 LPAC/MXC execution and separate native sandboxes. Docker Desktop (Windows/macOS)
 and Docker Engine (Linux) are target host arrangements, subject to qualification.
 Host-only binaries are not automatically supported; stock Linux tools and
@@ -26,14 +30,15 @@ Released and installed V1 restrictions remain in force until qualification
 and explicit enrollment. No runtime or release change is implied.
 
 The published application remains **v0.4.0** (main `80262187`, source schema
-19). The reported local maintenance checkpoint c8e129cb and installed schema 21 use later evidence;
+19). Earlier local maintenance checkpoint c8e129cb and installed schema 21 are historical evidence;
 source, installed runtime, loaded browser and published release are distinct.
 The scoped MON-05 large-evidence/verified-commit/result-retrieval acceptance is
 complete. Native filesystem READ and model selection are implemented local
 slices. Their exact boundaries and remaining work are in
 [ROADMAP.md](ROADMAP.md#current-evidence-ledger); no accepted run is repeated.
 
-The consolidated revision fixes **Activity, Tools, Access and Settings**, typed
+The D7 revision targets the daemon-hosted application with **Overview,
+Projects, Activity, Agents, Tools, Access and Settings**, typed
 operational configuration, assisted project lifecycle, authorized live output,
 exact-candidate recovery, protected storage cleanup and batched runtime updates.
 It retains one daemon/coordinator/ledger/gateway and the existing interface.
@@ -71,8 +76,8 @@ documentation revision.
 - **SERVICE:** manage connections and credential status, select reviewed operations,
   inspect service activity and retrieve validated results with remote provenance.
 
-All three appear in Tools of the shared C11 admin sidebar: Activity (initial),
-Tools, Access (projects/roots/grants), Settings. Native C07 filesystem READ
+All three appear through the dedicated C11 application; the browser extension
+retains browser-specific compatibility. Native C07 filesystem READ
 is independent of agent/index. No package-side manifest, new SKILL.md or repackaging is
 required from an existing tool. Internal adapters and registration preserve each
 tool's semantics and report unsupported capabilities explicitly.
@@ -104,8 +109,11 @@ protected credentials and independently verified egress for connected agents.
 An initial engine installation or provider sign-in may be required; do not
 automatically install software, mount home directories or require users to
 reprogram their tools. Legacy Windows trusted-local execution retains its
-original NOT_ISOLATED disclosure; explicit Full access / YOLO remains
-separate, never a fallback. The released Windows setup commands below remain
+original NOT_ISOLATED disclosure. Explicit Full access / YOLO is a separate
+native-host delivery target (ROADMAP NH0–NH6), not currently enabled and never
+a fallback. It requires actual ordinary-account reach, qualified supervision
+and independent control-plane protection. Recovered native Windows code is
+a foundation, not current runtime qualification. The released Windows setup commands below remain
 historical supported release behavior, not the new Docker installation guide.
 
 ## Published baseline: v0.4.0

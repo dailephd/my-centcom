@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current roadmap — consolidated revision, 2026-12-10
+## Current roadmap — consolidated revision, 2026-12-31
 
 The product is one command center for the user's existing ChatGPT conversation,
 with COMMAND, AGENT and SERVICE capabilities and one shared local interface.
@@ -11,7 +11,9 @@ for interface, configuration, project/execution/storage lifecycle and security.
 
 ### Current evidence ledger
 
-**2026-12-10 installed-runtime incident (local reports; not independently retrieved).** The installed v0.4.0/schema-21 runtime is stopped under maintenance. A transient recovery restored local health and authenticated READ, but source-driven Windows helper regeneration invalidated its installation pin. Exact retained qualified artifacts are available; persistent recovery is blocked on a source-independent installed execution closure. Pins/ledger integrity/33 grants/one pending approval were reported preserved. MCP calls from the existing chat returned Session terminated. The complete remote tools/list and persistent restart/recovery are not accepted. Preserve all candidates and evidence; MON-08 installed-generation recovery is the immediate priority below.
+**Current engineering evidence — 2026-12-31 (reported local, not hosted implementation or release).** Last reported production continuity: G16/schema 30 on disk; live readiness requires fresh observation. The private G18 engineering projection uses schema 34. A resource/lifecycle foundation, B1 supported account/association enrollment, B2 native model selection and independent tool registration/lifecycle, B3 native session continuation/cancellation/retirement, and C Settings update/repair/recovery have accepted isolated Windows evidence. V4 common authority and both adapters' reviewed Inspect/Development transitions and connected Inspect effects have scoped installed evidence. COMMAND single-use approval, durable pre-effect scope holds and exact original-request continuation under a reviewed V4 successor passed focused tests, including restart and duplicate prevention; corrected joined installed R4 qualification has not yet been reported. Observer 0.10.1 rebuilt stock qualification and native observe passed; native check returned REVIEW_REQUIRED, with authenticated Projects/Access fixture and matching approved baseline outstanding. Full access is mandatory and unavailable in the current backend; native host recovery is complete, implementation and qualification remain. AUD-C14/AUD-I05 remain open. REQ-069.08 is not fully established beyond focused pre-effect continuation; GAP-19, held uncertain effects and remaining integrated/production acceptance remain separately tracked. Preserve exact private receipts and accepted scopes; no deployment, new release or grant is implied.
+
+**Historical 2026-12-10 installed-runtime incident (local reports; not independently retrieved; superseded as the active checkpoint).** The installed v0.4.0/schema-21 runtime is stopped under maintenance. A transient recovery restored local health and authenticated READ, but source-driven Windows helper regeneration invalidated its installation pin. Exact retained qualified artifacts are available; persistent recovery is blocked on a source-independent installed execution closure. Pins/ledger integrity/33 grants/one pending approval were reported preserved. MCP calls from the existing chat returned Session terminated. The complete remote tools/list and persistent restart/recovery are not accepted. Preserve all candidates and evidence; MON-08 installed-generation recovery is the immediate priority below.
 
 The rows below retain their original checkpoint scope. The December 8 Docker pivot and later local qualification summary under Remaining execution order govern active implementation; no older row is a claim about the current installed runtime.
 
@@ -93,6 +95,25 @@ identify bounded delivery slices, not new engines or releases. Source writers
 remain serialized; independent design/read/qualification work may proceed in
 parallel. Each implementation prompt supplies its actual expected branch/HEAD,
 allowed files/effects, verification and a complete final report.
+
+#### Current D7/G18 completion and native-host order (2026-12-31)
+
+This section governs the active queue; earlier rows preserve dependencies and historical acceptance. Do not repeat accepted A/B/C witnesses or MON-08 recovery solely because earlier records describe unfinished work. R4 qualification and NH1 may proceed independently only with noninterfering artifacts and exclusive shared-source writer ownership.
+
+| Stage | Scope and exit condition |
+| --- | --- |
+| Resource-access R4 | Corrected candidate; installed COMMAND approval and original-request pre-effect V4 continuation, authenticated retained results and Activity/Projects/Access readback; authenticated Observer fixture and actual matching baseline review. Preserve held UNKNOWN effects. |
+| NH0 | COMPLETE for source recovery: nine source and four contract/test files byte-verified; current Windows supervisor and recovered finite launch/registration mechanics reusable. Full dependency closure and runtime compatibility remain to be verified. |
+| NH1 | Portable bounded supervised host execution and bidirectional transport, synthetic protocol compatibility, exact ownership, cancellation/timeout/interruption and trusted-helper/Docker compatibility. No Full access admission. |
+| NH2 | Explicit host arrangement qualification, independently protected control plane, current V4 authority, registration/enrollment/lifecycle and durable binding. Design compatible migration only if necessary; refuse admission until protection and reach qualify. |
+| NH3 | Reviewed native COMMAND through the qualified arrangement with actual authenticated retained result. |
+| NH4 | Native Codex and Claude through existing session/protocol owners; qualify host transport, continuation, retirement, cancellation, separate turn/process settlement and exact recovery. |
+| NH5 | Existing Projects/Access/Agents/Activity and MCP integration; explicit selection and truthful reach/protection disclosure, existing consent and duration, authoritative readback. |
+| NH6 | Installed Windows Full access qualification with disposable ordinary-user subjects, actual permitted reach, independent control-plane protection, no elevation, lifecycle/recovery and retained results. No automatic production activation. |
+
+NH0–NH6 are delivery slices within existing Resource R6/AG-102/108/109 and D5/D7, not new component or requirement IDs. Full access remains in v0.5.0; Linux/macOS implementation and host qualification remain deferred.
+
+Before final D integrated engineering closure reconcile AUD-C14/AUD-I05, Observer, safe continuation, original V2 historical authenticated delivery and the remaining applicable clause/connection evidence. Pre-effect scope holds do not qualify arbitrary mid-turn continuation. GAP-19 and held uncertain effects remain independently tracked. Use one exact final candidate, unchanged closure verifier and applicable integrated J01–J08/rollback evidence. Separately authorized attended G7/G8 production, actual external-project ChatGPT-to-agent round-trip and version Steps 4–9 follow with their own evidence. No G19 or premature release claim.
 
 | Order | Existing scope / slice | Deliverable and acceptance |
 | --- | --- | --- |
@@ -228,7 +249,7 @@ Independent read/design and tooling work may proceed; serialize source writers.
 | D2 (R1/R2, MON-08, AG-109) | Narrow portable host adapters: path/filesystem, keychain/private storage, trusted infrastructure, browser registration, startup and immutable installation/runtime packaging. Reuse stopped maintenance, compatible backup/restore, holds and explicit activation. Separate development build and complete independent installed generation per ADR-027's December 10 amendment; no runtime build or checkout dependency. Qualify actual supported hosts, no forced host-specific sandbox or new updater. |
 | D3 (R3, AG-102/103) | Implement the common Docker C06 backend, engine capability check, trusted sealed plan, safe host-to-guest projection, digest-pinned images, limits, private I/O, offline network, owned container lifecycle, cancel and recovery. Prove read/write/exclusion/network denial and runtime/engine substitution refusal on real hosts. |
 | D4 (R4, AG-103–107) | Whole-tool registration/enrollment and stock Linux Kit/Git/Node/Python then Orchestrator/Lab/Observer; exact native version/interface coverage, real publication and same-chat index/search/lookup/slice/source, refresh under unchanged grant, no upstream patches. |
-| D5 (R5/R6, AG-108/109) | Qualified Development and provider networking/credentials, stock Codex and Claude native sessions, tools and mixed teams; independent instances, same scope for descendants, one writer, live output and artifacts. Explicit YOLO separately qualified or unavailable; never a fallback or privileged container. |
+| D5 (R5/R6, AG-108/109) | Qualified Development and provider networking/credentials, stock Codex and Claude native sessions, tools and mixed teams; independent instances, same scope for descendants, one writer, live output and artifacts. Explicit native-host Full access required under NH0–NH6; unavailable until qualified, never a fallback or privileged container. |
 | D6 (AG-110, MON/FX) | Integrated Windows host qualification (Linux/macOS deferred), actual Chrome/Firefox, sign-in/startup/reconnect/engine failure, source-independent installed-generation integrity and compatible migration/rollback, monitoring/retention, native ecosystem and same-chat COMMAND/AGENT acceptance; notification independent gate. Retire obsolete Windows backend after migration/history/rollback and replacement consumers pass. Continue D7 before final attended acceptance, then separate version Steps 4–9. |
 
 **D6 scheduling decision — 2026-12-22 (user-directed):** Defer Linux and macOS implementation completion, host qualification, packaging and release claims until explicitly resumed. This includes further Ubuntu VM qualification and VM-specific ChatGPT OAuth troubleshooting. Windows is the sole active v0.5.0 host delivery scope; preserve the portable common Docker backend and ADR-030 design. No OS-specific redesign or additional connector is required. Preserve the existing VM, Linux engineering evidence and unresolved acceptance items; this deferral is not Linux/macOS or full D6 acceptance. Continue Windows-first with the existing authenticated my-centcom connector. Live native Codex and Docker Codex prompt/result round-trips succeeded on 2026-12-22 (native run `run.3d9375e27dba8569e9c7c24c5e23c4f7`, Docker run `run.21bf696fdd11094d64d19ae1cf5a0282`); both returned the exact requested response without source changes. The Docker submission acknowledgment returned `ACK_UNAVAILABLE`; request-ID lookup recovered the running invocation and its completed result. Preserve that issue for targeted correction/requalification rather than replaying unknown requests. Next priority within existing D5/D6: general project registration and actual cross-project communication (ADR-024/REQ-064, AG-109/110). Reuse the existing attended registration owner, C03/C07 canonical root and resource authority, C04 tool enrollment, C06 common Docker execution and C10 MCP routing; register one real external workspace, my-dev-kit, with reviewed project-scoped consent, discover it from its own ChatGPT project using the same existing connector, complete a no-change Docker Codex prompt/result round-trip and demonstrate that project selection does not widen authority. Reuse prior evidence and check installed versus candidate capability before source changes. Continue remaining Windows D5/D6 integration and delivery prerequisites; no second OAuth connection. Defer unqualified Linux/macOS obligations explicitly rather than counting them as passed. Broader cross-platform claims remain unqualified.
@@ -392,15 +413,7 @@ safe continuation, restart, cancel, revocation and no unknown mutation replay.
 
 #### Resource R6 — Explicit full-account / YOLO (AG-102/108/109)
 
-After qualified R3/R5, qualify separate explicit normal-account reach and trusted
-consent if supported, with actual network/credential exposure, duration and
-recipients. Do not substitute privileged containers or claim broad mounts equal
-host access.
-Keep authenticated admission, durable evidence, cancellation, revocation
-and OS privilege boundaries. Never escalate automatically from scoped mode.
-Acceptance: disposable ordinary-user fixture proves authorized sibling
-access, OS denial of protected resource, no elevated token and correct
-revocation/expiry; truthful NOT_ISOLATED or independently proven isolation.
+Complete NH0–NH6 under the December 31 execution order and ADR-030 amendment. Full access is a required separately qualified native-host arrangement, not a broad Docker preset. Require truthful normal-account reach and NOT_ISOLATED disclosure, independent control-plane protection, explicit consent, current authority, exact process/session evidence, cancellation and recovery. Acceptance uses disposable ordinary-user fixtures for permitted reach, independent protected-state denial, no elevation, exact identity and retained results. Never fall back automatically or reactivate LPAC/MXC. Full access remains unavailable until qualified.
 
 #### Resource R7 — External SERVICE (SP-101–106, v0.6.0)
 

@@ -1,7 +1,7 @@
 my-centcom
 MILESTONES AND EXECUTION ROADMAP
 
-Current 2026-12-08 amendment: ADR-030/REQ-070 requires a common Docker
+December 8 amendment (as scoped by the December 31 amendment): ADR-030/REQ-070 requires a common scoped Docker
 Linux-container backend across Windows/Linux/macOS. ROADMAP D1–D6 supersedes
 LPAC/native sandbox scheduling, not M00–M16, AG/MON/FX/SP identities or prior
 version-scoped evidence. Retain actual legacy install and rollback; no further
@@ -171,7 +171,7 @@ Ask when outside scope and 12 hours. Also support Inspect, explicit Full
 access / YOLO, Ask each time and Never ask within granted scope, plus
 1h/4h/12h/24h/7d/Never duration. All surfaces use the same policy dimensions;
 SERVICE retains its distinct endpoint/network/credential authorization.
-First usable path (AG-102-R6): explicitly approved trusted-local agent execution
+Historical first usable path (AG-102-R6): explicitly approved trusted-local agent execution
 with the existing account, installation and provider sign-in, qualified native
 child sandbox and truthful NOT_ISOLATED host disclosure. Reuse R3/R4 backend
 and preserve optional isolated worker infrastructure; R5 provisioning is not a
@@ -404,6 +404,27 @@ REQ-070 -> M02/M05/M06/M07/M08/M09/M10/M13/M14/M15/M16; C01-C11;
            qualification, cross-host startup/browser and compatible recovery.
 REQ-068 -> M02/M10/M14/M15; C01/C11; ADR-028, AG-109-B-THEME and AG-110;
            family/mode resolution, persistence, contrast and loaded-browser gates.
+
+December 31 trace amendment — native-host Full access and D7/G18:
+REQ-049/069/070 -> existing M05/M06/M08/M09/M10/M12/M13/M14/M15/M16;
+           C03/C04/C05/C06/C07/C08/C09/C10/C11; ADR-020/029/030,
+           Resource R6, AG-102/108/109/110 and ROADMAP NH0–NH6.
+           Preserve scoped Docker; qualified explicit native host, actual
+           ordinary-account reach, NOT_ISOLATED disclosure, independent
+           control-plane protection, current authority/lifecycle, exact
+           process/session recovery and authenticated retained results.
+           NH0 recovery complete; NH1–NH6 implementation/qualification remain.
+           Full access remains required for v0.5.0 and unavailable until qualified.
+REQ-069/049/050/056/063 -> existing resource/application owners;
+           corrected installed COMMAND approval and original-request pre-effect
+           continuation under reviewed V4 successor, exactly-once admission,
+           readback and recovery. Focused evidence is not installed R4 or
+           arbitrary mid-turn continuation.
+REQ-056/068 -> existing C11/Observer acceptance; stock qualification and native
+           observe do not establish a matching approved authenticated baseline.
+           GAP-19, original V2 and remaining integrated/production acceptance
+           stay independently traced. No new M/AG IDs or host-scope expansion.
+           ROADMAP's December 31 ledger governs current evidence and scheduling.
 
 D7 trace amendment — 2026-12-23 (Windows v0.5.0 target; not acceptance):
 REQ-056/063/068 -> M02/M10/M13/M14/M15; C01/C02/C03/C11;

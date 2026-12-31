@@ -1,6 +1,6 @@
 # my-centcom Repository Manifest
 # Authority: Binding repository structure and path ownership specification.
-# Revision: 2026-12-10 (ADR-027 independent installed generations; ADR-030 Docker-first; historical paths retained)
+# Revision: 2026-12-31 (ADR-027 independent installed generations; ADR-030 scoped Docker and explicit native-host Full access; historical paths retained)
 # Project root: verified local checkout (current development: C:\Users\daile\Projects\my-centcom)
 
 ======================================================================
@@ -367,7 +367,14 @@ C04/C06 existing registry, drivers and runtime: version/image identity,
         native interface and Docker container/resource/network lifecycle.
         New backend helpers and reviewed image definitions belong within
         apps/daemon/src/runtime/ (e.g. docker/; exact paths frozen by D1).
-        Existing Windows helpers are legacy recovery/transition owners only.
+        Existing boundedProcessHost, windows/ supervisor/build, finite drivers
+        and provider session owners are reusable native-host seams for NH0–NH6.
+        Preserve trusted helper operations and scoped Docker. Host transport and
+        ownership evidence stay in existing C06 runtime/ and shared contracts;
+        qualification, review, lifecycle and durable settlement remain with
+        existing C04/C03/C05/C09 owners. Independently enforce control-plane
+        protection before native-host admission. No obsolete confinement,
+        historical authority, new root, registry, ledger or gateway.
 C02     existing bootstrap/transports: portable installation and thin host
         startup/browser/infra adapters. No new service.
 C09     existing storage/: versioned protected-secret and ledger adapters.
@@ -434,13 +441,13 @@ Ask each time / Ask when outside scope(default) / Never ask within granted scope
 Never is revocable and identity-bound. Registration, authentication, grant,
 process deadline and retention have separate lifetimes. A task still requires
 its actual effect/scope authority; NOT_ISOLATED remains truthful where applicable.
-Execution arrangement is independent of access/approval/duration. Offer the
-existing-account trusted-local native-agent arrangement first after explicit
-local trust consent; disclose NOT_ISOLATED host reach including owner credentials.
-Optional separate-account isolation uses the existing C06/C03/C09 owners and
-must be separately qualified. Do not require worker provisioning for ordinary
-trusted-local development, change historical isolation claims, forward control-plane
-secrets or use unrestricted native execution as an automatic fallback.
+Execution arrangement is independent of access/approval/duration. Scoped Inspect
+and Development use common Docker. Explicit Full access requires a separately
+qualified supervised native host, truthful NOT_ISOLATED ordinary-account reach
+and independent control-plane protection before admission. Reuse existing owners;
+historical trusted-local qualification is not current authority. Do not mandate
+another interactive agent account, change historical claims, forward trusted
+secrets, elevate or fall back automatically to host execution.
 Historical profiles/fixtures/receipts are not silently converted to this policy.
 
 The exact implementation task must verify local owners and list the final file

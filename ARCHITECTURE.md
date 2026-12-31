@@ -1,6 +1,8 @@
 # Architecture
 
-## Consolidated architecture — 2026-12-10
+## Consolidated architecture — 2026-12-31
+
+The December 31 native-host amendment to ADR-030 governs Full access / YOLO. Docker remains the common resource-scoped execution backend for Inspect and Development. A separately qualified, explicitly selected supervised native-host arrangement is the Full access target. Windows is the active v0.5.0 delivery host. This is not a return to Windows-specific sandbox architecture, automatic host fallback, or a claim of implemented Full access. The December 23 D7 application amendment and current ROADMAP order remain binding.
 
 This revision is the target contract for my-centcom and its relationship to the
 my-dev-kit ecosystem. It replaces the previous current amendment; the historical
@@ -967,8 +969,10 @@ old token/ACL observations as container enforcement evidence.
 **Actual enforcement.** C06 must enforce the grant for the entire execution
 context, including native host, child/grandchild, inherited handles, helper
 processes, IPC, aliases, junctions/hard links, replacement races and network.
-C07 reuses verified physical identity principles. C06 uses the common Docker
-backend under ADR-030, not the historical Windows worker/supervisor. Cwd, Job Objects,
+C07 reuses verified physical identity principles. Scoped Inspect and Development
+use the common Docker backend under ADR-030. Explicit native-host Full access
+uses qualified process supervision, not historical filesystem confinement.
+Cwd, Job Objects,
 prompts, argv checks, Git diffs and provider child sandbox flags alone are not
 filesystem confinement. If a backend cannot enforce the selected boundary,
 report that limitation before launch; never silently broaden access.
@@ -1203,9 +1207,10 @@ protected binding backup, stopped migration/verification, explicit
 activation, interruption reconciliation and rollback. Development builds
 must not overwrite the active runtime. The legacy Windows predecessor
 may be restored to its verified generated paths only through the existing
-bounded restoration mechanism. No LPAC/MXC/Windows helper dependency in
-the new common runtime artifact; retain old bytes/receipts only for legacy
-recovery/transition. Native OS adapters are not separate application
+bounded restoration mechanism. No LPAC/MXC worker-isolation dependency in the common runtime. Retain and
+qualify the narrow host helpers for trusted infrastructure and explicit native
+execution; do not restore obsolete confinement or historical authority.
+Native OS adapters are not separate application
 architectures. Actual sign-in/reconnect and loaded-browser tests remain
 necessary per supported host, including engine not ready and restart.
 
@@ -1213,10 +1218,22 @@ necessary per supported host, including engine not ready and restart.
 NOT_ISOLATED normal-account reach in ADR-020/029. A broad container mount
 does not equal host-account access, and container root is not host root.
 Do not automatically fall back to host execution or introduce privileged
-containers to emulate this preset. Any optional explicit host-account
-mode must have its own portable supervised lifecycle, qualified actual
-reach, limits and disclosure; if unavailable report it, not a silently
-weaker or wider implementation. No host elevation.
+containers to emulate this preset. Explicit native-host Full access remains a
+v0.5.0 requirement. It requires a portable supervised lifecycle, qualified
+actual reach, limits and disclosure; until qualified report it as unavailable,
+not a silently weaker or wider implementation. No host elevation.
+
+#### ADR-030 amendment — explicitly qualified native-host Full access (2026-12-31)
+
+Preserve ADR-029 normal-account reach, ADR-020 independent consent, approval and duration, and the existing Docker implementation. Execution arrangement, access profile, process supervision and resource confinement are independent. C06 selects only an explicitly reviewed arrangement that can provide the requested effective rights. Inspect and Development stay resource-scoped Docker; Full access uses supervised native execution with accurate NOT_ISOLATED disclosure. Ordinary OS/account and external authorization limits remain. No elevation, privileged containers, broad mounts masquerading as host reach or automatic fallback.
+
+Use existing C03 authority, C04 registration/enrollment/lifecycle, C05 durable intent/run/session coordination, C06 execution, C07 observation, C08 artifact/transcript custody, C09 persistence, C10 eight V1 MCP tools and C11 dedicated application. Extend versioned contracts as necessary; never relabel Docker-specific bindings as host bindings or reuse historical grant rows. Preserve immutable V4 grant/run provenance, invocation consent, scope holds and exactly-once admission. Any necessary persistence change requires explicitly designed compatible migration and rollback based on the actual schema.
+
+NH0 recovered and byte-verified nine historical source files and four contract/test files from AG-102-R6/R7 and the pre-Docker checkpoint. Reuse the maintained Windows supervisor and build chain, adapt existing finite launch/registration/decoding mechanics and qualify a bounded host transport for current Codex and Claude session owners. Historical finite Codex is not current bidirectional session qualification. Preserve separate process and provider-turn outcome evidence. Native Windows Claude, current host-run admission and exact process reconciliation remain unqualified. Do not restore LPAC/MXC or mandatory additional interactive agent accounts.
+
+Independently protect the trusted control plane before enabling native-host admission. Job Objects supervise process trees; same-account file permissions, environment filtering and application checks do not isolate private control-plane state from another process using the same OS identity. Full access is not authorization to change trusted credentials, grants, ledger, installed runtime, maintenance or rollback. Require an independently enforced integrity/confidentiality boundary and qualified actual reach, refusing admission if the necessary boundary cannot be established. The exact deployment and protection arrangement is NH2 design work under existing owners, not authorization for host security changes or account provisioning.
+
+Keep portable structured launch, bounded communication, qualified identity, terminal evidence, cancellation and reconciliation contracts; isolate genuine OS-specific supervision behind the existing host adapter. Windows is the active qualification host; Linux/macOS native execution and actual host qualification remain deferred. Missing ownership/terminal evidence remains UNKNOWN; never replay uncertain effects or fabricate ownership receipts. Require actual installed Windows COMMAND, Codex and Claude qualification, current authority, protected-state and reach evidence, durable results and application/MCP integration. NH0–NH6 are slices within existing D5/D7/R6, not another product, control plane or version.
 
 **Acceptance and retirement.** Qualify the same stock COMMAND/AGENT
 workload and positive/negative resource/lifecycle oracle on actual Windows
