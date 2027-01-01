@@ -8,9 +8,9 @@ Windows is the active v0.5.0 delivery host. Its
 roadmap provides three coordinated surfaces: **COMMAND**, **AGENT** and **SERVICE**,
 through one MCP gateway, one local daemon and the existing control interface.
 
-## Current status and roadmap — 2026-12-31
+## Current status and roadmap — 2027-01-01
 
-**Current engineering evidence — 2026-12-31 (reported local, not hosted implementation or release).** Last reported production continuity: G16/schema 30 on disk; live readiness requires fresh observation. The private G18 engineering projection uses schema 34. Resource/lifecycle, account and tool enrollment, model selection, native sessions and Settings maintenance have scoped isolated Windows acceptance. Both adapters' reviewed Inspect/Development transitions and connected Inspect effects have installed evidence. COMMAND single-use approval and pre-effect original-request continuation under an explicitly reviewed V4 successor passed focused tests; corrected installed R4 qualification is not yet reported. Observer stock qualification and native observe passed; matching authenticated baseline review remains outstanding. Full access remains required for v0.5.0 and unavailable until native-host qualification. Historical source recovery is complete; NH1–NH6 remain. See ROADMAP for precise scope, outstanding AUD-C14/AUD-I05, safe-continuation, Observer, GAP-19 and integrated acceptance obligations. No new deployment, release or grant is implied.
+**Current engineering evidence — 2027-01-01 (reported local, not hosted implementation or release).** Last reported production continuity is G16/schema 30 on disk; live readiness requires fresh observation. Private G18 engineering uses schema 35. Accepted scopes include A/B1/B2/B3/C, installed R4 pre-effect continuation, R5 resource application, GAP-19 engineering, current uncertain-run recovery and SC-A–SC-J settled-objective continuation. NH0 recovery and NH1 synthetic Windows supervision are accepted; NH2 arrangement/authority/storage foundations and installer staging hardening have scoped evidence. Independently protected service deployment was investigated but is no longer a Full access prerequisite. The functional authenticated desktop passed after an Active work response-schema correction. Integrated Observer COMMAND transport remains blocked and a compatible native baseline/check is outstanding; no repeated screenshot packaging is required. Latest reported offline candidate is fc31de9231132eac3e87dda8f345620ffbd7b021915a65f35a64a7fe35307fa5. Full access remains required and unavailable until current same-account native admission and installed acceptance. AUD-C14/AUD-I05, remaining REQ-069.08 scope, historical UNKNOWN disposition and final integrated/attended acceptance remain open. Preserve original witness identities; no release, deployment or grant is implied.
 
 **Binding Docker-first target for scoped execution:** [ADR-030](ARCHITECTURE.md#adr-030--docker-first-cross-platform-runtime-req-070) replaces Windows-specific
 LPAC/MXC execution and separate native sandboxes. Docker Desktop (Windows/macOS)
@@ -111,8 +111,10 @@ automatically install software, mount home directories or require users to
 reprogram their tools. Legacy Windows trusted-local execution retains its
 original NOT_ISOLATED disclosure. Explicit Full access / YOLO is a separate
 native-host delivery target (ROADMAP NH0–NH6), not currently enabled and never
-a fallback. It requires actual ordinary-account reach, qualified supervision
-and independent control-plane protection. Recovered native Windows code is
+a fallback. It requires actual non-elevated ordinary-account reach, qualified
+supervision and explicit consent to NOT_ISOLATED execution, including access
+to account-accessible files, credentials, Docker and application infrastructure.
+No separate service, account or engine is required. Recovered native Windows code is
 a foundation, not current runtime qualification. The released Windows setup commands below remain
 historical supported release behavior, not the new Docker installation guide.
 
