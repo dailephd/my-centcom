@@ -64,7 +64,7 @@ qualify the recovery generation, then use the existing attended maintenance
 activation and verify persistent connectivity in this chat. Preserve the
 schema21 ledger, grants, credentials, pending approval and rollback. Do not
 activate incomplete Docker/SIWC code or implement a helper-only exception.
-Use the December 31 queue rather than restarting historical recovery or
+Use the January 1 queue rather than restarting historical recovery or
 D4/D5 solely because hosted documents predate private evidence. Preserve Kit/theme evidence.
 Live provider output, general exact-candidate recovery, complete project/UI
 flows, full native package coverage and teams remain implementation work.
