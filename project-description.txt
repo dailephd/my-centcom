@@ -1,7 +1,7 @@
 my-centcom
 PROJECT DESCRIPTION
 
-Current revision: 2026-12-31. Section 0A and REQ-045–070 govern the consolidated
+Current revision: 2027-01-01. Section 0A and REQ-045–070 govern the consolidated
 target. ADR-029/REQ-069 supersede per-operation permission for new qualified
 resource access; ADR-030/REQ-070 supersede Windows-first/LPAC-specific design.
 Historical sections preserve earlier release evidence. ROADMAP.md owns
@@ -235,14 +235,16 @@ not the new platform requirement):
 - Windows/macOS with qualified Docker Desktop in Linux-container mode; Linux
   with qualified Docker Engine. Host and image architecture qualified separately.
 - User-selected canonical project directory on each host; no fixed drive/path.
-- Stock supported Linux COMMAND tools and Codex/Claude native agent runtimes
-  in reviewed digest-pinned images; host-only tools explicitly unsupported.
+- Stock supported Linux COMMAND tools and Codex/Claude runtimes in reviewed
+  digest-pinned images for scoped execution; explicitly enrolled and qualified
+  native host tools for Full access. Host-only tools are unsupported in the
+  scoped Docker arrangement, not automatically in native Full access.
 - One portable control plane and thin host-specific filesystem, protected
   credential, browser, startup and infrastructure adapters.
 - Project-owned generated artifacts and reports in approved locations; Docker
   engine-managed storage is explicit and lifecycle-managed, not arbitrary host
-  paths. No privileged container, worker engine access, implicit host mounts,
-  secret copying or silent installation.
+  paths. No privileged container, scoped Docker-worker engine access, implicit
+  host mounts, secret copying or silent installation.
 
 my-centcom must operate without spawning unwanted visible terminals or other GUI
 windows during unattended CLI execution.
@@ -576,14 +578,14 @@ Added 2026-12-08 (binding target, not implemented):
 REQ-070 Cross-platform Docker-first execution. One Linux-container backend for
         scoped COMMAND/AGENT on qualified Windows, Linux and macOS hosts;
         separately qualified supervised native-host Full access under the
-        December 31 ADR-030 amendment; no new
+        January 1 ADR-030 amendment; no new
         LPAC/MXC/Windows Job sandbox or separate native Linux sandbox. Portable
         versioned host/resource/guest identity and narrow OS adapters for
         credential/private storage, browser, startup and infrastructure.
         Trusted engine/image/architecture and sealed plan admission; exact
         resource projection/exclusions, qualified read/write/execute limits,
         offline network and separately qualified destination/credential
-        scope. No worker engine access, privileged mode, arbitrary mounts,
+        scope. No scoped Docker-worker engine access, privileged mode, arbitrary mounts,
         implicit host fallbacks or routine upstream tool modifications.
         Preserve whole-tool enrollment, resource rights, duration, consent,
         V1 historical evidence, pending decisions and disclosure. Independent
@@ -613,19 +615,27 @@ REQ-070 / REQ-067: Windows-only active delivery; defer Linux/macOS launchers,
         personal CLI updates without stopping my-centcom; distinguish file
         locks from ACL/permission failures and do not infer EPERM causation.
 
-2026-12-31 native-host amendment (binding target, not implementation acceptance):
+2027-01-01 native-host amendment (supersedes the December 31 Full access protection prerequisite; binding target, not implementation acceptance):
 REQ-049 / REQ-069 / REQ-070: Keep Inspect and Development on the qualified
         common Docker backend. Full access / YOLO remains a v0.5.0 requirement:
-        explicit ordinary-account native-host reach, NOT_ISOLATED disclosure,
-        no elevation or automatic fallback, and independently established
-        protection of the trusted control plane before admission. Process
-        supervision is not resource confinement. Preserve the original
-        resource, approval, duration, disclosure and actual-effect constraints.
+        explicitly selected supervised native execution with the existing
+        ordinary non-elevated OS account and truthful NOT_ISOLATED disclosure.
+        Full access + Never ask within granted scope supports the reviewed
+        native Codex/Claude permission-bypass behavior. Actual account reach
+        can include other files, credentials, Docker management and same-account
+        my-centcom state; disclose before authorization. No separate protected
+        service, execution account, engine or independent review channel is
+        required. Independent protection is a deferred hardened arrangement.
+        Preserve authenticated consent, current authority, approval, duration,
+        task intent, non-forwarding of secrets and existing scoped Docker
+        resource enforcement. Process supervision is not resource confinement
+        and application authorization is not same-account tamper resistance.
+        No elevation or automatic fallback.
         Reuse existing authority, registry, run/session, result, ledger, MCP and
         application owners. Require exact current arrangement qualification,
         process ownership/settlement/recovery and installed native COMMAND,
         Codex and Claude acceptance. Unqualified reach remains unavailable.
-        No revived LPAC/MXC or mandatory additional interactive agent account.
+        No revived LPAC/MXC or mandatory additional agent account.
         Windows-first delivery remains; Linux/macOS host qualification deferred.
 REQ-069 / REQ-065 / REQ-056: Durable pre-effect missing-resource review and
         continuation preserve the original request, verify the explicitly

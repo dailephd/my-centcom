@@ -1,8 +1,8 @@
 # my-centcom - start here
 
-## Current direction — 2026-12-31
+## Current direction — 2027-01-01
 
-The December 31 native-host amendment to ADR-030 governs Full access / YOLO. Docker remains the common resource-scoped execution backend for Inspect and Development. A separately qualified, explicitly selected supervised native-host arrangement is the Full access target. Windows is the active v0.5.0 delivery host. This is not a return to Windows-specific sandbox architecture, automatic host fallback, or a claim of implemented Full access. The December 23 D7 application amendment and current ROADMAP order remain binding.
+The January 1 native-host amendment to ADR-030 corrects the December 31 protection prerequisite and governs Full access / YOLO. Docker remains the common resource-scoped execution backend for Inspect and Development. Explicit supervised native execution under the existing ordinary OS account is the Full access target, with native Codex/Claude permission-bypass parity and truthful NOT_ISOLATED disclosure. Windows is the active v0.5.0 delivery host. Independent same-account control-plane isolation is not claimed or required for Full access. No automatic host fallback, elevation, obsolete sandbox or implementation acceptance follows. The December 23 D7 application amendment and current ROADMAP order remain binding.
 
 my-centcom connects the existing ChatGPT conversation to COMMAND, AGENT and
 SERVICE through one daemon, registry, coordinator, ledger and MCP gateway.
@@ -33,7 +33,7 @@ task. The accepted MON-05 fixture and implemented filesystem/model-selection
 slices are preserved. Do not restart their superseded R4/FS/MON-05 prompts.
 The historical c8e129cb maintenance checkpoint is distinct from hosted
 documentation, published v0.4.0 and earlier schema 21. Last reported production
-continuity is G16/schema 30 on disk; private G18 engineering uses schema 34.
+continuity is G16/schema 30 on disk; private G18 engineering uses schema 35.
 Live readiness and loaded clients remain separate. Fresh implementation needs trusted source/authority preflight. Detailed local receipts remain private.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) fixes the interface, typed configuration,
@@ -52,7 +52,7 @@ FX-101–106/F01–F08; deferred old Firefox composer acceptance does not prove 
 new loaded-browser admin paths. No release, runtime update or grant follows
 from this revision. Batch verified runtime updates at integration milestones.
 
-**Current priority: [D7/G18 completion and native-host order](ROADMAP.md#current-d7g18-completion-and-native-host-order-2026-12-31).** Complete corrected R4 installed resource approval/continuation, Observer baseline review, and NH1–NH6 with recovered Windows supervision and independent control-plane protection. Full access remains required and unavailable until qualified. Preserve accepted A/B/C scope; complete remaining D and attended deployment gates separately.
+**Current priority: [D7/G18 completion and native-host order](ROADMAP.md#current-d7g18-completion-and-native-host-order-2027-01-01).** Complete NH2–NH6 using accepted native Windows supervision and explicitly trusted ordinary-account Full access; independently protected deployment is deferred. Preserve accepted NH0/NH1, A/B/C, R4/R5, settled continuation and functional desktop scope. Resolve remaining Observer integration and canonical audit obligations before D and separate attended deployment gates. Full access remains required and unavailable until qualified.
 
 **Historical priority: [MON-08 installed-runtime recovery](ROADMAP.md#immediate-priority--mon-08-independent-installed-runtime-recovery-2026-12-10).** The following preserves the December 10 incident, not the current execution queue.
 The installed v0.4.0/schema21 is reported stopped under maintenance after
@@ -64,7 +64,7 @@ qualify the recovery generation, then use the existing attended maintenance
 activation and verify persistent connectivity in this chat. Preserve the
 schema21 ledger, grants, credentials, pending approval and rollback. Do not
 activate incomplete Docker/SIWC code or implement a helper-only exception.
-Use the December 31 queue rather than restarting historical recovery or
+Use the January 1 queue rather than restarting historical recovery or
 D4/D5 solely because hosted documents predate private evidence. Preserve Kit/theme evidence.
 Live provider output, general exact-candidate recovery, complete project/UI
 flows, full native package coverage and teams remain implementation work.
